@@ -26,9 +26,11 @@ target_sources(rad_core PRIVATE ${CMAKE_SOURCE_DIR}/arch/esrgan/esrgan.cpp)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/arch/esrgan/esrgan.cpp
                             PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 # The vectorised host loops promise the scalar code's bits (util/simd.h): no fused multiply-add the
-# compiler chose on its own (GCC contracts even intrinsic multiplies and adds by default).
+# compiler chose on its own (GCC contracts even intrinsic multiplies and adds by default). -O3: at
+# -O2 GCC's "very cheap" vectoriser cost model refuses a loop that needs a run-time overlap check
+# (axpy's acc and x, an in-place bf16 scale), and these are plain loops left to the vectoriser.
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/util/simd.cpp
-                            PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+                            PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O3")
 # Host code that reproduces an external reference bit for bit keeps unfused arithmetic under the
 # host -march (CMakeLists.txt, RAD_HOST_ARCH): Kroma's Wan 2.1 latent initialisation matches
 # PyTorch's (tests/kroma_enhance_test.cpp); the image resizes reproduce PIL's and ATen's, and fuse

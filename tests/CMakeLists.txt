@@ -194,7 +194,7 @@ foreach(t ${RAD_TESTS})
       # recording-builder test. Unused completion/response helpers are discarded at link time.
       target_compile_options(${n} PRIVATE -ffunction-sections -fdata-sections)
       # As in core/CMakeLists.txt (source properties are per directory): util/simd.h's exactness.
-      set_source_files_properties(${CMAKE_SOURCE_DIR}/core/util/simd.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+      set_source_files_properties(${CMAKE_SOURCE_DIR}/core/util/simd.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O3")
       target_link_options(${n} PRIVATE -Wl,--gc-sections)
       file(GLOB NEMOTRON_TEST_TOKENIZER CONFIGURE_DEPENDS
            ${CMAKE_SOURCE_DIR}/core/text/tokenizer*.cpp ${CMAKE_SOURCE_DIR}/core/text/unicode_norm*.cpp)

@@ -1,12 +1,12 @@
 /* util/simd.h -- the engine's host-side tensor loops, vectorised and exact.
  *
- * Each primitive is AVX2 (+ FMA + F16C) where the CPU has them, chosen once at run time (the
- * core's baseline is SSE2), and the scalar loop otherwise. Both give the same bits as the scalar
- * code they replace: the conversions in rad_plugin.h (rad_bf16_to_f32, rad_f16_to_f32,
- * rad_f32_to_bf16, rad_f32_to_fp8e4m3) and the plain C++ arithmetic noted at each function, done
- * element by element in the same order. simd.cpp is built with -ffp-contract=off so that the
- * compiler never fuses a multiply and an add on its own; the one fused form is axpy_f32 under
- * set_resize_fma(true), the default (see there).
+ * The build targets the host CPU (CMakeLists.txt, RAD_HOST_ARCH): most primitives are plain loops
+ * the compiler vectorises for it, and a few keep intrinsics where it cannot (listed in simd.cpp).
+ * Either way they give the same bits as the scalar code they replace: the conversions in
+ * rad_plugin.h (rad_bf16_to_f32, rad_f16_to_f32, rad_f32_to_bf16, rad_f32_to_fp8e4m3) and the
+ * plain C++ arithmetic noted at each function, done element by element in the same order.
+ * simd.cpp is built with -ffp-contract=off so that the compiler never fuses a multiply and an add
+ * on its own; the one fused form is axpy_f32 under set_resize_fma(true), the default (see there).
  * tests/simd_test.cpp checks every primitive against its scalar form.
  *
  * Users: the LoRA stack switch (lora/), the load-time dtype conversions (engine_bringup.cpp), the
@@ -16,9 +16,6 @@
 #include <cstdint>
 
 namespace rad::simd {
-
-/* True when the AVX2 forms run (for logs and tests). */
-bool vectorised();
 
 /* dst[i] = src[i] as f32, src RAD_BF16, RAD_F16 or RAD_F32. False for another dtype. */
 bool to_f32(uint32_t dtype, const void* src, float* dst, int64_t n);

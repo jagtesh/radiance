@@ -1,4 +1,18 @@
-/* util/simd.cpp -- see simd.h. Built with -ffp-contract=off (core/CMakeLists.txt). */
+/* util/simd.cpp -- see simd.h. Built with -ffp-contract=off (core/CMakeLists.txt).
+ *
+ * The build targets the host CPU (CMakeLists.txt, RAD_HOST_ARCH), so most of these are plain loops
+ * the compiler vectorises for it: written branch-free, element by element, with the same operations
+ * as the scalar conversions in rad_plugin.h. Intrinsics remain only where the compiler cannot
+ * produce the loop itself, each under the ISA macro it needs (a build for another CPU takes the
+ * scalar form):
+ *   to_f32 (f16)   F16C's widening, with signalling-NaN payloads rebuilt (rad_f16_to_f32's
+ *                  subnormal loop does not vectorise)
+ *   absmax_f32     a float max reduction (GCC does not reorder one without -ffast-math)
+ *   f32_to_e4m3    rad_f32_to_fp8e4m3's branches, as integer rounding in lanes
+ *   unit_to_u8     a float clamp (GCC keeps its compares as branches under -ftrapping-math)
+ * The file is built -O3 (core/CMakeLists.txt): -O2's cost model refuses loops that need an
+ * overlap check.
+ */
 #include "simd.h"
 #include "rad_plugin.h"
 
@@ -7,110 +21,101 @@
 #include <cmath>
 #include <cstring>
 
-#if defined(__x86_64__) && defined(__GNUC__)
+#if defined(__x86_64__) && defined(__AVX2__)
 #include <immintrin.h>
-#define RAD_SIMD_X86 1
-#define RAD_AVX2 __attribute__((target("avx2,fma,f16c")))
 #endif
 
 namespace rad::simd {
 namespace {
 
-bool detect() {
-#ifdef RAD_SIMD_X86
-    __builtin_cpu_init();
-    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && __builtin_cpu_supports("f16c");
-#else
-    return false;
-#endif
-}
-const bool kAvx2 = detect();
 std::atomic<bool> g_fma{true};   /* --resize-fma's default */
 
-#ifdef RAD_SIMD_X86
-RAD_AVX2 inline __m256 load_bf16(const uint16_t* p) {
-    const __m256i w = _mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*)p));
-    return _mm256_castsi256_ps(_mm256_slli_epi32(w, 16));
+inline float bits_f32(uint32_t u) { float f; std::memcpy(&f, &u, 4); return f; }
+inline uint32_t f32_bits(float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; }
+
+/* rad_f32_to_bf16 without the early return, so that the loop around it vectorises. */
+inline uint16_t bf16_of(float f) {
+    const uint32_t u = f32_bits(f);
+    const uint32_t rne = (u + 0x7fffu + ((u >> 16) & 1u)) >> 16;
+    const uint32_t qnan = (u >> 16) | 0x40u;
+    return (uint16_t)((u & 0x7fffffffu) > 0x7f800000u ? qnan : rne);
 }
-/* rad_f32_to_bf16 on 8 lanes: round to nearest even, a NaN forced quiet. */
-RAD_AVX2 inline void store_bf16(uint16_t* p, __m256 f) {
-    const __m256i u = _mm256_castps_si256(f);
-    const __m256i abs = _mm256_and_si256(u, _mm256_set1_epi32(0x7fffffff));
-    const __m256i nan = _mm256_cmpgt_epi32(abs, _mm256_set1_epi32(0x7f800000));
-    const __m256i odd = _mm256_and_si256(_mm256_srli_epi32(u, 16), _mm256_set1_epi32(1));
-    const __m256i rne = _mm256_srli_epi32(_mm256_add_epi32(_mm256_add_epi32(u, _mm256_set1_epi32(0x7fff)), odd), 16);
-    const __m256i qn = _mm256_or_si256(_mm256_srli_epi32(u, 16), _mm256_set1_epi32(0x40));
-    const __m256i r = _mm256_blendv_epi8(rne, qn, nan);
-    const __m128i lo = _mm256_castsi256_si128(r), hi = _mm256_extracti128_si256(r, 1);
-    _mm_storeu_si128((__m128i*)p, _mm_packus_epi32(lo, hi));
+inline float f32_of_bf16(uint16_t h) { return bits_f32((uint32_t)h << 16); }
+
+}  /* namespace */
+
+bool to_f32(uint32_t dtype, const void* src, float* dst, int64_t n) {
+    const uint16_t* h = (const uint16_t*)src;
+    switch (dtype) {
+        case RAD_BF16:
+            for (int64_t i = 0; i < n; ++i) dst[i] = f32_of_bf16(h[i]);
+            return true;
+        case RAD_F16: {
+            int64_t i = 0;
+#if defined(__x86_64__) && defined(__AVX2__) && defined(__F16C__)
+            /* F16C's widening is exact except that it quiets a signalling NaN; rad_f16_to_f32 keeps
+             * the payload as it is, so NaN lanes are rebuilt from the bits. */
+            for (; i + 8 <= n; i += 8) {
+                const __m128i x = _mm_loadu_si128((const __m128i*)(h + i));
+                const __m256i w = _mm256_cvtepu16_epi32(x);
+                const __m256i a = _mm256_and_si256(w, _mm256_set1_epi32(0x7fff));
+                const __m256i nan = _mm256_cmpgt_epi32(a, _mm256_set1_epi32(0x7c00));
+                const __m256i bits = _mm256_or_si256(
+                    _mm256_or_si256(_mm256_slli_epi32(_mm256_and_si256(w, _mm256_set1_epi32(0x8000)), 16),
+                                    _mm256_set1_epi32(0x7f800000)),
+                    _mm256_slli_epi32(_mm256_and_si256(w, _mm256_set1_epi32(0x3ff)), 13));
+                const __m256i r = _mm256_blendv_epi8(_mm256_castps_si256(_mm256_cvtph_ps(x)), bits, nan);
+                _mm256_storeu_ps(dst + i, _mm256_castsi256_ps(r));
+            }
+#endif
+            for (; i < n; ++i) dst[i] = rad_f16_to_f32(h[i]);
+            return true;
+        }
+        case RAD_F32:
+            std::memcpy(dst, src, (size_t)n * 4);
+            return true;
+        default:
+            return false;
+    }
 }
 
-RAD_AVX2 void to_f32_bf16_v(const uint16_t* s, float* d, int64_t n) {
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8) _mm256_storeu_ps(d + i, load_bf16(s + i));
-    for (; i < n; ++i) d[i] = rad_bf16_to_f32(s[i]);
+void scale_f32_d(float* x, int64_t n, double s) {
+    for (int64_t i = 0; i < n; ++i) x[i] = (float)((double)x[i] * s);
 }
-/* F16C's widening is exact except that it quiets a signalling NaN; rad_f16_to_f32 keeps the
- * payload as it is, so NaN lanes are rebuilt from the bits. */
-RAD_AVX2 void to_f32_f16_v(const uint16_t* s, float* d, int64_t n) {
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8) {
-        const __m128i h = _mm_loadu_si128((const __m128i*)(s + i));
-        const __m256i w = _mm256_cvtepu16_epi32(h);
-        const __m256i a = _mm256_and_si256(w, _mm256_set1_epi32(0x7fff));
-        const __m256i nan = _mm256_cmpgt_epi32(a, _mm256_set1_epi32(0x7c00));
-        const __m256i bits = _mm256_or_si256(
-            _mm256_or_si256(_mm256_slli_epi32(_mm256_and_si256(w, _mm256_set1_epi32(0x8000)), 16),
-                            _mm256_set1_epi32(0x7f800000)),
-            _mm256_slli_epi32(_mm256_and_si256(w, _mm256_set1_epi32(0x3ff)), 13));
-        const __m256i r = _mm256_blendv_epi8(_mm256_castps_si256(_mm256_cvtph_ps(h)), bits, nan);
-        _mm256_storeu_ps(d + i, _mm256_castsi256_ps(r));
-    }
-    for (; i < n; ++i) d[i] = rad_f16_to_f32(s[i]);
+
+void f32_to_bf16(const float* src, uint16_t* dst, int64_t n) {
+    for (int64_t i = 0; i < n; ++i) dst[i] = bf16_of(src[i]);
 }
-RAD_AVX2 void scale_f32_d_v(float* x, int64_t n, double s) {
-    const __m256d sv = _mm256_set1_pd(s);
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8) {
-        const __m256 v = _mm256_loadu_ps(x + i);
-        const __m128 lo = _mm256_cvtpd_ps(_mm256_mul_pd(_mm256_cvtps_pd(_mm256_castps256_ps128(v)), sv));
-        const __m128 hi = _mm256_cvtpd_ps(_mm256_mul_pd(_mm256_cvtps_pd(_mm256_extractf128_ps(v, 1)), sv));
-        _mm256_storeu_ps(x + i, _mm256_insertf128_ps(_mm256_castps128_ps256(lo), hi, 1));
-    }
-    for (; i < n; ++i) x[i] = (float)(x[i] * s);
+
+void bf16_scale_bf16(const uint16_t* src, uint16_t* dst, int64_t n, float s) {
+    for (int64_t i = 0; i < n; ++i) dst[i] = bf16_of(f32_of_bf16(src[i]) * s);
 }
-RAD_AVX2 void f32_to_bf16_v(const float* s, uint16_t* d, int64_t n) {
+
+float absmax_f32(const float* x, int64_t n) {
     int64_t i = 0;
-    for (; i + 8 <= n; i += 8) store_bf16(d + i, _mm256_loadu_ps(s + i));
-    for (; i < n; ++i) d[i] = rad_f32_to_bf16(s[i]);
-}
-RAD_AVX2 void bf16_scale_bf16_v(const uint16_t* s, uint16_t* d, int64_t n, float k) {
-    const __m256 kv = _mm256_set1_ps(k);
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8) store_bf16(d + i, _mm256_mul_ps(load_bf16(s + i), kv));
-    for (; i < n; ++i) d[i] = rad_f32_to_bf16(rad_bf16_to_f32(s[i]) * k);
-}
-RAD_AVX2 float absmax_v(const float* x, int64_t n) {
+    float m = 0.0f;
+#if defined(__x86_64__) && defined(__AVX2__)
     const __m256 mask = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
     __m256 acc = _mm256_setzero_ps();
-    int64_t i = 0;
     /* max(x, acc) returns acc when x is a NaN, as std::max(amax, |x|) keeps amax. */
     for (; i + 8 <= n; i += 8) acc = _mm256_max_ps(_mm256_and_ps(_mm256_loadu_ps(x + i), mask), acc);
     float l[8];
     _mm256_storeu_ps(l, acc);
-    float m = 0.0f;
     for (float v : l) m = std::max(m, v);
+#endif
     for (; i < n; ++i) m = std::max(m, std::fabs(x[i]));
     return m;
 }
-/* rad_f32_to_fp8e4m3 on 8 lanes. Normal codes (|v| >= 2^-6) round the f32 mantissa to 3 bits to
- * nearest even in the integer domain (a carry moves into the exponent, as the scalar's q == 8
- * case does) and clamp at 0x7e; subnormal codes are |v| * 2^9 rounded to nearest even, which is
- * exact (a power-of-two scale) and gives 0 below 2^-10 and 8 (the smallest normal) at the top,
- * as the scalar's shift does. NaN 0x7f, |v| >= 448 0x7e; the sign is or-ed into every code. */
-RAD_AVX2 void f32_to_e4m3_v(const float* s, uint8_t* d, int64_t n, float mul) {
-    const __m256 mv = _mm256_set1_ps(mul);
+
+void f32_to_e4m3(const float* s, uint8_t* d, int64_t n, float mul) {
     int64_t i = 0;
+#if defined(__x86_64__) && defined(__AVX2__)
+    /* Normal codes (|v| >= 2^-6) round the f32 mantissa to 3 bits to nearest even in the integer
+     * domain (a carry moves into the exponent, as the scalar's q == 8 case does) and clamp at 0x7e;
+     * subnormal codes are |v| * 2^9 rounded to nearest even, which is exact (a power-of-two scale)
+     * and gives 0 below 2^-10 and 8 (the smallest normal) at the top, as the scalar's shift does.
+     * NaN 0x7f, |v| >= 448 0x7e; the sign is or-ed into every code. */
+    const __m256 mv = _mm256_set1_ps(mul);
     for (; i + 8 <= n; i += 8) {
         const __m256 v = _mm256_mul_ps(_mm256_loadu_ps(s + i), mv);
         const __m256i u = _mm256_castps_si256(v);
@@ -135,150 +140,22 @@ RAD_AVX2 void f32_to_e4m3_v(const float* s, uint8_t* d, int64_t n, float mul) {
         const __m128i p16 = _mm_packus_epi32(_mm256_castsi256_si128(c), _mm256_extracti128_si256(c, 1));
         _mm_storel_epi64((__m128i*)(d + i), _mm_packus_epi16(p16, p16));
     }
+#endif
     for (; i < n; ++i) d[i] = rad_f32_to_fp8e4m3(s[i] * mul);
 }
-/* A float is finite when its exponent is not all ones. */
-RAD_AVX2 bool all_finite_v(const float* x, int64_t n) {
-    const __m256i e = _mm256_set1_epi32(0x7f800000);
-    __m256i bad = _mm256_setzero_si256();
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8) {
-        const __m256i u = _mm256_and_si256(_mm256_loadu_si256((const __m256i*)(x + i)), e);
-        bad = _mm256_or_si256(bad, _mm256_cmpeq_epi32(u, e));
-    }
-    if (!_mm256_testz_si256(bad, bad)) return false;
-    for (; i < n; ++i) if (!std::isfinite(x[i])) return false;
-    return true;
-}
-RAD_AVX2 bool bf16_all_finite_v(const uint16_t* x, int64_t n) {
-    const __m256i e = _mm256_set1_epi16(0x7f80);
-    __m256i bad = _mm256_setzero_si256();
-    int64_t i = 0;
-    for (; i + 16 <= n; i += 16) {
-        const __m256i u = _mm256_and_si256(_mm256_loadu_si256((const __m256i*)(x + i)), e);
-        bad = _mm256_or_si256(bad, _mm256_cmpeq_epi16(u, e));
-    }
-    if (!_mm256_testz_si256(bad, bad)) return false;
-    for (; i < n; ++i) if ((x[i] & 0x7f80) == 0x7f80) return false;
-    return true;
-}
-/* uint8_t(std::clamp(v * 255, 0, 255)) on finite v: the product, max with 0, min with 255 (the
- * same IEEE operations as the clamp), then truncation. */
-RAD_AVX2 void unit_to_u8_v(const float* s, uint8_t* d, int64_t n) {
-    const __m256 k = _mm256_set1_ps(255.0f), lo = _mm256_setzero_ps();
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8) {
-        const __m256 v = _mm256_min_ps(_mm256_max_ps(_mm256_mul_ps(_mm256_loadu_ps(s + i), k), lo), k);
-        const __m256i c = _mm256_cvttps_epi32(v);
-        const __m128i p16 = _mm_packus_epi32(_mm256_castsi256_si128(c), _mm256_extracti128_si256(c, 1));
-        _mm_storel_epi64((__m128i*)(d + i), _mm_packus_epi16(p16, p16));
-    }
-    for (; i < n; ++i) d[i] = uint8_t(std::clamp(s[i] * 255.0f, 0.0f, 255.0f));
-}
-RAD_AVX2 void axpy_v(float* acc, const float* x, float w, int64_t n) {
-    const __m256 wv = _mm256_set1_ps(w);
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8)
-        _mm256_storeu_ps(acc + i, _mm256_add_ps(_mm256_loadu_ps(acc + i), _mm256_mul_ps(_mm256_loadu_ps(x + i), wv)));
-    for (; i < n; ++i) acc[i] = acc[i] + x[i] * w;
-}
-RAD_AVX2 void axpy_fma_v(float* acc, const float* x, float w, int64_t n) {
-    const __m256 wv = _mm256_set1_ps(w);
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8)
-        _mm256_storeu_ps(acc + i, _mm256_fmadd_ps(_mm256_loadu_ps(x + i), wv, _mm256_loadu_ps(acc + i)));
-    for (; i < n; ++i) acc[i] = std::fma(x[i], w, acc[i]);
-}
-RAD_AVX2 void axpy_u8_v(int32_t* acc, const uint8_t* x, int32_t k, int64_t n) {
-    const __m256i kv = _mm256_set1_epi32(k);
-    int64_t i = 0;
-    for (; i + 8 <= n; i += 8) {
-        const __m256i v = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i*)(x + i)));
-        __m256i* a = (__m256i*)(acc + i);
-        _mm256_storeu_si256(a, _mm256_add_epi32(_mm256_loadu_si256(a), _mm256_mullo_epi32(v, kv)));
-    }
-    for (; i < n; ++i) acc[i] += (int32_t)x[i] * k;
-}
-#endif
 
-}  /* namespace */
-
-bool vectorised() { return kAvx2; }
-
-bool to_f32(uint32_t dtype, const void* src, float* dst, int64_t n) {
-    const uint16_t* h = (const uint16_t*)src;
-    switch (dtype) {
-        case RAD_BF16:
-#ifdef RAD_SIMD_X86
-            if (kAvx2) { to_f32_bf16_v(h, dst, n); return true; }
-#endif
-            for (int64_t i = 0; i < n; ++i) dst[i] = rad_bf16_to_f32(h[i]);
-            return true;
-        case RAD_F16:
-#ifdef RAD_SIMD_X86
-            if (kAvx2) { to_f32_f16_v(h, dst, n); return true; }
-#endif
-            for (int64_t i = 0; i < n; ++i) dst[i] = rad_f16_to_f32(h[i]);
-            return true;
-        case RAD_F32:
-            std::memcpy(dst, src, (size_t)n * 4);
-            return true;
-        default:
-            return false;
-    }
-}
-
-void scale_f32_d(float* x, int64_t n, double s) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) { scale_f32_d_v(x, n, s); return; }
-#endif
-    for (int64_t i = 0; i < n; ++i) x[i] = (float)(x[i] * s);
-}
-
-void f32_to_bf16(const float* src, uint16_t* dst, int64_t n) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) { f32_to_bf16_v(src, dst, n); return; }
-#endif
-    for (int64_t i = 0; i < n; ++i) dst[i] = rad_f32_to_bf16(src[i]);
-}
-
-void bf16_scale_bf16(const uint16_t* src, uint16_t* dst, int64_t n, float s) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) { bf16_scale_bf16_v(src, dst, n, s); return; }
-#endif
-    for (int64_t i = 0; i < n; ++i) dst[i] = rad_f32_to_bf16(rad_bf16_to_f32(src[i]) * s);
-}
-
-float absmax_f32(const float* x, int64_t n) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) return absmax_v(x, n);
-#endif
-    float m = 0.0f;
-    for (int64_t i = 0; i < n; ++i) m = std::max(m, std::fabs(x[i]));
-    return m;
-}
-
-void f32_to_e4m3(const float* src, uint8_t* dst, int64_t n, float mul) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) { f32_to_e4m3_v(src, dst, n, mul); return; }
-#endif
-    for (int64_t i = 0; i < n; ++i) dst[i] = rad_f32_to_fp8e4m3(src[i] * mul);
-}
-
+/* Finiteness as an or over the exponent test, without an early exit, so that it vectorises. */
 bool all_finite(const float* x, int64_t n) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) return all_finite_v(x, n);
-#endif
-    for (int64_t i = 0; i < n; ++i) if (!std::isfinite(x[i])) return false;
-    return true;
+    uint32_t bad = 0;
+    for (int64_t i = 0; i < n; ++i) bad |= (f32_bits(x[i]) & 0x7f800000u) == 0x7f800000u;
+    return !bad;
 }
 
 bool bf16_all_finite(const uint16_t* x, int64_t n) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) return bf16_all_finite_v(x, n);
-#endif
-    for (int64_t i = 0; i < n; ++i) if ((x[i] & 0x7f80) == 0x7f80) return false;
-    return true;
+    /* A 16-bit accumulator keeps the lanes 16 wide (a 32-bit one widens every element). */
+    uint16_t bad = 0;
+    for (int64_t i = 0; i < n; ++i) bad |= (uint16_t)((uint16_t)(x[i] & 0x7f80u) == 0x7f80u);
+    return !bad;
 }
 
 bool to_bf16_finite(uint32_t dtype, const void* src, uint16_t* dst, int64_t n) {
@@ -304,11 +181,21 @@ bool to_bf16_finite(uint32_t dtype, const void* src, uint16_t* dst, int64_t n) {
     return true;
 }
 
+/* uint8_t(std::clamp(v * 255, 0, 255)) on finite v. GCC will not turn the clamp's float compares
+ * into selects (they may trap, -ftrapping-math), so: the product, max with 0, min with 255 (the
+ * same results after truncation; a -0 clamps to 0 either way), then truncation. */
 void unit_to_u8(const float* src, uint8_t* dst, int64_t n) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) { unit_to_u8_v(src, dst, n); return; }
+    int64_t i = 0;
+#if defined(__x86_64__) && defined(__AVX2__)
+    const __m256 k = _mm256_set1_ps(255.0f), lo = _mm256_setzero_ps();
+    for (; i + 8 <= n; i += 8) {
+        const __m256 v = _mm256_min_ps(_mm256_max_ps(_mm256_mul_ps(_mm256_loadu_ps(src + i), k), lo), k);
+        const __m256i c = _mm256_cvttps_epi32(v);
+        const __m128i p16 = _mm_packus_epi32(_mm256_castsi256_si128(c), _mm256_extracti128_si256(c, 1));
+        _mm_storel_epi64((__m128i*)(dst + i), _mm_packus_epi16(p16, p16));
+    }
 #endif
-    for (int64_t i = 0; i < n; ++i) dst[i] = uint8_t(std::clamp(src[i] * 255.0f, 0.0f, 255.0f));
+    for (; i < n; ++i) dst[i] = uint8_t(std::clamp(src[i] * 255.0f, 0.0f, 255.0f));
 }
 
 bool unit_to_rgba8(uint32_t dtype, const void* src, int64_t pixels, int channels, uint8_t* rgba) {
@@ -339,18 +226,14 @@ bool unit_to_rgba8(uint32_t dtype, const void* src, int64_t pixels, int channels
 }
 
 void axpy_f32(float* acc, const float* x, float w, int64_t n) {
-    const bool fused = g_fma.load(std::memory_order_relaxed);
-#ifdef RAD_SIMD_X86
-    if (kAvx2) { fused ? axpy_fma_v(acc, x, w, n) : axpy_v(acc, x, w, n); return; }
-#endif
-    if (fused) for (int64_t i = 0; i < n; ++i) acc[i] = std::fma(x[i], w, acc[i]);
-    else for (int64_t i = 0; i < n; ++i) acc[i] = acc[i] + x[i] * w;
+    /* This file is built -ffp-contract=off: the unfused loop rounds the product, then the sum. */
+    if (g_fma.load(std::memory_order_relaxed))
+        for (int64_t i = 0; i < n; ++i) acc[i] = std::fma(x[i], w, acc[i]);
+    else
+        for (int64_t i = 0; i < n; ++i) acc[i] = acc[i] + x[i] * w;
 }
 
 void axpy_u8_i32(int32_t* acc, const uint8_t* x, int32_t k, int64_t n) {
-#ifdef RAD_SIMD_X86
-    if (kAvx2) { axpy_u8_v(acc, x, k, n); return; }
-#endif
     for (int64_t i = 0; i < n; ++i) acc[i] += (int32_t)x[i] * k;
 }
 
