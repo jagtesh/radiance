@@ -4,15 +4,23 @@ import argparse
 import base64
 import hashlib
 import io
+import ipaddress
 import json
 import os
+import shutil
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 import manager_client
+
+EXPERIMENTS = "/v1/experiments"
+TEST_STORE = EXPERIMENTS + "/test-store"
+TEST_RUN_HEADER = "X-Radiance-Experiment-Test-Run"
 
 
 def require(condition, message):
@@ -31,18 +39,29 @@ def pixel_hash(png):
     return pixel_signature(png)[1]
 
 
+class NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class Manager:
-    def __init__(self, address, key):
+    def __init__(self, address, key, test_run):
         self.address = address.rstrip("/")
+        self.test_run = test_run
+        self.opener = build_opener(ProxyHandler({}), NoRedirects())
         self.headers = {"Content-Type": "application/json"}
         if key:
             self.headers["Authorization"] = "Bearer " + key
 
     def request(self, path, data=None, *, binary=False):
-        req = Request(self.address + path, headers=self.headers,
+        headers = self.headers.copy()
+        if path == EXPERIMENTS or path.startswith(EXPERIMENTS + "/"):
+            path = TEST_STORE + path[len(EXPERIMENTS):]
+            headers[TEST_RUN_HEADER] = self.test_run
+        req = Request(self.address + path, headers=headers,
                       data=None if data is None else json.dumps(data).encode())
         try:
-            with urlopen(req, timeout=900) as response:
+            with self.opener.open(req, timeout=900) as response:
                 payload = response.read()
         except HTTPError as exc:
             raise RuntimeError(f"{req.get_method()} {path}: "
@@ -50,8 +69,24 @@ class Manager:
         return payload if binary else json.loads(payload)
 
 
+@contextmanager
+def temporary_test_store(config):
+    path = config.get("manager", "experiment-store", "runtime/manager/experiments")
+    require(path, "experiment-store is disabled in the manager configuration")
+    runs = config.resolve(path) / ".test-runs"
+    runs.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(not runs.is_symlink(), f"test store parent is a symlink: {runs}")
+    test_run = uuid.uuid4().hex
+    directory = runs / test_run
+    directory.mkdir(mode=0o700)
+    try:
+        yield test_run
+    finally:
+        shutil.rmtree(directory)
+
+
 def qualify(manager, args):
-    root = "/v1/experiments"
+    root = EXPERIMENTS
     prompt = "a red ceramic teapot on a white table"
     glass = prompt.replace("ceramic", "glass")
     settings = dict(model="krea2", stack=args.profile, seed=args.seed, size=args.size, steps=args.steps)
@@ -170,7 +205,10 @@ def qualify(manager, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manager", default="http://127.0.0.1:8000")
+    parser.add_argument("--config", type=Path, default=manager_client.ROOT / "radiance.conf",
+                        help="settings file used by the local manager")
+    parser.add_argument("--manager", default="http://127.0.0.1:8000",
+                        help="manager URL on this host's loopback interface")
     parser.add_argument("--key-file", type=Path, help="manager API key file, or set RADIANCE_API_KEY")
     parser.add_argument("--profile", default="base")
     parser.add_argument("--size", default="768x768")
@@ -179,14 +217,32 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.seed < 2**53 - 1:
         parser.error("seed must be between 0 and 2^53 - 2")
+    try:
+        url = urlsplit(args.manager)
+        loopback = ipaddress.ip_address(url.hostname or "").is_loopback
+    except ValueError:
+        loopback = False
+    if (not loopback or url.scheme not in {"http", "https"} or url.path.strip("/") or
+            url.query or url.fragment or url.username or url.password):
+        parser.error("--manager must be an HTTP(S) loopback URL, such as http://127.0.0.1:8000")
+    try:
+        config = manager_client.Conf(args.config)
+    except OSError as error:
+        parser.error(str(error))
     key = os.getenv("RADIANCE_API_KEY", "")
     if args.key_file:
         try:
-            key = manager_client.Conf(manager_client.ROOT / "radiance.conf").api_key(args.key_file)
+            key = config.api_key(args.key_file)
         except manager_client.ManagerError as error:
             parser.error(str(error))
     start = time.monotonic()
-    receipt = qualify(Manager(args.manager, key), args)
+    with temporary_test_store(config) as test_run:
+        manager = Manager(args.manager, key, test_run)
+        # A manager that predates test stores cannot serve this endpoint.
+        probe = manager.request(EXPERIMENTS)
+        require(probe.get("test_run") == test_run, "manager did not confirm the isolated test store")
+        receipt = qualify(manager, args)
+        receipt["test_run"] = test_run
     receipt["elapsed_seconds"] = round(time.monotonic() - start, 3)
     print(json.dumps(receipt, indent=2))
 

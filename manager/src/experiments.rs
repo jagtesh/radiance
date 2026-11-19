@@ -30,6 +30,8 @@ mod thumbnails;
 mod workspaces;
 
 const ROOT: &str = "/v1/experiments";
+const TEST_STORE_ROUTE: &str = "/test-store";
+const TEST_RUN_HEADER: &str = "x-radiance-experiment-test-run";
 const MAX_WORKER_REPLY: usize = 256 * 1024 * 1024;
 const MAX_SAFE_SEED: u64 = (1 << 53) - 1;
 const MANIFEST_VERSION: u32 = 1;
@@ -457,6 +459,39 @@ fn valid_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn qualification_store<'a>(
+    root: &Path,
+    headers: &'a hyper::HeaderMap,
+    peer: SocketAddr,
+) -> Result<(PathBuf, &'a str), Failure> {
+    if !server::loopback(&peer) {
+        return Err(Failure(
+            StatusCode::FORBIDDEN,
+            "permission_error",
+            "the experiment test store is loopback only".into(),
+        ));
+    }
+    let mut values = headers.get_all(TEST_RUN_HEADER).iter();
+    let id = values
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .filter(|id| valid_id(id) && values.next().is_none())
+        .ok_or_else(|| Failure::invalid("expected one 32-digit lowercase hexadecimal test run ID"))?;
+    let test_runs = root.join(".test-runs");
+    let test_run = test_runs.join(id);
+    for path in [&test_runs, &test_run] {
+        match fs::symlink_metadata(path) {
+            Ok(info) if info.is_dir() => {}
+            Ok(_) => return Err(Failure::missing("no such experiment test store")),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                return Err(Failure::missing("no such experiment test store"));
+            }
+            Err(err) => return Err(Failure::storage(err)),
+        }
+    }
+    Ok((test_run, id))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -1347,8 +1382,28 @@ pub(crate) async fn handle(
     let Some(root) = manager.cfg().path_opt("experiment-store") else {
         return Failure::missing("the experiment interface is disabled").respond(None);
     };
-    let Some(suffix) = path.strip_prefix(ROOT) else {
+    let Some(mut suffix) = path.strip_prefix(ROOT) else {
         return Failure::missing("no such experiment route").respond(None);
+    };
+    let root = if let Some(test_suffix) = suffix
+        .strip_prefix(TEST_STORE_ROUTE)
+        .filter(|tail| tail.is_empty() || tail.starts_with('/'))
+    {
+        let (test_root, id) = match qualification_store(&root, request.headers(), peer) {
+            Ok(selection) => selection,
+            Err(err) => return err.respond(None),
+        };
+        if request.method() == Method::GET && test_suffix.is_empty() {
+            return server::json_resp(StatusCode::OK, &json!({"test_run": id}));
+        }
+        suffix = test_suffix;
+        test_root
+    } else {
+        if request.headers().contains_key(TEST_RUN_HEADER) {
+            return Failure::invalid("the experiment test run header requires the test-store route")
+                .respond(None);
+        }
+        root
     };
     let tail: Vec<_> = suffix
         .strip_prefix('/')
@@ -1364,6 +1419,13 @@ pub(crate) async fn handle(
             {
                 Ok(Ok(options)) => server::json_resp(StatusCode::OK, &options),
                 Ok(Err(err)) => Failure::storage(err).respond(None),
+                Err(err) => Failure::storage(err).respond(None),
+            };
+        }
+        (&Method::GET, ["workspaces"]) => {
+            return match tokio::task::spawn_blocking(move || workspaces::list(&root)).await {
+                Ok(Ok(value)) => server::json_resp(StatusCode::OK, &value),
+                Ok(Err(err)) => err.respond(None),
                 Err(err) => Failure::storage(err).respond(None),
             };
         }
@@ -1387,6 +1449,11 @@ pub(crate) async fn handle(
         }
         (&Method::POST, []) => Command::Create,
         (&Method::POST, ["workspaces"]) => Command::Workspace(workspaces::Action::Create),
+        (&Method::POST, ["workspaces", id, "name"]) if valid_id(id) => {
+            Command::Workspace(workspaces::Action::Rename {
+                workspace: (*id).into(),
+            })
+        }
         (&Method::POST, ["workspaces", id, "trees"]) if valid_id(id) => {
             Command::Workspace(workspaces::Action::Attach {
                 workspace: (*id).into(),
@@ -1422,13 +1489,6 @@ pub(crate) async fn handle(
         return match tokio::spawn(action.run(manager, peer, root, body)).await {
             Ok(Ok(workspace)) => server::json_resp(StatusCode::OK, &workspace),
             Ok(Err(err)) => err.respond(None),
-        (&Method::GET, ["workspaces"]) => {
-            return match tokio::task::spawn_blocking(move || workspaces::list(&root)).await {
-                Ok(Ok(value)) => server::json_resp(StatusCode::OK, &value),
-                Ok(Err(err)) => err.respond(None),
-                Err(err) => Failure::storage(err).respond(None),
-            };
-        }
             Err(err) => Failure::storage(err).respond(None),
         };
     }
@@ -1449,11 +1509,6 @@ mod tests {
     use super::sibling_label;
 
     #[test]
-        (&Method::POST, ["workspaces", id, "name"]) if valid_id(id) => {
-            Command::Workspace(workspaces::Action::Rename {
-                workspace: (*id).into(),
-            })
-        }
     fn branch_sibling_labels_extend_in_creation_order() {
         assert_eq!(sibling_label(1), "a");
         assert_eq!(sibling_label(26), "z");

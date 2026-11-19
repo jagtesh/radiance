@@ -125,7 +125,7 @@ fn header<'a>(h: &'a HeaderMap, k: &str) -> Option<&'a str> {
     h.get(k).and_then(|v| v.to_str().ok())
 }
 
-fn loopback(peer: &SocketAddr) -> bool {
+pub(crate) fn loopback(peer: &SocketAddr) -> bool {
     match peer.ip() {
         std::net::IpAddr::V4(a) => a.is_loopback(),
         std::net::IpAddr::V6(a) => a.is_loopback() || a.to_ipv4_mapped().is_some_and(|x| x.is_loopback()),

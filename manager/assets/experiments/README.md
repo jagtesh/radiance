@@ -31,19 +31,22 @@
 2. In the setup card enter **a red ceramic teapot on a white table**, set the seed to **42**, and select **Create tree**. Continue to step 5. Each thumbnail is a saved checkpoint.
 3. Click the step-4 thumbnail, change *ceramic* to *glass*, and select **Fork & advance**. The glass result appears on its own row beside the saved ceramic trajectory. Hover over either step-5 image and choose **Pin for compare**, then select the other step-5 image. On a touchscreen, tap the image and then **Actions**. With a keyboard, focus an image and press Tab to reach its actions. Escape closes the tray.
 4. Select **+ New tree** in the top toolbar. Enter the glass prompt and seed 42, then select **Create tree**. This starts an independent experiment at step zero in the same workspace. **Copy settings to new tree** also starts at zero and records where you copied the settings from.
-5. Drag the background to pan, scroll or pinch to zoom, and use **Fit all** to find your roots. **Fit tree** frames the selected experiment. Use **Collapse row** on the first card of a tree or fork. Its latest step appears on top of the stack. Click anywhere on that stack to expand the row again. **Collapse all** and **Expand all** act on the entire canvas. Zooming keeps your choices. Drag a root’s move handle to rearrange the workspace. Bookmark the URL to return to your selected checkpoint.
+5. Drag the background to pan, scroll or pinch to zoom, and use **Fit all** to find your roots. **Fit tree** frames the selected experiment. Use **Collapse subtree** on the first card of a tree or fork. Its latest step appears on top of the stack, and nested branches fold away. Click the stack to expand that subtree. **Collapse all** and **Expand all** act on the entire canvas. Zooming keeps your choices. Drag a root’s move handle to rearrange the workspace. Bookmark the URL to return to your selected checkpoint.
 6. For a local intervention, hover over a checkpoint and choose **Add noise…**. Choose **Feathered rectangle** and drag over the teapot in the placement preview. Select **Preview noise** to see the field and mask, then advance or fork. On a phone, collapse the inspector to give the canvas more room.
+7. After the final denoising step, select **Refine** to save another generation. You can change the prompt or seed, or apply noise, before refining again.
 
 For one-click sign-in, append `#connect=<percent-encoded-key>` to the lab URL. Encode the key with `encodeURIComponent`. The lab removes the fragment before making API requests and keeps the key for this browser tab. Keep the sign-in link private and use the resulting tree URL when bookmarking.
 
 ## Run the GPU parity check
 
-The qualification script compares final pixels and continuation digests with uninterrupted generation, then exercises prompt edits, restarts, and noise replay. It creates real experiment trees and prints their IDs and measured timings. Run it on the Radiance host with Pillow installed.
+The qualification script compares final pixels and continuation digests with uninterrupted generation, then exercises prompt edits, restarts, and noise replay. It runs GPU inference and stores the test trees, artifacts, and idempotency records in one temporary directory under the configured `experiment-store/.test-runs`. The script removes its own directory when it exits and prints the run ID, test tree IDs, and measured timings.
 
 ```sh
 cd /opt/radiance
 python3 scripts/check-image-experiment.py --key-file runtime/manager/api-keys
 ```
+
+Run this command on the Radiance host with Pillow installed and an account that can write the experiment store. Supply `--config` if the manager uses a different `radiance.conf`. The qualification routes require a manager with test-store support and a loopback connection. For a remote Radiance host, SSH to that host and run the command there. If a process is killed before cleanup, remove only its run directory under `.test-runs` once its requests finish.
 
 ## Test the interface without a GPU
 
