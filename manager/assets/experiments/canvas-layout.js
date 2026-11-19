@@ -9,7 +9,7 @@ export const ROW_PITCH = 178;
 /** @typedef {{id: string, x: number, y: number}} Placement */
 /** @typedef {{x: number, y: number, width: number, height: number}} Rect */
 /** @typedef {{node: CanvasNode, rootId: string, treeId: string, row: number, rowId: string, parentId: string|null, children: string[], x: number, y: number}} PositionedNode */
-/** @typedef {{id: string, item: PositionedNode, first: PositionedNode, count: number, x: number}} CanvasCard */
+/** @typedef {{id: string, item: PositionedNode, first: PositionedNode, count: number, x: number, collapsed: boolean, operation?: CanvasNode}} CanvasCard */
 
 /**
  * History arrives in creation order, with parents first. Allocate each fork its
@@ -105,44 +105,31 @@ export function isForkPoint(item, byId) {
 }
 
 /**
- * Collapse only interior nodes in an uninterrupted run. Both sides of forks,
- * root nodes, leaves, and current focus/compare targets remain accessible.
+ * Map a collapsed row's revisions to its origin, using its latest completed
+ * step as the visible face. The alias map also keeps cross-row edges attached.
  * @param {Map<string, PositionedNode>} byId
  * @param {ReadonlySet<string>} collapsedRows
- * @param {Set<string>} pinned
  */
-export function displayCards(byId, collapsedRows, pinned) {
+export function displayCards(byId, collapsedRows) {
   /** @type {CanvasCard[]} */
   const cards = [];
   /** @type {Map<string, CanvasCard>} */
   const forNode = new Map();
-  /** @param {PositionedNode} item */
-  const joinable = item => {
-    const parent = item.parentId ? byId.get(item.parentId) : undefined;
-    return collapsedRows.has(item.rowId) && !item.node.pending && !item.node.failure && !item.node.incomingEdit && !pinned.has(item.node.id) && item.children.length === 1 &&
-      !isForkPoint(item, byId) &&
-      parent?.children.length === 1 && parent.row === item.row;
-  };
   for (const item of byId.values()) {
-    if (forNode.has(item.node.id)) continue;
-    const card = {id: item.node.id, first: item, item, count: 1, x: item.x};
-    cards.push(card);
-    forNode.set(item.node.id, card);
-    if (!joinable(item)) continue;
-    let next = byId.get(item.children[0]);
-    while (next && joinable(next)) {
-      forNode.set(next.node.id, card);
-      card.item = next;
+    const collapsed = collapsedRows.has(item.rowId);
+    const available = !item.node.pending && !item.node.failure;
+    let card = collapsed ? forNode.get(item.rowId) : undefined;
+    if (!card) {
+      card = {id: item.node.id, first: item, item, count: 0, x: item.x, collapsed};
+      cards.push(card);
+    }
+    if (available) {
+      card.item = item;
       card.count++;
-      next = byId.get(next.children[0]);
+    } else {
+      card.operation = item.node;
     }
-  }
-  for (const card of cards) {
-    if (!collapsedRows.has(card.item.rowId)) continue;
-    const parent = card.first.parentId ? forNode.get(card.first.parentId) : undefined;
-    if (parent && parent.item.rowId === card.item.rowId && parent !== card) {
-      card.x = parent.x + COLUMN_PITCH;
-    }
+    forNode.set(item.node.id, card);
   }
   return {cards, forNode};
 }

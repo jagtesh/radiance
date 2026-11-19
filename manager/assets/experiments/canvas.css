@@ -63,7 +63,16 @@
 .branch-cards .branch-card:hover { border-color: var(--muted); }
 .branch-cards .branch-card[aria-current="true"] { border-color: var(--accent); }
 .branch-cards .branch-card.is-comparison { box-shadow: 0 0 0 3px #85c9e7; }
-.branch-cards .branch-card.is-range, .branch-cards .branch-card.is-pending { border-style: dashed; }
+.branch-cards .branch-card.is-stack {
+  box-shadow: 3px 3px 0 var(--surface), 4px 4px 0 var(--border),
+    7px 7px 0 var(--surface), 8px 8px 0 var(--border);
+}
+
+.branch-cards .branch-card.is-stack.is-comparison {
+  box-shadow: 0 0 0 3px #85c9e7, 6px 6px 0 var(--surface), 7px 7px 0 var(--border);
+}
+
+.branch-cards .branch-card.is-pending { border-style: dashed; }
 .branch-cards .branch-card.is-failure { border-color: #ad604f; }
 .branch-cards .branch-card.is-fork .branch-card-detail { color: var(--accent); }
 
@@ -80,7 +89,7 @@
 .branch-address { font-size: 13px; font-weight: 650; }
 .branch-card-detail { color: var(--muted); font-size: 11px; }
 
-.branch-cards .branch-move {
+.branch-cards .branch-move, .branch-cards .branch-row-toggle {
   position: absolute;
   inset: 0 auto auto 0;
   width: 24px;
@@ -88,10 +97,11 @@
   display: grid;
   place-items: center;
   padding: 0;
-  cursor: move;
   font-size: 14px;
   touch-action: none;
 }
+
+.branch-cards .branch-move { cursor: move; }
 
 .branch-empty {
   position: absolute;
