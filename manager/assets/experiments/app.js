@@ -1,0 +1,537 @@
+const root = "/v1/experiments";
+const el = id => document.getElementById(id);
+const previewNames = {
+  initial_noise: "Initial noise",
+  clean_estimate: "Clean-image estimate",
+  final: "Final image",
+};
+let token = sessionStorage.getItem("radiance-experiment-token") ?? "";
+let models = [];
+let tree;
+let selected;
+let busy = false;
+let pending;
+let noiseProposal;
+let imageUrls = [];
+let renderGeneration = 0;
+
+async function api(path = "", {body, signal, blob = false} = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(root + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) {
+    if (response.status === 401 && !el("auth").open) el("auth").showModal();
+    const data = await response.json().catch(() => null);
+    const detail = typeof data?.error === "string" ? data.error : data?.error?.message ?? data?.message;
+    throw new Error(detail || `Request failed (HTTP ${response.status}).`);
+  }
+  return blob ? response.blob() : response.json();
+}
+
+function notice(id, message = "") {
+  el(id).textContent = message;
+  el(id).hidden = !message;
+}
+
+async function run(message, work) {
+  if (busy) return;
+  busy = true;
+  notice("error");
+  notice("status", message);
+  updateControls();
+  try {
+    await work();
+  } catch (error) {
+    notice("error", error.message);
+  } finally {
+    busy = false;
+    notice("status");
+    updateControls();
+  }
+}
+
+function option(value, label) {
+  return new Option(label, value);
+}
+
+function modelInfo() {
+  return models.find(model => model.id === el("model").value);
+}
+
+function modelSelect(value) {
+  const select = el("model");
+  select.replaceChildren(...models.map(model => option(model.id, model.name ?? model.id)));
+  if (value && !models.some(model => model.id === value)) select.add(option(value, value));
+  if (value) select.value = value;
+}
+
+function stackSelect(value = null) {
+  const model = modelInfo();
+  const select = el("stack");
+  select.replaceChildren(option("default", "Configured default"), option("base", "Base · no LoRA"));
+  for (const profile of model?.profiles ?? []) select.add(option("profile:" + profile.name, profile.name));
+  if (model?.adapters?.length || Array.isArray(value?.adapters)) select.add(option("custom", "Custom adapters"));
+  if (typeof value === "string" && !["default", "base"].includes(value)) {
+    const profile = "profile:" + value;
+    if (![...select.options].some(entry => entry.value === profile)) select.add(option(profile, value));
+    select.value = profile;
+  } else {
+    select.value = Array.isArray(value?.adapters) ? "custom" : value ?? "default";
+  }
+  el("adapters").replaceChildren();
+  if (Array.isArray(value?.adapters)) for (const adapter of value.adapters) addAdapter(adapter);
+  updateResolved();
+}
+
+function addAdapter(adapter) {
+  const choices = modelInfo()?.adapters ?? [];
+  const row = document.createElement("div");
+  row.className = "adapter";
+  const adapterLabel = document.createElement("label");
+  adapterLabel.textContent = "Adapter";
+  const select = document.createElement("select");
+  for (const item of choices) select.add(option(item.name, item.name));
+  if (adapter && !choices.some(item => item.name === adapter.name)) select.add(option(adapter.name, adapter.name));
+  if (adapter) select.value = adapter.name;
+  adapterLabel.append(select);
+  const weightLabel = document.createElement("label");
+  weightLabel.textContent = "Weight";
+  const weight = document.createElement("input");
+  weight.type = "number";
+  weight.step = "any";
+  weight.value = adapter?.weight ?? choices[0]?.weight ?? 1;
+  weightLabel.append(weight);
+  select.addEventListener("change", () => {
+    weight.value = choices.find(item => item.name === select.value)?.weight ?? 1;
+    updateResolved();
+  });
+  weight.addEventListener("input", updateResolved);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "quiet";
+  remove.textContent = "×";
+  remove.setAttribute("aria-label", "Remove adapter");
+  remove.addEventListener("click", () => {
+    row.remove();
+    el("add-adapter").focus();
+    updateResolved();
+  });
+  row.append(adapterLabel, weightLabel, remove);
+  el("adapters").append(row);
+  return select;
+}
+
+function readStack() {
+  const key = el("stack").value;
+  if (key !== "custom") return key.startsWith("profile:") ? key.slice(8) : key;
+  const adapters = Array.from(el("adapters").children, row => {
+    const name = row.querySelector("select").value;
+    const field = row.querySelector("input");
+    if (!name || !field.value || !Number.isFinite(field.valueAsNumber)) {
+      throw new Error("Choose an adapter and enter a valid weight for every row.");
+    }
+    return {name, weight: field.valueAsNumber};
+  });
+  if (!adapters.length) throw new Error("Add at least one adapter or select the base configuration.");
+  return {adapters};
+}
+
+function updateResolved() {
+  const model = modelInfo();
+  el("custom").hidden = el("stack").value !== "custom";
+  try {
+    const stack = readStack();
+    const previous = tree?.locked ? selected?.settings : null;
+    const adapters = previous?.adapters ??
+      (stack?.adapters ? stack.adapters :
+        stack === "base" ? [] :
+        stack === "default" ? model?.profiles?.find(profile => profile.name === model.default_profile)?.adapters :
+        model?.profiles?.find(profile => profile.name === stack)?.adapters);
+    const value = adapters?.length
+      ? adapters.map(adapter => `${adapter.name} × ${adapter.weight}`).join(" · ")
+      : adapters ? "No LoRA adapters" : "";
+    notice("resolved", [tree?.locked ? "Locked for this tree" : "", value].filter(Boolean).join(" · "));
+  } catch {
+    notice("resolved");
+  }
+  updateControls();
+}
+
+function readSeed(id) {
+  const value = el(id).value.trim();
+  const seed = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(seed)) {
+    throw new Error(`${id === "seed" ? "Seed" : "Noise seed"} must be a nonnegative integer up to ${Number.MAX_SAFE_INTEGER}.`);
+  }
+  return seed;
+}
+
+function conditioning() {
+  const prompt = el("prompt").value;
+  if (!prompt.trim()) throw new Error("Enter a prompt.");
+  return {prompt, seed: readSeed("seed")};
+}
+
+function setup() {
+  const model = el("model").value;
+  if (!model) throw new Error("Choose a generation model.");
+  return {...conditioning(), model, stack: readStack()};
+}
+
+function hasChanges() {
+  if (!selected) return false;
+  try {
+    const saved = selected.settings;
+    const edits = canEditSetup() ? setup() : conditioning();
+    return Object.entries(edits).some(([key, value]) => JSON.stringify(value) !== JSON.stringify(saved[key] ?? "default"));
+  } catch {
+    return true;
+  }
+}
+
+function canEditSetup() {
+  return !tree || (!tree.locked && selected?.id === tree.head && selected.step === 0);
+}
+
+function updateControls() {
+  const atHead = Boolean(selected && selected.id === tree.head);
+  const canAdvance = atHead && selected.step < selected.total_steps;
+  const changed = hasChanges();
+  const injecting = el("noise-enabled").checked;
+  el("setup").disabled = busy || !canEditSetup();
+  el("model").disabled = !models.length;
+  el("stack").disabled = !models.length;
+  el("inputs").disabled = busy || (Boolean(tree) && !atHead);
+  el("noise-controls").disabled = busy || !canAdvance;
+  el("noise-inspector").hidden = !canAdvance;
+  el("noise-fields").hidden = !injecting;
+  el("rectangle").hidden = el("placement").value === "whole";
+  el("create").hidden = Boolean(tree);
+  el("create").disabled = busy || !models.length;
+  el("copy-tree").disabled = busy || !selected || !models.length;
+  el("refresh").disabled = busy || !tree;
+  el("save-setup").hidden = !tree || !canEditSetup() || !changed;
+  el("continue").hidden = !canAdvance;
+  el("continue").disabled = busy || changed || injecting;
+  el("apply").hidden = !canAdvance || (!changed && !injecting);
+  el("apply").disabled = busy || (injecting && !noiseProposal);
+  el("restart").hidden = !atHead || (!tree.locked && selected.step === 0);
+  el("restart").disabled = busy;
+  for (const id of ["save-setup", "preview-noise"]) el(id).disabled = busy;
+  for (const button of el("revisions").querySelectorAll("button")) button.disabled = busy;
+}
+
+const revisionPath = () => "/" + encodeURIComponent(tree.id);
+const browserTree = () => decodeURIComponent(location.hash.slice(1));
+const headRevision = () => tree.revisions.find(revision => revision.id === tree.head);
+
+function previewLabel(revision) {
+  return previewNames[revision.preview_kind] ?? (revision.step === 0 ? "Initial noise" : "Preview");
+}
+
+function showRevision(revision) {
+  selected = revision;
+  const settings = selected.settings;
+  modelSelect(settings.model);
+  stackSelect(settings.stack ?? "default");
+  el("prompt").value = settings.prompt;
+  el("seed").value = settings.seed;
+  el("noise-seed").value = settings.seed;
+  el("noise-enabled").checked = false;
+  invalidateNoise();
+  updateResolved();
+  renderRevision().catch(error => notice("error", error.message));
+}
+
+function useTree(value) {
+  tree = value;
+  if (!headRevision()) throw new Error("The saved tree has no current revision.");
+  history.replaceState(null, "", "#" + encodeURIComponent(tree.id));
+  showRevision(headRevision());
+}
+
+function paintHistory() {
+  const list = el("revisions");
+  let trajectory = 0;
+  list.replaceChildren(...tree.revisions.map(revision => {
+    if (revision.step === 0 && revision.action !== "edit") trajectory++;
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet";
+    button.textContent = revision.action === "edit"
+      ? `Run ${trajectory} · Seed edited`
+      : `Run ${trajectory} · Step ${revision.step}`;
+    button.title = revision.action + " · " + revision.settings.prompt;
+    if (revision.id === selected.id) button.setAttribute("aria-current", "true");
+    button.addEventListener("click", () => {
+      notice("error");
+      showRevision(revision);
+      el("revisions").querySelector('[aria-current="true"]')?.focus();
+    });
+    row.append(button);
+    return row;
+  }));
+}
+
+function emptyImage(name, message) {
+  const image = el(name + "-image");
+  image.hidden = true;
+  image.removeAttribute("src");
+  el(name + "-empty").textContent = message;
+  el(name + "-empty").hidden = false;
+}
+
+async function renderRevision() {
+  const generation = ++renderGeneration;
+  for (const url of imageUrls) URL.revokeObjectURL(url);
+  imageUrls = [];
+  const previous = tree.revisions.find(revision => revision.id === selected.parent);
+  const historical = selected.id === tree.head ? "" : " · History";
+  el("progress").textContent = `Step ${selected.step} of ${selected.total_steps}${historical}`;
+  el("snapshot").hidden = false;
+  el("used-prompt").textContent = selected.settings.prompt;
+  el("used-seed").textContent = selected.settings.seed;
+  el("placement-image").hidden = true;
+  el("placement-image").removeAttribute("src");
+  el("before-label").textContent = previous ? `Previous · ${previewLabel(previous)}` : "Previous";
+  el("current-label").textContent = `Current · ${previewLabel(selected)}`;
+  emptyImage("before", previous ? "Loading preview…" : "This is the first revision.");
+  emptyImage("current", "Loading preview…");
+  paintHistory();
+  updateControls();
+  await Promise.allSettled([
+    loadImage("before", previous, generation),
+    loadImage("current", selected, generation),
+  ]);
+}
+
+async function loadImage(name, revision, generation) {
+  if (!revision) return;
+  try {
+    const url = new URL(revision.preview, location.origin);
+    if (url.origin !== location.origin || !url.pathname.startsWith(root + "/")) throw new Error("Invalid preview URL.");
+    const blob = await api(url.pathname.slice(root.length) + url.search, {blob: true});
+    if (generation !== renderGeneration) return;
+    const localUrl = URL.createObjectURL(blob);
+    imageUrls.push(localUrl);
+    const image = el(name + "-image");
+    image.src = localUrl;
+    image.alt = `${previewLabel(revision)} at step ${revision.step}`;
+    await image.decode();
+    if (generation !== renderGeneration) return;
+    image.hidden = false;
+    el(name + "-empty").hidden = true;
+    if (name === "current") {
+      el("placement-image").src = localUrl;
+      el("placement-image").hidden = false;
+    }
+  } catch (error) {
+    if (generation === renderGeneration) emptyImage(name, error.message);
+  }
+}
+
+async function loadOptions() {
+  const data = await api("/options");
+  models = data.models;
+  modelSelect(tree ? selected.settings.model : el("model").value || undefined);
+  stackSelect(selected?.settings?.stack ?? "default");
+}
+
+async function openTree() {
+  const id = browserTree();
+  if (id) useTree(await api("/" + encodeURIComponent(id)));
+}
+
+async function initialize() {
+  await Promise.all([loadOptions(), openTree()]);
+}
+
+function newTree(settings) {
+  return api("", {body: settings}).then(useTree);
+}
+
+function command(action, values) {
+  const path = revisionPath() + "/" + action;
+  const body = {expected_revision: selected.id, ...values};
+  const fingerprint = JSON.stringify({path, body});
+  if (pending?.fingerprint !== fingerprint) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const idempotencyKey = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    pending = {fingerprint, idempotencyKey};
+  }
+  return api(path, {body: {...body, idempotency_key: pending.idempotencyKey}})
+    .then(result => {
+      pending = undefined;
+      useTree(result);
+    });
+}
+
+function resetForCopy() {
+  const saved = selected.settings;
+  const draft = {
+    model: el("model").value || saved.model,
+    stack: readStack(),
+    prompt: el("prompt").value,
+    seed: el("seed").value,
+  };
+  tree = undefined;
+  selected = undefined;
+  ++renderGeneration;
+  for (const url of imageUrls) URL.revokeObjectURL(url);
+  imageUrls = [];
+  history.replaceState(null, "", location.pathname + location.search);
+  modelSelect(draft.model);
+  stackSelect(draft.stack);
+  el("prompt").value = draft.prompt;
+  el("seed").value = draft.seed;
+  el("snapshot").hidden = true;
+  el("progress").textContent = "New tree";
+  el("before-label").textContent = "Previous";
+  el("current-label").textContent = "Current";
+  emptyImage("before", "The previous revision will appear here.");
+  emptyImage("current", "Create the new tree to inspect its initial noise.");
+  const row = document.createElement("li");
+  row.id = "history-empty";
+  row.textContent = "Revisions appear as you advance or restart.";
+  el("revisions").replaceChildren(row);
+  el("noise-enabled").checked = false;
+  invalidateNoise();
+  updateResolved();
+  el("model").focus();
+}
+
+const maskDimensions = ["mask-x", "mask-y", "mask-w", "mask-h"];
+
+function invalidateNoise() {
+  noiseProposal = undefined;
+  el("noise-previews").hidden = true;
+  el("strength-value").textContent = `${el("strength").value}×`;
+  el("grain-value").textContent = `${el("grain").value} latent cells`;
+  el("feather-value").textContent = `${el("feather").value}%`;
+  const [left, top, width, height] = maskDimensions.map(id => Number(el(id).value));
+  Object.assign(el("placement-outline").style, {
+    left: `${left}%`,
+    top: `${top}%`,
+    width: `${Math.max(0, Math.min(100 - left, width))}%`,
+    height: `${Math.max(0, Math.min(100 - top, height))}%`,
+  });
+  updateControls();
+}
+
+function noiseSettings() {
+  const noise = {
+    seed: readSeed("noise-seed"),
+    strength: Number(el("strength").value),
+    grain: Number(el("grain").value),
+  };
+  if (el("placement").value === "rectangle") {
+    const [x, y, width, height] = maskDimensions.map(id => el(id).valueAsNumber);
+    if (![x, y, width, height].every(Number.isFinite) ||
+        x < 0 || y < 0 || width < 1 || height < 1 || x + width > 100 || y + height > 100) {
+      throw new Error("Place the rectangle inside the preview. Width and height must be at least 1%.");
+    }
+    noise.mask = {
+      x: x / 100,
+      y: y / 100,
+      width: width / 100,
+      height: height / 100,
+      feather: Number(el("feather").value) / 100,
+    };
+  }
+  return noise;
+}
+
+function proposeNoise() {
+  return run("Inspecting the proposed noise…", async () => {
+    const noise = noiseSettings();
+    const result = await api(revisionPath() + "/noise-preview", {
+      body: {expected_revision: selected.id, noise},
+    });
+    const field = el("noise-field");
+    const mask = el("noise-mask");
+    field.src = "data:image/png;base64," + result.preview_b64;
+    mask.src = "data:image/png;base64," + result.mask_b64;
+    await Promise.all([field.decode(), mask.decode()]);
+    el("noise-previews").hidden = false;
+    noiseProposal = noise;
+  });
+}
+
+const placement = el("placement-preview");
+let drag;
+function position(event) {
+  const bounds = placement.getBoundingClientRect();
+  return [
+    Math.round(Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * 100),
+    Math.round(Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)) * 100),
+  ];
+}
+placement.addEventListener("pointerdown", event => {
+  if (busy || event.button !== 0 || drag || el("placement-image").hidden) return;
+  placement.setPointerCapture(event.pointerId);
+  drag = {id: event.pointerId, start: position(event)};
+});
+placement.addEventListener("pointermove", event => {
+  if (drag?.id !== event.pointerId || busy) return;
+  const [startX, startY] = drag.start;
+  const [endX, endY] = position(event);
+  const left = Math.min(startX, endX, 99);
+  const top = Math.min(startY, endY, 99);
+  const values = [left, top, Math.max(1, Math.max(startX, endX) - left), Math.max(1, Math.max(startY, endY) - top)];
+  for (const [index, id] of maskDimensions.entries()) el(id).value = values[index];
+  invalidateNoise();
+});
+placement.addEventListener("lostpointercapture", () => { drag = undefined; });
+
+el("model").addEventListener("change", () => stackSelect());
+el("stack").addEventListener("change", () => {
+  if (el("stack").value === "custom" && !el("adapters").children.length) addAdapter();
+  updateResolved();
+});
+el("add-adapter").addEventListener("click", () => {
+  addAdapter().focus();
+  updateResolved();
+});
+for (const id of ["prompt", "seed"]) el(id).addEventListener("input", updateControls);
+for (const id of ["noise-enabled", "noise-seed", "strength", "grain", "placement", "feather", ...maskDimensions]) {
+  el(id).addEventListener("input", invalidateNoise);
+}
+el("randomize").addEventListener("click", () => {
+  const [high, low] = crypto.getRandomValues(new Uint32Array(2));
+  el("seed").value = (high & 0x1fffff) * 2 ** 32 + low;
+  updateControls();
+});
+el("access").addEventListener("click", () => el("auth").showModal());
+el("auth").addEventListener("close", () => { el("token").value = ""; });
+el("cancel-auth").addEventListener("click", () => el("auth").close());
+el("auth-form").addEventListener("submit", event => {
+  event.preventDefault();
+  token = el("token").value.trim();
+  if (token) sessionStorage.setItem("radiance-experiment-token", token);
+  else sessionStorage.removeItem("radiance-experiment-token");
+  el("auth").close();
+  run("Connecting…", initialize);
+});
+el("create").addEventListener("click", () => run("Creating the seed screen…", () => newTree(setup())));
+el("copy-tree").addEventListener("click", () => run("Copying settings…", resetForCopy));
+el("save-setup").addEventListener("click", () => run("Updating the seed screen…", () => command("edit", setup())));
+el("continue").addEventListener("click", () => run("Advancing one step…", () => command("advance")));
+el("apply").addEventListener("click", () => run("Applying settings and advancing one step…", () => {
+  const values = canEditSetup() ? setup() : conditioning();
+  if (el("noise-enabled").checked) values.noise = noiseProposal;
+  return command("advance", values);
+}));
+el("restart").addEventListener("click", () => run("Generating initial noise for the new run…", () => command("restart", conditioning())));
+el("refresh").addEventListener("click", () => run("Refreshing revision history…", openTree));
+el("preview-noise").addEventListener("click", proposeNoise);
+
+invalidateNoise();
+run("Loading experiment options…", initialize);
