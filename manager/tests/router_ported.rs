@@ -503,16 +503,82 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(manager.get(preview).headers["content-type"], "image/png");
     assert_eq!(manager.post(API, create.clone()).json()["head"], initial["head"]);
 
+    // The qualification route must validate its dedicated store before every read or write.
+    let test_api = format!("{API}/test-store");
+    let run_id = "0123456789abcdef0123456789abcdef";
+    let production = setup.dir.join("experiments");
+    let live_manifest = production.join(id).join("tree.json");
+    let live_snapshot = std::fs::read(&live_manifest).unwrap();
+    let run = production.join(".test-runs").join(run_id);
+    let test_request = |method: &str, path: &str, run: &str, body: &[u8]| {
+        request(manager.port, method, path, &[
+            ("Authorization", &format!("Bearer {KEY}")),
+            ("Content-Type", "application/json"),
+            ("X-Radiance-Experiment-Test-Run", run),
+        ], body)
+    };
+    let create_bytes = create.to_string();
+    let test_tree = format!("{test_api}/{id}");
+    assert_eq!(manager.get(&test_tree).status, 400);
+    assert_eq!(manager.post(&test_api, create.clone()).status, 400);
+    for (run, status) in [("../..", 400), (run_id, 404)] {
+        assert_eq!(test_request("GET", &test_tree, run, b"").status, status);
+        assert_eq!(test_request("POST", &test_api, run, create_bytes.as_bytes()).status, status);
+    }
+    assert!(!run.exists());
+    std::fs::create_dir(run.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&production, &run).unwrap();
+    assert_eq!(test_request("GET", &test_tree, run_id, b"").status, 404);
+    assert_eq!(test_request("POST", &test_api, run_id, create_bytes.as_bytes()).status, 404);
+    std::fs::remove_file(&run).unwrap();
+    std::fs::create_dir(&run).unwrap();
+    assert_eq!(test_request("GET", &test_api, run_id, b"").json()["test_run"], run_id);
+    assert_eq!(test_request("GET", &test_tree, run_id, b"").status, 404);
+    assert_eq!(test_request("POST", API, run_id, create_bytes.as_bytes()).status, 400);
+    let isolated = test_request("POST", &test_api, run_id, create_bytes.as_bytes());
+    assert_eq!(isolated.status, 200, "{}", isolated.json());
+    let isolated = isolated.json();
+    let isolated_id = isolated["id"].as_str().unwrap();
+    assert_ne!(isolated_id, id);
+    assert!(run.join(isolated_id).join("tree.json").is_file());
+    assert_eq!(manager.get(&format!("{API}/{isolated_id}")).status, 404);
+    assert_eq!(test_request("POST", &test_api, run_id, create_bytes.as_bytes()).json()["head"], isolated["head"]);
+    let artifact = isolated["revisions"][0]["preview"].as_str().unwrap().strip_prefix(API).unwrap();
+    assert_eq!(test_request("GET", &format!("{test_api}{artifact}"), run_id, b"").status, 200);
+    std::fs::remove_dir_all(&run).unwrap();
+    assert_eq!(test_request("GET", &test_api, run_id, b"").status, 404);
+    assert_eq!(std::fs::read(live_manifest).unwrap(), live_snapshot);
+
     let workspaces = format!("{API}/workspaces");
+    assert_eq!(request(manager.port, "GET", &workspaces, &[], b"").status, 401);
+    assert_eq!(manager.get(&workspaces).json()["workspaces"], json!([]));
+    let named_request = json!({"idempotency_key":"fresh-board","name":"  Studio  "});
+    let named = manager.post(&workspaces, named_request.clone()).json();
+    assert_eq!(named["name"], "Studio");
+    assert_eq!(manager.post(&workspaces, named_request).json()["id"], named["id"]);
+    assert_eq!(manager.post(&workspaces, json!({"idempotency_key":"fresh-board","name":"Other"})).status, 409);
+    assert_eq!(manager.post(&workspaces, json!({"idempotency_key":"bad-name","name":"  "})).status, 400);
     let workspace_request = json!({"idempotency_key":"canvas"});
     let workspace = manager.post(&workspaces, workspace_request.clone()).json();
     let board = format!("{workspaces}/{}", workspace["id"].as_str().unwrap());
     let entries = format!("{board}/trees");
     assert_eq!(workspace["trees"], json!([]));
+    assert!(workspace["name"].as_str().unwrap().starts_with("Workspace "));
+    let rename = format!("{board}/name");
+    let name_request = json!({"idempotency_key":"name-board","name":"Glazes"});
+    assert_eq!(manager.post(&rename, name_request.clone()).json()["name"], "Glazes");
+    assert_eq!(manager.post(&rename, name_request).json()["name"], "Glazes");
+    assert_eq!(manager.post(&rename, json!({"idempotency_key":"name-board","name":"Clays"})).status, 409);
+
     assert_eq!(request(manager.port, "GET", &board, &[], b"").status, 401);
     let attach = json!({"idempotency_key":"attach-existing","tree_id":id,"x":10,"y":20});
     assert_eq!(manager.post(&entries, attach.clone()).json()["command_tree"], id);
     assert_eq!(manager.post(&entries, attach.clone()).json()["trees"].as_array().unwrap().len(), 1);
+    assert_eq!(manager.get(&workspaces).json()["workspaces"], json!([
+        {"id":workspace["id"], "name":"Glazes", "tree_count":1},
+        {"id":named["id"], "name":"Studio", "tree_count":0},
+    ]));
+    assert_eq!(manager.get(&format!("{workspaces}/{}", named["id"].as_str().unwrap())).json()["trees"], json!([]));
     let mut conflicting_attach = attach.clone();
     conflicting_attach["x"] = json!(0);
     assert_eq!(manager.post(&entries, conflicting_attach).status, 409);
@@ -550,35 +616,15 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
             })))
         }).collect();
     manager.wait_for("concurrent workspace reservations", |_| {
-    assert_eq!(request(manager.port, "GET", &workspaces, &[], b"").status, 401);
-    assert_eq!(manager.get(&workspaces).json()["workspaces"], json!([]));
-    let named_request = json!({"idempotency_key":"fresh-board","name":"  Studio  "});
-    let named = manager.post(&workspaces, named_request.clone()).json();
-    assert_eq!(named["name"], "Studio");
-    assert_eq!(manager.post(&workspaces, named_request).json()["id"], named["id"]);
-    assert_eq!(manager.post(&workspaces, json!({"idempotency_key":"fresh-board","name":"Other"})).status, 409);
-    assert_eq!(manager.post(&workspaces, json!({"idempotency_key":"bad-name","name":"  "})).status, 400);
         let snapshot: Value = serde_json::from_slice(&std::fs::read(&board_manifest).unwrap()).unwrap();
         snapshot["pending"].as_array().is_some_and(|commands| commands.len() == 2)
     });
     let move_during_creation = manager.post(&format!("{entries}/{attached_id}/placement"),
         json!({"idempotency_key":"moved-while-creating","x":0,"y":500}));
-    assert!(workspace["name"].as_str().unwrap().starts_with("Workspace "));
-    let rename = format!("{board}/name");
-    let name_request = json!({"idempotency_key":"name-board","name":"Glazes"});
-    assert_eq!(manager.post(&rename, name_request.clone()).json()["name"], "Glazes");
-    assert_eq!(manager.post(&rename, name_request).json()["name"], "Glazes");
-    assert_eq!(manager.post(&rename, json!({"idempotency_key":"name-board","name":"Clays"})).status, 409);
-
     assert_eq!(move_during_creation.status, 200, "{}", move_during_creation.json());
     assert_eq!(move_during_creation.json()["trees"].as_array().unwrap().len(), 2);
     let conflicting = manager.post(&format!("{entries}/{attached_id}/placement"),
         json!({"idempotency_key":"create-concurrent-a","x":0,"y":600}));
-    assert_eq!(manager.get(&workspaces).json()["workspaces"], json!([
-        {"id":workspace["id"], "name":"Glazes", "tree_count":1},
-        {"id":named["id"], "name":"Studio", "tree_count":0},
-    ]));
-    assert_eq!(manager.get(&format!("{workspaces}/{}", named["id"].as_str().unwrap())).json()["trees"], json!([]));
     assert_eq!(conflicting.status, 409, "{}", conflicting.json());
     std::fs::write(setup.dir.join("experiments").join(".test-release"), "").unwrap();
     for creating in creating {
