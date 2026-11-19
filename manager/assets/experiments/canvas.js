@@ -636,7 +636,7 @@ export function createBranchCanvas(host, options) {
         for (const entry of mounted.values()) cleanCard(entry);
         mounted.clear();
       }
-      state = next;
+      state = {...next};
       if (newWorkspace) {
         restoreCollapse();
         fitPending = !restoreCamera();
