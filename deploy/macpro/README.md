@@ -10,6 +10,13 @@ The `/vae` route was the router's forward to the native Mac registry on port 819
 `native-routes.json` lists its checkpoint fingerprints. Native C++ clients
 passed small public encode and decode checks for all five listed VAEs. Encoder
 route activation and real conditioning through the public router are pending.
+Krea 2 and Kroma decode with the Wan 2.1 VAE upscale2x (`2413554b...`, a decoder-only finetune in
+the Qwen-Image VAE's 16-channel latent space; its encoder is the same) since 2026-11-19: the
+Qwen-Image VAE's decoder (`a70580f0...`) lays a fixed dot screen of about 2.5 pixels over every
+picture, the Wan 2.1 one too. The new decoder answers at twice the size (latent x 16) and the engine
+brings it to the requested size with the Lanczos resize (`krea::decoded_pixels`). To go back, put
+`a70580f0...` in the models' `*-native-adapters.json` again. Qwen Image 2.1 keeps its own 64-channel VAE.
+
 See the [VAE transport receipt](../../results/native-image-migration-20261110/public-vae-native-http.md)
 and [encoder routing receipt](../../results/native-image-migration-20261110/encoder-routing.md).
 

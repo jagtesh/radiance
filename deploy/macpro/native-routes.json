@@ -42,6 +42,13 @@
       "spatial_scale": 8,
       "expected_vae_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
     },
+    "Wan2.1_VAE_upscale2x_imageonly_real_v1.safetensors": {
+      "path": "/vae",
+      "latent_channels": 16,
+      "spatial_scale": 8,
+      "decode_spatial_scale": 16,
+      "expected_vae_sha256": "2413554bbec24215185662d009893cf4666b8e777efece2d895e03e1a6b63e06"
+    },
     "flux2-vae.safetensors": {
       "path": "/vae",
       "latent_channels": 128,

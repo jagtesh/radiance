@@ -649,6 +649,13 @@ Done (2026-11-16; hashes are after the history rewrite)
   Four new fork/exec regression tests and all 128 Rust workspace tests pass; live manager
   restarted at its original 1024 limit and Swift served a real completion. Temporary
   higher limit was only a recovery measure. Report: docs/audits/2026-11-16-worker-fd-remap.md.
+- [x] Krea2/Kroma dot-screen pattern (2026-11-19): a ~2.5 px oblique lattice in every picture, traced
+  to the Qwen-Image VAE's decoder (the Wan 2.1 one has it too; stock ComfyUI output shows it, and the
+  VAE alone puts it on pictures that never had it). Not the DiT, the engine, quantisation or LoRAs.
+  Krea2, krea2-edit, Kroma and Kroma 0.3.1 now decode with the Wan 2.1 VAE upscale2x on the Mac
+  (`2413554b...`); the engine resizes its 2x picture to the requested size (`krea::decoded_pixels`).
+  Live generate (768-2048), edit and Kroma renders checked: lattice gone, colours unchanged.
+  Open: return the 2x picture on request; 2048^2 takes ~42 s end to end (4096^2 decode + transfer).
 - [x] Optional Krea Euler → DPM++ 2M continuation, live as `krea2-dual` through MCP.
   Twelve dark-scene renders (two prompts × two seeds × three conditions) did not establish
   consistent grain reduction; ordinary Krea stays Euler. MCP split output and ordinary

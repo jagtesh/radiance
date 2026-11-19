@@ -3,6 +3,7 @@
 #include "rad_runtime.h"
 #include "rad_krea_rebalance.h"
 #include "util/simd.h"
+#include "mm/imaging.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -49,38 +50,46 @@ mm::FrameRGBA Pipeline::decode(const uint16_t* rows, int32_t height, int32_t wid
     return decoded_pixels(vae_.decode(input, cancel), height * 16, width * 16);
 }
 
+/* The decoder's pixels as an RGBA frame of pixel_height x pixel_width. A decoder with 2x upscaling
+ * built in (Wan 2.1 VAE upscale2x: latent x 16) answers at exactly twice that; its picture is brought
+ * to the requested size with the Lanczos resize, so a request's size stays what it asked for. */
 mm::FrameRGBA decoded_pixels(const provider::Tensor& pixels, int32_t pixel_height, int32_t pixel_width) {
     if (pixel_height < 1 || pixel_width < 1 || pixel_height > 2048 || pixel_width > 2048)
         throw std::invalid_argument("krea VAE: invalid pixel geometry");
-    const size_t h = pixel_height, w = pixel_width;
     const size_t element = pixels.dtype == "F32" ? 4 :
         (pixels.dtype == "BF16" || pixels.dtype == "F16" ? 2 : 0);
+    const bool twice = pixels.shape.size() == 4 && pixels.shape[1] == 2 * uint64_t(pixel_height) &&
+                       pixels.shape[2] == 2 * uint64_t(pixel_width);
+    const size_t h = size_t(pixel_height) * (twice ? 2 : 1), w = size_t(pixel_width) * (twice ? 2 : 1);
     if (!element || pixels.shape.size() != 4 || pixels.shape[0] != 1 ||
         pixels.shape[1] != h || pixels.shape[2] != w ||
         (pixels.shape[3] != 3 && pixels.shape[3] != 4) ||
         pixels.data.size() != h * w * pixels.shape[3] * element)
         throw std::runtime_error("krea VAE: invalid decoded BHWC pixels");
     mm::FrameRGBA out{int32_t(w), int32_t(h), std::vector<uint8_t>(h*w*4)};
-    if (simd::unit_to_rgba8(float_dtype(pixels.dtype), pixels.data.data(), int64_t(h * w),
-                            int(pixels.shape[3]), out.rgba.data()))
-        return out;
-    /* A nonfinite value: the scalar loop names it. */
-    for (size_t i = 0; i < h*w; ++i)
-        for (size_t c = 0; c < 4; ++c) {
-            float v = 1.0f;
-            if (c < pixels.shape[3]) {
-                const size_t off = (i * pixels.shape[3] + c) * element;
-                if (element == 4) std::memcpy(&v, pixels.data.data() + off, element);
-                else {
-                    uint16_t bits;
-                    std::memcpy(&bits, pixels.data.data() + off, element);
-                    v = pixels.dtype == "BF16" ? rad_bf16_to_f32(bits) : rad_f16_to_f32(bits);
+    if (!simd::unit_to_rgba8(float_dtype(pixels.dtype), pixels.data.data(), int64_t(h * w),
+                             int(pixels.shape[3]), out.rgba.data())) {
+        /* A nonfinite value: the scalar loop names it. */
+        for (size_t i = 0; i < h*w; ++i)
+            for (size_t c = 0; c < 4; ++c) {
+                float v = 1.0f;
+                if (c < pixels.shape[3]) {
+                    const size_t off = (i * pixels.shape[3] + c) * element;
+                    if (element == 4) std::memcpy(&v, pixels.data.data() + off, element);
+                    else {
+                        uint16_t bits;
+                        std::memcpy(&bits, pixels.data.data() + off, element);
+                        v = pixels.dtype == "BF16" ? rad_bf16_to_f32(bits) : rad_f16_to_f32(bits);
+                    }
                 }
+                if (!std::isfinite(v)) throw std::runtime_error("krea VAE: nonfinite decoded pixel");
+                out.rgba[i*4+c] = uint8_t(std::clamp(v * 255.0f, 0.0f, 255.0f));
             }
-            if (!std::isfinite(v)) throw std::runtime_error("krea VAE: nonfinite decoded pixel");
-            out.rgba[i*4+c] = uint8_t(std::clamp(v * 255.0f, 0.0f, 255.0f));
-        }
-    return out;
+    }
+    if (!twice) return out;
+    mm::FrameRGBA sized;
+    mm::resize_lanczos_rgba(out, pixel_width, pixel_height, &sized);
+    return sized;
 }
 
 std::vector<uint16_t> pack_vae_latent(const provider::Tensor& latent) {
