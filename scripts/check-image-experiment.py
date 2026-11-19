@@ -12,6 +12,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import manager_client
+
 
 def require(condition, message):
     if not condition:
@@ -132,7 +134,7 @@ def qualify(manager, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manager", default="http://127.0.0.1:8000")
-    parser.add_argument("--key-file", type=Path, help="API key file (first line), or set RADIANCE_API_KEY")
+    parser.add_argument("--key-file", type=Path, help="manager API key file, or set RADIANCE_API_KEY")
     parser.add_argument("--profile", default="base")
     parser.add_argument("--size", default="768x768")
     parser.add_argument("--steps", type=int, choices=range(2, 33), default=4, metavar="2..32")
@@ -140,7 +142,12 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.seed < 2**53 - 1:
         parser.error("seed must be between 0 and 2^53 - 2")
-    key = args.key_file.read_text().splitlines()[0].strip() if args.key_file else os.getenv("RADIANCE_API_KEY", "")
+    key = os.getenv("RADIANCE_API_KEY", "")
+    if args.key_file:
+        try:
+            key = manager_client.Conf(manager_client.ROOT / "radiance.conf").api_key(args.key_file)
+        except manager_client.ManagerError as error:
+            parser.error(str(error))
     start = time.monotonic()
     receipt = qualify(Manager(args.manager, key), args)
     receipt["elapsed_seconds"] = round(time.monotonic() - start, 3)
