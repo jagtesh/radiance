@@ -1,0 +1,115 @@
+// @ts-check
+
+export const CARD_WIDTH = 144;
+export const CARD_HEIGHT = 150;
+export const COLUMN_PITCH = 190;
+export const ROW_PITCH = 178;
+export const COLLAPSE_ZOOM = 0.52;
+
+/** @typedef {{id: string, parentId: string|null, step: number, address: string, action?: string, independent?: boolean, treeId?: string}} CanvasNode */
+/** @typedef {{id: string, x: number, y: number}} Placement */
+/** @typedef {{x: number, y: number, width: number, height: number}} Rect */
+/** @typedef {{node: CanvasNode, rootId: string, treeId: string, row: number, parentId: string|null, children: string[], x: number, y: number}} PositionedNode */
+/** @typedef {{id: string, item: PositionedNode, first: PositionedNode, count: number}} CanvasCard */
+
+/**
+ * History arrives in creation order, with parents first. Allocate each fork its
+ * own row when first encountered, so future descendants never move old cards.
+ * @param {CanvasNode[]} nodes
+ * @param {string} defaultTree
+ * @param {Placement[]} [placements]
+ */
+export function layoutNodes(nodes, defaultTree, placements = []) {
+  const byId = new Map(/** @type {[string, PositionedNode][]} */ ([]));
+  const groups = new Map(/** @type {[string, {items: PositionedNode[], rows: number, width: number} ][]} */ ([]));
+  const placementByTree = new Map(placements.map(placement => [placement.id, placement]));
+  for (const node of nodes) {
+    const treeId = node.treeId ?? defaultTree;
+    let group = groups.get(treeId);
+    if (!group) {
+      group = {items: [], rows: 0, width: 0};
+      groups.set(treeId, group);
+    }
+    const source = node.parentId ? byId.get(node.parentId) : undefined;
+    const parent = !node.independent && source?.treeId === treeId ? source : undefined;
+    const row = parent && parent.children.length === 0 ? parent.row : group.rows++;
+    const x = parent ? parent.x + Math.max(1, node.step - parent.node.step) * COLUMN_PITCH : 0;
+    const item = {
+      node, treeId, row, x, y: row * ROW_PITCH,
+      rootId: parent?.rootId ?? node.id,
+      parentId: parent?.node.id ?? null,
+      children: /** @type {string[]} */ ([]),
+    };
+    parent?.children.push(node.id);
+    group.items.push(item);
+    group.width = Math.max(group.width, x + CARD_WIDTH);
+    byId.set(node.id, item);
+  }
+
+  const trees = new Map(/** @type {[string, Rect][]} */ ([]));
+  let nextY = 0;
+  for (const [id, group] of groups) {
+    const {x, y} = placementByTree.get(id) ?? {x: 0, y: nextY};
+    const height = (group.rows - 1) * ROW_PITCH + CARD_HEIGHT;
+    trees.set(id, {x, y, width: group.width, height});
+    nextY = Math.max(nextY, y + height + 72);
+    for (const item of group.items) {
+      item.x += x;
+      item.y += y;
+    }
+  }
+  return {byId, trees, nextPlacement: {x: 0, y: nextY}};
+}
+
+/**
+ * Collapse only interior nodes in an uninterrupted run. Both sides of forks,
+ * root nodes, leaves, and current focus/compare targets remain accessible.
+ * @param {Map<string, PositionedNode>} byId
+ * @param {boolean} collapse
+ * @param {Set<string>} pinned
+ */
+export function displayCards(byId, collapse, pinned) {
+  /** @type {CanvasCard[]} */
+  const cards = [];
+  /** @type {Map<string, CanvasCard>} */
+  const forNode = new Map();
+  /** @param {PositionedNode} item */
+  const joinable = item => {
+    const parent = item.parentId ? byId.get(item.parentId) : undefined;
+    return collapse && !pinned.has(item.node.id) && item.children.length === 1 &&
+      parent?.children.length === 1 && parent.row === item.row;
+  };
+  for (const item of byId.values()) {
+    if (forNode.has(item.node.id)) continue;
+    const card = {id: item.node.id, first: item, item, count: 1};
+    cards.push(card);
+    forNode.set(item.node.id, card);
+    if (!joinable(item)) continue;
+    let next = byId.get(item.children[0]);
+    while (next && joinable(next)) {
+      forNode.set(next.node.id, card);
+      card.item = next;
+      card.count++;
+      next = byId.get(next.children[0]);
+    }
+  }
+  return {cards, forNode};
+}
+
+/** @param {Rect} a @param {Rect} b */
+export function intersects(a, b) {
+  return a.x + a.width >= b.x && a.x <= b.x + b.width &&
+    a.y + a.height >= b.y && a.y <= b.y + b.height;
+}
+
+/** @param {Iterable<Rect>} rectangles */
+export function boundsOf(rectangles) {
+  let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const rect of rectangles) {
+    x = Math.min(x, rect.x);
+    y = Math.min(y, rect.y);
+    right = Math.max(right, rect.x + rect.width);
+    bottom = Math.max(bottom, rect.y + rect.height);
+  }
+  return Number.isFinite(x) ? {x, y, width: right - x, height: bottom - y} : null;
+}
