@@ -1,4 +1,5 @@
 const root = "/v1/experiments";
+const tokenKey = "radiance-experiment-token";
 const pendingCreateKey = "radiance-experiment-create";
 const createLifetime = 24 * 60 * 60 * 1000;
 const el = id => document.getElementById(id);
@@ -7,7 +8,7 @@ const previewNames = {
   clean_estimate: "Clean-image estimate",
   final: "Final image",
 };
-let token = sessionStorage.getItem("radiance-experiment-token") ?? "";
+let token = sessionStorage.getItem(tokenKey) ?? "";
 let models = [];
 let tree;
 let selected;
@@ -19,6 +20,28 @@ let comparisonId = "";
 let noiseProposal;
 let imageUrls = [];
 let renderGeneration = 0;
+
+function setToken(value) {
+  token = value;
+  if (token) sessionStorage.setItem(tokenKey, token);
+  else sessionStorage.removeItem(tokenKey);
+}
+
+function connectFromFragment() {
+  const prefix = "#connect=";
+  if (!location.hash.startsWith(prefix)) return;
+  const encoded = location.hash.slice(prefix.length);
+  history.replaceState(history.state, "", location.pathname + location.search);
+  try {
+    const key = decodeURIComponent(encoded).trim();
+    if (!key) return;
+    // Check the same header that fetch will send so an invalid fragment cannot break sign-in.
+    new Headers({Authorization: `Bearer ${key}`});
+    setToken(key);
+  } catch {
+    // Keep the current session; a 401 will open the manual sign-in dialog.
+  }
+}
 
 async function api(path = "", {body, blob = false, signal} = {}) {
   const headers = {};
@@ -693,9 +716,7 @@ el("auth").addEventListener("close", () => { el("token").value = ""; });
 el("cancel-auth").addEventListener("click", () => el("auth").close());
 el("auth-form").addEventListener("submit", event => {
   event.preventDefault();
-  token = el("token").value.trim();
-  if (token) sessionStorage.setItem("radiance-experiment-token", token);
-  else sessionStorage.removeItem("radiance-experiment-token");
+  setToken(el("token").value.trim());
   el("auth").close();
   run("Connecting…", initialize);
 });
@@ -718,4 +739,5 @@ el("refresh").addEventListener("click", () => run("Refreshing revision history�
 el("preview-noise").addEventListener("click", proposeNoise);
 
 invalidateNoise();
+connectFromFragment();
 run("Loading experiment options…", initialize);

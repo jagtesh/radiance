@@ -33,6 +33,8 @@
 4. Select **Apply and restart** with the original prompt and seed. Continue to step 4, select **Change ceramic to glass**, then **Apply and continue**. Under **Compare with**, choose **Run 1 → Step 5** to see what changed at the same point in the baseline.
 5. To try a local intervention, open **Noise inspector**, enable **Inject Gaussian noise once**, choose **Feathered rectangle**, and drag over the teapot. Select **Preview proposal** to inspect the field and mask, then **Apply and continue**. Use **New tree from these settings** when you want to change the adapter stack.
 
+For one-click sign-in, append `#connect=<percent-encoded-key>` to the lab URL. Encode the key with `encodeURIComponent`. The lab removes the fragment before making API requests and keeps the key for this browser tab. Keep the sign-in link private and use the resulting tree URL when bookmarking.
+
 ## Run the GPU parity check
 
 The qualification script compares final pixels and continuation digests with uninterrupted generation, then exercises prompt edits, restarts, and noise replay. It creates real experiment trees and prints their IDs and measured timings. Run it on the Radiance host with Pillow installed.
