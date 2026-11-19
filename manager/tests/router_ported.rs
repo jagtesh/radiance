@@ -456,3 +456,165 @@ fn check_refuses_a_configuration_a_worker_cannot_resolve() {
     assert!(!r.status.success());
     assert!(String::from_utf8_lossy(&r.stderr).contains("max-in-flite"), "{}", String::from_utf8_lossy(&r.stderr));
 }
+
+#[test]
+fn experiment_revisions_survive_races_artifact_failures_and_restart() {
+    const API: &str = "/v1/experiments";
+    let setup = Setup::new("experiment");
+    std::fs::write(setup.dir.join("routes.toml"), "").unwrap();
+    for path in ["home/architectures", "home/kernels", "home/quantizers", "adapters"] {
+        std::fs::create_dir_all(setup.dir.join(path)).unwrap();
+    }
+    for path in ["home/architectures/krea2.so", "model.rad", "adapters/test.safetensors"] {
+        std::fs::write(setup.dir.join(path), b"fake fixture").unwrap();
+    }
+    std::fs::write(setup.dir.join("aux.json"), r#"{"default_lora_profile":"demo"}"#).unwrap();
+    let catalog = setup.dir.join("lora.conf");
+    let write_weight = |weight| std::fs::write(&catalog,
+        format!("[krea2]\nfixture = test.safetensors\n[krea2:demo]\nfixture = {weight}\n")).unwrap();
+    write_weight(1.0);
+
+    setup.write_conf(
+        "[model:krea2]\nuse = image\nmodel = model.rad\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\n",
+        "radiance-home = home\nexperiment-store = experiments\n",
+    );
+    let mut manager = setup.start();
+    assert_eq!(request(manager.port, "GET", &format!("{API}/options"), &[], b"").status, 401);
+    assert_eq!(manager.get(API).headers["location"], format!("{API}/ui"));
+    assert_eq!(manager.get(&format!("{API}/ui")).status, 200);
+    let options = manager.get(&format!("{API}/options"));
+    assert_eq!(options.status, 200, "{}", options.json());
+    assert_eq!(options.json()["models"][0]["default_profile"], "demo");
+    assert_eq!(manager.post("/upstream/krea2/admin/experiments/image", json!({})).status, 403);
+
+    let create = json!({"model":"krea2","prompt":"red ceramic teapot","seed":100,"steps":3,
+                        "idempotency_key":"create-fixture"});
+    assert_eq!(manager.post(API, json!({"model":"krea2","prompt":"no key","seed":100})).status, 400);
+    let started = manager.post(API, create.clone());
+    assert_eq!(started.status, 200, "{}", started.json());
+    let initial = started.json();
+    let id = initial["id"].as_str().unwrap();
+    let tree = format!("{API}/{id}");
+    assert_eq!(initial["revisions"][0]["settings"]["adapters"][0]["weight"], 1.0);
+    let preview = initial["revisions"][0]["preview"].as_str().unwrap();
+    assert_eq!(request(manager.port, "GET", preview, &[], b"").status, 401);
+    assert_eq!(manager.get(preview).headers["content-type"], "image/png");
+    assert_eq!(manager.post(API, create.clone()).json()["head"], initial["head"]);
+
+    let editable = manager.post(&format!("{tree}/edit"),
+        json!({"expected_revision":initial["head"],"idempotency_key":"base","stack":"base"}));
+    assert_eq!(editable.status, 200, "{}", editable.json());
+    let editable = editable.json();
+    assert_eq!(editable["revisions"][1]["settings"]["adapters"], json!([]));
+    let named = manager.post(&format!("{tree}/edit"),
+        json!({"expected_revision":editable["head"],"idempotency_key":"demo","stack":"demo"}));
+    assert_eq!(named.status, 200, "{}", named.json());
+    let named = named.json();
+    let advance_body = json!({"expected_revision":named["head"],"idempotency_key":"advance-1"});
+    let advance = format!("{tree}/advance");
+    let worker = std::thread::spawn({
+        let advance = advance.clone();
+        let advance_body = advance_body.clone();
+        let port = manager.port;
+        move || post_json(port, &advance, &advance_body)
+    });
+    manager.wait_for("first advance lock", |m| m.get(&tree).json()["locked"] == true);
+    let race = manager.post(&format!("{tree}/edit"),
+        json!({"expected_revision":named["head"],"idempotency_key":"racing-edit","stack":"base"}));
+    assert_eq!(race.status, 409, "{}", race.json());
+    let advanced = worker.join().unwrap();
+    assert_eq!(advanced.status, 200, "{}", advanced.json());
+    let step = advanced.json();
+    assert_eq!(step["revisions"][3]["step"], 1);
+    let measured = &step["revisions"][3]["measurements"];
+    assert!(measured["checkpoint_bytes"].as_u64().unwrap() > 0);
+    assert!(measured["checkpoint_read_ms"].as_f64().unwrap() > 0.0);
+    assert!(measured["artifact_save_ms"].as_f64().unwrap() > 0.0);
+    assert!(measured["worker_round_trip_ms"].as_f64().unwrap() >= 75.0);
+    assert_eq!(measured["worker_lane_ms"], 75.0);
+    assert_eq!(measured["checkpoint_write_ms"], 1.0);
+    let reference = manager.post(&format!("{tree}/reference"),
+        json!({"expected_revision":named["head"]}));
+    assert_eq!(reference.status, 200, "{}", reference.json());
+    assert_eq!(reference.json()["tensor_digests"][0], step["revisions"][3]["tensor_digest"]);
+    assert_eq!(step["revisions"][3]["settings"]["adapters"][0]["weight"], 1.0);
+    assert_eq!(manager.post(&advance, advance_body.clone()).json()["head"], step["head"]);
+    assert_eq!(manager.post(&advance, json!({"expected_revision":named["head"],
+        "idempotency_key":"advance-1","prompt":"a conflicting replay"})).status, 409);
+
+    let unavailable = manager.post(&advance, json!({"expected_revision":step["head"],
+        "idempotency_key":"bad-artifact","prompt":"fixture bad artifact"}));
+    assert_eq!(unavailable.status, 502);
+    assert_eq!(unavailable.json()["error"]["revision"], step["head"]);
+    assert_eq!(manager.get(&tree).json()["head"], step["head"]);
+    assert!(std::fs::read_dir(setup.dir.join("experiments")).unwrap()
+        .all(|entry| !entry.unwrap().file_name().to_string_lossy().starts_with(".job-")));
+    assert_eq!(manager.post("/v1/images/generations",
+        json!({"model":"krea2","prompt":"ordinary image","fake_mcp_image":true})).status, 200);
+
+    write_weight(2.0);
+    manager.stop();
+    let manager = setup.start();
+    assert_eq!(manager.get(&tree).json()["head"], step["head"]);
+    assert_eq!(manager.post(API, create).json()["id"], initial["id"]);
+    let resumed = manager.post(&advance,
+        json!({"expected_revision":step["head"],"idempotency_key":"advance-2",
+               "prompt":"red glass teapot","noise":{"seed":80,"strength":0.3,"grain":1}}));
+    assert_eq!(resumed.status, 200, "{}", resumed.json());
+    let resumed = resumed.json();
+    assert_eq!(resumed["revisions"][4]["settings"]["adapters"][0]["weight"], 1.0);
+    assert_eq!(resumed["revisions"][4]["noise"]["seed"], 80);
+    let restart = format!("{tree}/restart");
+    assert_eq!(manager.post(&restart, json!({"expected_revision":resumed["head"],
+        "idempotency_key":"bad-restart","stack":"base"})).status, 409);
+    let restarted = manager.post(&restart, json!({"expected_revision":resumed["head"],
+        "idempotency_key":"restart","seed":101}));
+    assert_eq!(restarted.status, 200, "{}", restarted.json());
+    let restarted = restarted.json();
+    assert_eq!(restarted["revisions"][5]["step"], 0);
+    assert_eq!(restarted["revisions"][5]["parent"], resumed["head"]);
+    assert_eq!(restarted["locked"], true);
+    let copied = manager.post(API, json!({"from_tree":id,"idempotency_key":"copy"}));
+    assert_eq!(copied.status, 200, "{}", copied.json());
+    assert_eq!(copied.json()["locked"], false);
+    assert_eq!(copied.json()["revisions"][0]["settings"]["adapters"][0]["weight"], 2.0);
+    let copied = copied.json();
+    let copied_path = format!("{API}/{}", copied["id"].as_str().unwrap());
+    let fail_first = manager.post(&format!("{copied_path}/advance"),
+        json!({"expected_revision":copied["head"],"idempotency_key":"failing-first",
+               "prompt":"fixture bad artifact"}));
+    assert_eq!(fail_first.status, 502);
+    let frozen = manager.get(&copied_path).json();
+    assert_eq!(frozen["locked"], true);
+    assert_eq!(frozen["head"], copied["head"]);
+    assert_eq!(manager.post(&format!("{copied_path}/edit"),
+        json!({"expected_revision":copied["head"],"idempotency_key":"late-edit","stack":"base"})).status, 409);
+    assert_eq!(manager.post(&format!("{copied_path}/advance"),
+        json!({"expected_revision":copied["head"],"idempotency_key":"first-retry"})).status, 200);
+
+    let preview = manager.post(&format!("{tree}/noise-preview"), json!({
+        "expected_revision":restarted["head"], "noise":{"seed":80,"strength":0.3,"grain":1}
+    }));
+    assert_eq!(preview.status, 200, "{}", preview.json());
+    assert_eq!(preview.json()["step"], 0);
+    assert!(preview.json()["mask_b64"].is_string());
+
+    let detached_body = json!({"expected_revision":restarted["head"],
+                              "idempotency_key":"detached"}).to_string();
+    let mut detached = TcpStream::connect(("127.0.0.1", manager.port)).unwrap();
+    write!(detached,
+        "POST {advance} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{detached_body}",
+        detached_body.len()).unwrap();
+    std::thread::sleep(Duration::from_millis(35));
+    drop(detached);
+    manager.wait_for("detached advance to commit", |m| m.get(&tree).json()["head"] != restarted["head"]);
+    let final_tree = manager.get(&tree).json();
+    let head = final_tree["head"].as_str().unwrap();
+    let checkpoint = setup.dir.join("experiments").join(id).join(head).join("checkpoint.bin");
+    std::fs::write(checkpoint, b"interrupted checkpoint").unwrap();
+    let corrupt = manager.post(&advance, json!({"expected_revision":head,"idempotency_key":"corrupt"}));
+    assert_eq!(corrupt.status, 500);
+    assert_eq!(corrupt.json()["error"]["revision"], head);
+    assert_eq!(manager.get(&tree).json()["head"], head);
+
+}

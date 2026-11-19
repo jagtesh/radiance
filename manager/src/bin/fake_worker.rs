@@ -13,6 +13,7 @@
 //! the adoption (see where they are read).
 //! FAKE_PROTOCOL in the environment overrides the protocol version it answers.
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use bytes::Bytes;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full};
 use hyper::body::{Body, Frame, Incoming};
@@ -24,6 +25,8 @@ use radiance_manager::protocol::*;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::fd::AsRawFd;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -376,6 +379,71 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                                      "source": "LayoutCache", "owner_sub": 1, "slack": 0, "weight": if weights { 3 } else { 0 },
                                      "depth": 0, "last_restore_ns": 0}],
                         "tiers": {"vram": {"self": {"resident": g}}}}))
+        }
+        ROUTE_IMAGE_EXPERIMENT => {
+            let request: Value = serde_json::from_slice(&body).unwrap_or_default();
+            let settings = &request["settings"];
+            if !xff.is_empty() || request["schema_version"] != EXPERIMENT_SCHEMA
+                || settings["model"] != st.served || !request["asset_identity"].is_string() {
+                let mut response = full(json!({"error":"invalid experiment worker request"}));
+                *response.status_mut() = hyper::StatusCode::BAD_REQUEST;
+                return response;
+            }
+            st.requests.fetch_add(1, Ordering::SeqCst);
+            let steps = settings["steps"].as_u64().unwrap_or(3);
+            let checkpoint = request["checkpoint_b64"].as_str().and_then(|value| STANDARD.decode(value).ok())
+                .and_then(|value| serde_json::from_slice::<Value>(&value).ok());
+            let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAIAAAUAAel63NgAAAAASUVORK5CYII=";
+            let mut boundary = json!({
+                "schema_version": EXPERIMENT_SCHEMA, "steps": steps, "seed": settings["seed"],
+                "preview_content_type": "image/png", "preview_b64": png,
+                "checkpoint_content_type": "application/octet-stream",
+            });
+            let step = match request["action"].as_str() {
+                Some("initial") => 0,
+                Some("reference") => {
+                    boundary["step"] = json!(steps);
+                    boundary["preview_kind"] = json!("final");
+                    boundary["tensor_digests"] = json!((1..=steps)
+                        .map(|step| format!("fnv1a64:{step:016x}")).collect::<Vec<_>>());
+                    return full(boundary);
+                }
+                Some(action) if checkpoint.as_ref().is_some_and(|checkpoint| checkpoint["asset_identity"] == request["asset_identity"]) => {
+                    let current = checkpoint.as_ref().unwrap()["step"].as_u64().unwrap();
+                    if action == "noise_preview" {
+                        boundary["step"] = json!(current);
+                        boundary["noise"] = request["noise"].clone();
+                        boundary["mask_b64"] = json!(png);
+                        return full(boundary);
+                    }
+                    tokio::time::sleep(Duration::from_millis(75)).await;
+                    current + 1
+                }
+                _ => {
+                    let mut response = full(json!({"error":"invalid test checkpoint"}));
+                    *response.status_mut() = hyper::StatusCode::BAD_REQUEST;
+                    return response;
+                }
+            };
+            boundary["step"] = json!(step);
+            boundary["tensor_digest"] = json!(format!("fnv1a64:{step:016x}"));
+            if step > 0 {
+                boundary["lane_ms"] = json!(75.0);
+            }
+            boundary["preview_kind"] = json!(if step == 0 {"initial_noise"} else if step == steps {"final"} else {"clean_estimate"});
+            let stage = std::path::Path::new(request["checkpoint_stage_path"].as_str().unwrap());
+            let mut checkpoint = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600)
+                .open(stage).unwrap();
+            if settings["prompt"] != "fixture bad artifact" {
+                write!(checkpoint, "{}", json!({
+                    "step":step, "asset_identity":request["asset_identity"], "settings":settings,
+                })).unwrap();
+            }
+            checkpoint.sync_all().unwrap();
+            std::fs::File::open(stage.parent().unwrap()).unwrap().sync_all().unwrap();
+            boundary["checkpoint_write_ms"] = json!(1.0);
+            boundary["noise"] = request["noise"].clone();
+            full(boundary)
         }
         p if p.starts_with("/admin/") => full(json!({"reached": "admin"})),
         "/v1/images/generations" | "/v1/images/edits" if serde_json::from_slice::<serde_json::Value>(&body).ok().is_some_and(|v|v["fake_mcp_image"]==true) => {
