@@ -961,15 +961,14 @@ function beginDraft(entry) {
   expandInspector(true);
   if (el("enlarged").open) el("enlarged").close();
   const source = entry && {from_tree: entry.tree.id, from_revision: entry.revision.id};
-  draft = {previous: selected?.id ?? draft?.previous, source};
+  const settings = entry?.revision.settings ?? {stack: "default", prompt: "", seed: randomSeed()};
+  draft = {previous: selected?.id ?? draft?.previous, source,
+    initialModel: settings.model || models[0]?.id || "", initialSeed: String(settings.seed)};
   tree = undefined;
   selected = undefined;
   releaseImages();
   writeWorkspaceLink();
-  const settings = entry?.revision.settings ?? {stack: "default", prompt: "", seed: randomSeed()};
   modelSelect(settings.model ?? "");
-  draft.initialModel = el("model").value;
-  draft.initialSeed = String(settings.seed);
   stackSelect(settings.stack ?? "default");
   el("prompt").value = settings.prompt;
   el("seed").value = String(settings.seed);

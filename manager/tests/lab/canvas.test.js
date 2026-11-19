@@ -131,6 +131,7 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
           canvas.update({...settings});
         },
         onFork(id) { window.interactions.push(["fork", id]); },
+        actions() { return {preview: true, compare: true, fork: true}; },
         onEnlarge(id) { window.interactions.push(["enlarge", id]); },
         onPlace(id, x, y) {
           window.interactions.push(["place", id, x, y]);
@@ -185,15 +186,31 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     await viewport.press("Home");
     await page.locator('.branch-card[aria-current=true][aria-label^="R@0 ·"]').waitFor();
     await viewport.press("c");
-    await page.getByRole("button", {name: "Fork", exact: true}).click();
+    await zoomToDetails();
+    await page.locator(".branch-card[aria-current=true]").hover();
+    await page.getByRole("button", {name: "Fork & advance", exact: true}).click();
     assert.deepEqual(await page.evaluate(() => window.interactions.slice(0, 2)), [
       ["compare", "first0"], ["fork", "first0"],
     ]);
 
-    // Move to a detailed view before exercising viewport virtualization.
+    const selectedCard = page.locator(".branch-card[aria-current=true]");
+    const tray = page.getByRole("group", {name: "Node actions"});
+    const previewAction = tray.getByRole("button", {name: "Preview", exact: true});
     await viewport.press("Home");
+    await previewAction.waitFor();
+    await selectedCard.press("Tab");
+    assert.equal(await previewAction.evaluate(button => document.activeElement === button), true);
+    await previewAction.press("Escape");
+    await tray.waitFor({state: "hidden"});
+    assert.equal(await selectedCard.evaluate(button => document.activeElement === button), true);
+    await page.getByRole("button", {name: "Actions", exact: true}).tap();
+    await previewAction.waitFor();
+    await previewAction.tap();
+    assert.deepEqual(await page.evaluate(() => window.interactions.at(-1)), ["enlarge", "first0"]);
+
     const initialZoom = await zoom.textContent();
-    await zoomToDetails();
+    await page.getByRole("button", {name: "Zoom in"}).click();
+    await afterPaint();
     assert.notEqual(await zoom.textContent(), initialZoom);
     assert.ok(await cards.count() < 20);
     await afterPaint();
