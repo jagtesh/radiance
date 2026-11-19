@@ -1422,6 +1422,13 @@ pub(crate) async fn handle(
         return match tokio::spawn(action.run(manager, peer, root, body)).await {
             Ok(Ok(workspace)) => server::json_resp(StatusCode::OK, &workspace),
             Ok(Err(err)) => err.respond(None),
+        (&Method::GET, ["workspaces"]) => {
+            return match tokio::task::spawn_blocking(move || workspaces::list(&root)).await {
+                Ok(Ok(value)) => server::json_resp(StatusCode::OK, &value),
+                Ok(Err(err)) => err.respond(None),
+                Err(err) => Failure::storage(err).respond(None),
+            };
+        }
             Err(err) => Failure::storage(err).respond(None),
         };
     }
@@ -1442,6 +1449,11 @@ mod tests {
     use super::sibling_label;
 
     #[test]
+        (&Method::POST, ["workspaces", id, "name"]) if valid_id(id) => {
+            Command::Workspace(workspaces::Action::Rename {
+                workspace: (*id).into(),
+            })
+        }
     fn branch_sibling_labels_extend_in_creation_order() {
         assert_eq!(sibling_label(1), "a");
         assert_eq!(sibling_label(26), "z");
