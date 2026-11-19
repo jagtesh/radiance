@@ -1125,7 +1125,15 @@ async fn mutate(
             .map_err(Failure::invalid)?;
     } else {
         assets::verify(&manager, &settings.assets).map_err(|reason| {
-            if advance {
+            if advance
+                && assets::resolve_rebuild(
+                    &manager,
+                    &settings.model,
+                    settings.adapters(),
+                    &settings.assets,
+                )
+                .is_ok()
+            {
                 Failure(StatusCode::CONFLICT, "experiment_pins_changed", reason)
             } else {
                 Failure::conflict(reason)
