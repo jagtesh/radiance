@@ -105,6 +105,8 @@ function addAdapter(adapter) {
   weightLabel.textContent = "Weight";
   const weight = document.createElement("input");
   weight.type = "number";
+  weight.min = "-16";
+  weight.max = "16";
   weight.step = "any";
   weight.value = adapter?.weight ?? choices[0]?.weight ?? 1;
   weightLabel.append(weight);
@@ -131,13 +133,17 @@ function addAdapter(adapter) {
 function readStack() {
   const key = el("stack").value;
   if (key !== "custom") return key.startsWith("profile:") ? key.slice(8) : key;
+  const names = new Set();
   const adapters = Array.from(el("adapters").children, row => {
     const name = row.querySelector("select").value;
     const field = row.querySelector("input");
-    if (!name || !field.value || !Number.isFinite(field.valueAsNumber)) {
-      throw new Error("Choose an adapter and enter a valid weight for every row.");
+    const weight = field.valueAsNumber;
+    if (!name || !Number.isFinite(weight) || weight === 0 || !field.checkValidity()) {
+      throw new Error("Choose an adapter and enter a nonzero weight between −16 and 16.");
     }
-    return {name, weight: field.valueAsNumber};
+    if (names.has(name)) throw new Error(`Choose each adapter once. ${name} appears more than once.`);
+    names.add(name);
+    return {name, weight};
   });
   if (!adapters.length) throw new Error("Add at least one adapter or select the base configuration.");
   return {adapters};
@@ -151,11 +157,10 @@ function updateResolved() {
     const previous = selected?.settings;
     const sameSetup = previous && previous.model === el("model").value &&
       JSON.stringify(previous.stack) === JSON.stringify(stack);
+    const profile = stack === "default" ? model?.default_profile : stack;
     const adapters = (sameSetup ? previous.adapters : null) ??
-      (stack?.adapters ? stack.adapters :
-        stack === "base" ? [] :
-        stack === "default" ? model?.profiles?.find(profile => profile.name === model.default_profile)?.adapters :
-        model?.profiles?.find(profile => profile.name === stack)?.adapters);
+      stack?.adapters ?? (profile === "base" ? [] :
+        model?.profiles?.find(entry => entry.name === profile)?.adapters);
     const value = adapters?.length
       ? adapters.map(adapter => `${adapter.name} × ${adapter.weight}`).join(" · ")
       : adapters ? "No LoRA adapters" : "";
@@ -208,6 +213,8 @@ function updateControls() {
   const changed = hasChanges();
   const injecting = el("noise-enabled").checked;
   const seedScreenEdited = canEditSetup() && changed;
+  const lockedSeedChanged = Boolean(atHead && tree.locked && selected.step === 0 &&
+    Number(el("seed").value) !== selected.settings.seed);
   el("setup").disabled = busy || !canEditSetup();
   el("model").disabled = !models.length;
   el("stack").disabled = !models.length;
@@ -225,9 +232,10 @@ function updateControls() {
   el("continue").hidden = !canAdvance || changed || injecting;
   el("continue").disabled = busy || changed || injecting;
   el("apply").hidden = !canAdvance || seedScreenEdited || (!changed && !injecting);
-  el("apply").disabled = busy || (injecting && !noiseProposal);
+  el("apply").disabled = busy || lockedSeedChanged || (injecting && !noiseProposal);
   el("restart").hidden = !atHead || (!tree.locked && selected.step === 0);
   el("restart").disabled = busy;
+  el("restart-help").hidden = !lockedSeedChanged;
   el("proposal-help").hidden = !injecting || Boolean(noiseProposal);
   for (const id of ["save-setup", "preview-noise"]) el(id).disabled = busy;
   for (const button of el("revisions").querySelectorAll("button")) button.disabled = busy;
@@ -260,6 +268,11 @@ function useTree(value) {
   if (!headRevision()) throw new Error("The saved tree has no current revision.");
   history.replaceState(null, "", "#" + encodeURIComponent(tree.id));
   showRevision(headRevision());
+}
+
+function maskDescription(mask) {
+  const pct = value => `${Math.round(value * 100)}%`;
+  return `rectangle at ${pct(mask.x)} left, ${pct(mask.y)} top, ${pct(mask.width)} wide, ${pct(mask.height)} tall, ${pct(mask.feather)} feather`;
 }
 
 function paintHistory() {
@@ -311,8 +324,8 @@ async function renderRevision() {
       `Seed ${noise.seed}`,
       `strength ${noise.strength}×`,
       `grain ${noise.grain} latent cells`,
-      noise.mask ? "feathered rectangle" : "whole image",
-      noise.algorithm,
+      noise.mask ? maskDescription(noise.mask) : "whole image",
+      noise.version,
     ];
     el("used-noise").textContent = details.filter(Boolean).join(" · ");
   }
