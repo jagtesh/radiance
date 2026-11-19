@@ -1,6 +1,6 @@
 // @ts-check
 import {
-  boundsOf, CARD_HEIGHT, CARD_WIDTH, displayCards, intersects, isForkPoint, layoutNodes,
+  boundsOf, CARD_HEIGHT, CARD_WIDTH, COLUMN_PITCH, displayCards, intersects, isForkPoint, layoutNodes,
 } from "./canvas-layout.js";
 import {subtreeRows} from "./canvas-layout.js";
 
@@ -9,7 +9,7 @@ import {subtreeRows} from "./canvas-layout.js";
 /** @typedef {import("./canvas-layout.js").Placement} Placement */
 /** @typedef {import("./canvas-layout.js").CanvasCard} CanvasCard */
 /** @typedef {{treeId: string, nodes: CanvasNode[], focusedId: string|null, comparisonId: string|null, placements?: Placement[]}} CanvasState */
-/** @typedef {{preview?: boolean, compare?: boolean, continuation?: boolean, continuationLabel?: string, fork?: boolean, copy?: boolean, noise?: boolean}} NodeActions */
+/** @typedef {{preview?: boolean, compare?: boolean, continuation?: boolean, continuationLabel?: string, fork?: boolean, forkLabel?: string, copy?: boolean, noise?: boolean}} NodeActions */
 /** @typedef {"preview"|"compare"|"continuation"|"fork"|"copy"|"noise"} NodeAction */
 /** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, onContinue?: (id: string) => void, onCopy?: (id: string) => void, onNoise?: (id: string) => void, actions?: (id: string) => NodeActions, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
 /** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, toggle: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string}} MountedCard */
@@ -61,6 +61,15 @@ export function createBranchCanvas(host, options) {
   edges.setAttribute("aria-hidden", "true");
   const cardsLayer = element("div", "branch-cards");
   world.append(edges, cardsLayer);
+  const continuationGhost = toolbarButton("+", invokeGhostContinuation);
+  continuationGhost.className = "branch-continuation-ghost";
+  continuationGhost.tabIndex = -1;
+  continuationGhost.hidden = true;
+  world.append(continuationGhost);
+  const continuationEdge = toolbarButton("+", invokeGhostContinuation);
+  continuationEdge.className = "branch-continuation-edge";
+  continuationEdge.tabIndex = -1;
+  continuationEdge.hidden = true;
   const empty = element("p", "branch-empty");
   empty.textContent = "Create a tree to start an experiment.";
   const actionsTrigger = toolbarButton("Actions", () => {
@@ -84,7 +93,7 @@ export function createBranchCanvas(host, options) {
   };
   actionButtons.copy.title = "Copy settings into a new tree draft";
   actionTray.append(...Object.values(actionButtons));
-  viewport.append(world, empty, actionsTrigger, actionTray);
+  viewport.append(world, empty, actionsTrigger, actionTray, continuationEdge);
 
   /** @type {CanvasState} */
   let state = {treeId: "", nodes: [], focusedId: null, comparisonId: null};
@@ -107,6 +116,9 @@ export function createBranchCanvas(host, options) {
   let actionAnchor = null;
   let actionTimer = 0;
   let focusTray = false;
+  const hoverInput = window.matchMedia("(any-hover: hover)");
+  const touchInput = window.matchMedia("(any-pointer: coarse)");
+  let usingTouchActions = touchInput.matches;
   /** @type {HTMLButtonElement|null} */
   let outlinedCard = null;
   /** @type {Map<string, MountedCard>} */
@@ -151,6 +163,12 @@ export function createBranchCanvas(host, options) {
   viewport.addEventListener("lostpointercapture", pointerEnd);
   actionTray.addEventListener("pointerenter", cancelActionDismissal);
   actionTray.addEventListener("pointerleave", dismissHoverActions);
+  for (const control of [continuationGhost, continuationEdge]) {
+    control.addEventListener("pointerenter", cancelActionDismissal);
+    control.addEventListener("pointerleave", event => {
+      if (!isActionControl(event.relatedTarget) && event.relatedTarget !== outlinedCard) dismissHoverActions();
+    });
+  }
   actionTray.addEventListener("focusin", cancelActionDismissal);
   actionTray.addEventListener("focusout", event => {
     if (!isActionControl(event.relatedTarget) && actionAnchor?.mode !== "hover") closeActions();
@@ -169,7 +187,8 @@ export function createBranchCanvas(host, options) {
   /** @param {EventTarget|null} target */
   function isActionControl(target) {
     return target instanceof Element &&
-      (actionTray.contains(target) || actionsTrigger.contains(target));
+      (actionTray.contains(target) || actionsTrigger.contains(target) ||
+        continuationGhost.contains(target) || continuationEdge.contains(target));
   }
 
   /** @param {string} id */
@@ -181,6 +200,7 @@ export function createBranchCanvas(host, options) {
       continuation: Boolean(options.onContinue && requested?.continuation),
       continuationLabel: requested?.continuationLabel ?? "Continue",
       fork: requested?.fork ?? !requested,
+      forkLabel: requested?.forkLabel ?? "Fork & advance",
       copy: Boolean(options.onCopy && requested?.copy),
       noise: Boolean(options.onNoise && requested?.noise),
     };
@@ -239,6 +259,18 @@ export function createBranchCanvas(host, options) {
     handler?.(id);
   }
 
+  function invokeGhostContinuation() {
+    const id = actionAnchor?.id;
+    const source = id && actionRect(id);
+    if (!id || !source || !capabilities(id).continuation) return;
+    const nextRight = source.x + COLUMN_PITCH * scale + source.width;
+    if (nextRight > viewport.clientWidth - 8) {
+      offset.x -= nextRight - viewport.clientWidth + 8;
+      cameraVersion++;
+    }
+    invokeAction("continuation");
+  }
+
   /** @param {string} id */
   function actionCard(id) {
     const card = display.forNode.get(id);
@@ -274,7 +306,8 @@ export function createBranchCanvas(host, options) {
     const available = id && rect ? capabilities(id) : null;
     actionTray.hidden = !available || !Object.values(available).includes(true);
     const selection = actionRect(state.focusedId);
-    actionsTrigger.hidden = !actionTray.hidden || !selection || !state.focusedId ||
+    actionsTrigger.hidden = (hoverInput.matches && !usingTouchActions) ||
+      !actionTray.hidden || !selection || !state.focusedId ||
       !Object.values(capabilities(state.focusedId)).includes(true);
     actionsTrigger.setAttribute("aria-expanded", String(!actionTray.hidden && actionAnchor?.mode === "explicit"));
     if (selection && !actionsTrigger.hidden) {
@@ -286,6 +319,23 @@ export function createBranchCanvas(host, options) {
       outlinedCard = nextOutline;
       outlinedCard?.classList.add("has-actions");
     }
+    const source = id && display.forNode.get(id);
+    continuationGhost.hidden = !(actionAnchor?.mode === "hover" && available?.continuation && source);
+    continuationEdge.hidden = true;
+    if (!continuationGhost.hidden && source && available && rect) {
+      const {x, y} = cardRect(source);
+      continuationGhost.style.transform = `translate(${x + COLUMN_PITCH}px, ${y}px)`;
+      continuationGhost.style.setProperty("--branch-continuation-gap", `${COLUMN_PITCH - CARD_WIDTH}px`);
+      continuationGhost.setAttribute("aria-label", available.continuationLabel);
+      continuationGhost.title = available.continuationLabel;
+      if (rect.x + COLUMN_PITCH * scale + rect.width > viewport.clientWidth - 8) {
+        continuationEdge.hidden = false;
+        continuationEdge.setAttribute("aria-label", available.continuationLabel);
+        continuationEdge.title = available.continuationLabel;
+        positionActionControl(continuationEdge, rect.x + rect.width - continuationEdge.offsetWidth / 2,
+          rect.y + (rect.height - continuationEdge.offsetHeight) / 2);
+      }
+    }
     if (!rect || !available || actionTray.hidden) return;
     outlinedCard?.style.setProperty("--branch-action-ring", `${Math.max(2, 1.5 / scale)}px`);
     for (const key of /** @type {NodeAction[]} */ (Object.keys(actionButtons))) {
@@ -296,6 +346,7 @@ export function createBranchCanvas(host, options) {
     if (actionButtons.continuation.textContent !== available.continuationLabel) {
       actionButtons.continuation.textContent = available.continuationLabel;
     }
+    if (actionButtons.fork.textContent !== available.forkLabel) actionButtons.fork.textContent = available.forkLabel;
     const bottom = rect.y + rect.height;
     const roomBelow = viewport.clientHeight - bottom - 4;
     const roomAbove = rect.y - 4;
@@ -589,7 +640,12 @@ export function createBranchCanvas(host, options) {
       button.type = "button";
       button.dataset.nodeId = node.id;
       button.addEventListener("pointerenter", event => {
-        if (event.pointerType === "touch" || pointers.size || display.forNode.get(card.id)?.collapsed) return;
+        if (event.pointerType === "touch" || pointers.size) return;
+        usingTouchActions = false;
+        if (display.forNode.get(card.id)?.collapsed) {
+          scheduleRender();
+          return;
+        }
         openActions(node.id, "hover");
       });
       button.addEventListener("pointerleave", event => {
@@ -818,6 +874,11 @@ export function createBranchCanvas(host, options) {
     if (event.button !== 0 && event.button !== 1) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (event.pointerType === "touch") {
+      usingTouchActions = true;
+      if (actionAnchor?.mode === "hover") closeActions();
+      scheduleRender();
+    }
     if (isActionControl(target)) {
       suppressClick = false;
       return;
