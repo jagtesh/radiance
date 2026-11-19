@@ -80,6 +80,60 @@
 .branch-cards .branch-card.is-failure { border-color: #ad604f; }
 .branch-cards .branch-card.is-fork .branch-card-detail { color: var(--accent); }
 
+.branch-world .branch-continuation-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 144px;
+  height: 150px;
+  padding: 0;
+  border: 2px dashed var(--muted);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: 500 32px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.branch-world .branch-continuation-ghost::before {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: calc(var(--branch-continuation-gap) + 2px);
+  height: 28px;
+  transform: translateY(-50%);
+  background: linear-gradient(var(--muted), var(--muted)) center / 100% 1px no-repeat;
+  content: "";
+}
+
+.branch-world .branch-continuation-ghost:hover,
+.branch-world .branch-continuation-ghost:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.branch-viewport .branch-continuation-edge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font: 500 20px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.branch-viewport .branch-continuation-edge:hover,
+.branch-viewport .branch-continuation-edge:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .branch-thumbnail {
   display: block;
   width: 100%;
