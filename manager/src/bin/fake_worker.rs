@@ -404,7 +404,23 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                 "checkpoint_content_type": "application/octet-stream",
             });
             let step = match request["action"].as_str() {
-                Some("initial") => 0,
+                Some("initial") => {
+                    if settings["prompt"] == "fixture wait for release" {
+                        let stage = std::path::Path::new(request["checkpoint_stage_path"].as_str().unwrap());
+                        let release = stage.parent().unwrap().parent().unwrap().join(".test-release");
+                        let ready = tokio::time::timeout(Duration::from_secs(5), async {
+                            while !release.exists() {
+                                tokio::time::sleep(Duration::from_millis(10)).await;
+                            }
+                        }).await;
+                        if ready.is_err() {
+                            let mut response = full(json!({"error":"fixture creation timed out"}));
+                            *response.status_mut() = hyper::StatusCode::SERVICE_UNAVAILABLE;
+                            return response;
+                        }
+                    }
+                    0
+                }
                 Some("reference") => {
                     boundary["step"] = json!(steps);
                     boundary["preview_kind"] = json!("final");
