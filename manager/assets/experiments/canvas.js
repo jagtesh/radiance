@@ -81,6 +81,7 @@ export function createBranchCanvas(host, options) {
     copy: toolbarButton("Copy settings", () => invokeAction("copy")),
     noise: toolbarButton("Add noise…", () => invokeAction("noise")),
   };
+  actionButtons.copy.title = "Copy settings into a new tree draft";
   actionTray.append(...Object.values(actionButtons));
   viewport.append(world, empty, actionsTrigger, actionTray);
 
@@ -105,6 +106,8 @@ export function createBranchCanvas(host, options) {
   let actionAnchor = null;
   let actionTimer = 0;
   let focusTray = false;
+  /** @type {HTMLButtonElement|null} */
+  let outlinedCard = null;
   /** @type {Map<string, MountedCard>} */
   const mounted = new Map();
   /** @type {Map<number, Point>} */
@@ -230,8 +233,20 @@ export function createBranchCanvas(host, options) {
       preview: options.onEnlarge, continuation: options.onContinue, fork: options.onFork,
       copy: options.onCopy, noise: options.onNoise,
     }[key];
+    if (actionTray.contains(document.activeElement)) focusActionAnchor(id);
     closeActions();
     handler?.(id);
+  }
+
+  /** @param {string} id */
+  function actionCard(id) {
+    const card = display.forNode.get(id);
+    return card ? mounted.get(card.id)?.button : undefined;
+  }
+
+  /** @param {string} id */
+  function focusActionAnchor(id) {
+    (actionCard(id) ?? viewport).focus({preventScroll: true});
   }
 
   /** @param {string|null} id */
@@ -264,7 +279,14 @@ export function createBranchCanvas(host, options) {
     if (selection && !actionsTrigger.hidden) {
       positionActionControl(actionsTrigger, selection.x + selection.width - actionsTrigger.offsetWidth, selection.y + selection.height);
     }
+    const nextOutline = id && !actionTray.hidden ? actionCard(id) ?? null : null;
+    if (outlinedCard !== nextOutline) {
+      outlinedCard?.classList.remove("has-actions");
+      outlinedCard = nextOutline;
+      outlinedCard?.classList.add("has-actions");
+    }
     if (!rect || !available || actionTray.hidden) return;
+    outlinedCard?.style.setProperty("--branch-action-ring", `${Math.max(2, 1.5 / scale)}px`);
     for (const key of /** @type {NodeAction[]} */ (Object.keys(actionButtons))) {
       actionButtons[key].hidden = !available[key];
     }
@@ -273,10 +295,22 @@ export function createBranchCanvas(host, options) {
     if (actionButtons.continuation.textContent !== available.continuationLabel) {
       actionButtons.continuation.textContent = available.continuationLabel;
     }
-    const belowThumbnail = rect.y + 100 * scale;
-    const y = belowThumbnail + actionTray.offsetHeight <= viewport.clientHeight ?
-      belowThumbnail : rect.y - actionTray.offsetHeight;
-    positionActionControl(actionTray, rect.x, y);
+    const bottom = rect.y + rect.height;
+    const roomBelow = viewport.clientHeight - bottom - 4;
+    const roomAbove = rect.y - 4;
+    actionTray.style.maxHeight = "";
+    const preferBelow = actionTray.offsetHeight <= roomBelow || roomBelow >= roomAbove;
+    const roomVertical = preferBelow ? roomBelow : roomAbove;
+    const roomRight = viewport.clientWidth - (rect.x + rect.width) - 4;
+    const roomLeft = rect.x - 4;
+    if (actionTray.offsetHeight > roomVertical && Math.max(roomRight, roomLeft) >= actionTray.offsetWidth) {
+      const x = roomRight >= roomLeft ? rect.x + rect.width : rect.x - actionTray.offsetWidth;
+      positionActionControl(actionTray, x, rect.y);
+    } else {
+      if (roomVertical >= 48) actionTray.style.maxHeight = `${roomVertical}px`;
+      const y = preferBelow ? bottom : rect.y - actionTray.offsetHeight;
+      positionActionControl(actionTray, rect.x, y);
+    }
     if (focusTray) {
       focusTray = false;
       Object.values(actionButtons).find(button => !button.hidden)?.focus({preventScroll: true});
@@ -691,9 +725,7 @@ export function createBranchCanvas(host, options) {
       const inTray = isActionControl(target);
       closeActions();
       if (inTray) {
-        const card = display.forNode.get(id);
-        const button = card ? mounted.get(card.id)?.button : undefined;
-        (button ?? viewport).focus({preventScroll: true});
+        focusActionAnchor(id);
         closeActions();
       }
       event.preventDefault();
@@ -802,11 +834,13 @@ export function createBranchCanvas(host, options) {
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
     pointers.set(event.pointerId, point);
     if (other) {
+      closeActions();
       for (const id of pointers.keys()) viewport.setPointerCapture(id);
       suppressClick = true;
       zoomAt(scale * distance(point, other) / Math.max(1, distance(previous, other)),
         midpoint(previous, other), midpoint(point, other));
     } else if (dragStart && (suppressClick || distance(point, dragStart) > 5)) {
+      closeActions();
       viewport.setPointerCapture(event.pointerId);
       const origin = suppressClick ? previous : dragStart;
       suppressClick = true;
