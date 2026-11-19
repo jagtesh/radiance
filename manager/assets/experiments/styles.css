@@ -145,7 +145,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0,1f
 .workspace:has(#create:not([hidden])) .review { display: none; }
 .workspace .snapshot { gap: .45rem; }
 .workspace .revision-actions { margin-top: .6rem; }
-.workspace .actions { position: sticky; bottom: 0; background: var(--panel); padding-block: .45rem; }
+.workspace .actions { padding-block: .45rem; }
 #toggle-inspector { display: none; }
 @media (max-width: 700px) {
   .app-title { gap: .45rem; } .app-title h1 { font-size: .85rem; border: 0; padding: 0; }
@@ -157,4 +157,26 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0,1f
   #toggle-inspector { display: flex; position: sticky; top: 0; z-index: 2; align-items: center; justify-content: space-between; width: 100%; border: 0; background: var(--panel); color: var(--text); padding: .55rem 1rem; font-weight: 650; }
   .workspace:has(#toggle-inspector[aria-expanded="false"]) > :is(aside,section) { display: none; }
   .branch-panel > .panel-heading { padding: .2rem .6rem; }
+}
+
+/* The initial setup floats on the empty drawing surface. Subsequent drafts use the inspector. */
+main:has(#create:not([hidden])):has(#cancel-draft[hidden]) { position: relative; grid-template-columns: minmax(0,1fr); }
+main:has(#create:not([hidden])):has(#cancel-draft[hidden]) .workspace {
+  position: absolute; z-index: 3; grid-area: auto; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  width: min(23rem,calc(100% - 2rem)); max-height: calc(100% - 6.5rem);
+  border: 1px solid var(--border); border-radius: .9rem; box-shadow: 0 .8rem 3rem #0005;
+}
+main:has(#create:not([hidden])):has(#cancel-draft[hidden]) #toggle-inspector { display: none; }
+main:has(#create:not([hidden])):has(#cancel-draft[hidden]) .settings { border: 0; }
+.branch-toolbar button, .branch-move {
+  border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  border-radius: .4rem; padding: .3rem .55rem;
+}
+.branch-toolbar button:hover:not(:disabled), .branch-move:hover { background: #30353b; }
+@media (max-width: 700px) {
+  .topbar .toolbar { flex-wrap: nowrap; flex-shrink: 0; }
+  .app-title h1 { max-width: 9rem; }
+  #branch-canvas .branch-toolbar { gap: .18rem; left: .35rem; bottom: .35rem; max-width: calc(100% - .7rem); }
+  .branch-toolbar button { padding-inline: .32rem; }
+  .branch-toolbar .branch-zoom { min-width: 2.25rem; }
 }
