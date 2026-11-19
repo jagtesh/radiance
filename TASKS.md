@@ -481,13 +481,11 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- [ ] GPU upscalers (2026-11-19): built and tested, not yet live. ABI 39 upscale generator +
-  gen::UpscaleDriver (2702a010); arch/esrgan GPU plugin, Checkpoint::open_esrgan, esrgan-bf16 recipe
-  (3cfd8ecb); libr4d/libref leaky_relu + scale_add (da68e931). models/esrgan/{4x-esrgan,
-  realesrgan-x4plus,4x-ultrasharp}.rad converted (sources under /code/ComfyUI/models/upscale_models).
-  ~390 MiB VRAM a model; 512 -> 2048 in 1.3 s (CPU 36 s); 53 dB vs the CPU path, alpha identical.
-  Left: [model:]/[manager:] sections + reload (waiting on the user's go-ahead); the user compares the
-  three per workload. The host CPU caps all-core AVX2 at ~0.75 GHz (cause to read on the PVE host).
+- [x] GPU upscalers (2026-11-19), live since 17:50: esrgan-4x, realesrgan-x4plus, ultrasharp-4x on
+  /v1/images/edits (one picture up to 1 MP, 4x out; 512 -> 2048 in 1.34 s warm, ~400 MiB VRAM each).
+  Commits da68e931, 2702a010, 3cfd8ecb, 92261df7. Going live needed a manager restart: the running
+  manager predated `routes` in [manager] and refused reloads since 03:25. The user compares the three
+  per workload. Open: the host CPU caps all-core AVX2 at ~0.75 GHz (cause to read on the PVE host).
 - [ ] Krea2 LoRA stack switch, what is left after SIMD (2026-11-18): a switch is 1.9-2.1 s
   (default) / 3.3 s (+Realism), was 6.8 / 8.2 s. Remaining: compose 0.65 s, pack 0.33 s, encode +
   upload 0.95-1.1 s (pageable copies of 2.9 GiB), Realism's W2 MXFP4 encode 1.3 s. Candidates:
