@@ -1121,6 +1121,147 @@ AVX_KERNEL(im2col_nhwc) {
     return RAD_OK;
 }
 
+/* ------------------------------------------------------------------ conv2d_nhwc, direct 3 x 3 */
+/* The f32 3 x 3, stride 1, `same` form (up 1 or 2): ESRGAN's ~350 layers and the host decoders'.
+ * The GEMM path below re-reads a 9x im2col copy of the image and its narrow-layer form (cout < 48,
+ * ESRGAN's 32-channel dense-block convolutions) puts the 32 channels on the GEMM's long axis; on
+ * an AVX2 part it holds 150-250 GFLOP/s. This path keeps NP output pixels by NV vectors of output
+ * channels in registers (6 x 2 = 12 accumulators of 16) and streams the weight, re-laid once per
+ * launch as [cout / CB][tap][cin][CB] with CB = NV * VF_N, against broadcasts of the input.
+ *
+ * A task is one output row and one channel block. It first copies the three input rows its taps
+ * read into a zero-padded strip, upsampled when `up` is 2, so every pixel of the strip is cin
+ * floats at a uniform stride and the borders need no branches; that copy is 3 cin floats a pixel
+ * against 9 cin CB multiply-adds. Tasks are taken dynamically: a hybrid part's performance and
+ * efficiency cores finish static shares at different times. The sum runs tap-major, then over
+ * cin, into one f32 accumulator per output that starts at the bias; libref adds the bias last, so
+ * the results agree to f32 rounding, not bit for bit. y may be a column slice of a wider image
+ * (its own row pitch). */
+#if AVX_LEVEL == 1 || AVX_LEVEL == 2
+namespace {
+template <int NP, int NV>
+inline void conv3_block(const float* const rows[3], int64_t cin, const float* wp, const float* bias,
+                        float* y, int64_t cout) {
+    vf acc[NP][NV];
+    #pragma GCC unroll 16
+    for (int p = 0; p < NP; ++p)
+        #pragma GCC unroll 4
+        for (int v = 0; v < NV; ++v) acc[p][v] = vf_loadu(bias + v * VF_N);
+    constexpr int CB = NV * VF_N;
+    for (int kh = 0; kh < 3; ++kh)
+        for (int kw = 0; kw < 3; ++kw) {
+            const float* s = rows[kh] + kw * cin;
+            const float* w = wp + (kh * 3 + kw) * cin * CB;
+            for (int64_t ci = 0; ci < cin; ++ci, w += CB) {
+                vf wv[NV];
+                #pragma GCC unroll 4
+                for (int v = 0; v < NV; ++v) wv[v] = vf_loadu(w + v * VF_N);
+                #pragma GCC unroll 16
+                for (int p = 0; p < NP; ++p) {
+                    const vf b = vf_set1(s[p * cin + ci]);
+                    #pragma GCC unroll 4
+                    for (int v = 0; v < NV; ++v) acc[p][v] = vf_fma(b, wv[v], acc[p][v]);
+                }
+            }
+        }
+    #pragma GCC unroll 16
+    for (int p = 0; p < NP; ++p)
+        #pragma GCC unroll 4
+        for (int v = 0; v < NV; ++v) vf_storeu(y + p * cout + v * VF_N, acc[p][v]);
+}
+
+template <int NV>
+void conv3_row(const float* const rows[3], int64_t Wo, int64_t cin, const float* wp,
+               const float* bias, float* y, int64_t cout) {
+    constexpr int NP = 6;
+    int64_t ox = 0;
+    for (; ox + NP <= Wo; ox += NP) {
+        const float* r[3] = { rows[0] + ox * cin, rows[1] + ox * cin, rows[2] + ox * cin };
+        conv3_block<NP, NV>(r, cin, wp, bias, y + ox * cout, cout);
+    }
+    const float* r[3] = { rows[0] + ox * cin, rows[1] + ox * cin, rows[2] + ox * cin };
+    switch (Wo - ox) {
+        case 5: conv3_block<5, NV>(r, cin, wp, bias, y + ox * cout, cout); break;
+        case 4: conv3_block<4, NV>(r, cin, wp, bias, y + ox * cout, cout); break;
+        case 3: conv3_block<3, NV>(r, cin, wp, bias, y + ox * cout, cout); break;
+        case 2: conv3_block<2, NV>(r, cin, wp, bias, y + ox * cout, cout); break;
+        case 1: conv3_block<1, NV>(r, cin, wp, bias, y + ox * cout, cout); break;
+        default: break;
+    }
+}
+
+/* Returns 1 when it does not apply, so the caller takes the general path. */
+int conv3_direct(const RadTensor* X, const RadTensor* W, const RadTensor* B, const RadTensor* Y,
+                 int64_t cin, int64_t cout, int64_t up, int64_t Hin, int64_t Win, int64_t Ho,
+                 int64_t Wo) {
+    if (X->dtype != RAD_F32 || Y->dtype != RAD_F32) return 1;
+    if (laststride(X) != 1 || laststride(Y) != 1) return 1;
+    const int nv = cout % (2 * VF_N) == 0 ? 2 : cout % VF_N == 0 ? 1 : 0;
+    if (!nv) return 1;
+    const int64_t CB = nv * VF_N, nblk = cout / CB, Wv = Win * up;
+    const int64_t xr = X->stride[0], yr = Y->stride[0];
+    static thread_local std::vector<float> wbuf, bbuf;
+    wbuf.resize((size_t)(cout * 9 * cin) + 16);
+    bbuf.resize((size_t)cout + 16);
+    float* wp = wbuf.data();
+    for (int64_t co = 0; co < cout; ++co) bbuf[(size_t)co] = ldt(B, co);
+    AVX_PARALLEL_FOR_IF(cout * cin * 9 >= AVX_PAR_MIN)
+    for (int64_t co = 0; co < cout; ++co) {
+        const int64_t blk = co / CB, lane = co % CB;
+        for (int64_t ci = 0; ci < cin; ++ci)
+            for (int64_t t = 0; t < 9; ++t)
+                wp[((blk * 9 + t) * cin + ci) * CB + lane] =
+                    ld_elem(W->data, W->dtype, (co * cin + ci) * 9 + t);
+    }
+    const float* bias = bbuf.data();
+    const float* xd = (const float*)X->data;
+    float* yd = (float*)Y->data;
+    /* A strip row is the Wv + 2 padded pixels a tap row reads. A task is a band of R output rows
+     * and every channel block: its R + 2 strip rows are copied once and stay in L2 (about 1 MiB)
+     * while each block's weight streams over them. A strip per row and block made every input row
+     * cross the memory bus six times, and eight cores ran slower than four. */
+    const int64_t srow = (Wv + 2) * cin;
+    const int64_t R = std::max<int64_t>(1, std::min<int64_t>(Ho, ((int64_t)1 << 18) / srow - 2));
+    const int64_t bands = (Ho + R - 1) / R;
+    AVX_PRAGMA(omp parallel for schedule(dynamic, 1)
+               if(Ho * Wo * cout * cin * 9 >= ((int64_t)1 << 20) || avx_par_forced())
+               num_threads(avx_team_size()))
+    for (int64_t band = 0; band < bands; ++band) {
+        const int64_t oy0 = band * R, nr = std::min(R, Ho - oy0);
+        static thread_local std::vector<float> strip;
+        if (strip.size() < (size_t)((nr + 2) * srow)) strip.resize((size_t)((nr + 2) * srow));
+        for (int64_t r = 0; r < nr + 2; ++r) {
+            float* s = strip.data() + r * srow;
+            const int64_t iy = oy0 + r - 1;
+            if (iy < 0 || iy >= Hin * up) { std::fill(s, s + srow, 0.0f); continue; }
+            const float* src = xd + (iy / up) * xr;
+            std::fill(s, s + cin, 0.0f);
+            std::fill(s + (Wv + 1) * cin, s + srow, 0.0f);
+            if (up == 1) {
+                std::memcpy(s + cin, src, (size_t)(Win * cin) * sizeof(float));
+            } else {
+                for (int64_t ix = 0; ix < Win; ++ix)
+                    for (int64_t u = 0; u < up; ++u)
+                        std::memcpy(s + (1 + ix * up + u) * cin, src + ix * cin,
+                                    (size_t)cin * sizeof(float));
+            }
+        }
+        for (int64_t blk = 0; blk < nblk; ++blk) {
+            const float* w = wp + blk * 9 * cin * CB;
+            for (int64_t r = 0; r < nr; ++r) {
+                const float* rows[3] = { strip.data() + r * srow, strip.data() + (r + 1) * srow,
+                                         strip.data() + (r + 2) * srow };
+                float* y = yd + (oy0 + r) * yr + blk * CB;
+                if (nv == 2) conv3_row<2>(rows, Wo, cin, w, bias + blk * CB, y, cout);
+                else         conv3_row<1>(rows, Wo, cin, w, bias + blk * CB, y, cout);
+            }
+        }
+    }
+    return RAD_OK;
+}
+}  /* namespace */
+#endif
+
 /* ------------------------------------------------------------------ conv2d_nhwc */
 /* An image convolution as GEMMs over patch rows. x [Hin, Win * cin] and y [Ho, Wo * cout] are
  * images whose sizes come from the operands, rows at their own pitch and channels contiguous, as
@@ -1158,6 +1299,12 @@ AVX_KERNEL(conv2d_nhwc) {
     if ((Hv + pt + pb - k) / stride + 1 != Ho || (Wv + pl + pr - k) / stride + 1 != Wo)
         return RAD_E_SHAPE;
     if (numel(W) < cout * cin * k * k || numel(B) < cout) return RAD_E_SHAPE;
+#if AVX_LEVEL == 1 || AVX_LEVEL == 2
+    if (k == 3 && stride == 1 && (up == 1 || up == 2) && pad && !std::strcmp(pad, "same")) {
+        const int st = conv3_direct(X, W, B, Y, cin, cout, up, Hin, Win, Ho, Wo);
+        if (st != 1) return st;
+    }
+#endif
     const int64_t xr = X->stride[0], yr = Y->stride[0];
     const int64_t KK = k * k * cin;
     const bool xb = X->dtype == RAD_BF16;

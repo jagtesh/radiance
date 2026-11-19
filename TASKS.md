@@ -481,6 +481,10 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
+- [ ] ESRGAN upscaler on the GPU (2026-11-19): user chose the GPU, VRAM kept small (weights ~33 MB bf16,
+  tiled activations a few hundred MB). The host path stays; libavx conv2d_nhwc's direct f32 3x3 path made its
+  convs 2x (256^2: 14.6 -> 8.6 s). The host CPU caps all-core AVX2 at ~0.75 GHz (read the cause on the PVE host).
+  Next: map the image-engine generator interface, then a GPU RRDB generator and a [model:...] section.
 - [ ] Krea2 LoRA stack switch, what is left after SIMD (2026-11-18): a switch is 1.9-2.1 s
   (default) / 3.3 s (+Realism), was 6.8 / 8.2 s. Remaining: compose 0.65 s, pack 0.33 s, encode +
   upload 0.95-1.1 s (pageable copies of 2.9 GiB), Realism's W2 MXFP4 encode 1.3 s. Candidates:
