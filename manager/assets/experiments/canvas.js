@@ -8,11 +8,11 @@ import {
 /** @typedef {import("./canvas-layout.js").Placement} Placement */
 /** @typedef {import("./canvas-layout.js").CanvasCard} CanvasCard */
 /** @typedef {{treeId: string, nodes: CanvasNode[], focusedId: string|null, comparisonId: string|null, placements?: Placement[]}} CanvasState */
-/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
+/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
 /** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string}} MountedCard */
 /** @typedef {{x: number, y: number}} Point */
 
-const minimumZoom = 0.015;
+const minimumZoom = 0.001;
 const maximumZoom = 2;
 const svgNamespace = "http://www.w3.org/2000/svg";
 
@@ -76,6 +76,7 @@ export function createBranchCanvas(host, options) {
   let destroyed = false;
   let suppressClick = false;
   let keyboardFocus = false;
+  let storedCamera = "";
   /** @type {Map<string, MountedCard>} */
   const mounted = new Map();
   /** @type {Map<number, Point>} */
@@ -93,9 +94,9 @@ export function createBranchCanvas(host, options) {
   zoomLevel.setAttribute("aria-label", "Canvas zoom");
   const fitTree = toolbarButton("Fit tree", () => {
     const focused = state.focusedId && layout.byId.get(state.focusedId);
-    if (focused) fitRect(layout.trees.get(focused.treeId) ?? null);
+    if (focused) fit(focused.treeId);
   });
-  const fitAll = toolbarButton("Fit all", fit);
+  const fitAll = toolbarButton("Fit all", () => fit());
   const compare = toolbarButton("Compare", () => {
     if (state.focusedId) options.onCompare(state.focusedId);
   });
@@ -133,19 +134,50 @@ export function createBranchCanvas(host, options) {
   /** @param {number} next @param {Point} anchor @param {Point} [destination] */
   function zoomAt(next, anchor, destination = anchor) {
     const applied = Math.max(minimumZoom, Math.min(maximumZoom, next));
+    let anchorX = (anchor.x - offset.x) / scale;
+    const anchorY = (anchor.y - offset.y) / scale;
+    if ((applied < COLLAPSE_ZOOM) !== collapsed) {
+      updateDisplay(scale < COLLAPSE_ZOOM);
+      let nearest;
+      let best = Infinity;
+      for (const card of display.cards) {
+        const score = distance({x: anchorX, y: anchorY}, {x: card.x, y: card.item.y});
+        if (score >= best) continue;
+        nearest = card;
+        best = score;
+      }
+      updateDisplay(applied < COLLAPSE_ZOOM);
+      if (nearest) {
+        const card = display.forNode.get(nearest.item.node.id);
+        if (card) anchorX += card.x - nearest.x;
+      }
+    }
     offset = {
-      x: destination.x - (anchor.x - offset.x) * applied / scale,
-      y: destination.y - (anchor.y - offset.y) * applied / scale,
+      x: destination.x - anchorX * applied,
+      y: destination.y - anchorY * applied,
     };
     scale = applied;
     scheduleRender();
   }
 
-  /** @param {Rect|null} rect */
-  function fitRect(rect) {
-    if (!rect || !viewport.clientWidth || !viewport.clientHeight) return;
-    scale = Math.max(minimumZoom, Math.min(1,
-      (viewport.clientWidth - 42) / rect.width, (viewport.clientHeight - 42) / rect.height));
+  /** @param {Rect} rect */
+  function fitScale(rect) {
+    return Math.min(1, (viewport.clientWidth - 42) / rect.width, (viewport.clientHeight - 42) / rect.height);
+  }
+
+  /** @param {string} [treeId] */
+  function fit(treeId) {
+    if (!viewport.clientWidth || !viewport.clientHeight) return;
+    const full = treeId ? layout.trees.get(treeId) : boundsOf(layout.trees.values());
+    if (!full) return;
+    const fullScale = fitScale(full);
+    const compact = fullScale < COLLAPSE_ZOOM;
+    updateDisplay(compact);
+    const rect = compact ? boundsOf(display.cards
+      .filter(card => !treeId || card.item.treeId === treeId).map(cardRect)) : full;
+    if (!rect) return;
+    const maximum = compact ? COLLAPSE_ZOOM - 0.01 : 1;
+    scale = Math.max(minimumZoom, Math.min(maximum, fitScale(rect)));
     const point = center();
     offset = {
       x: point.x - (rect.x + rect.width / 2) * scale,
@@ -154,9 +186,6 @@ export function createBranchCanvas(host, options) {
     scheduleRender();
   }
 
-  function fit() {
-    fitRect(boundsOf(layout.trees.values()));
-  }
 
   /** @param {string} id @param {boolean} [reveal] */
   function moveTo(id, reveal = false) {
@@ -164,8 +193,10 @@ export function createBranchCanvas(host, options) {
     if (!item) return;
     const point = center();
     if (reveal) scale = Math.max(scale, COLLAPSE_ZOOM + 0.06);
+    updateDisplay(scale < COLLAPSE_ZOOM);
+    const x = display.forNode.get(id)?.x ?? item.x;
     offset = {
-      x: point.x - (item.x + CARD_WIDTH / 2) * scale,
+      x: point.x - (x + CARD_WIDTH / 2) * scale,
       y: point.y - (item.y + CARD_HEIGHT / 2) * scale,
     };
     scheduleRender();
@@ -175,9 +206,43 @@ export function createBranchCanvas(host, options) {
     if (!frame && !destroyed) frame = requestAnimationFrame(render);
   }
 
+  function cameraKey() {
+    return `radiance-experiment-camera:${state.treeId}`;
+  }
+
+  function restoreCamera() {
+    storedCamera = "";
+    if (!state.treeId) return false;
+    try {
+      const raw = sessionStorage.getItem(cameraKey()) ?? "";
+      const camera = JSON.parse(raw);
+      if (!Number.isFinite(camera.x) || !Number.isFinite(camera.y) ||
+          !(camera.scale >= minimumZoom && camera.scale <= maximumZoom)) return false;
+      offset = {x: camera.x, y: camera.y};
+      scale = camera.scale;
+      storedCamera = raw;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function storeCamera() {
+    if (!state.treeId || !state.nodes.length) return;
+    const raw = JSON.stringify({...offset, scale});
+    if (storedCamera === raw) return;
+    storedCamera = raw;
+    try {
+      sessionStorage.setItem(cameraKey(), raw);
+    } catch {
+      // Navigation remains available if session storage is disabled.
+    }
+  }
+
   /** @param {CanvasCard} card */
   function cardRect(card) {
-    const {x, y, treeId} = card.item;
+    const {y, treeId} = card.item;
+    const {x} = card;
     const delta = moving?.treeId === treeId ? moving.delta : {x: 0, y: 0};
     return {x: x + delta.x, y: y + delta.y, width: CARD_WIDTH, height: CARD_HEIGHT};
   }
@@ -190,6 +255,17 @@ export function createBranchCanvas(host, options) {
     card.move?.remove();
   }
 
+  /** @param {boolean} compress */
+  function updateDisplay(compress) {
+    if (!displayDirty && collapsed === compress) return;
+    const pinned = new Set();
+    if (state.focusedId) pinned.add(state.focusedId);
+    if (state.comparisonId) pinned.add(state.comparisonId);
+    display = displayCards(layout.byId, compress, pinned);
+    displayDirty = false;
+    collapsed = compress;
+  }
+
   function render() {
     frame = 0;
     if (!viewport.clientWidth || !viewport.clientHeight) return;
@@ -197,17 +273,10 @@ export function createBranchCanvas(host, options) {
       fitPending = false;
       fit();
     }
-    const nextCollapsed = scale < COLLAPSE_ZOOM;
-    if (displayDirty || collapsed !== nextCollapsed) {
-      const pinned = new Set();
-      if (state.focusedId) pinned.add(state.focusedId);
-      if (state.comparisonId) pinned.add(state.comparisonId);
-      display = displayCards(layout.byId, nextCollapsed, pinned);
-      displayDirty = false;
-      collapsed = nextCollapsed;
-    }
+    updateDisplay(scale < COLLAPSE_ZOOM);
 
     viewport.classList.toggle("is-dragging", suppressClick && pointers.size > 0);
+    storeCamera();
     world.style.transform = `translate(${offset.x}px, ${offset.y}px) scale(${scale})`;
     zoomLevel.textContent = `${Math.round(scale * 100)}%`;
     zoomOut.disabled = scale <= minimumZoom;
@@ -235,7 +304,7 @@ export function createBranchCanvas(host, options) {
       }
       if (card.first.parentId) {
         const parent = display.forNode.get(card.first.parentId);
-        if (parent && parent !== card) renderEdge(edgePaths, cardRect(parent), rect, visible);
+        if (parent && parent !== card) renderEdge(edgePaths, cardRect(parent), rect, visible, card.first.node.incomingEdit);
       }
     }
     for (const [id, entry] of mounted) {
@@ -254,8 +323,8 @@ export function createBranchCanvas(host, options) {
     loadVisibleThumbnails();
   }
 
-  /** @param {DocumentFragment} paths @param {Rect} parent @param {Rect} child @param {Rect} visible */
-  function renderEdge(paths, parent, child, visible) {
+  /** @param {DocumentFragment} paths @param {Rect} parent @param {Rect} child @param {Rect} visible @param {string} [label] */
+  function renderEdge(paths, parent, child, visible, label) {
     const from = {x: parent.x + parent.width, y: parent.y + 54};
     const to = {x: child.x, y: child.y + 54};
     const edgeBounds = {x: from.x, y: Math.min(from.y, to.y),
@@ -266,6 +335,14 @@ export function createBranchCanvas(host, options) {
     path.setAttribute("d", `M ${from.x} ${from.y} C ${bend} ${from.y}, ${bend} ${to.y}, ${to.x} ${to.y}`);
     path.setAttribute("vector-effect", "non-scaling-stroke");
     paths.append(path);
+    if (label && scale >= COLLAPSE_ZOOM) {
+      const text = document.createElementNS(svgNamespace, "text");
+      text.setAttribute("x", String(bend));
+      text.setAttribute("y", String((from.y + to.y) / 2 - 8));
+      text.setAttribute("text-anchor", "middle");
+      text.textContent = label;
+      paths.append(text);
+    }
   }
 
   /** @param {CanvasCard} card @param {Rect} rect */
@@ -297,8 +374,12 @@ export function createBranchCanvas(host, options) {
           options.onFocus(current.item.node.id);
         }
       });
+      button.addEventListener("dblclick", () => {
+        const current = display.forNode.get(card.id);
+        if (current?.count === 1) options.onEnlarge?.(current.item.node.id);
+      });
       let move = null;
-      if (!card.item.parentId && card.item.row === 0 && options.onPlace) {
+      if (!card.item.parentId && card.item.row === 0 && options.onPlace && !node.pending && !node.failure) {
         move = toolbarButton("↕", () => {});
         move.className = "branch-move";
         move.dataset.treeMove = treeId;
@@ -312,15 +393,22 @@ export function createBranchCanvas(host, options) {
     const {button, move} = entry;
     button.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
     if (move) move.style.transform = `translate(${rect.x + CARD_WIDTH - 30}px, ${rect.y + 7}px)`;
+    const unavailable = Boolean(node.pending || node.failure);
+    button.disabled = unavailable;
+    button.classList.toggle("is-pending", Boolean(node.pending));
+    button.classList.toggle("is-failure", Boolean(node.failure));
     button.classList.toggle("is-fork", children.length > 1);
     button.classList.toggle("is-range", card.count > 1);
     button.classList.toggle("is-comparison", node.id === state.comparisonId);
     button.setAttribute("aria-current", node.id === state.focusedId ? "true" : "false");
     button.tabIndex = (node.id === state.focusedId || (!state.focusedId && node.id === state.nodes[0]?.id)) ? 0 : -1;
     const address = card.count > 1 ? `Steps ${card.first.node.step}–${node.step}` : node.address;
-    const detail = card.count > 1 ? `${card.count} steps · Zoom in` :
+    const description = card.count > 1 ? `${card.count} steps · Zoom in` :
       children.length > 1 ? `${children.length} children` :
       node.action ?? `Step ${node.step}`;
+    const rootTitle = !card.item.parentId && node.rootTitle;
+    const detail = node.failure ?? (node.pending ? "Generating…" :
+      [rootTitle, description].filter(Boolean).join(" · "));
     if (button.children[1].textContent !== address) button.children[1].textContent = address;
     if (button.children[2].textContent !== detail) button.children[2].textContent = detail;
     button.title = `${address} · ${detail}`;
@@ -331,7 +419,7 @@ export function createBranchCanvas(host, options) {
     if (scale < 0.15) return;
     for (const entry of mounted.values()) {
       if (activeLoads >= 4) return;
-      if (entry.requested) continue;
+      if (entry.requested || entry.button.disabled) continue;
       entry.requested = true;
       activeLoads++;
       const controller = new AbortController();
@@ -376,7 +464,10 @@ export function createBranchCanvas(host, options) {
       return;
     }
 
-    if (event.key === "+" || event.key === "=") zoomAt(scale * 1.25, center());
+    if (event.key === "Enter" && current && options.onEnlarge &&
+        (target === viewport || target instanceof HTMLElement && target.classList.contains("branch-card"))) {
+      options.onEnlarge(current.node.id);
+    } else if (event.key === "+" || event.key === "=") zoomAt(scale * 1.25, center());
     else if (event.key === "-") zoomAt(scale / 1.25, center());
     else if (event.key.toLowerCase() === "c" && current) options.onCompare(current.node.id);
     else if (event.key === "Escape" && moving) {
@@ -386,13 +477,20 @@ export function createBranchCanvas(host, options) {
     } else if (direction || event.key === "Home" || event.key === "End") {
       let next;
       if (event.key === "Home") next = state.nodes[0]?.id;
-      else if (event.key === "End") next = state.nodes.at(-1)?.id;
+      else if (event.key === "End") next = state.nodes.slice().reverse().find(node => !node.pending && !node.failure)?.id;
       else if (current && direction) {
         if (direction[0] < 0) next = current.parentId;
-        if (direction[0] > 0) next = current.children[0];
+        if (direction[0] > 0) next = current.children.find(id => {
+          const node = layout.byId.get(id);
+          return node?.row === current.row && !node.node.pending && !node.node.failure;
+        }) ?? current.children.find(id => {
+          const node = layout.byId.get(id)?.node;
+          return !node?.pending && !node?.failure;
+        });
         if (direction[1]) {
           let best = Infinity;
           for (const candidate of layout.byId.values()) {
+            if (candidate.node.pending || candidate.node.failure) continue;
             const dy = candidate.y - current.y;
             if (direction[1] * dy <= 0) continue;
             const score = Math.abs(dy) * 2 + Math.abs(candidate.x - current.x);
@@ -409,8 +507,8 @@ export function createBranchCanvas(host, options) {
       }
       if (next) {
         keyboardFocus = true;
-        moveTo(next);
         options.onFocus(next);
+        moveTo(next);
       }
     } else return;
     event.preventDefault();
@@ -483,28 +581,23 @@ export function createBranchCanvas(host, options) {
     /** @param {CanvasState} next */
     update(next) {
       const newWorkspace = state.treeId !== next.treeId;
-      const previousFocus = state.focusedId;
       if (newWorkspace) {
+        storeCamera();
         for (const entry of mounted.values()) cleanCard(entry);
         mounted.clear();
-        fitPending = true;
       }
       state = next;
+      if (newWorkspace) fitPending = !restoreCamera();
       layout = layoutNodes(next.nodes, next.treeId, next.placements);
       displayDirty = true;
-      const focused = next.focusedId ? layout.byId.get(next.focusedId) : undefined;
-      if (focused && previousFocus !== next.focusedId && !fitPending) {
-        const visible = {
-          x: -offset.x / scale, y: -offset.y / scale,
-          width: viewport.clientWidth / scale, height: viewport.clientHeight / scale,
-        };
-        if (!intersects({...focused, width: CARD_WIDTH, height: CARD_HEIGHT}, visible)) moveTo(focused.node.id);
-      }
       scheduleRender();
     },
     fit,
+    /** @param {string} id */
+    reveal: id => moveTo(id),
     nextPlacement: () => ({...layout.nextPlacement}),
     destroy() {
+      storeCamera();
       destroyed = true;
       cancelAnimationFrame(frame);
       resize.disconnect();

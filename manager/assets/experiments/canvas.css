@@ -32,6 +32,13 @@
 .branch-viewport.is-dragging, .branch-viewport.is-dragging button { cursor: grabbing; }
 .branch-world { position: absolute; inset: 0; transform-origin: 0 0; }
 .branch-edges { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.branch-edges text {
+  fill: var(--text);
+  font-size: 11px;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  paint-order: stroke fill;
+}
 .branch-edges path { fill: none; stroke: #929ca9; stroke-width: 1.5; }
 .branch-cards { position: absolute; inset: 0; }
 
@@ -56,7 +63,8 @@
 .branch-cards .branch-card:hover { border-color: var(--muted); }
 .branch-cards .branch-card[aria-current="true"] { border-color: var(--accent); }
 .branch-cards .branch-card.is-comparison { box-shadow: 0 0 0 3px #85c9e7; }
-.branch-cards .branch-card.is-range { border-style: dashed; }
+.branch-cards .branch-card.is-range, .branch-cards .branch-card.is-pending { border-style: dashed; }
+.branch-cards .branch-card.is-failure { border-color: #ad604f; }
 .branch-cards .branch-card.is-fork .branch-card-detail { color: var(--accent); }
 
 .branch-thumbnail {
