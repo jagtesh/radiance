@@ -869,6 +869,8 @@ int r4d_rad_pool_rows       (const RadArgs*, RadStream);
 int r4d_rad_pool_cols       (const RadArgs*, RadStream);
 int r4d_rad_point_fourier   (const RadArgs*, RadStream);
 int r4d_rad_relu            (const RadArgs*, RadStream);
+int r4d_rad_leaky_relu      (const RadArgs*, RadStream);
+int r4d_rad_scale_add       (const RadArgs*, RadStream);
 int r4d_rad_silu            (const RadArgs*, RadStream);
 int r4d_rad_gelu            (const RadArgs*, RadStream);
 int r4d_rad_clamp           (const RadArgs*, RadStream);

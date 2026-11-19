@@ -32067,6 +32067,56 @@ static void device_phase(const Plugin& pl) {
                 check("clamp_bf16 numerics", down(dy, x.size()), want, 0.0);
             } else ok("clamp_bf16", false, "row absent");
         }
+        /* leaky_relu and scale_add: ESRGAN's activation (slope 0.2) and its 0.2-scaled residuals,
+         * at a pitched destination, exact against the host's unfused f32 then one rounding. */
+        if (sel("leaky_relu_bf16") || sel("scale_add_bf16")) {
+            const int64_t M = 7, n = 300, ld = 320;
+            std::vector<float> x = randv((size_t)(M * n), 2.0f), r = randv((size_t)(M * n), 2.0f);
+            void* dx = up(x);
+            void* dr = up(r);
+            void* dy = dalloc((size_t)(M * ld) * 2);
+            RadTensor ty = T(dy, RAD_BF16, { M, n });
+            ty.stride[0] = ld;
+            auto pitched = [&](size_t count) {
+                std::vector<float> all = down(dy, (size_t)(M * ld)), got;
+                for (int64_t m = 0; m < M; ++m)
+                    got.insert(got.end(), all.begin() + m * ld, all.begin() + m * ld + n);
+                (void)count;
+                return got;
+            };
+            auto b = [](float v) { return h_bf16(h_to_bf16(v)); };
+            if (const RadKernelInfo* k = find(pl, "leaky_relu_bf16")) {
+                std::vector<RadTensor> ts = { T(dx, RAD_BF16, { M, n }), ty };
+                std::vector<RadParam> ps = { PI("M", M), PI("n", n), PS("dtype", "bf16"),
+                                             PF("slope", 0.2) };
+                run_case(k, ts, ps);
+                std::vector<float> want(x.size());
+                for (size_t i = 0; i < x.size(); ++i) {
+                    const float v = b(x[i]);
+                    volatile float prod = v * 0.2f;
+                    want[i] = b(v >= 0.0f ? v : prod);
+                }
+                check("leaky_relu_bf16 numerics (slope 0.2, pitched y)", pitched(x.size()), want, 0.0);
+            } else ok("leaky_relu_bf16", false, "row absent");
+            if (const RadKernelInfo* k = find(pl, "scale_add_bf16")) {
+                std::vector<RadTensor> ts = { T(dx, RAD_BF16, { M, n }), T(dr, RAD_BF16, { M, n }), ty };
+                std::vector<RadParam> ps = { PI("M", M), PI("n", n), PS("dtype", "bf16"),
+                                             PF("scale", 0.2) };
+                run_case(k, ts, ps);
+                std::vector<float> want(x.size());
+                for (size_t i = 0; i < x.size(); ++i) {
+                    volatile float prod = b(x[i]) * 0.2f;
+                    volatile float sum = prod + b(r[i]);
+                    want[i] = b(sum);
+                }
+                check("scale_add_bf16 numerics (scale 0.2, pitched y)", pitched(x.size()), want, 0.0);
+                /* In place, y the residual: the RRDB's x = x_out * 0.2 + x form. */
+                std::vector<RadTensor> ti = { T(dx, RAD_BF16, { M, n }), T(dr, RAD_BF16, { M, n }),
+                                              T(dr, RAD_BF16, { M, n }) };
+                run_case(k, ti, ps);
+                check("scale_add_bf16 numerics in place", down(dr, x.size()), want, 0.0);
+            } else ok("scale_add_bf16", false, "row absent");
+        }
         if (sel("act_mul_bf16")) {
             const RadKernelInfo* r = find(pl, "act_mul_bf16");
             const int64_t M = 4, n = 200;

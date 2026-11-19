@@ -1374,7 +1374,8 @@ TEST(op_vocabulary) {
         "layernorm", "add", "mul", "mul_weight", "silu_mul", "gelu_mul", "act_mul", "seg_mean",
         "seg_softmax_pool",
         "seg_mean_bf16_sum",
-        "pool_rows", "pool_cols", "point_fourier", "relu", "clamp", "conv2d", "conv2d_unfold",
+        "pool_rows", "pool_cols", "point_fourier", "relu", "leaky_relu", "scale_add", "clamp",
+        "conv2d", "conv2d_unfold",
         "conv1d_dw",
         "rel_sinusoid",
         "seg_sinusoid", "attn_local_rel", "gelu", "silu", "sigmoid", "logit_softcap", "scale",
@@ -3949,6 +3950,25 @@ TEST(op_relu_clamp) {
     A c; c.t(x).t(lo).t(hi).t(y).i("M", 1).i("n", 3).s("dtype", "f32");
     CHECK_OK(run("clamp", c));
     CHECK_EQ(y.at(0), -1.0f); CHECK_EQ(y.at(1), 0.5f); CHECK_EQ(y.at(2), 2.0f);
+}
+
+/* leaky_relu and scale_add: ESRGAN's activation and its scaled residual, bf16 out (one rounding),
+ * in place as the RRDB writes it. */
+TEST(op_leaky_relu_scale_add) {
+    T x(RAD_F32, {1, 4}); x.f({ -3.0f, -0.5f, 0.0f, 4.0f });
+    T y(RAD_F32, {1, 4});
+    A a; a.t(x).t(y).i("M", 1).i("n", 4).s("dtype", "f32").d("slope", 0.2);
+    CHECK_OK(run("leaky_relu", a));
+    CHECK_EQ(y.at(0), -3.0f * 0.2f); CHECK_EQ(y.at(1), -0.5f * 0.2f);
+    CHECK_EQ(y.at(2), 0.0f);         CHECK_EQ(y.at(3), 4.0f);
+    A d; d.t(x).t(y).i("M", 1).i("n", 4).s("dtype", "f32");
+    CHECK_OK(run("leaky_relu", d));
+    CHECK_EQ(y.at(0), -3.0f * 0.01f);
+    T r(RAD_F32, {1, 4}); r.f({ 1.0f, 2.0f, 3.0f, 4.0f });
+    A s; s.t(x).t(r).t(r).i("M", 1).i("n", 4).s("dtype", "f32").d("scale", 0.2);
+    CHECK_OK(run("scale_add", s));
+    CHECK_EQ(r.at(0), -3.0f * 0.2f + 1.0f); CHECK_EQ(r.at(1), -0.5f * 0.2f + 2.0f);
+    CHECK_EQ(r.at(2), 3.0f);                CHECK_EQ(r.at(3), 4.0f * 0.2f + 4.0f);
 }
 
 /* rmsnorm's mult scales the normed row; act_mul's sigmoid is a GLU gate. */
@@ -10596,6 +10616,8 @@ std::vector<Geo> geometries() {
         G("pool_cols", "M", 6, a.i("M", R).i("n", 8).i("k", 2).s("dtype", "f32")),
         G("point_fourier", "M", 3, a.i("M", R).i("n", 3).i("freqs", 2).s("dtype", "f32")),
         G("relu", "M", 3, a.i("M", R).i("n", 8).s("dtype", "f32")),
+        G("leaky_relu", "M", 3, a.i("M", R).i("n", 8).s("dtype", "f32").d("slope", 0.2)),
+        G("scale_add", "M", 3, a.i("M", R).i("n", 8).s("dtype", "f32").d("scale", 0.2)),
         G("clamp", "M", 3, a.i("M", R).i("n", 8).s("dtype", "f32")),
         G("conv2d", "M", 8, a.i("M", R).i("width", 4).i("cin", 2).i("cout", 3).i("kh", 3).i("kw", 3)
                             .i("stride", 2).i("pad", 1).s("dtype", "f32")),
