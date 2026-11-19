@@ -26,6 +26,7 @@ const previewNames = {
   initial_noise: "Initial noise",
   clean_estimate: "Clean-image estimate",
   final: "Final image",
+  refined_image: "Refined image",
 };
 const actionNames = {
   create: "Initial seed screen",
@@ -295,7 +296,8 @@ function checkpointActions(entry) {
     ? ["model", "stack", "adapters", "size", "steps"].every(key =>
       JSON.stringify(head.settings[key]) === JSON.stringify(revision.settings[key]))
     : revision.id === target.head;
-  const canBranch = compatible && revision.step < revision.total_steps;
+  const canBranch = compatible;
+  const refining = revision.step >= revision.total_steps;
   const canAdvance = canBranch && !target.revisions.some(item =>
     item.parent === revision.id && ["advance", "continue"].includes(item.action));
   const editing = revision.id === selected?.id;
@@ -315,8 +317,11 @@ function checkpointActions(entry) {
     canBranch, canAdvance, changed, injecting, seedScreenEdited, lockedSeedChanged, inFlight,
     preview: Boolean(revision.preview), compare: true, copy: Boolean(models.length) && canSwitchInspector,
     continuation: canAdvance && ready, fork: ready,
+    forkLabel: refining ? "Fork & refine" : "Fork & advance",
     noise: canBranch && !inFlight && !seedScreenEdited && (editing || canSwitchInspector),
-    continuationLabel: changed || injecting ? "Apply & continue" : "Continue",
+    continuationLabel: refining
+      ? (changed || injecting ? "Apply & refine" : "Refine")
+      : (changed || injecting ? "Apply & continue" : "Continue"),
   };
 }
 
@@ -346,13 +351,17 @@ function updateControls() {
   el("continue").disabled = !continuation;
   el("apply").hidden = !canAdvance || seedScreenEdited || (!changed && !injecting);
   el("apply").disabled = !continuation;
+  const refining = hasRevision && selected.step >= selected.total_steps;
+  el("continue").textContent = refining ? "Refine" : "Continue";
+  el("apply").textContent = refining ? "Apply & refine" : "Apply & continue";
   el("fork").hidden = !canBranch;
-  el("fork").textContent = "Fork & advance";
+  el("fork").textContent = refining ? "Fork & refine" : "Fork & advance";
   el("fork").className = canAdvance ? "quiet" : "primary";
   el("fork").disabled = !fork;
   el("restart").hidden = !hasRevision || (!tree.locked && selected.step === 0);
   el("restart").disabled = inFlight;
   el("restart-help").hidden = !lockedSeedChanged;
+  el("refinement-help").hidden = !refining;
   el("proposal-help").hidden = !injecting || Boolean(noiseProposal);
   el("preview-noise").disabled = proposalPending;
   el("enlarge-placement").disabled = !el("placement-image").getAttribute("src");
@@ -565,11 +574,14 @@ async function renderRevision() {
   const {signal} = renderController;
   const pinned = comparisonId === selected.id ? undefined : revisionEntry(comparisonId);
   const previous = pinned?.revision ?? tree.revisions.find(revision => revision.id === selected.parent);
-  el("progress").textContent = `${selected.address ? selected.address + " · " : ""}Step ${selected.step} of ${selected.total_steps}`;
+  const progressLabel = selected.step > selected.total_steps
+    ? `Step ${selected.step} · Refinement ${selected.step - selected.total_steps}`
+    : `Step ${selected.step} of ${selected.total_steps}`;
+  el("progress").textContent = `${selected.address ? selected.address + " · " : ""}${progressLabel}`;
   const progress = el("step-progress");
   progress.max = selected.total_steps;
-  progress.value = selected.step;
-  progress.hidden = false;
+  progress.value = Math.min(selected.step, selected.total_steps);
+  progress.hidden = selected.step >= selected.total_steps;
   el("snapshot").hidden = false;
   el("revision-actions").hidden = false;
   el("used-prompt").textContent = selected.settings.prompt;

@@ -95,7 +95,7 @@
             <input id="seed" type="text" inputmode="numeric" aria-describedby="seed-help" required>
             <button type="button" id="randomize" class="quiet" aria-label="Randomize seed">Randomize</button>
           </div>
-          <p id="seed-help" class="help">At step zero, the seed sets the initial noise. Later edits affect future random draws. With a deterministic sampler and no injected noise, the next image can stay identical. Restart to regenerate the initial noise.</p>
+          <p id="seed-help" class="help">The seed sets the initial noise and the noise used in refinements. During the original denoising schedule, a seed edit only affects later random draws. Restart to regenerate the initial noise.</p>
         </fieldset>
         <details id="noise-inspector" hidden>
           <summary>Noise inspector</summary>
@@ -147,6 +147,7 @@
           <button type="button" id="apply" class="primary" hidden>Apply and continue</button>
           <button type="button" id="fork" class="quiet" hidden>Fork from this checkpoint</button>
           <button type="button" id="restart" class="quiet" hidden>Apply and restart</button>
+          <p id="refinement-help" class="help" hidden>Refine adds a small amount of seeded noise and denoises the image again using the current prompt.</p>
           <p id="restart-help" class="help" hidden>Restart to preview initial noise for the edited seed.</p>
         </div>
       </aside>
