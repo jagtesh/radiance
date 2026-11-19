@@ -39,6 +39,8 @@ const actionNames = {
 let token = sessionStorage.getItem(tokenKey) ?? "";
 let models = [];
 let workspace;
+let workspaceVersion = 0;
+const placementsInFlight = new Map();
 const trees = new Map();
 let tree;
 let selected;
@@ -53,8 +55,10 @@ let proposalPending = false;
 let imageUrls = [];
 let renderGeneration = 0;
 let renderController;
+let revisionRender;
 const operations = loadOperations(sessionStorage);
 const running = new Set();
+const queued = new Set();
 const failures = new Map();
 
 function setToken(value) {
@@ -284,7 +288,8 @@ function updateControls() {
   const hasRevision = Boolean(selected && tree);
   const inFlight = parentAction();
   const canBranch = hasRevision && selected.step < selected.total_steps;
-  const canAdvance = canBranch && (selected.child_count ?? tree.revisions.filter(item => item.parent === selected.id).length) === 0;
+  const canAdvance = canBranch && !tree.revisions.some(item =>
+    item.parent === selected.id && ["advance", "continue"].includes(item.action));
   const changed = hasChanges();
   const injecting = el("noise-enabled").checked;
   const seedScreenEdited = canEditSetup() && changed;
@@ -362,7 +367,8 @@ function openRevision(id, writeLink = true) {
   invalidateNoise();
   updateResolved();
   renderCanvas();
-  renderRevision().catch(showError);
+  revisionRender = renderRevision().catch(showError);
+  return revisionRender;
 }
 
 function writeWorkspaceLink() {
@@ -402,21 +408,91 @@ const canvas = createBranchCanvas(el("branch-canvas"), {
   onCompare: id => setComparison(id),
   onFork: id => {
     if (selected?.id !== id) openRevision(id);
-    el("fork").focus();
+    if (!el("fork").hidden && !el("fork").disabled) el("fork").click();
   },
+  onEnlarge: id => safely(async () => {
+    const opening = selected?.id !== id ? openRevision(id) : revisionRender;
+    await opening;
+    if (selected?.id === id) await enlarge("current");
+  }),
   onPlace: (id, x, y) => safely(() => placeTree(id, x, y)),
-  loadThumbnail: (id, signal) => previewBlob(revisionEntry(id).revision, signal),
+  loadThumbnail: (id, signal) => {
+    const {revision} = revisionEntry(id);
+    return previewBlob(revision.thumbnail ?? revision.preview, signal);
+  },
 });
 
+function incomingEdit(revision, parent) {
+  const changes = parent ? ["prompt", "seed", "model", "stack"].filter(key =>
+    JSON.stringify(parent.settings[key]) !== JSON.stringify(revision.settings[key])) : [];
+  if (revision.noise) changes.push("noise");
+  return changes;
+}
+
+/** @param {string} before @param {string} after */
+function shortPromptDiff(before, after) {
+  const original = before.trim().split(/\s+/);
+  const edited = after.trim().split(/\s+/);
+  let start = 0;
+  let end = 0;
+  const shorter = Math.min(original.length, edited.length);
+  while (start < shorter && original[start] === edited[start]) ++start;
+  while (end < shorter - start && original.at(-1 - end) === edited.at(-1 - end)) ++end;
+  const segment = words => {
+    const text = words.slice(start, words.length - end).join(" ");
+    return text.length > 22 ? text.slice(0, 21) + "…" : text;
+  };
+  const removed = segment(original);
+  const added = segment(edited);
+  if (removed && added) return removed + " → " + added;
+  if (added) return "+" + added;
+  if (removed) return "−" + removed;
+  return "prompt";
+}
+
+function edgeEdit(revision, parent) {
+  const changes = incomingEdit(revision, parent);
+  if (changes.includes("prompt")) return shortPromptDiff(parent.settings.prompt, revision.settings.prompt);
+  return changes.length ? changes.join(", ") : undefined;
+}
+
 function renderCanvas() {
-  canvas.update({
-    treeId: workspace?.id ?? trees.keys().next().value ?? "",
-    nodes: [...trees.values()].flatMap(value => value.revisions.map(revision => ({
+  const nodes = [...trees.values()].flatMap(value => {
+    const revisions = new Map(value.revisions.map(revision => [revision.id, revision]));
+    return value.revisions.map(revision => ({
       id: revision.id, parentId: revision.parent ?? null, step: revision.step,
       address: revision.address ?? stepLabel(revision), action: revision.action,
       treeId: value.id, independent: revision.action === "restart" || revision.action === "fork-restart",
-    }))),
-    placements: workspace?.trees ?? [],
+      rootTitle: revision.parent ? undefined : treeName(value),
+      incomingEdit: edgeEdit(revision, revisions.get(revision.parent)),
+    }));
+  });
+  const placements = (workspace?.trees ?? []).map(member =>
+    placementsInFlight.get(member.id)?.position ?? member);
+  for (const [id, operation] of operations) {
+    const parent = operation.body.expected_revision;
+    const entry = typeof parent === "string" ? revisionEntry(parent) : undefined;
+    const action = operation.path.split("/").at(-1);
+    if (entry && ["continue", "fork", "restart", "fork-restart"].includes(action)) {
+      const step = action.endsWith("restart") ? 0 : entry.revision.step + 1;
+      nodes.push({
+        id: "pending-" + id, parentId: entry.revision.id, step, treeId: entry.tree.id,
+        address: `Step ${step}`, action, pending: true, failure: failures.get(id),
+        independent: false, rootTitle: undefined, incomingEdit: undefined,
+      });
+    } else if (workspace && operation.path === workspacePath(workspace.id) + "/trees") {
+      const temporaryId = "pending-" + id;
+      placements.push({id: temporaryId, x: Number(operation.body.x), y: Number(operation.body.y)});
+      nodes.push({
+        id: temporaryId, parentId: null, step: 0, treeId: temporaryId,
+        address: "Step 0", action: "Create tree", pending: true, failure: failures.get(id),
+        independent: false, rootTitle: String(operation.body.prompt), incomingEdit: undefined,
+      });
+    }
+  }
+  canvas.update({
+    treeId: workspace?.id ?? trees.keys().next().value ?? "",
+    nodes, placements,
     focusedId: selected?.id ?? null,
     comparisonId: comparisonId || null,
   });
@@ -425,7 +501,7 @@ function renderCanvas() {
 function setComparison(id) {
   comparisonId = id === comparisonId ? "" : id;
   renderCanvas();
-  if (selected) renderRevision().catch(showError);
+  if (selected) revisionRender = renderRevision().catch(showError);
 }
 
 function paintComparison() {
@@ -481,8 +557,7 @@ async function renderRevision() {
   el("used-setup").textContent = [selected.settings.model, adapters || "No LoRA adapters",
     tree.locked ? "Locked" : "Editable"].join(" · ");
   const parent = tree.revisions.find(revision => revision.id === selected.parent);
-  const changes = parent ? ["prompt", "seed", "model", "stack"].filter(key =>
-    JSON.stringify(parent.settings[key]) !== JSON.stringify(selected.settings[key])) : [];
+  const changes = incomingEdit(selected, parent);
   el("used-action").textContent = [
     actionNames[selected.action] ?? selected.action,
     parent && "from " + stepLabel(parent),
@@ -519,8 +594,8 @@ async function renderRevision() {
   ]);
 }
 
-function previewBlob(revision, signal) {
-  const url = new URL(revision.preview, location.origin);
+function previewBlob(path, signal) {
+  const url = new URL(path, location.origin);
   if (url.origin !== location.origin || !url.pathname.startsWith(root + "/")) throw new Error("Invalid preview URL.");
   return api(url.pathname.slice(root.length) + url.search, {blob: true, signal});
 }
@@ -529,7 +604,7 @@ function previewBlob(revision, signal) {
 async function loadImage(name, revision, generation, signal) {
   if (!revision) return;
   try {
-    const blob = await previewBlob(revision, signal);
+    const blob = await previewBlob(revision.preview, signal);
     if (generation !== renderGeneration) return;
     const localUrl = URL.createObjectURL(blob);
     imageUrls.push(localUrl);
@@ -577,6 +652,7 @@ async function loadLocation({preserveView = false} = {}) {
     else repaint();
     return;
   }
+  const beforeWorkspace = workspaceVersion;
   const value = await api(workspacePath(link.id));
   if (request !== navigation) return;
   if (workspace?.id !== value.id) {
@@ -584,6 +660,8 @@ async function loadLocation({preserveView = false} = {}) {
     comparisonId = "";
     workspace = value;
     if (viewVersion === beforeView) { tree = undefined; selected = undefined; }
+  } else if (workspaceVersion === beforeWorkspace) {
+    workspace = value;
   } else {
     mergeWorkspace(value);
   }
@@ -608,6 +686,7 @@ async function initialize() {
 }
 
 function mergeWorkspace(value, touchedTree) {
+  ++workspaceVersion;
   if (!workspace || workspace.id !== value.id) {
     workspace = value;
     return;
@@ -624,6 +703,7 @@ async function ensureWorkspace() {
   if (workspace) return workspace;
   const existing = [...trees.keys()];
   const owner = existing[0] ?? "";
+  const previousNavigation = navigation;
   const opening = (async () => {
     const key = "radiance-experiment-workspace:" + owner;
     const saved = sessionStorage.getItem(key);
@@ -639,6 +719,7 @@ async function ensureWorkspace() {
       });
       value.trees = attached.trees;
     }
+    if (navigation !== previousNavigation) throw new Error("The workspace changed. Open the intended workspace and try again.");
     mergeWorkspace(value);
     sessionStorage.removeItem(key);
     for (const id of existing) sessionStorage.removeItem("radiance-experiment-attach:" + value.id + ":" + id);
@@ -662,11 +743,12 @@ function paintOperations() {
     if (operation.owner && operation.owner !== owner && !trees.has(operation.owner)) continue;
     const row = document.createElement("li");
     const info = document.createElement("span");
-    info.textContent = operation.label + (running.has(id) ? "…" :
+    const active = running.has(id) || queued.has(id);
+    info.textContent = operation.label + (active ? "…" :
       ` · ${failures.get(id) ?? "Request can be retried."}`);
-    info.setAttribute("role", running.has(id) ? "status" : "alert");
+    info.setAttribute("role", active ? "status" : "alert");
     row.append(info);
-    if (!running.has(id)) {
+    if (!active) {
       const retry = document.createElement("button");
       retry.className = "quiet";
       retry.type = "button";
@@ -679,7 +761,7 @@ function paintOperations() {
       dismiss.addEventListener("click", () => safely(() => {
         forgetOperation(id);
         if (draft?.submitted === id) delete draft.submitted;
-        updateControls();
+        repaint();
       }));
       row.append(retry, dismiss);
     }
@@ -728,25 +810,28 @@ async function dispatchOperation(id) {
   const operation = operations.get(id);
   const context = operation.context ?? {};
   const beforeView = viewVersion;
+  const camera = canvas.cameraVersion();
   const scope = workspace?.id;
+  const locationAtStart = readLink(location.hash)?.id;
+  const sameScope = () => scope === workspace?.id && locationAtStart === readLink(location.hash)?.id;
   const submittedDraft = draft?.submitted === id || (operation.path === "" && draft);
   running.add(id);
   failures.delete(id);
-  paintOperations();
-  updateControls();
+  repaint();
   try {
     const value = await api(operation.path, {body: operation.body});
-    if (scope !== workspace?.id) return;
+    if (!sameScope()) { forgetOperation(id); return; }
     if (value.command_tree) {
       const isPlacement = operation.path.endsWith("/placement");
-      const hasLaterPlacement = isPlacement && [...operations.values()].some(other =>
-        other.path === operation.path && other.created > operation.created);
-      if (!isPlacement || !hasLaterPlacement) mergeWorkspace(value, value.command_tree);
+      mergeWorkspace(value, value.command_tree);
       if (!isPlacement) {
         const treeResult = await api(treePath(value.command_tree));
-        if (scope !== workspace?.id) return;
+        if (!sameScope()) { forgetOperation(id); return; }
         const newTree = receiveTree(treeResult);
-        if (submittedDraft && viewVersion === beforeView) openRevision(newTree.head);
+        if (submittedDraft && viewVersion === beforeView) {
+          openRevision(newTree.head);
+          if (canvas.cameraVersion() === camera) canvas.reveal(newTree.head);
+        }
       }
     } else {
       receiveTree(value);
@@ -798,7 +883,24 @@ async function placeTree(id, x, y) {
   const value = await ensureWorkspace();
   const path = workspacePath(value.id) + "/trees/" + encodeURIComponent(id) + "/placement";
   const operation = startOperation(path, {x, y}, "Place tree", value.id);
-  await dispatchOperation(operation);
+  queued.add(operation);
+  const previous = placementsInFlight.get(id)?.completion ?? Promise.resolve();
+  const completion = previous.catch(() => {}).then(() => {
+    queued.delete(operation);
+    // A later requested move will supersede earlier failed requests to the same path.
+    for (const [id, pending] of operations) {
+      if (pending.path === path && failures.has(id)) forgetOperation(id);
+    }
+    if (workspace?.id === value.id) return dispatchOperation(operation);
+  });
+  placementsInFlight.set(id, {position: {id, x, y}, completion});
+  repaint();
+  try {
+    await completion;
+  } finally {
+    if (placementsInFlight.get(id)?.completion === completion) placementsInFlight.delete(id);
+    repaint();
+  }
 }
 
 function revisionCommand(action, values = {}, revision = selected) {
@@ -948,12 +1050,15 @@ drawRectangle(el("placement-preview"), () => !parentAction() && !el("placement-i
 drawRectangle(el("enlarged-frame"), () => !parentAction() && !el("enlarged-outline").hidden);
 
 /** @param {"before" | "current"} name */
-function enlarge(name, draw = false) {
+async function enlarge(name, draw = false) {
   const source = el(`${name}-image`);
   if (!source.getAttribute("src")) return;
   const image = el("enlarged-image");
   image.src = source.src;
   image.alt = source.alt;
+  const beforeView = viewVersion;
+  await image.decode();
+  if (beforeView !== viewVersion) return;
   el("enlarged-title").textContent = draw ? "Place noise rectangle" : el(name + "-label").textContent;
   el("enlarged-frame").classList.toggle("mask-drawing", draw);
   el("enlarged-outline").hidden = !draw;
@@ -969,9 +1074,9 @@ el("toggle-inspector").addEventListener("click", () =>
 
 el("close-enlarged").addEventListener("click", () => el("enlarged").close());
 el("enlarged").addEventListener("close", () => el("enlarged-image").removeAttribute("src"));
-el("enlarge-before").addEventListener("click", () => enlarge("before"));
-el("enlarge-current").addEventListener("click", () => enlarge("current"));
-el("enlarge-placement").addEventListener("click", () => enlarge("current", true));
+el("enlarge-before").addEventListener("click", () => safely(() => enlarge("before")));
+el("enlarge-current").addEventListener("click", () => safely(() => enlarge("current")));
+el("enlarge-placement").addEventListener("click", () => safely(() => enlarge("current", true)));
 
 el("comparison").addEventListener("change", () => setComparison(el("comparison").value));
 el("compare-current").addEventListener("click", () => setComparison(selected.id));
