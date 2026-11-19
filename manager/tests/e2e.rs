@@ -114,14 +114,8 @@ impl Mgr {
         let dir = std::env::temp_dir().join(format!("rm-e2e-{}-{}", std::process::id(), port));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("keys"), format!("{KEY}\n")).unwrap();
-        std::fs::write(
-            dir.join("presets.json"),
-            r#"{"krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}},
-                "krea2-edit": {"model": "krea2", "params": {"mode": "identity_edit"}},
-                "krea2-dual": {"model": "krea2", "params": {"sampler": "euler_dpmpp_2m"}},
-                "m1-fixed": {"model": "m1", "params": {"temperature": 0.7, "chat_template_kwargs": {"enable_thinking": false}}}}"#,
-        )
-        .unwrap();
+        std::fs::write(dir.join("routes.toml"), ROUTES).unwrap();
+        std::fs::write(dir.join("mcp.toml"), MCP_ROUTES).unwrap();
         let conf = format!(
             "[global]\nmem-kv-save-dir = {kv}\n\n{models}\n[manager]\nlisten = 127.0.0.1:{port}\nworker-binary = {fake}\n\
              worker-port-base = {base}\napi-keys-file = keys\nworker-health-poll-ms = 50\nworker-stop-timeout-s = 5\n\
@@ -235,11 +229,17 @@ impl Drop for Mgr {
 }
 
 const BASIC: &str = "[model:m1]\nmax-queued-requests = 4\nmax-waiting-requests = 2\n\
-                     [model:krea2]\n[model:qwen-image]\n[manager:qwen-image]\naliases = qwen-edit\ncapabilities-in = text,image\ncapabilities-out = image\n";
+                     [model:krea2]\n[model:qwen-image]\n[manager:qwen-image]\ncapabilities-in = text,image\ncapabilities-out = image\n";
+/// BASIC's routes file (`routes = routes.toml`): parameter sets and an alias.
+const ROUTES: &str = "[krea2-skye]\nmodel = \"krea2\"\ndefaults = { lora_profile = \"skye\" }\n\
+                      [krea2-edit]\nmodel = \"krea2\"\nset = { mode = \"identity_edit\" }\n\
+                      [krea2-dual]\nmodel = \"krea2\"\nset = { sampler = \"euler_dpmpp_2m\" }\n\
+                      [m1-fixed]\nmodel = \"m1\"\nset = { temperature = 0.7, chat_template_kwargs = { enable_thinking = false } }\n\
+                      [qwen-edit]\nmodel = \"qwen-image\"\n";
 
 #[test]
 fn auth_models_aliases_presets_and_health() {
-    let m = Mgr::start(BASIC, "presets = presets.json\n");
+    let m = Mgr::start(BASIC, "routes = routes.toml\n");
     let h = m.req("GET", "/health", &[], b"");
     assert_eq!((h.status, h.body.as_slice()), (200, b"OK".as_slice()));
     assert_eq!(m.req("GET", "/v1/models", &[], b"").status, 401);
@@ -271,7 +271,7 @@ fn model_info_advertises_vision_and_dedicated_image_generation() {
     let config = format!("{BASIC}\n[manager:m1]\ncapabilities-in = text,image\ncapabilities-out = text\nsupports-function-calling = on\n\
         [manager:krea2]\ncapabilities-in = text,image\ncapabilities-out = image\n\
         [model:hidden]\n[manager:hidden]\nlisted = off\n");
-    let m = Mgr::start(&config, "presets = presets.json\n");
+    let m = Mgr::start(&config, "routes = routes.toml\n");
     assert_eq!(m.req("GET", "/v1/model/info", &[], b"").status, 401);
     let list = m.get("/v1/model/info").json();
     assert_eq!(list, m.get("/model/info").json());
@@ -300,7 +300,7 @@ fn model_info_advertises_vision_and_dedicated_image_generation() {
 
 #[test]
 fn presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker() {
-    let m = Mgr::start(BASIC, "presets = presets.json\n");
+    let m = Mgr::start(BASIC, "routes = routes.toml\n");
     let r = m.post("/v1/chat/completions", json!({"model": "m1-fixed", "temperature": 1.5, "chat_template_kwargs": {"x": 1}, "seed": 3}));
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     let got = &r.json()["received"];
@@ -325,7 +325,7 @@ fn presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker() {
 
 #[test]
 fn multipart_edit_passes_the_image_through_byte_for_byte_with_the_model_rewritten() {
-    let m = Mgr::start(BASIC, "presets = presets.json\n");
+    let m = Mgr::start(BASIC, "routes = routes.toml\n");
     let bnd = "----radtest7MA4YWxk";
     let img: Vec<u8> = (0..3_000_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
     let mut body = Vec::new();
@@ -513,7 +513,7 @@ fn a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off() {
 
 #[test]
 fn admin_paths_are_never_proxied_and_some_paths_never_start_a_worker() {
-    let m = Mgr::start(BASIC, "");
+    let m = Mgr::start(BASIC, "routes = routes.toml\n");
     let auth = [("Authorization", format!("Bearer {KEY}"))];
     let a: Vec<(&str, &str)> = auth.iter().map(|(k, v)| (*k, v.as_str())).collect();
     assert_eq!(m.req("GET", "/upstream/m1/server_info", &a, b"").status, 409);
@@ -1149,8 +1149,9 @@ fn reload_restarts_only_workers_whose_options_changed_and_only_when_idle() {
     m.wait_for("a busy", |m| m.status("a")["in_flight"] == 1);
     let conf = std::fs::read_to_string(m.dir.join("radiance.conf")).unwrap();
     let conf = conf.replacen("[model:a]\nmax-queued-requests = 4", "[model:a]\nmax-queued-requests = 6", 1)
-        + "[manager:b]\naliases = bee\n";
-    std::fs::write(m.dir.join("radiance.conf"), conf).unwrap();
+        + "[manager]\nroutes = ab.toml\n";   // a routing change, applied at once
+    std::fs::write(m.dir.join("ab.toml"), "[bee]\nmodel = \"b\"\n").unwrap();
+    std::fs::write(m.dir.join("radiance.conf"), conf.clone()).unwrap();
     let r = m.control("/manager/reload");
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     assert!(r.json()["msg"].as_str().unwrap().contains("restart when idle: a"));
@@ -1175,7 +1176,8 @@ fn reload_restarts_only_workers_whose_options_changed_and_only_when_idle() {
     assert!(String::from_utf8_lossy(&r.body).contains("bad-option"));
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "bee"})).status, 200);
     // SIGHUP reloads too.
-    std::fs::write(m.dir.join("radiance.conf"), conf + "[manager:a]\naliases = ay\n").unwrap();
+    std::fs::write(m.dir.join("ab.toml"), "[bee]\nmodel = \"b\"\n[ay]\nmodel = \"a\"\n").unwrap();
+    std::fs::write(m.dir.join("radiance.conf"), &conf).unwrap();   // the good file again
     unsafe { libc::kill(m.child.as_ref().unwrap().id() as i32, libc::SIGHUP) };
     m.wait_for("the SIGHUP reload", |m| m.post("/v1/chat/completions", json!({"model": "ay"})).status == 200);
     assert_eq!(m.status("a")["starts"], 2);
@@ -1659,10 +1661,12 @@ fn back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory() {
 fn mcp_post(m:&Mgr, v:Value)->Resp {
     m.req("POST","/mcp",&[("Authorization",&format!("Bearer {KEY}")),("Content-Type","application/json"),("Accept","application/json, text/event-stream")],v.to_string().as_bytes())
 }
-const MCP_MODELS:&str="[model:canvas]\nuse = image\n[manager:canvas]\ncapabilities-in = text,image\ncapabilities-out = image\naliases = canvas-edit\ndescription = Test canvas\n[model:words]\nuse = text\n[model:krea2]\n[model:m1]\n";
+/// MCP_MODELS' routes file (mcp.toml): an alias of the canvas.
+const MCP_ROUTES:&str="[canvas-edit]\nmodel = \"canvas\"\n";
+const MCP_MODELS:&str="[model:canvas]\nuse = image\n[manager:canvas]\ncapabilities-in = text,image\ncapabilities-out = image\ndescription = Test canvas\n[model:words]\nuse = text\n[model:krea2]\n[model:m1]\n";
 #[test]
 fn mcp_transport_auth_catalog_and_direct_call_errors() {
-    let m=Mgr::start(MCP_MODELS,"mcp-public-url = http://localhost:8000\nmcp-default-image = canvas\nmcp-default-edit = canvas\n");
+    let m=Mgr::start(MCP_MODELS,"routes = mcp.toml\nmcp-public-url = http://localhost:8000\nmcp-default-image = canvas\nmcp-default-edit = canvas\n");
     assert_eq!(m.req("POST","/mcp",&[],b"{}").status,401);
     assert_eq!(m.get("/mcp").status,405);
     assert_eq!(m.req("POST","/mcp",&[("Origin","http://evil.test")],b"{}").status,403);
@@ -1707,8 +1711,8 @@ fn litellm_mcp_rest_discovers_and_calls_the_native_tools() {
 
 #[test]
 fn mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch() {
-    let m=Mgr::start(MCP_MODELS,"presets = presets.json\nmcp-public-url = http://localhost:8000\nmcp-default-image = render\nmcp-default-edit = revise\n");
-    std::fs::write(m.dir.join("presets.json"),json!({"render":{"model":"canvas","params":{"fake_mcp_image":true,"steps":7}},"revise":{"model":"canvas","params":{"fake_mcp_image":true,"mode":"identity_edit"}}}).to_string()).unwrap();
+    let m=Mgr::start(MCP_MODELS,"routes = mcp.toml\nmcp-public-url = http://localhost:8000\nmcp-default-image = render\nmcp-default-edit = revise\n");
+    std::fs::write(m.dir.join("mcp.toml"),format!("{MCP_ROUTES}[render]\nmodel = \"canvas\"\nset = {{ fake_mcp_image = true, steps = 7 }}\n[revise]\nmodel = \"canvas\"\nset = {{ fake_mcp_image = true, mode = \"identity_edit\" }}\n")).unwrap();
     assert_eq!(m.control("/manager/reload").status,200);
     // No information tool call or even initialize is needed before the operation.
     let generated=mcp_post(&m,json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate_image","arguments":{"prompt":"a cat","seed":0,"request_id":"direct"}}})).json();
@@ -1734,7 +1738,7 @@ fn mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch() {
     assert_eq!(m.req("PUT","/mcp/uploads/not-a-ticket",&[],b"test").status,401);
     assert_eq!(m.req("GET","/mcp/media/../../etc/passwd",&[],b"").status,401);
     // Reload changes the next tools/list: no separate catalog file, restart or stale snapshot.
-    let conf=m.dir.join("radiance.conf");let text=std::fs::read_to_string(&conf).unwrap().replace("canvas-edit","renamed-edit");std::fs::write(conf,text).unwrap();
+    let conf=m.dir.join("mcp.toml");let text=std::fs::read_to_string(&conf).unwrap().replace("canvas-edit","renamed-edit");std::fs::write(conf,text).unwrap();
     assert_eq!(m.control("/manager/reload").status,200);
     let tools=mcp_post(&m,json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})).json();
     assert!(tools.to_string().contains("renamed-edit"));assert!(!tools.to_string().contains("canvas-edit"));

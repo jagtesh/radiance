@@ -47,14 +47,14 @@ by the same build.
   `--manager-link`) runs alone as a single engine.
 - All options live in `radiance.conf` at the repository root (checked in):
   `[global]`, `[text]`/`[image]` and one `[model:NAME]` section a served model, read by
-  the engines; `[manager]` and `[manager:NAME]` (aliases, listing, capabilities), read
+  the engines; `[manager]` and `[manager:NAME]` (listing, capabilities), read
   by the manager. Every `[model:NAME]` section is a model the manager serves. Put a
   model's options in its section, never on a command line. `radiance --print-config`
   and `radiance-manager --print-config` show the resolved options and their sources;
   `radiance.defaults.conf` lists every option of both with its default
   (`scripts/gen-defaults-conf.py`).
 - Other configuration that a model or the manager needs at launch (adapter/aux JSON,
-  parameter sets in `deploy/manager/presets.json`, policies) lives under `deploy/`, in
+  the public IDs besides the models in `deploy/manager/routes.toml`, policies) lives under `deploy/`, in
   version control, never inside a build output directory. API keys are in
   `runtime/manager/api-keys`, never in git.
 - Build the whole tree, always: `flock /tmp/radiance-gpu-experiments.lock nice ninja -C build`,

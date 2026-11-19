@@ -6,6 +6,7 @@ pub mod kvsave;
 mod litellm;
 pub mod protocol;
 pub mod routing;
+pub mod routes_file;
 pub mod logs;
 pub mod manager;
 pub mod metrics;

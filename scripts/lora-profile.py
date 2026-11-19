@@ -16,8 +16,8 @@ the engine takes it.
   lora-profile.py --config PATH --manager URL ...        # another settings file or manager
 
 A LoRA is named by its file name without .safetensors; any unambiguous part of the name works.
-krea2-skye and krea2-edit are parameter sets of the krea2 process (deploy/manager/presets.json),
-not processes of their own. The manager's API key comes from radiance.conf's api-keys-file and is
+krea2-edit and the krea2-<profile> IDs are routes to the krea2 process (deploy/manager/routes.toml,
+one generated per profile), not processes of their own. The manager's API key comes from radiance.conf's api-keys-file and is
 never printed. This is configuration tooling, not inference: every image is rendered by the
 radiance engine.
 """

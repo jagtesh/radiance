@@ -122,14 +122,16 @@ class ManagerCatalogTests(unittest.TestCase):
         for name, value in table(r.stdout, prefix='').items():
             if name.endswith('.enabled'):
                 ids.add(name[:-len('.enabled')])
-            elif name.endswith('.aliases'):
-                ids.update(a.strip() for a in value.split(',') if a.strip())
-        ids.update(line.split()[1] for line in r.stdout.splitlines() if line.startswith('preset '))
-        # The Mac's adapters, the presets and the manager's own config agree on krea2's routes.
-        presets = json.loads((ROOT / 'deploy/manager/presets.json').read_text())
-        for pid, preset in presets.items():
-            if not pid.startswith('_'):
-                self.assertIn(preset['model'], ids, pid)
+        # Every route the manager resolved from deploy/manager/routes.toml names a served model
+        # (the manager refuses one that does not; this keeps the check if that ever loosens).
+        routes = [line.split()[1:3] for line in r.stdout.splitlines() if line.startswith('route ')]
+        self.assertTrue(routes, r.stdout)
+        for rid, model in routes:
+            self.assertIn(model, ids, rid)
+        # The IDs clients rely on are still there.
+        served = ids | {rid for rid, _ in routes}
+        for rid in ('krea2-edit', 'krea2-skye', 'qwen-edit', 'radiance-swift-ftp', 'radiance-swift-ftp-nothink'):
+            self.assertIn(rid, served)
 
 
 if __name__ == '__main__':

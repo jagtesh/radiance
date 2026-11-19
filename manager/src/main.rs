@@ -60,6 +60,9 @@ fn main() {
     let (binary, _) = manager::worker_paths(&cfg);
     let proto = resolve::check_protocol(&binary).err();
     let resolved = manager::resolve_all(&binary, &cfg);
+    for w in &cfg.warnings {
+        eprintln!("[manager] warning: {w}");
+    }
     if check {
         let mut bad = proto.is_some();
         if let Some(p) = &proto {

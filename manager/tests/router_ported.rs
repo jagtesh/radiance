@@ -105,7 +105,7 @@ fn post_json(port: u16, path: &str, v: &Value) -> Resp {
             v.to_string().as_bytes())
 }
 
-/// A manager's directory: its radiance.conf, keys and presets.
+/// A manager's directory: its radiance.conf, keys and routes file.
 struct Setup {
     dir: PathBuf,
     port: u16,
@@ -120,12 +120,7 @@ impl Setup {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("keys"), format!("{KEY}\n")).unwrap();
-        std::fs::write(
-            dir.join("presets.json"),
-            r#"{"krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}},
-                "swift-fixed": {"model": "swift", "params": {"temperature": 0.7}}}"#,
-        )
-        .unwrap();
+        std::fs::write(dir.join("routes.toml"), ROUTES).unwrap();
         Setup {
             dir,
             port,
@@ -138,7 +133,7 @@ impl Setup {
         let wb = self.worker_binary.as_ref().map(|p| format!("worker-binary = {}\n", p.display())).unwrap_or_default();
         let conf = format!(
             "[global]\nmem-kv-save-dir = {kv}\n\n{models}\n[manager]\nlisten = 127.0.0.1:{port}\n{wb}\
-             worker-port-base = {base}\napi-keys-file = keys\npresets = presets.json\nworker-health-poll-ms = 50\n\
+             worker-port-base = {base}\napi-keys-file = keys\nroutes = routes.toml\nworker-health-poll-ms = 50\n\
              worker-stop-timeout-s = 5\nhot-cache = off\n{manager_extra}\n",
             kv = self.dir.join("kv").display(),
             port = self.port,
@@ -244,7 +239,11 @@ impl Drop for Mgr {
 /// The deployed shape in small: one text model, two image models, one with an alias.
 const SHAPE: &str = "[model:swift]\nuse = text\nmax-queued-requests = 8\nmax-model-len = 8192\n\
                      [model:krea2]\nuse = image\n[model:qwen-image]\nuse = image\n\
-                     [manager:qwen-image]\naliases = qwen-edit\n";
+                     [manager:qwen-image]\n";
+/// The routes file every Setup writes (`routes = routes.toml`): SHAPE's parameter sets and alias.
+const ROUTES: &str = "[krea2-skye]\nmodel = \"krea2\"\ndefaults = { lora_profile = \"skye\" }\n\
+                      [swift-fixed]\nmodel = \"swift\"\nset = { temperature = 0.7 }\n\
+                      [qwen-edit]\nmodel = \"qwen-image\"\n";
 
 #[test]
 fn co_resident_models_never_stop_each_other() {
@@ -326,7 +325,8 @@ fn an_alias_reaches_its_model_with_the_body_unchanged_but_the_name() {
 #[test]
 fn model_cards_carry_the_engines_context_length() {
     let s = Setup::new("ctx");
-    s.write_conf(&(SHAPE.to_string() + "[model:glimmer]\nuse = text\nmax-model-len = 4096\n[manager:glimmer]\naliases = glimmer-alias\n"), "");
+    std::fs::write(s.dir.join("ctx.toml"), format!("{ROUTES}[glimmer-alias]\nmodel = \"glimmer\"\n")).unwrap();
+    s.write_conf(&(SHAPE.to_string() + "[model:glimmer]\nuse = text\nmax-model-len = 4096\n"), "routes = ctx.toml\n");
     let m = s.start();
     // Unknown before the engine ever ran: not guessed.
     assert!(m.cards()["swift"].get("context_length").is_none(), "{:?}", m.cards()["swift"]);
@@ -370,7 +370,7 @@ fn context_length_survives_a_manager_restart_without_starting_a_worker() {
 #[test]
 fn the_limit_admits_that_many_at_once_and_refuses_the_rest_with_retry_after() {
     let s = Setup::new("limit");
-    s.write_conf("[model:swift]\nmax-queued-requests = 64\n[manager:swift]\nmax-in-flight = 3\n", "presets =\nretry-after-429-s = 4\n");
+    s.write_conf("[model:swift]\nmax-queued-requests = 64\n[manager:swift]\nmax-in-flight = 3\n", "routes =\nretry-after-429-s = 4\n");
     let m = s.start();
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "swift"})).status, 200);
     assert_eq!(m.status("swift")["limit"], 3);
@@ -402,7 +402,7 @@ fn the_limit_is_the_engines_queue_plus_waiting_and_auto_is_eight_per_sequence() 
     s.write_conf(
         "[model:swift]\nmax-num-seqs = 12\nmax-queued-requests = 24\nmax-waiting-requests = 32\n\
          [model:krea2]\nmax-num-seqs = 2\nmax-queued-requests = auto\nmax-waiting-requests = 3\n",
-        "",
+        "routes =\n",
     );
     let m = s.start();
     assert_eq!(m.status("swift")["limit"], 56);
@@ -417,7 +417,7 @@ fn disabled_hidden_and_start_on_demand_models() {
     s.write_conf(
         "[model:swift]\n[model:krea2]\n[manager:krea2]\nenabled = off\n[model:hidden]\n[manager:hidden]\nlisted = off\n\
          [model:manual]\n[manager:manual]\nstart-requests = off\n",
-        "presets =\n",
+        "routes =\n",
     );
     let m = s.start();
     let c = m.cards();

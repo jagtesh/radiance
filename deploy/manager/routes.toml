@@ -1,0 +1,78 @@
+# The public IDs besides the models (radiance.conf's [model:NAME] sections), read by radiance
+# manager: `routes = deploy/manager/routes.toml` in [manager]. /v1/models lists the models, then
+# these, in this order. docs/MANAGER.md §3.2.
+#
+#   [ID]
+#   model = "NAME"          the served model it goes to
+#   name = "..."            /v1/models name and description (a model's are its [manager:NAME]'s)
+#   description = "..."
+#   listed = false          routed, but not in /v1/models or the MCP catalogue
+#   set = { k = v }         request fields replaced (objects whole)
+#   defaults = { k = v }    request fields set only when the client sent none
+#
+# Neither set nor defaults: an alias. An ID with {profile} and for-each = "lora-profile" is one ID per
+# LoRA profile of its model (krea2: deploy/lora-profiles/krea2.json, through its image-aux-config),
+# {profile} replaced everywhere; a profile whose LoRA file is missing is left out with a warning
+# (`radiance-manager --check` prints them). A change here applies on `systemctl reload
+# radiance-manager`; a new profile also needs nothing more, since krea2 re-reads its profiles file.
+
+# ------------------------------------------------------------------------------------------ krea2
+
+["krea2-{profile}"]
+model = "krea2"
+for-each = "lora-profile"
+skip = ["default", "base", "edit"]      # default: plain krea2; base: no LoRA; edit: krea2-edit's
+name = "Krea 2 · {profile}"
+description = "Krea 2 Turbo with the {profile} LoRA profile (deploy/lora-profiles/krea2.json)"
+defaults = { lora_profile = "{profile}" }
+
+[krea2-edit]
+model = "krea2"
+name = "Krea 2 Identity Edit"
+description = "Krea 2 Identity Edit V2: edits a picture keeping the person's identity"
+set = { mode = "identity_edit" }
+
+[krea2-dual]
+model = "krea2"
+name = "Krea 2 · dual sampler"
+description = "Experimental: text-only generation switching from Euler to DPM++ 2M halfway through one schedule"
+set = { sampler = "euler_dpmpp_2m" }
+
+# ------------------------------------------------------------------------------------- qwen-image
+
+[qwen-edit]
+model = "qwen-image"
+
+# ----------------------------------------------------------------------------------------- Swift
+# Fixed sampling: these replace what the client sent.
+
+[radiance-swift-ftp]
+model = "radiance-swift"
+
+[radiance-swift-ftp.set]
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 0.0
+repetition_penalty = 1.0
+repeat_penalty = 1.0
+samplers = ["penalties", "dry", "temperature", "top_k", "top_p", "min_p", "typ_p", "xtc"]
+
+[radiance-swift-ftp-nothink]
+model = "radiance-swift"
+
+[radiance-swift-ftp-nothink.set]
+reasoning_effort = "none"
+enable_thinking = false
+chat_template_kwargs = { enable_thinking = false }
+thinking = { type = "disabled" }
+reasoning = { effort = "none" }
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+repetition_penalty = 1.0
+repeat_penalty = 1.0
+samplers = ["penalties", "dry", "temperature", "top_k", "top_p", "min_p", "typ_p", "xtc"]

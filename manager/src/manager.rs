@@ -660,6 +660,7 @@ impl Manager {
             .map(|(k, w)| (k.clone(), w.inner.lock().unwrap().running_fp.clone()))
             .collect();
         let n = cfg.models.len();
+        let warnings = cfg.warnings.clone();
         self.install(cfg, resolved.clone());
         let mut changed = Vec::new();
         for (k, r) in &resolved {
@@ -670,9 +671,10 @@ impl Manager {
             }
         }
         let msg = format!(
-            "reloaded: {n} models; restart when idle: {}{}",
+            "reloaded: {n} models; restart when idle: {}{}{}",
             if changed.is_empty() { "none".to_string() } else { changed.join(", ") },
-            proto.map(|p| format!("; {p}")).unwrap_or_default()
+            proto.map(|p| format!("; {p}")).unwrap_or_default(),
+            warnings.iter().map(|w| format!("; warning: {w}")).collect::<String>()
         );
         self.log(&msg);
         Ok(msg)

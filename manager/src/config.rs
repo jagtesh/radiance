@@ -46,7 +46,7 @@ pub static MANAGER_SPECS: &[Spec] = &[
     spec("mcp-max-jobs", "16", Kind::Int(1, 1024), "maximum active MCP jobs (set at manager startup)"),
     spec("mcp-wait-seconds", "180", Kind::Int(0, 3600), "wait this long for a media job before returning its pending generation_id"),
     spec("api-keys-file", "", Kind::Path, "one API key per line (mode 0600, outside version control); empty: no key needed. Sent as Authorization: Bearer, x-api-key or a Basic password"),
-    spec("presets", "", Kind::Path, "JSON file of parameter-set IDs: {\"ID\": {\"model\": BASE, \"params\": {...}}}; a key ending in ? is set only when the request lacks it"),
+    spec("routes", "", Kind::Path, "TOML file of the public IDs besides the models (deploy/manager/routes.toml): each [ID] names its model, the request fields it sets, and its /v1/models name, description and listing; an ID with {profile} and for-each = \"lora-profile\" is one per LoRA profile of its model"),
     spec("worker-binary", "", Kind::Path, "the engine the workers run; empty: the radiance beside this executable (build/bin/radiance)"),
     spec("radiance-home", "", Kind::Path, "RADIANCE_HOME of the workers; empty: radiance_home beside bin/ (build/radiance_home)"),
     spec("worker-port-base", "18600", Kind::Int(1024, 65000), "first loopback port for workers; each model has a slot from here, the next free port if it is taken"),
@@ -104,7 +104,6 @@ pub static MANAGER_SPECS: &[Spec] = &[
 pub static MODEL_SPECS: &[Spec] = &[
     spec("enabled", "on", Kind::Switch, "off: not served (the [model:NAME] section stays for a hand start)"),
     spec("listed", "on", Kind::Switch, "in /v1/models"),
-    spec("aliases", "", Kind::List, "more IDs for this worker, comma-separated"),
     spec("capabilities-in", "", Kind::List, "what /v1/models reports the model takes (text, image)"),
     spec("capabilities-out", "", Kind::List, "what /v1/models reports the model gives (text, image)"),
     spec("supports-function-calling", "off", Kind::Switch, "advertise function calling in /model/info"),
@@ -249,10 +248,16 @@ fn apply(specs: &'static [Spec], vals: &mut Values, lines: &[Line], src: &str, p
     Ok(())
 }
 
-#[derive(Debug, Clone)]
-pub struct Preset {
+/// A public ID besides the models (`routes` file): where it goes, what it does to a request, how
+/// /v1/models lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Route {
     pub model: String,
+    /// Applied to a request body (routing::apply_params): `key` replaces, `key?` is set when absent.
     pub params: Map<String, Value>,
+    pub name: String,
+    pub description: String,
+    pub listed: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -261,6 +266,9 @@ pub struct ModelEntry {
     /// `use =` of its [model:NAME] section (text, image), for the report.
     pub use_: String,
     pub opts: Values,
+    /// The engine's options in its [model:NAME] section, as written (the manager reads a few: where
+    /// a generator's LoRA profiles are).
+    pub engine: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -268,13 +276,28 @@ pub struct Config {
     pub path: PathBuf,
     pub manager: Values,
     pub models: Vec<ModelEntry>,
-    pub presets: BTreeMap<String, Preset>,
+    /// The `routes` file's IDs, in its order (generated ones in their profiles' order).
+    pub routes: Vec<(String, Route)>,
     pub api_keys: Vec<String>,
+    /// What loaded but deserves a look (a route whose LoRA file is missing, which is left out);
+    /// `--check` prints them, a start or reload logs them.
+    pub warnings: Vec<String>,
+    /// [global], [text] and [image], as written: the fallbacks of an engine option.
+    pub engine_sections: BTreeMap<String, Vec<(String, String)>>,
 }
 
 impl Config {
     pub fn model(&self, name: &str) -> Option<&ModelEntry> {
         self.models.iter().find(|m| m.name == name)
+    }
+    /// An engine option of a model as the engine resolves it from the file: its [model:NAME]
+    /// section, then its `use` section ([text] or [image]), then [global]; the last line wins.
+    pub fn engine_opt(&self, model: &str, key: &str) -> Option<String> {
+        let m = self.model(model)?;
+        let last = |lines: &[(String, String)]| lines.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+        last(&m.engine)
+            .or_else(|| self.engine_sections.get(&m.use_).and_then(|l| last(l)))
+            .or_else(|| self.engine_sections.get("global").and_then(|l| last(l)))
     }
     /// A path option: relative ones from the settings file's directory; None when empty.
     pub fn path_opt(&self, k: &str) -> Option<PathBuf> {
@@ -311,12 +334,19 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
     let secs = parse_ini(text, &ps)?;
     let mut manager = Values::new(MANAGER_SPECS);
     let mut models: Vec<ModelEntry> = Vec::new();
+    let mut engine_sections: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     for (name, lines) in &secs {
         if name == "manager" {
             apply(MANAGER_SPECS, &mut manager, lines, name, &ps)?;
         } else if let Some(m) = name.strip_prefix("model:") {
             let use_ = lines.iter().rev().find(|l| l.key == "use").map(|l| l.value.clone()).unwrap_or_default();
-            models.push(ModelEntry { name: m.to_string(), use_, opts: Values::new(MODEL_SPECS) });
+            let engine = lines.iter().map(|l| (l.key.clone(), l.value.clone())).collect();
+            models.push(ModelEntry { name: m.to_string(), use_, opts: Values::new(MODEL_SPECS), engine });
+        } else if matches!(name.as_str(), "global" | "text" | "image") {
+            engine_sections
+                .entry(name.clone())
+                .or_insert_with(Vec::new)
+                .extend(lines.iter().map(|l| (l.key.clone(), l.value.clone())));
         }
     }
     for (name, lines) in &secs {
@@ -328,7 +358,15 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
         }
     }
     models.retain(|m| m.opts.on("enabled"));
-    let mut cfg = Config { path: path.to_path_buf(), manager, models, presets: BTreeMap::new(), api_keys: Vec::new() };
+    let mut cfg = Config {
+        path: path.to_path_buf(),
+        manager,
+        models,
+        routes: Vec::new(),
+        api_keys: Vec::new(),
+        warnings: Vec::new(),
+        engine_sections,
+    };
 
     // Every public ID names one worker.
     let mut ids: HashSet<String> = HashSet::new();
@@ -337,31 +375,10 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
             return Err(format!("{ps}: model {} twice", m.name));
         }
     }
-    for m in &cfg.models {
-        for a in m.opts.list("aliases") {
-            if !ids.insert(a.clone()) {
-                return Err(format!("{ps}: alias {a} of {} is already an ID", m.name));
-            }
-        }
-    }
-    if let Some(p) = cfg.path_opt("presets") {
-        let t = std::fs::read_to_string(&p).map_err(|e| format!("presets {}: {e}", p.display()))?;
-        let j: Value = serde_json::from_str(&t).map_err(|e| format!("presets {}: {e}", p.display()))?;
-        let Some(obj) = j.as_object() else { return Err(format!("presets {}: a JSON object", p.display())) };
-        for (id, v) in obj {
-            if id.starts_with('_') {
-                continue; // "_comment" and the like
-            }
-            let model = v.get("model").and_then(Value::as_str).unwrap_or("");
-            let params = v.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
-            if cfg.model(model).is_none() {
-                return Err(format!("presets {}: {id} names model '{model}', which is not served", p.display()));
-            }
-            if !ids.insert(id.clone()) {
-                return Err(format!("presets {}: {id} is already an ID", p.display()));
-            }
-            cfg.presets.insert(id.clone(), Preset { model: model.to_string(), params });
-        }
+    if let Some(p) = cfg.path_opt("routes") {
+        let (routes, warnings) = crate::routes_file::load(&cfg, &p, &mut ids)?;
+        cfg.routes = routes;
+        cfg.warnings.extend(warnings);
     }
     if let Some(p) = cfg.path_opt("api-keys-file") {
         let t = std::fs::read_to_string(&p).map_err(|e| format!("api-keys-file {}: {e}", p.display()))?;
@@ -406,8 +423,9 @@ pub fn print_config(cfg: &Config) -> String {
             s += &format!("{:<34} {:<48} [{}]\n", format!("{}.{}", m.name, spec.name), v, src);
         }
     }
-    for (id, p) in &cfg.presets {
-        s += &format!("{:<34} {:<48} [presets]\n", format!("preset {id}"), p.model);
+    for (id, r) in &cfg.routes {
+        let what = if r.params.is_empty() { "(alias)".to_string() } else { Value::Object(r.params.clone()).to_string() };
+        s += &format!("{:<34} {:<48} [routes] {what}\n", format!("route {id}"), r.model);
     }
     s
 }
@@ -444,13 +462,15 @@ mod tests {
     fn config_reads_the_registry_from_model_sections_and_routing_from_manager_sections() {
         let c = conf(
             "[global]\nhost = 127.0.0.1   # engine\n[model:radiance-swift]\nuse = text\nmodel = x.rad\n\
-             [model:qwen-image]\nuse = image\n[manager:qwen-image]\naliases = qwen-edit , other\n\
+             [model:qwen-image]\nuse = image\nlora-dir = here\n[manager:qwen-image]\n\
              capabilities-in = text,image\n[manager]\nlisten = 127.0.0.1:9000\nmax-body-mib = 8\n",
         )
         .unwrap();
         assert_eq!(c.models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["radiance-swift", "qwen-image"]);
         assert_eq!(c.models[1].use_, "image");
-        assert_eq!(c.models[1].opts.list("aliases"), ["qwen-edit", "other"]);
+        assert_eq!(c.engine_opt("qwen-image", "lora-dir").as_deref(), Some("here"));
+        assert_eq!(c.engine_opt("radiance-swift", "host").as_deref(), Some("127.0.0.1"));
+        assert_eq!(c.engine_opt("radiance-swift", "lora-dir"), None);
         assert_eq!(c.models[1].opts.list("capabilities-in"), ["text", "image"]);
         assert_eq!(c.listen().port(), 9000);
         assert_eq!(c.manager.int("max-body-mib"), 8);
@@ -465,7 +485,7 @@ mod tests {
         assert!(conf("[manager]\nhot-cache = maybe\n").unwrap_err().contains("switch"));
         assert!(conf("[manager]\nmax-body-mib = 0\n").unwrap_err().contains("[1, 4096]"));
         assert!(conf("[manager:ghost]\nlisted = off\n").unwrap_err().contains("names no [model:ghost]"));
-        assert!(conf("[model:a]\n[model:b]\n[manager:b]\naliases = a\n").unwrap_err().contains("already an ID"));
+        assert!(conf("[model:a]\n[manager:a]\naliases = b\n").unwrap_err().contains("unknown option 'aliases'"));
         assert!(conf("key = 1\n").unwrap_err().contains("inside a [section]"));
         assert!(conf("[manager\n").unwrap_err().contains("ends with ']'"));
     }
@@ -502,23 +522,79 @@ mod tests {
     }
 
     #[test]
-    fn config_presets_and_keys_files() {
+    fn config_routes_and_keys_files() {
         let d = std::env::temp_dir().join(format!("rm-conf-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(
-            d.join("presets.json"),
-            r#"{"_comment": "x", "krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}}}"#,
+            d.join("routes.toml"),
+            "# comment\n[krea2-skye]\nmodel = \"krea2\"\ndefaults = { lora_profile = \"skye\" }\n\
+             [krea2-edit]\nmodel = \"krea2\"\nname = \"Edit\"\nset = { mode = \"identity_edit\" }\n[k2]\nmodel = \"krea2\"\n",
         )
         .unwrap();
         std::fs::write(d.join("keys"), "# keys\nk1\n\n k2 \n").unwrap();
-        let text = "[model:krea2]\n[manager]\npresets = presets.json\napi-keys-file = keys\n";
+        let text = "[model:krea2]\n[manager]\nroutes = routes.toml\napi-keys-file = keys\n";
         let c = load_text(&d.join("radiance.conf"), text).unwrap();
-        assert_eq!(c.presets["krea2-skye"].model, "krea2");
+        let ids: Vec<&str> = c.routes.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["krea2-skye", "krea2-edit", "k2"]);   // file order
+        assert_eq!(c.routes[0].1.params, serde_json::json!({"lora_profile?": "skye"}).as_object().unwrap().clone());
+        assert_eq!((c.routes[1].1.name.as_str(), c.routes[1].1.params["mode"].as_str()), ("Edit", Some("identity_edit")));
+        assert!(c.routes[2].1.params.is_empty());
         assert_eq!(c.api_keys, ["k1", "k2"]);
         assert!(print_config(&c).contains("(2 keys)"));
         assert!(!print_config(&c).contains("k1"));
-        std::fs::write(d.join("presets.json"), r#"{"x": {"model": "nope"}}"#).unwrap();
-        assert!(load_text(&d.join("radiance.conf"), text).unwrap_err().contains("not served"));
+        let bad = |routes: &str| {
+            std::fs::write(d.join("routes.toml"), routes).unwrap();
+            load_text(&d.join("radiance.conf"), text).unwrap_err()
+        };
+        assert!(bad("[x]\nmodel = \"nope\"\n").contains("not served"));
+        assert!(bad("[krea2]\nmodel = \"krea2\"\n").contains("already an ID"));
+        assert!(bad("[x]\nmodel = \"krea2\"\nparams = {}\n").contains("unknown field"));
+        assert!(bad("[x]\nmodel = \"krea2\"\nset = { a = 1 }\ndefaults = { a = 2 }\n").contains("both"));
+        assert!(bad("[\"x-{profile}\"]\nmodel = \"krea2\"\n").contains("for-each"));
+        assert!(bad("[x]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\n").contains("{profile}"));
+        assert!(bad("[\"x-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\n").contains("image-aux-config"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// `for-each = "lora-profile"`: one ID per profile of the model's profiles file (through its
+    /// image-aux-config, as the engine finds it), {profile} replaced, `skip` honoured, and a profile
+    /// whose LoRA file is missing left out with a warning.
+    #[test]
+    fn config_routes_one_per_lora_profile() {
+        let d = std::env::temp_dir().join(format!("rm-conf-prof-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("aux")).unwrap();
+        std::fs::create_dir_all(d.join("loras")).unwrap();
+        for f in ["a.safetensors", "b.safetensors"] {
+            std::fs::write(d.join("loras").join(f), "").unwrap();
+        }
+        std::fs::write(d.join("aux/adapters.json"), r#"{"lora_profiles_file": "../profiles.json"}"#).unwrap();
+        std::fs::write(
+            d.join("profiles.json"),
+            r#"{"zeta": [{"filename": "a.safetensors", "strength": 1}], "base": [],
+                "alpha": [{"filename": "b.safetensors", "strength": 0.5}],
+                "gone": [{"filename": "missing.safetensors", "strength": 1}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            d.join("routes.toml"),
+            "[\"k-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\nskip = [\"base\"]\n\
+             name = \"K {profile}\"\ndefaults = { lora_profile = \"{profile}\", nested = { tag = \"{profile}!\" } }\n",
+        )
+        .unwrap();
+        let text = "[image]\nlora-dir = loras\n[model:krea2]\nuse = image\nimage-aux-config = aux/adapters.json\n\
+                    [manager]\nroutes = routes.toml\n";
+        let c = load_text(&d.join("radiance.conf"), text).unwrap();
+        let ids: Vec<&str> = c.routes.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["k-zeta", "k-alpha"]);   // the profiles file's order; base skipped, gone left out
+        assert_eq!(c.routes[1].1.name, "K alpha");
+        assert_eq!(c.routes[1].1.params["lora_profile?"], "alpha");
+        assert_eq!(c.routes[1].1.params["nested?"], serde_json::json!({"tag": "alpha!"}));
+        assert_eq!(c.warnings.len(), 1);
+        assert!(c.warnings[0].contains("k-gone left out") && c.warnings[0].contains("missing.safetensors"));
+        std::fs::write(d.join("routes.toml"), "[\"k-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\nskip = [\"nope\"]\n")
+            .unwrap();
+        assert!(load_text(&d.join("radiance.conf"), text).unwrap_err().contains("skip names 'nope'"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 
