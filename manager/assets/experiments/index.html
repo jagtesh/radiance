@@ -48,6 +48,7 @@
         <dl id="snapshot" class="snapshot" hidden>
           <div><dt>Prompt used</dt><dd id="used-prompt"></dd></div>
           <div><dt>Seed used</dt><dd id="used-seed"></dd></div>
+          <div id="noise-summary" hidden><dt>Noise intervention</dt><dd id="used-noise"></dd></div>
         </dl>
         <section class="history" aria-labelledby="history-heading">
           <div class="panel-heading">
@@ -116,6 +117,7 @@
                 <input id="feather" type="range" min="0" max="50" value="12">
               </div>
               <button type="button" id="preview-noise" class="quiet">Preview proposal</button>
+              <p id="proposal-help" class="help">Preview the field and mask before applying the intervention.</p>
               <div class="noise-previews" id="noise-previews" hidden>
                 <figure><img id="noise-field" alt="Proposed Gaussian noise field"><figcaption>Noise field</figcaption></figure>
                 <figure><img id="noise-mask" alt="Noise placement mask"><figcaption>Mask</figcaption></figure>
