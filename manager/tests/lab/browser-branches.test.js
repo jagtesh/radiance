@@ -92,6 +92,26 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     const firstCard = page.locator('.branch-card[data-node-id="first"]');
     const secondCard = page.getByRole("button", {name: /^R@0 ·.*paper sculpture/});
     await page.locator("#prompt").fill("glass teapot");
+    await page.locator("#noise-inspector summary").click();
+    await page.locator("#noise-enabled").check();
+    await page.locator("#noise-seed").fill("81");
+    await page.locator("#placement").selectOption("rectangle");
+    async function assertUnsavedInspector() {
+      assert.equal(await page.locator("#prompt").inputValue(), "glass teapot");
+      assert.equal(await page.locator("#noise-enabled").isChecked(), true);
+      assert.equal(await page.locator("#noise-seed").inputValue(), "81");
+      assert.equal(await page.locator("#placement").inputValue(), "rectangle");
+      assert.match(page.url(), /\/source$/);
+    }
+    await sourceCard.click();
+    await assertUnsavedInspector();
+    await sourceCard.dblclick();
+    await page.locator("#enlarged[open]").waitFor();
+    assert.match(await page.locator("#enlarged-title").textContent(), /^R@0/);
+    await page.locator("#close-enlarged").click();
+    await assertUnsavedInspector();
+    await page.locator("#noise-enabled").uncheck();
+
     await firstCard.hover();
     await tray.getByRole("button", {name: "Preview", exact: true}).click();
     await page.locator("#enlarged[open]").waitFor();
