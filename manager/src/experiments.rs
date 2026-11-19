@@ -1,4 +1,4 @@
-//! Manager-owned Phase 1 experiment sessions. The worker executes one bounded image job per
+//! Manager-owned experiment sessions. The worker executes one bounded image job per
 //! action and returns opaque continuation state. The manifest is the commit point.
 
 use crate::experiment_assets as assets;
@@ -15,6 +15,7 @@ use ring::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     net::SocketAddr,
@@ -25,20 +26,33 @@ use std::{
 };
 use tokio::sync::Mutex;
 
+mod workspaces;
+
 const ROOT: &str = "/v1/experiments";
 const MAX_WORKER_REPLY: usize = 256 * 1024 * 1024;
 const MAX_SAFE_SEED: u64 = (1 << 53) - 1;
 const MANIFEST_VERSION: u32 = 1;
 
 #[derive(Default)]
-pub(crate) struct Locks([Mutex<()>; 32]);
+pub(crate) struct Locks {
+    trees: [Mutex<()>; 32],
+    workspaces: [Mutex<()>; 32],
+}
 
 impl Locks {
     fn for_tree(&self, id: &str) -> &Mutex<()> {
+        Self::for_id(&self.trees, id)
+    }
+
+    fn for_workspace(&self, id: &str) -> &Mutex<()> {
+        Self::for_id(&self.workspaces, id)
+    }
+
+    fn for_id<'a>(locks: &'a [Mutex<()>], id: &str) -> &'a Mutex<()> {
         let slot = id.bytes().fold(0usize, |slot, byte| {
             slot.wrapping_mul(31).wrapping_add(byte as usize)
         });
-        &self.0[slot % self.0.len()]
+        &locks[slot % locks.len()]
     }
 }
 
@@ -167,6 +181,8 @@ struct Tree {
     version: u32,
     id: String,
     locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pinned_revision: Option<String>,
     source: Option<Source>,
     revisions: Vec<Revision>,
 }
@@ -177,14 +193,40 @@ struct Source {
     revision: String,
 }
 
+struct NodePosition {
+    path: String,
+    step: u32,
+    children: usize,
+    branches: usize,
+}
+
 impl Tree {
     fn head(&self) -> &Revision {
         self.revisions.last().expect("validated nonempty manifest")
     }
 
+    fn pinned(&self) -> Option<&Revision> {
+        if !self.locked {
+            return None;
+        }
+        let id = self.pinned_revision.as_deref().or_else(|| {
+            self.revisions
+                .iter()
+                .find(|revision| revision.action == "advance")
+                .and_then(|revision| revision.parent.as_deref())
+        });
+        Some(
+            id.and_then(|id| self.revisions.iter().find(|revision| revision.id == id))
+                .unwrap_or_else(|| self.head()),
+        )
+    }
+
     fn public(&self) -> Value {
+        let topology = self.topology();
         let revisions: Vec<_> = self.revisions.iter().map(|revision| json!({
             "id": revision.id, "parent": revision.parent, "action": revision.action,
+            "address": format!("{}@{}", topology[revision.id.as_str()].path, revision.step),
+            "child_count": topology[revision.id.as_str()].children,
             "step": revision.step, "total_steps": revision.total_steps,
             "settings": revision.settings.public(),
             "preview": format!("{ROOT}/{}/artifacts/{}/preview.png", self.id, revision.id),
@@ -203,20 +245,57 @@ impl Tree {
                "source":self.source, "revisions":revisions})
     }
 
-    fn replay(&self, receipt: &Receipt) -> Result<bool, Failure> {
+    fn topology(&self) -> HashMap<&str, NodePosition> {
+        let mut topology: HashMap<&str, NodePosition> = HashMap::new();
+        for revision in &self.revisions {
+            let mut path = "R".to_owned();
+            if let Some(parent) = revision.parent.as_deref() {
+                if let Some(parent) = topology.get_mut(parent) {
+                    path.clone_from(&parent.path);
+                    parent.children += 1;
+                    if !matches!(revision.action.as_str(), "advance" | "continue") {
+                        parent.branches += 1;
+                        path = format!("{path}/{}{}", parent.step, sibling_label(parent.branches));
+                    }
+                }
+            }
+            topology.insert(
+                revision.id.as_str(),
+                NodePosition {
+                    path,
+                    step: revision.step,
+                    children: 0,
+                    branches: 0,
+                },
+            );
+        }
+        topology
+    }
+
+    fn replay(&self, receipt: &Receipt) -> Result<Option<&Revision>, Failure> {
         let prior = self
             .revisions
             .iter()
-            .filter_map(|rev| rev.command.as_ref())
-            .find(|prior| prior.key == receipt.key);
+            .filter_map(|rev| rev.command.as_ref().map(|prior| (rev, prior)))
+            .find(|(_, prior)| prior.key == receipt.key);
         match prior {
-            Some(prior) if prior.fingerprint != receipt.fingerprint => Err(Failure::conflict(
+            Some((_, prior)) if prior.fingerprint != receipt.fingerprint => Err(Failure::conflict(
                 "idempotency key was already used with another command",
             )),
-            Some(_) => Ok(true),
-            None => Ok(false),
+            Some((revision, _)) => Ok(Some(revision)),
+            None => Ok(None),
         }
     }
+}
+
+fn sibling_label(mut number: usize) -> String {
+    let mut letters = Vec::new();
+    while number > 0 {
+        number -= 1;
+        letters.push((b'a' + (number % 26) as u8) as char);
+        number /= 26;
+    }
+    letters.into_iter().rev().collect()
 }
 
 #[derive(Default, Deserialize)]
@@ -316,6 +395,22 @@ pub(crate) fn ui(path: &str) -> Option<Resp> {
             include_str!("../assets/experiments/styles.css"),
             "text/css; charset=utf-8",
         ),
+        "/v1/experiments/ui/canvas.js" => (
+            include_str!("../assets/experiments/canvas.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/v1/experiments/ui/canvas-layout.js" => (
+            include_str!("../assets/experiments/canvas-layout.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/v1/experiments/ui/workspace.js" => (
+            include_str!("../assets/experiments/workspace.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/v1/experiments/ui/canvas.css" => (
+            include_str!("../assets/experiments/canvas.css"),
+            "text/css; charset=utf-8",
+        ),
         _ => return None,
     };
     Some(content(Bytes::from_static(data.as_bytes()), mime))
@@ -411,11 +506,15 @@ fn read_tree(root: &Path, id: &str) -> Result<Tree, Failure> {
 }
 
 fn save_tree(tree_dir: &Path, tree: &Tree) -> Result<(), Failure> {
-    let temp = tree_dir.join(format!(".tree-{}", random_id()?));
     let data = serde_json::to_vec(tree).map_err(Failure::storage)?;
-    let result = write_new(&temp, &data)
-        .and_then(|_| fs::rename(&temp, tree_dir.join("tree.json")))
-        .and_then(|_| sync_dir(tree_dir));
+    write_manifest(tree_dir, "tree.json", &data)
+}
+
+fn write_manifest(folder: &Path, name: &str, data: &[u8]) -> Result<(), Failure> {
+    let temp = folder.join(format!(".{name}-{}", random_id()?));
+    let result = write_new(&temp, data)
+        .and_then(|_| fs::rename(&temp, folder.join(name)))
+        .and_then(|_| sync_dir(folder));
     if result.is_err() {
         let _ = fs::remove_file(temp);
     }
@@ -739,6 +838,7 @@ async fn create(
     root: PathBuf,
     input: Input,
     receipt: Option<Receipt>,
+    namespace: Option<&str>,
 ) -> Result<Tree, Failure> {
     if input.expected_revision.is_some()
         || input.noise.is_some()
@@ -751,12 +851,11 @@ async fn create(
     let receipt = receipt.ok_or_else(|| Failure::invalid("idempotency_key is required"))?;
     // Use a manager-local secret so knowledge of a creation key alone cannot reveal the tree ID.
     let secret = store_secret(&manager, &root).await?;
-    let signer = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &secret);
-    let id = hex(&ring::hmac::sign(&signer, receipt.key.as_bytes()).as_ref()[..16]);
+    let id = creation_id(&secret, namespace, &receipt.key);
     let _guard = manager.experiments.for_tree(&id).lock().await;
     match read_tree(&root, &id) {
         Ok(tree) => {
-            if tree.replay(&receipt)? {
+            if tree.replay(&receipt)?.is_some() {
                 return Ok(tree);
             }
             return Err(Failure::conflict("experiment creation ID collision"));
@@ -810,6 +909,7 @@ async fn create(
         version: MANIFEST_VERSION,
         id,
         locked: false,
+        pinned_revision: None,
         source,
         revisions: Vec::new(),
     };
@@ -824,6 +924,15 @@ async fn create(
         stage,
     )
     .await
+}
+
+fn creation_id(secret: &[u8], namespace: Option<&str>, key: &str) -> String {
+    use ring::hmac::{sign, Key, HMAC_SHA256};
+    let mut signer = Key::new(HMAC_SHA256, secret);
+    if let Some(namespace) = namespace {
+        signer = Key::new(HMAC_SHA256, sign(&signer, namespace.as_bytes()).as_ref());
+    }
+    hex(&sign(&signer, key.as_bytes()).as_ref()[..16])
 }
 
 async fn store_secret(manager: &Manager, root: &Path) -> Result<Vec<u8>, Failure> {
@@ -865,36 +974,66 @@ async fn mutate(
     }
     let _guard = manager.experiments.for_tree(id).lock().await;
     let mut tree = read_tree(&root, id)?;
-    if tree.replay(&receipt)? {
+    if tree.replay(&receipt)?.is_some() {
         return Ok(tree);
     }
-    let current = tree.head();
     let selected = input
         .expected_revision
         .take()
         .ok_or_else(|| Failure::invalid("expected_revision is required"))?;
-    if current.id != selected {
+    let historical = matches!(action, "continue" | "fork" | "fork-restart");
+    if !historical && tree.head().id != selected {
         return Err(Failure::conflict(format!(
             "stale revision {selected}. The current revision is {}",
-            current.id
+            tree.head().id
         )));
     }
+    let current = tree
+        .revisions
+        .iter()
+        .find(|rev| rev.id == selected)
+        .ok_or_else(|| Failure::missing("no such selected revision"))?;
+    if action == "continue"
+        && tree.revisions.iter().any(|revision| {
+            revision.parent.as_deref() == Some(selected.as_str())
+                && matches!(revision.action.as_str(), "advance" | "continue")
+        })
+    {
+        return Err(Failure::conflict("this branch already has a continuation"));
+    }
+    if let Some(pinned) = tree.pinned() {
+        if current.settings.model != pinned.settings.model
+            || current.settings.stack != pinned.settings.stack
+            || current.settings.assets != pinned.settings.assets
+            || current.settings.size != pinned.settings.size
+            || current.settings.steps != pinned.settings.steps
+        {
+            return Err(Failure::conflict(
+                "the selected checkpoint predates the pinned model, LoRA stack, size or schedule",
+            ));
+        }
+    } else if historical && current.id != tree.head().id {
+        return Err(Failure::conflict(
+            "historical actions require a tree with a pinned model and LoRA stack",
+        ));
+    }
+    let advance = matches!(action, "advance" | "continue" | "fork");
     if action == "edit" && (tree.locked || current.step != 0) {
         return Err(Failure::conflict(
             "seed screen edits require an unlocked tree at step zero",
         ));
     }
-    if action == "advance" && current.step == current.total_steps {
+    if advance && current.step == current.total_steps {
         return Err(Failure::conflict("this trajectory has finished"));
     }
     let noise = input.noise.take();
-    if noise.is_some() && action != "advance" {
+    if noise.is_some() && !advance {
         return Err(Failure::invalid(
             "noise may only be applied during an advance",
         ));
     }
     let (mut settings, repin) = input.settings(Some(&current.settings), tree.locked)?;
-    if action == "advance"
+    if advance
         && (repin
             || settings.size != current.settings.size
             || settings.steps != current.settings.steps)
@@ -903,7 +1042,7 @@ async fn mutate(
             "edit the seed screen before advancing with a different model, stack, size or schedule",
         ));
     }
-    if action == "advance" && current.step == 0 && settings.seed != current.settings.seed {
+    if advance && current.step == 0 && settings.seed != current.settings.seed {
         return Err(Failure::conflict(
             "regenerate the step-zero preview before advancing with a different seed",
         ));
@@ -916,23 +1055,20 @@ async fn mutate(
     }
     let current_step = current.step;
     let total = current.total_steps;
-    let worker_action = if action == "advance" {
-        "advance"
-    } else {
-        "initial"
-    };
+    let worker_action = if advance { "advance" } else { "initial" };
     let tree_dir = root.join(id);
-    let (checkpoint, read_ms) = if action == "advance" {
+    let (checkpoint, read_ms) = if advance {
         let started = Instant::now();
         let checkpoint = read_checkpoint(&tree_dir, current).await?;
         (Some(checkpoint), Some(elapsed_ms(started)))
     } else {
         (None, None)
     };
-    if action == "advance" && !tree.locked {
+    if advance && !tree.locked {
         // Acceptance freezes the selection even if the worker or artifact write fails.
         // The old head stays visible, so its command can still be retried.
         tree.locked = true;
+        tree.pinned_revision = Some(selected.clone());
         save_tree(&tree_dir, &tree)?;
     }
     let stage = StagedCheckpoint::new(&root)?;
@@ -948,12 +1084,8 @@ async fn mutate(
     .await?;
     assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     boundary.checkpoint_read_ms = read_ms;
-    let expected_step = if action == "advance" {
-        current_step + 1
-    } else {
-        0
-    };
-    if boundary.step != expected_step || (action == "advance" && boundary.steps != total) {
+    let expected_step = if advance { current_step + 1 } else { 0 };
+    if boundary.step != expected_step || (advance && boundary.steps != total) {
         return Err(Failure::worker(
             "worker returned an unexpected step or schedule length",
         ));
@@ -992,12 +1124,15 @@ async fn noise_preview(
         ));
     }
     let tree = read_tree(root, id)?;
-    let rev = tree.head();
-    if input.expected_revision.as_deref() != Some(rev.id.as_str()) {
-        return Err(Failure::conflict(
-            "noise preview requires the current revision",
-        ));
-    }
+    let selected = input
+        .expected_revision
+        .as_deref()
+        .ok_or_else(|| Failure::invalid("expected_revision is required"))?;
+    let rev = tree
+        .revisions
+        .iter()
+        .find(|rev| rev.id == selected)
+        .ok_or_else(|| Failure::missing("no such selected revision"))?;
     if rev.step == rev.total_steps {
         return Err(Failure::conflict("this trajectory has finished"));
     }
@@ -1126,6 +1261,7 @@ async fn artifact(root: &Path, id: &str, revision: &str, artifact: &str) -> Resu
 enum Command {
     Create,
     Mutate { id: String, action: String },
+    Workspace(workspaces::Action),
 }
 
 impl Command {
@@ -1138,9 +1274,10 @@ impl Command {
         body: Value,
     ) -> Resp {
         let revision = input.expected_revision.clone();
+        let command_key = input.idempotency_key.clone();
         let result = match self {
             Self::Create => match receipt(&input, &body, "create") {
-                Ok(receipt) => create(manager, peer, root, input, receipt).await,
+                Ok(receipt) => create(manager, peer, root, input, receipt, None).await,
                 Err(err) => Err(err),
             },
             Self::Mutate { id, action } if action == "reference" => {
@@ -1159,9 +1296,21 @@ impl Command {
                 Ok(receipt) => mutate(manager, peer, root, &id, &action, input, receipt).await,
                 Err(err) => Err(err),
             },
+            Self::Workspace(_) => unreachable!("workspace commands use their own fields"),
         };
         match result {
-            Ok(tree) => server::json_resp(StatusCode::OK, &tree.public()),
+            Ok(tree) => {
+                let mut value = tree.public();
+                if let Some(revision) = tree.revisions.iter().find(|revision| {
+                    revision
+                        .command
+                        .as_ref()
+                        .is_some_and(|receipt| Some(&receipt.key) == command_key.as_ref())
+                }) {
+                    value["command_revision"] = json!(revision.id);
+                }
+                server::json_resp(StatusCode::OK, &value)
+            }
             Err(err) => err.respond(revision.as_deref()),
         }
     }
@@ -1196,6 +1345,12 @@ pub(crate) async fn handle(
                 Err(err) => Failure::storage(err).respond(None),
             };
         }
+        (&Method::GET, ["workspaces", id]) => {
+            return match workspaces::get(&root, id) {
+                Ok(workspace) => server::json_resp(StatusCode::OK, &workspace),
+                Err(err) => err.respond(None),
+            };
+        }
         (&Method::GET, [id]) => {
             return match read_tree(&root, id) {
                 Ok(tree) => server::json_resp(StatusCode::OK, &tree.public()),
@@ -1209,9 +1364,24 @@ pub(crate) async fn handle(
             };
         }
         (&Method::POST, []) => Command::Create,
+        (&Method::POST, ["workspaces"]) => Command::Workspace(workspaces::Action::Create),
+        (&Method::POST, ["workspaces", id, "trees"]) if valid_id(id) => {
+            Command::Workspace(workspaces::Action::Attach {
+                workspace: (*id).into(),
+            })
+        }
+        (&Method::POST, ["workspaces", id, "trees", tree, "placement"])
+            if valid_id(id) && valid_id(tree) =>
+        {
+            Command::Workspace(workspaces::Action::Place {
+                workspace: (*id).into(),
+                tree: (*tree).into(),
+            })
+        }
         (
             &Method::POST,
-            [id, action @ ("edit" | "advance" | "restart" | "noise-preview" | "reference")],
+            [id, action @ ("edit" | "advance" | "continue" | "fork" | "restart" | "fork-restart"
+            | "noise-preview" | "reference")],
         ) if valid_id(id) => Command::Mutate {
             id: (*id).into(),
             action: (*action).into(),
@@ -1226,6 +1396,13 @@ pub(crate) async fn handle(
         Ok(body @ Value::Object(_)) => body,
         _ => return Failure::invalid("expected an experiment JSON object").respond(None),
     };
+    if let Command::Workspace(action) = command {
+        return match tokio::spawn(action.run(manager, peer, root, body)).await {
+            Ok(Ok(workspace)) => server::json_resp(StatusCode::OK, &workspace),
+            Ok(Err(err)) => err.respond(None),
+            Err(err) => Failure::storage(err).respond(None),
+        };
+    }
     let input = match serde_json::from_value::<Input>(body.clone()) {
         Ok(input) => input,
         Err(err) => return Failure::invalid(err.to_string()).respond(None),
