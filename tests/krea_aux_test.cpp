@@ -280,6 +280,8 @@ TEST(krea_decoded_pixels_brings_a_twice_sized_picture_to_the_requested_size) {
     CHECK_EQ(twice.rgba.size(), size_t(48 * 32 * 4));
     CHECK_EQ(twice.rgba[0], 127); CHECK_EQ(twice.rgba[3], 255);
     CHECK_EQ(twice.rgba[twice.rgba.size() - 4], 127);
+    const auto kept = krea::decoded_pixels(filled(64, 96, 0.5f), 32, 48, true);
+    CHECK_EQ(kept.w, 96); CHECK_EQ(kept.h, 64); CHECK_EQ(kept.rgba.size(), size_t(96 * 64 * 4));
     bool refused = false;
     try { krea::decoded_pixels(filled(96, 144, 0.5f), 32, 48); } catch (const std::runtime_error&) { refused = true; }
     CHECK(refused);

@@ -47,13 +47,15 @@ std::array<ConditioningRows, 2> Pipeline::prepare(const std::string& prompt,
 mm::FrameRGBA Pipeline::decode(const uint16_t* rows, int32_t height, int32_t width,
                                 const std::atomic<bool>& cancel) {
     const auto input = unpack_vae_latent(rows, height, width);
-    return decoded_pixels(vae_.decode(input, cancel), height * 16, width * 16);
+    return decoded_pixels(vae_.decode(input, cancel), height * 16, width * 16, true);
 }
 
 /* The decoder's pixels as an RGBA frame of pixel_height x pixel_width. A decoder with 2x upscaling
- * built in (Wan 2.1 VAE upscale2x: latent x 16) answers at exactly twice that; its picture is brought
- * to the requested size with the Lanczos resize, so a request's size stays what it asked for. */
-mm::FrameRGBA decoded_pixels(const provider::Tensor& pixels, int32_t pixel_height, int32_t pixel_width) {
+ * built in (Wan 2.1 VAE upscale2x: latent x 16) answers at exactly twice that: with `keep_twice` the
+ * frame is that picture as it came (the caller decides), without it the picture is brought to the
+ * requested size with the Lanczos resize. */
+mm::FrameRGBA decoded_pixels(const provider::Tensor& pixels, int32_t pixel_height, int32_t pixel_width,
+                             bool keep_twice) {
     if (pixel_height < 1 || pixel_width < 1 || pixel_height > 2048 || pixel_width > 2048)
         throw std::invalid_argument("krea VAE: invalid pixel geometry");
     const size_t element = pixels.dtype == "F32" ? 4 :
@@ -86,7 +88,7 @@ mm::FrameRGBA decoded_pixels(const provider::Tensor& pixels, int32_t pixel_heigh
                 out.rgba[i*4+c] = uint8_t(std::clamp(v * 255.0f, 0.0f, 255.0f));
             }
     }
-    if (!twice) return out;
+    if (!twice || keep_twice) return out;
     mm::FrameRGBA sized;
     mm::resize_lanczos_rgba(out, pixel_width, pixel_height, &sized);
     return sized;

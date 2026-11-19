@@ -1396,7 +1396,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
         out["background"] = bg_out;
         out["output_format"] = r.format;
         out["quality"] = r.quality;
-        out["size"] = size_s;
+        /* The pictures' own size: a decoder with 2x upscaling built in returns twice the request's. */
+        out["size"] = done.empty() ? size_s : std::to_string(done.front().w) + "x" + std::to_string(done.front().h);
         out["usage"] = usage();
         if (r.variations > 1) out["branching"] = branching();
         metrics_.observe_http(200);
@@ -1426,7 +1427,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
                 ev["type"] = kind + (im.preview ? ".partial_image" : ".completed");
                 ev["b64_json"] = std::move(b64);
                 ev["created_at"] = created;
-                ev["size"] = size_s;
+                ev["size"] = im.preview ? size_s : std::to_string(im.w) + "x" + std::to_string(im.h);
                 ev["quality"] = quality;
                 ev["background"] = bg_out;
                 ev["output_format"] = fmt;

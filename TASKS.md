@@ -653,9 +653,11 @@ Done (2026-11-16; hashes are after the history rewrite)
   to the Qwen-Image VAE's decoder (the Wan 2.1 one has it too; stock ComfyUI output shows it, and the
   VAE alone puts it on pictures that never had it). Not the DiT, the engine, quantisation or LoRAs.
   Krea2, krea2-edit, Kroma and Kroma 0.3.1 now decode with the Wan 2.1 VAE upscale2x on the Mac
-  (`2413554b...`); the engine resizes its 2x picture to the requested size (`krea::decoded_pixels`).
-  Live generate (768-2048), edit and Kroma renders checked: lattice gone, colours unchanged.
-  Open: return the 2x picture on request; 2048^2 takes ~42 s end to end (4096^2 decode + transfer).
+  (`2413554b...`). A finished picture is returned at the decoder's 2x size (768^2 asked, 1536^2
+  returned, `size` in the response says so); previews, the lab's pictures, masked repaints and Kroma
+  enhancement are resized to the requested size. Live generate, edit and Kroma renders checked:
+  lattice gone, colours unchanged. Open: no way to ask for the 1x size; a 2048^2 request returns
+  4096^2 (~42 s, and a PNG near the MCP's 32 MiB image limit); faint scattered peaks left in Kroma.
 - [x] Optional Krea Euler → DPM++ 2M continuation, live as `krea2-dual` through MCP.
   Twelve dark-scene renders (two prompts × two seeds × three conditions) did not establish
   consistent grain reduction; ordinary Krea stays Euler. MCP split output and ordinary
