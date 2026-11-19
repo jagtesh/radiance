@@ -20,12 +20,14 @@
 
    ```sh
    ss -ltn 'sport = :8000'
-   curl -fsSL -o /dev/null -w 'Lab HTTP %{http_code}\n' http://192.0.2.191:8000/v1/experiments
+   curl -fsS -o /dev/null -w 'Lab HTTP %{http_code} (%{content_type})\n' http://192.0.2.191:8000/v1/experiments/ui
    ```
+
+   Expect `200 (text/html; charset=utf-8)`. If this URL shows a JSON authentication error before any page appears, check that the manager service has restarted into the new build.
 
 ## Compare ceramic and glass
 
-1. From a browser on the LAN, open the lab. Enter your existing Radiance API key and select **Connect**. The manager reads its keys from `/opt/radiance/runtime/manager/api-keys` on the server. [Open the lab](http://192.0.2.191:8000/v1/experiments)
+1. From a browser on the LAN, open the lab homepage. In the **API access** dialog, enter your key in **Radiance API key** and select **Connect**. To reopen the dialog, select **API access** at the top of the page. The key stays in the current browser tab. [Open the lab homepage](http://192.0.2.191:8000/v1/experiments/ui)
 2. Keep **Configured default**, the ceramic teapot prompt, and seed **42**. Select **Create tree** to see the initial noise. The first request can take longer while Krea2 starts. Bookmark the resulting tree URL to return to it.
 3. Select **Continue** to advance exactly one step. The first advance locks the model and adapter stack. Continue through step 8 to save a ceramic baseline.
 4. Select **Apply and restart** with the original prompt and seed. Continue to step 4, select **Change ceramic to glass**, then **Apply and continue**. Under **Compare with**, choose **Run 1 → Step 5** to see what changed at the same point in the baseline.
