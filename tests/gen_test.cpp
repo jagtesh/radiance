@@ -820,6 +820,7 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
 
     // Drive the same host scheduler with a deterministic stand-in for the backend's ops.
     // Seed-only initialization and the reference's FIRST flag receive the same tensor.
+    constexpr int32_t baseline_steps = 8;
     const size_t elements = 16 * 64;
     std::vector<uint16_t> seeded(elements), device_state;
     for (size_t i = 0; i < elements; ++i)
@@ -835,11 +836,13 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
     };
     auto run_boundary = [&](const std::shared_ptr<gen::Experiment>& ex) {
         auto r = f.req(64, 64);
-        r->steps = 3;
+        r->steps = baseline_steps;
         r->seed = 72;
         r->experiment = ex;
         r->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
         REQUIRE_EQ(f.drv.prepare_experiment(*r, &why), RAD_OK);
+        const bool refining = ex->action == gen::ExperimentAction::Advance &&
+                              ex->result.step >= baseline_steps;
         auto t = r->ticket;
         REQUIRE_EQ(f.drv.submit(std::move(r), &why), RAD_OK);
         int initialize = 0, sampled = 0;
@@ -860,6 +863,11 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
                 ++sampled;
                 const auto& g = *b->gen_b;
                 if (g.flags[0] & RAD_GEN_F_FIRST) device_state = seeded;
+                if (refining) {
+                    CHECK(g.sigma[0] > 0.0f && g.sigma[0] <= 0.15f);
+                    CHECK_EQ(g.sigma_next[0], 0.0f);
+                    CHECK(!(g.flags[0] & RAD_GEN_F_PREVIEW));
+                }
                 if (ex->action == gen::ExperimentAction::Advance) {
                     CHECK(!(g.flags[0] & RAD_GEN_F_FIRST));
                     REQUIRE_EQ(f.drv.uploads().size(), size_t(1));
@@ -867,7 +875,7 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
                     REQUIRE_EQ(upload.bytes, int64_t(elements * 2));
                     const auto* host = static_cast<const uint16_t*>(upload.host);
                     device_state.assign(host, host + elements);
-                    if (ex->noise) {
+                    if (ex->noise && !refining) {
                         bool changed = false;
                         for (size_t i = 0; i < elements; ++i) {
                             if ((i / 64) % 4 >= 2) CHECK_EQ(host[i], seeded[i]);
@@ -896,7 +904,7 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
         REQUIRE(t->finished());
         CHECK_EQ(t->status(), RAD_OK);
         CHECK_EQ(initialize, ex->action == gen::ExperimentAction::Initial ? 1 : 0);
-        const int steps = ex->action == gen::ExperimentAction::Reference ? 3 :
+        const int steps = ex->action == gen::ExperimentAction::Reference ? baseline_steps :
                           ex->action == gen::ExperimentAction::Advance ? 1 : 0;
         CHECK_EQ(sampled, steps);
         f.drv.maintenance();
@@ -908,7 +916,7 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
     REQUIRE(!initial->result.checkpoint.empty());
     const auto reference = boundary(gen::ExperimentAction::Reference, {});
     run_boundary(reference);
-    REQUIRE_EQ(reference->result.tensor_digests.size(), size_t(3));
+    REQUIRE_EQ(reference->result.tensor_digests.size(), size_t(baseline_steps));
     auto checkpoint = initial->result.checkpoint;
     for (const auto& hash : reference->result.tensor_digests) {
         const auto advance = boundary(gen::ExperimentAction::Advance, checkpoint);
@@ -923,6 +931,37 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
     const auto edited = boundary(gen::ExperimentAction::Advance, initial->result.checkpoint, noise);
     run_boundary(edited);
     CHECK(edited->result.tensor_digest != reference->result.tensor_digests.front());
+
+    const auto refined = boundary(gen::ExperimentAction::Advance, checkpoint);
+    run_boundary(refined);
+    CHECK_EQ(refined->result.step, baseline_steps + 1);
+    CHECK_EQ(refined->result.steps, baseline_steps);
+    CHECK(refined->result.preview_kind == gen::PreviewKind::RefinedImage);
+    CHECK(refined->result.tensor_digest != reference->result.tensor_digests.back());
+    const auto replayed = boundary(gen::ExperimentAction::Advance, checkpoint);
+    run_boundary(replayed);
+    CHECK(refined->result.checkpoint == replayed->result.checkpoint);
+    const auto proposal = boundary(gen::ExperimentAction::NoisePreview, checkpoint, noise);
+    auto preview_request = f.req(64, 64);
+    preview_request->steps = baseline_steps;
+    preview_request->seed = 72;
+    preview_request->experiment = proposal;
+    preview_request->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+    REQUIRE_EQ(f.drv.prepare_experiment(*preview_request, &why), RAD_OK);
+    CHECK_EQ(proposal->result.step, baseline_steps);
+    REQUIRE(proposal->result.noise_sigma.has_value());
+    CHECK(*proposal->result.noise_sigma > 0.0f && *proposal->result.noise_sigma <= 0.15f);
+    CHECK(proposal->result.preview_kind == gen::PreviewKind::ProposedNoise);
+    const auto with_noise = boundary(gen::ExperimentAction::Advance, checkpoint, noise);
+    run_boundary(with_noise);
+    CHECK(with_noise->result.noise_sigma == proposal->result.noise_sigma);
+    CHECK(refined->result.tensor_digest != with_noise->result.tensor_digest);
+    const auto continued = boundary(gen::ExperimentAction::Advance, refined->result.checkpoint);
+    run_boundary(continued);
+    CHECK_EQ(continued->result.step, baseline_steps + 2);
+    CHECK_EQ(continued->result.steps, baseline_steps);
+    CHECK(continued->result.preview_kind == gen::PreviewKind::RefinedImage);
+    CHECK(continued->result.tensor_digest != refined->result.tensor_digest);
 }
 
 TEST(cancelled_external_preparation_keeps_ownership_until_the_http_operation_settles) {
