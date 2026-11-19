@@ -18,6 +18,48 @@
       "lora_profile?": "skye"
     }
   },
+  "krea2-finlay": {
+    "model": "krea2",
+    "params": {
+      "lora_profile?": "finlay"
+    }
+  },
+  "krea2-xara": {
+    "model": "krea2",
+    "params": {
+      "lora_profile?": "xara"
+    }
+  },
+  "krea2-daxia": {
+    "model": "krea2",
+    "params": {
+      "lora_profile?": "daxia"
+    }
+  },
+  "krea2-nairne": {
+    "model": "krea2",
+    "params": {
+      "lora_profile?": "nairne"
+    }
+  },
+  "krea2-winnie": {
+    "model": "krea2",
+    "params": {
+      "lora_profile?": "winnie"
+    }
+  },
+  "krea2-freya": {
+    "model": "krea2",
+    "params": {
+      "lora_profile?": "freya"
+    }
+  },
+  "krea2-farrah": {
+    "model": "krea2",
+    "params": {
+      "lora_profile?": "farrah"
+    }
+  },
   "radiance-swift-ftp": {
     "model": "radiance-swift",
     "params": {

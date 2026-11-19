@@ -37,6 +37,104 @@
       "strength": 1.2
     }
   ],
+  "finlay": [
+    {
+      "filename": "RLY-thot_shot-KREA2-finlay-v11-trigger-rlyfinlay.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
+  "xara": [
+    {
+      "filename": "RLY-thot_shot-KREA2-xara-v1-trigger-rlyxara.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
+  "daxia": [
+    {
+      "filename": "RLY-thot_shot-KREA2-daxia-v1-trigger-rlydaxia.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
+  "nairne": [
+    {
+      "filename": "RLY-thot_shot-KREA2-nairne-v1-trigger-rlynairne.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
+  "winnie": [
+    {
+      "filename": "RLY-thot_shot-KREA2-winnie-v1-trigger-rlywinnie.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
+  "freya": [
+    {
+      "filename": "RLY-thot_shot-KREA2-freya-v1-trigger-rlyfreya.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
+  "farrah": [
+    {
+      "filename": "RLY-thot_shot-KREA2-farrah-v1-trigger-rlyfarrah.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
   "base": [],
   "anygles": [
     {
