@@ -12,6 +12,7 @@ let selected;
 let busy = false;
 let pending;
 let copySource;
+let comparisonId = "";
 let noiseProposal;
 let imageUrls = [];
 let renderGeneration = 0;
@@ -219,6 +220,9 @@ function updateControls() {
   el("model").disabled = !models.length;
   el("stack").disabled = !models.length;
   el("inputs").disabled = busy || (Boolean(tree) && !atHead);
+  el("suggest-glass").hidden = !/\bceramic\b/i.test(el("prompt").value) ||
+    !/\bteapot\b/i.test(el("prompt").value) || (Boolean(tree) && !atHead);
+  el("comparison").disabled = busy;
   el("noise-controls").disabled = busy || !canAdvance || seedScreenEdited;
   el("noise-inspector").hidden = !canAdvance;
   el("noise-fields").hidden = !injecting;
@@ -264,6 +268,7 @@ function showRevision(revision) {
 }
 
 function useTree(value) {
+  if (tree?.id !== value.id) comparisonId = "";
   tree = value;
   if (!headRevision()) throw new Error("The saved tree has no current revision.");
   history.replaceState(null, "", "#" + encodeURIComponent(tree.id));
@@ -275,28 +280,55 @@ function maskDescription(mask) {
   return `rectangle at ${pct(mask.x)} left, ${pct(mask.y)} top, ${pct(mask.width)} wide, ${pct(mask.height)} tall, ${pct(mask.feather)} feather`;
 }
 
-function paintHistory() {
+function trajectories() {
+  const runs = [];
+  for (const revision of tree.revisions) {
+    if (!runs.length || (revision.step === 0 && revision.action !== "edit")) runs.push([]);
+    runs.at(-1).push(revision);
+  }
+  return runs;
+}
+
+function stepLabel(revision) {
+  return revision.action === "edit" ? "Seed screen edit" : `Step ${revision.step}`;
+}
+
+function paintHistory(runs) {
   const list = el("revisions");
-  let trajectory = 0;
-  list.replaceChildren(...tree.revisions.map(revision => {
-    if (revision.step === 0 && revision.action !== "edit") trajectory++;
-    const row = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "quiet";
-    button.textContent = revision.action === "edit"
-      ? `Run ${trajectory} · Seed edited`
-      : `Run ${trajectory} · Step ${revision.step}`;
-    button.title = revision.action + " · " + revision.settings.prompt;
-    if (revision.id === selected.id) button.setAttribute("aria-current", "true");
-    button.addEventListener("click", () => {
-      notice("error");
-      showRevision(revision);
-      el("revisions").querySelector('[aria-current="true"]')?.focus();
-    });
-    row.append(button);
-    return row;
+  const compare = el("comparison");
+  compare.replaceChildren(option("", "Previous revision"));
+  list.replaceChildren(...runs.map((revisions, index) => {
+    const name = `Run ${index + 1}`;
+    const group = document.createElement("li");
+    const label = document.createElement("span");
+    const steps = document.createElement("ol");
+    label.textContent = name;
+    steps.setAttribute("aria-label", name);
+    const choices = document.createElement("optgroup");
+    choices.label = name;
+    for (const revision of revisions) {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quiet";
+      button.textContent = stepLabel(revision);
+      button.title = revision.action + " · " + revision.settings.prompt;
+      if (revision.id === selected.id) button.setAttribute("aria-current", "true");
+      button.addEventListener("click", () => {
+        notice("error");
+        showRevision(revision);
+        el("revisions").querySelector('[aria-current="true"]')?.focus();
+      });
+      row.append(button);
+      steps.append(row);
+      if (revision.id !== selected.id) choices.append(option(revision.id, stepLabel(revision)));
+    }
+    if (choices.children.length) compare.append(choices);
+    group.append(label, steps);
+    return group;
   }));
+  compare.value = comparisonId;
+  el("compare-controls").hidden = tree.revisions.length < 2;
 }
 
 function emptyImage(name, message) {
@@ -311,9 +343,16 @@ async function renderRevision() {
   const generation = ++renderGeneration;
   for (const url of imageUrls) URL.revokeObjectURL(url);
   imageUrls = [];
-  const previous = tree.revisions.find(revision => revision.id === selected.parent);
+  const runs = trajectories();
+  const comparison = tree.revisions.find(revision => revision.id === comparisonId && revision.id !== selected.id);
+  if (!comparison) comparisonId = "";
+  const previous = comparison ?? tree.revisions.find(revision => revision.id === selected.parent);
   const historical = selected.id === tree.head ? "" : " · History";
   el("progress").textContent = `Step ${selected.step} of ${selected.total_steps}${historical}`;
+  const progress = el("step-progress");
+  progress.max = selected.total_steps;
+  progress.value = selected.step;
+  progress.hidden = false;
   el("snapshot").hidden = false;
   el("used-prompt").textContent = selected.settings.prompt;
   el("used-seed").textContent = selected.settings.seed;
@@ -331,11 +370,18 @@ async function renderRevision() {
   }
   el("placement-image").hidden = true;
   el("placement-image").removeAttribute("src");
-  el("before-label").textContent = previous ? `Previous · ${previewLabel(previous)}` : "Previous";
+  const beforeTitle = comparison
+    ? `Run ${runs.findIndex(run => run.includes(comparison)) + 1} · ${stepLabel(comparison)}`
+    : "Previous";
+  el("before-label").textContent = previous ? `${beforeTitle} · ${previewLabel(previous)}` : "Previous";
+  el("compare-prompt").hidden = !comparison;
+  el("compare-prompt").textContent = comparison
+    ? `“${comparison.settings.prompt}” · Seed ${comparison.settings.seed}`
+    : "";
   el("current-label").textContent = `Current · ${previewLabel(selected)}`;
   emptyImage("before", previous ? "Loading preview…" : "This is the first revision.");
   emptyImage("current", "Loading preview…");
-  paintHistory();
+  paintHistory(runs);
   updateControls();
   await Promise.allSettled([
     loadImage("before", previous, generation),
@@ -431,6 +477,10 @@ function resetForCopy() {
   copySource = {from_tree: tree.id, from_revision: selected.id};
   tree = undefined;
   selected = undefined;
+  comparisonId = "";
+  el("step-progress").hidden = true;
+  el("compare-controls").hidden = true;
+  el("compare-prompt").hidden = true;
   ++renderGeneration;
   for (const url of imageUrls) URL.revokeObjectURL(url);
   imageUrls = [];
@@ -538,6 +588,17 @@ placement.addEventListener("pointermove", event => {
 });
 placement.addEventListener("lostpointercapture", () => { drag = undefined; });
 
+el("comparison").addEventListener("change", () => {
+  comparisonId = el("comparison").value;
+  renderRevision().catch(error => notice("error", error.message));
+});
+el("suggest-glass").addEventListener("click", () => {
+  const prompt = el("prompt");
+  prompt.value = prompt.value.replace(/\bceramic\b/gi, match =>
+    match === match.toUpperCase() ? "GLASS" : match[0] === "C" ? "Glass" : "glass");
+  prompt.focus();
+  updateControls();
+});
 el("model").addEventListener("change", () => stackSelect());
 el("stack").addEventListener("change", () => {
   if (el("stack").value === "custom" && !el("adapters").children.length) addAdapter();

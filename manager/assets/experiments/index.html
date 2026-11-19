@@ -29,6 +29,11 @@
           <h2 id="preview-heading">Denoising preview</h2>
           <output id="progress">No tree yet</output>
         </header>
+        <progress id="step-progress" aria-label="Denoising progress" value="0" max="1" hidden></progress>
+        <div id="compare-controls" hidden>
+          <label for="comparison">Compare with</label>
+          <select id="comparison"></select>
+        </div>
         <div class="comparisons">
           <figure>
             <figcaption id="before-label">Previous</figcaption>
@@ -36,6 +41,7 @@
               <img id="before-image" alt="" hidden>
               <span id="before-empty">The previous revision will appear here.</span>
             </div>
+            <p id="compare-prompt" class="help" hidden></p>
           </figure>
           <figure>
             <figcaption id="current-label">Current</figcaption>
@@ -76,6 +82,7 @@
           <legend class="sr-only">Prompt and seed</legend>
           <label for="prompt">Prompt</label>
           <textarea id="prompt" rows="3" required>a red ceramic teapot on a white table</textarea>
+          <button type="button" id="suggest-glass" class="quiet" hidden>Change ceramic to glass</button>
           <label for="seed">Seed</label>
           <div class="inline">
             <input id="seed" type="text" inputmode="numeric" value="42" aria-describedby="seed-help" required>
