@@ -9,7 +9,7 @@ import {
 /** @typedef {import("./canvas-layout.js").CanvasCard} CanvasCard */
 /** @typedef {{treeId: string, nodes: CanvasNode[], focusedId: string|null, comparisonId: string|null, placements?: Placement[]}} CanvasState */
 /** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
-/** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string}} MountedCard */
+/** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, toggle: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string}} MountedCard */
 /** @typedef {{x: number, y: number}} Point */
 
 const minimumZoom = 0.001;
@@ -67,7 +67,7 @@ export function createBranchCanvas(host, options) {
   let layout = layoutNodes([], "");
   /** @type {Set<string>} */
   let collapsedRows = new Set();
-  let display = displayCards(layout.byId, collapsedRows, new Set());
+  let display = displayCards(layout.byId, collapsedRows);
   let displayDirty = true;
   let scale = 1;
   let offset = {x: 30, y: 30};
@@ -111,13 +111,9 @@ export function createBranchCanvas(host, options) {
   const fork = toolbarButton("Fork", () => {
     if (state.focusedId) options.onFork(state.focusedId);
   });
-  const toggleRow = toolbarButton("Collapse row", () => {
-    const focused = focusedItem();
-    if (focused) setCollapsedRows([focused.rowId], !collapsedRows.has(focused.rowId));
-  });
   const collapseAll = toolbarButton("Collapse all", () => setCollapsedRows(rowIds(), true));
   const expandAll = toolbarButton("Expand all", () => setCollapsedRows(collapsedRows, false));
-  toolbar.append(zoomOut, zoomLevel, zoomIn, fitTree, fitAll, toggleRow, collapseAll, expandAll, compare, fork);
+  toolbar.append(zoomOut, zoomLevel, zoomIn, fitTree, fitAll, collapseAll, expandAll, compare, fork);
   host.replaceChildren(toolbar, viewport);
 
   const resize = new ResizeObserver(scheduleRender);
@@ -196,10 +192,6 @@ export function createBranchCanvas(host, options) {
 
   function scheduleRender() {
     if (!frame && !destroyed) frame = requestAnimationFrame(render);
-  }
-
-  function focusedItem() {
-    return state.focusedId ? layout.byId.get(state.focusedId) : undefined;
   }
 
   function rowIds() {
@@ -295,14 +287,12 @@ export function createBranchCanvas(host, options) {
     if (card.url) URL.revokeObjectURL(card.url);
     card.button.remove();
     card.move?.remove();
+    card.toggle?.remove();
   }
 
   function updateDisplay() {
     if (!displayDirty) return;
-    const pinned = new Set();
-    if (state.focusedId) pinned.add(state.focusedId);
-    if (state.comparisonId) pinned.add(state.comparisonId);
-    display = displayCards(layout.byId, collapsedRows, pinned);
+    display = displayCards(layout.byId, collapsedRows);
     displayDirty = false;
   }
 
@@ -324,10 +314,7 @@ export function createBranchCanvas(host, options) {
     empty.hidden = layout.byId.size > 0;
     fitTree.disabled = !state.focusedId;
     fitAll.disabled = !layout.byId.size;
-    const focused = focusedItem();
     const rows = rowIds();
-    toggleRow.disabled = !focused;
-    toggleRow.textContent = focused && collapsedRows.has(focused.rowId) ? "Expand row" : "Collapse row";
     collapseAll.disabled = ![...rows].some(id => !collapsedRows.has(id));
     expandAll.disabled = !collapsedRows.size;
     compare.disabled = !state.focusedId;
@@ -355,7 +342,8 @@ export function createBranchCanvas(host, options) {
     }
     for (const [id, entry] of mounted) {
       if (seen.has(id)) continue;
-      if (entry.button === document.activeElement || entry.move === document.activeElement) {
+      if (entry.button === document.activeElement || entry.move === document.activeElement ||
+          entry.toggle === document.activeElement) {
         viewport.focus({preventScroll: true});
       }
       cleanCard(entry);
@@ -363,7 +351,8 @@ export function createBranchCanvas(host, options) {
     }
     edges.replaceChildren(edgePaths);
     if (keyboardFocus && state.focusedId) {
-      mounted.get(state.focusedId)?.button.focus({preventScroll: true});
+      const card = display.forNode.get(state.focusedId);
+      if (card) mounted.get(card.id)?.button.focus({preventScroll: true});
       keyboardFocus = false;
     }
     loadVisibleThumbnails();
@@ -394,7 +383,11 @@ export function createBranchCanvas(host, options) {
   /** @param {CanvasCard} card @param {Rect} rect */
   function renderCard(card, rect) {
     const {node, children, treeId} = card.item;
+    const origin = card.first;
     let entry = mounted.get(card.id);
+    const previouslyFocused = entry &&
+      (entry.toggle === document.activeElement ? "toggle" :
+        entry.button === document.activeElement ? "button" : null);
     if (entry && entry.nodeId !== node.id) {
       cleanCard(entry);
       mounted.delete(card.id);
@@ -412,8 +405,8 @@ export function createBranchCanvas(host, options) {
       button.addEventListener("click", event => {
         const current = display.forNode.get(card.id);
         if (!current) return;
-        if (current.count > 1) {
-          setCollapsedRows([current.item.rowId], false, current.item.node.id);
+        if (current.collapsed) {
+          setCollapsedRows([current.first.rowId], false, current.first.node.id);
         } else if (event.shiftKey) {
           options.onCompare(current.item.node.id);
         } else {
@@ -422,40 +415,62 @@ export function createBranchCanvas(host, options) {
       });
       button.addEventListener("dblclick", () => {
         const current = display.forNode.get(card.id);
-        if (current?.count === 1) options.onEnlarge?.(current.item.node.id);
+        if (current && !current.collapsed) options.onEnlarge?.(current.item.node.id);
       });
       let move = null;
-      if (!card.item.parentId && card.item.row === 0 && options.onPlace && !node.pending && !node.failure) {
+      if (!origin.parentId && origin.row === 0 && options.onPlace && !origin.node.pending && !origin.node.failure) {
         move = toolbarButton("↕", () => {});
         move.className = "branch-move";
         move.dataset.treeMove = treeId;
         move.setAttribute("aria-label", "Move tree with the arrow keys or drag");
       }
-      entry = {button, image, move, nodeId: node.id};
+      let toggle = null;
+      if (origin.node.id === origin.rowId && !origin.node.pending && !origin.node.failure) {
+        toggle = toolbarButton("−", () => {
+          setCollapsedRows([origin.rowId], !collapsedRows.has(origin.rowId), origin.node.id);
+        });
+        toggle.className = "branch-row-toggle";
+        toggle.dataset.rowId = origin.rowId;
+      }
+      entry = {button, image, move, toggle, nodeId: node.id};
       mounted.set(card.id, entry);
       cardsLayer.append(button);
       if (move) cardsLayer.append(move);
+      if (toggle) cardsLayer.append(toggle);
+      if (previouslyFocused) entry[previouslyFocused]?.focus({preventScroll: true});
     }
-    const {button, move} = entry;
+    const {button, move, toggle} = entry;
     button.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
     if (move) move.style.transform = `translate(${rect.x + CARD_WIDTH - 30}px, ${rect.y + 7}px)`;
+    if (toggle) {
+      toggle.style.transform = `translate(${rect.x + 7}px, ${rect.y + 7}px)`;
+      toggle.textContent = card.collapsed ? "+" : "−";
+      toggle.title = `${card.collapsed ? "Expand" : "Collapse"} row ${origin.node.address}`;
+      toggle.setAttribute("aria-label", toggle.title);
+      toggle.setAttribute("aria-expanded", String(!card.collapsed));
+    }
     const unavailable = Boolean(node.pending || node.failure);
     button.disabled = unavailable;
     button.classList.toggle("is-pending", Boolean(node.pending));
     button.classList.toggle("is-failure", Boolean(node.failure));
     const forkPoint = isForkPoint(card.item, layout.byId);
     button.classList.toggle("is-fork", forkPoint);
-    button.classList.toggle("is-range", card.count > 1);
-    button.classList.toggle("is-comparison", node.id === state.comparisonId);
-    button.setAttribute("aria-current", node.id === state.focusedId ? "true" : "false");
-    button.tabIndex = (node.id === state.focusedId || (!state.focusedId && node.id === state.nodes[0]?.id)) ? 0 : -1;
-    const address = card.count > 1 ? `Steps ${card.first.node.step}–${node.step}` : node.address;
-    const description = card.count > 1 ? `${card.count} steps · Expand row` :
+    button.classList.toggle("is-stack", card.collapsed);
+    const selected = state.focusedId ? display.forNode.get(state.focusedId) : undefined;
+    const compared = state.comparisonId ? display.forNode.get(state.comparisonId) : undefined;
+    button.classList.toggle("is-comparison", card === compared);
+    button.setAttribute("aria-current", String(card === selected));
+    if (card.collapsed) button.setAttribute("aria-expanded", "false");
+    else button.removeAttribute("aria-expanded");
+    button.tabIndex = card.collapsed || card === selected || (!state.focusedId && node.id === state.nodes[0]?.id) ? 0 : -1;
+    const address = node.address;
+    const description = card.collapsed ? `${card.count} ${card.count === 1 ? "step" : "steps"} · Expand row` :
       forkPoint ? `${children.length} ${children.length === 1 ? "child" : "children"}` :
       node.action ?? `Step ${node.step}`;
-    const rootTitle = !card.item.parentId && node.rootTitle;
-    const detail = [rootTitle, node.failure ?? (node.pending ? "Generating…" : description)]
-      .filter(Boolean).join(" · ");
+    const rootTitle = !origin.parentId && origin.node.rootTitle;
+    const operation = card.operation;
+    const operationStatus = operation?.failure ?? (operation?.pending ? "Generating…" : "");
+    const detail = [rootTitle, description, operationStatus].filter(Boolean).join(" · ");
     if (button.children[1].textContent !== address) button.children[1].textContent = address;
     if (button.children[2].textContent !== detail) button.children[2].textContent = detail;
     button.title = `${address} · ${detail}`;
@@ -512,6 +527,7 @@ export function createBranchCanvas(host, options) {
       return;
     }
 
+    if (event.key === "Enter" && target instanceof HTMLElement && target.classList.contains("is-stack")) return;
     if (event.key === "Enter" && current && options.onEnlarge &&
         (target === viewport || target instanceof HTMLElement && target.classList.contains("branch-card"))) {
       options.onEnlarge(current.node.id);
