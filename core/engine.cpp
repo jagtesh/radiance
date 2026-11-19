@@ -7,6 +7,7 @@
 #include "engine_priv.h"
 #include "mempress/agent.h"
 #include "mempress/exec.h"
+#include "gen/lora_profiles.h"
 #include "gen/driver.h"
 #include "gen/audio_driver.h"
 #include "gen/video_driver.h"
@@ -3347,6 +3348,19 @@ int Engine::run_server() {
                             RAD_ERR("Krea profile '%s' names unregistered adapter '%s'",profile.first.c_str(),adapter.first.c_str());
                             return RAD_E_NOTFOUND;
                         }
+                    /* Re-read when the profiles file changes, under the same check (the library is
+                     * listed afresh each time, so a LoRA added beside the profile is found). */
+                    in.lora_source = std::make_shared<gen::LoraProfileSource>(
+                        cfg_.image_aux_config, in.lora_profiles, in.default_lora_profile,
+                        [this](const gen::LoraStacks& stacks) -> std::string {
+                            const auto names = gen_lora_names();
+                            for (const auto& [profile, stack] : stacks)
+                                for (const auto& adapter : stack)
+                                    if (std::find(names.begin(), names.end(), adapter.first) == names.end())
+                                        return "profile '" + profile + "' names '" + adapter.first +
+                                               "', which is not in the LoRA library";
+                            return {};
+                        });
                 }
             }
             if (in.external_krea && in.name == "krea2-edit") {

@@ -230,6 +230,14 @@ Settings parse_settings(const std::string& text) {
     return out;
 }
 
+std::string lora_profiles_file(const std::string& path) {
+    const auto j = parse_settings_document(read_settings_file(path));
+    if (!j.is_object() || !j.contains("lora_profiles_file") || !j.at("lora_profiles_file").is_string()) return {};
+    std::filesystem::path source = j.at("lora_profiles_file").get<std::string>();
+    if (source.is_relative()) source = std::filesystem::path(path).parent_path() / source;
+    return source.string();
+}
+
 Settings load_settings(const std::string& path) {
     auto j = parse_settings_document(read_settings_file(path));
     if (!j.is_object()) bad("configuration must be an object");

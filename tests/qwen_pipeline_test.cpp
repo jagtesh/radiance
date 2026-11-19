@@ -1,5 +1,6 @@
 #include "rad_test.h"
 #include "gen/qwen_pipeline.h"
+#include "gen/lora_profiles.h"
 #include "rad_plugin.h"
 #include <cpp-httplib/httplib.h>
 #include <cstring>
@@ -199,6 +200,62 @@ TEST(lora_profile_files_preserve_existing_stacks_and_validate_before_conversion)
     write(profile_path, profiles.dump());
     j["identity_edit"] = {{"required_lora", {{"name", "krea2_identity_edit_v2"}, {"weight", .5}}}};
     rejects([&] { load(); });
+}
+
+/* A profiles file edited while the engine runs is served without a restart (gen/lora_profiles.h):
+ * a new profile appears, one that fails its check or does not parse is refused with the last good
+ * set kept, and the default profile must stay. */
+TEST(lora_profiles_are_re_read_when_their_file_changes) {
+    const auto dir = std::filesystem::path(radtest::tmp_path("profile-live"));
+    std::filesystem::create_directories(dir / "aux");
+    const auto profile_path = dir / "krea2.json";
+    const auto aux_path = dir / "aux" / "adapters.json";
+    int gen = 0;
+    auto write = [&](const auto& path, const std::string& text) {
+        { std::ofstream file(path, std::ios::binary); file << text; }
+        /* A distinct modification time even within one clock tick. */
+        std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now() + std::chrono::seconds(++gen));
+    };
+    auto j = config();
+    j["lora_profiles_file"] = "../krea2.json";
+    j["default_lora_profile"] = "default";
+    write(aux_path, j.dump());
+    CHECK_EQ(lora_profiles_file(aux_path.string()), (dir / "aux" / "../krea2.json").string());
+    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}}}).dump());
+    std::string missing;   /* the check refuses a stack naming this adapter */
+    rad::gen::LoraProfileSource src(
+        aux_path.string(), load_settings(aux_path.string()).lora_profiles, "default",
+        [&](const rad::gen::LoraStacks& s) -> std::string {
+            for (const auto& [name, stack] : s)
+                for (const auto& a : stack)
+                    if (a.first == missing) return "no " + missing;
+            return {};
+        },
+        std::chrono::milliseconds(0));
+    CHECK_EQ(src.current()->size(), size_t(1));
+    CHECK(src.current() == src.current());   /* unchanged files: the same set */
+    // A new profile: served.
+    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}},
+                              {"xara", {{{"filename", "x.safetensors"}, {"strength", .8}}}}}).dump());
+    const auto two = src.current();
+    REQUIRE_EQ(two->size(), size_t(2));
+    CHECK_EQ(two->at("xara")[0].first, std::string("x"));
+    CHECK_EQ(two->at("xara")[0].second, .8);
+    // One the check refuses: the last good set stays.
+    missing = "y";
+    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}},
+                              {"yara", {{{"filename", "y.safetensors"}, {"strength", 1}}}}}).dump());
+    CHECK(src.current() == two);
+    // Without the default profile, or not JSON at all: the same.
+    write(profile_path, json({{"xara", {{{"filename", "x.safetensors"}, {"strength", 1}}}}}).dump());
+    CHECK(src.current() == two);
+    write(profile_path, "{ not json");
+    CHECK(src.current() == two);
+    // Fixed again: served.
+    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}},
+                              {"zara", {{{"filename", "z.safetensors"}, {"strength", 1}}}}}).dump());
+    CHECK(src.current()->count("zara") == 1);
+    CHECK(src.current()->count("xara") == 0);
 }
 
 TEST(identity_lora_configuration_is_bounded_and_rejects_conflicts) {

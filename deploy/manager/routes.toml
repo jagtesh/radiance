@@ -13,8 +13,8 @@
 # Neither set nor defaults: an alias. An ID with {profile} and for-each = "lora-profile" is one ID per
 # LoRA profile of its model (krea2: deploy/lora-profiles/krea2.json, through its image-aux-config),
 # {profile} replaced everywhere; a profile whose LoRA file is missing is left out with a warning
-# (`radiance-manager --check` prints them). A change here applies on `systemctl reload
-# radiance-manager`; a new profile also needs nothing more, since krea2 re-reads its profiles file.
+# (`radiance-manager --check` prints them). A change here, or a new profile, applies on
+# `systemctl reload radiance-manager`; krea2 itself re-reads its profiles file when it changes.
 
 # ------------------------------------------------------------------------------------------ krea2
 

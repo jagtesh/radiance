@@ -23,7 +23,7 @@
 struct RadModelMeta;
 
 namespace rad {
-namespace gen { struct Request; struct AudioRequest; class AudioTicket; struct VideoRequest; class VideoTicket;
+namespace gen { class LoraProfileSource; struct Request; struct AudioRequest; class AudioTicket; struct VideoRequest; class VideoTicket;
                 struct ShapeRequest; struct ShapeGenInfo; }
 namespace mm { struct Frame; struct Item; }
 namespace server {
@@ -680,6 +680,9 @@ struct SpeechFormat {
  * reads the pictures back off its ticket. */
 struct ImageGenInfo {
     std::map<std::string, std::vector<std::pair<std::string, double>>> lora_profiles;
+    /* The profiles as they are now (gen/lora_profiles.h: re-read when their files change); unset:
+     * `lora_profiles` as read at start. */
+    std::shared_ptr<gen::LoraProfileSource> lora_source;
     std::string default_lora_profile;
     std::pair<std::string, double> identity_required_lora;
     std::vector<std::pair<std::string, double>> identity_default_loras;

@@ -20,6 +20,7 @@
  * for the `partial_images` previews (each step's decoded estimate of the final latent), and one
  * `.completed` event per image.
  */
+#include "gen/lora_profiles.h"
 #include "server.h"
 #include "loras.h"
 #include "oai.h"
@@ -402,16 +403,18 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         if (parse_loras(body, &r.prompt, &loras, &field, &why) < 0)
             return error_response(err_bad(field.c_str(), why), req.peer);
         const bool explicit_adapters=body.contains("lora") || body.contains("loras") || !loras.empty();
+        const auto live=info.lora_source ? info.lora_source->current() : nullptr;
+        const auto& profiles=live ? *live : info.lora_profiles;
         if (body.contains("lora_profile")) {
             if (!body["lora_profile"].is_string() || explicit_adapters)
                 return error_response(err_bad("lora_profile","use a named profile or explicit LoRAs, not both"),req.peer);
             const auto name=body["lora_profile"].get<std::string>();
-            const auto profile=info.lora_profiles.find(name);
-            if (profile==info.lora_profiles.end())
+            const auto profile=profiles.find(name);
+            if (profile==profiles.end())
                 return error_response(err_bad("lora_profile","unknown LoRA profile: "+name),req.peer);
             loras=profile->second;
-        } else if (!explicit_adapters && !info.default_lora_profile.empty()) {
-            loras=info.lora_profiles.at(info.default_lora_profile);
+        } else if (!explicit_adapters && !info.default_lora_profile.empty() && profiles.count(info.default_lora_profile)) {
+            loras=profiles.at(info.default_lora_profile);
         }
         if (identity_edit) {
             const auto& required = info.identity_required_lora;
