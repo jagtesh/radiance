@@ -211,6 +211,8 @@ struct ServerOptions {
      * left out; `gen_lora_names` is GET /v1/loras. Unset without adapters. */
     std::function<int(const std::vector<std::pair<std::string, double>>&, int32_t*,
                       std::shared_ptr<void>*, std::string*, std::string*)> gen_lora_acquire;
+    std::function<int(const json&, int32_t*, std::shared_ptr<void>*, std::string*, std::string*)>
+        gen_pinned_lora_acquire;
     std::function<std::vector<std::string>()>                                gen_lora_names;
 
     std::string api_key;
@@ -355,7 +357,9 @@ private:
     json native_result(const OaiRequest& r, const Generation& g, const std::string& content);
 
     /* ------------------------------------------------------------------ images.cpp */
-    HttpResponse handle_images(const HttpRequest& req, bool edit);
+    struct ImageExperiment;
+    HttpResponse handle_image_experiment(const HttpRequest& req);
+    HttpResponse handle_images(const HttpRequest& req, bool edit, ImageExperiment* experiment = nullptr);
 
     /* ------------------------------------------------------------------ audio_gen.cpp */
     HttpResponse handle_speech(const HttpRequest& req);

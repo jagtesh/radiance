@@ -3003,6 +3003,11 @@ int Engine::run_server() {
             for (const auto& [n, w] : u) uses.push_back({ n, w });
             return gen_lora_acquire(uses, slot, hold, note, e);
         };
+        o.gen_pinned_lora_acquire = [this](const server::json& pins, int32_t* slot,
+                                           std::shared_ptr<void>* hold, std::string* note,
+                                           std::string* err) {
+            return gen_pinned_lora_acquire(pins, slot, hold, note, err);
+        };
         o.gen_lora_names = [this] { return gen_lora_names(); };
         o.lora_load = [this](const std::string& n, const std::string& d, std::string* e) {
             return lora_load(n, d, e);
