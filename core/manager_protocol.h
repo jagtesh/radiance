@@ -107,8 +107,16 @@
 #define RAD_MANAGER_MAX_VRAM_BLOCKS 500
 
 /* ---- worker routes the manager calls itself */
-/* A bounded image job (protocol 13). The checkpoint is an opaque, worker-owned
- * continuation. A versioned boundary describes the preview separately from its payload. */
+/* Direct loopback POST (protocol 13). JSON always carries schema_version and action.
+ * capabilities lists supported {mode,sampler} pairs. initial and advance take resolved
+ * image settings, asset_identity, pinned_adapters and a private checkpoint_stage_path.
+ * advance also takes the previous checkpoint_b64 and optional seeded spatial noise.
+ * On success the worker has synced its opaque continuation before releasing its lane.
+ * The JSON boundary carries step, steps, seed, preview_kind (initial_noise, clean_estimate
+ * or final), preview_content_type (image/png), preview_b64, checkpoint_content_type
+ * (application/octet-stream), tensor_digest and timings. noise_preview returns the proposed
+ * field and mask_b64 for a checkpoint. reference runs uninterrupted and returns the final
+ * preview and tensor_digests in completed-step order. Only the manager publishes revisions. */
 #define RAD_MANAGER_ROUTE_IMAGE_EXPERIMENT "/admin/experiments/image"
 #define RAD_MANAGER_EXPERIMENT_SCHEMA 1
 #define RAD_MANAGER_ROUTE_HEALTH "/health"

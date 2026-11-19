@@ -70,7 +70,7 @@ systemd -> radiance-manager.service
 ### 2.1 The manager-worker contract and the handshake
 
 Two binaries can drift; the drift that matters is the protocol between them. It is written down
-in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`, now 9), as plain
+in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`), as plain
 `#define`s:
 
 - the worker command line the manager writes (`--config`, `--served-model-name`, `--host`,
