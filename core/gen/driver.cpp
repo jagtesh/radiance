@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 #include "mempress/hostbudget.h"
+#include "mm/imaging.h"
 #include "qwen_comfy_schedule.h"
 #include "qwen_torch_noise.h"
 #include "rad_plugin.h"
@@ -2023,8 +2024,19 @@ void Driver::poll_external_decodes() {
             const auto& pixels = ln.external_decoding.get();
             if (j && !j->failed && !j->req->ticket->cancel.load()) {
                 Image im;
-                im.index = ln.index; im.w = pixels.w; im.h = pixels.h; im.ch = 4; im.seed = ln.seed;
-                im.px = pixels.rgba;
+                im.index = ln.index; im.ch = 4; im.seed = ln.seed;
+                /* A decoder with 2x upscaling built in hands back twice the requested size. A
+                 * finished picture keeps it; a preview, an experiment's picture and a repaint
+                 * (whose kept pixels are the source's at the requested size) are brought to the
+                 * requested size. */
+                const bool twice = pixels.w == 2 * j->req->width && pixels.h == 2 * j->req->height;
+                if (twice && (ln.external_preview || j->req->experiment || j->req->inpaint)) {
+                    mm::FrameRGBA sized;
+                    mm::resize_lanczos_rgba(pixels, j->req->width, j->req->height, &sized);
+                    im.w = sized.w; im.h = sized.h; im.px = std::move(sized.rgba);
+                } else {
+                    im.w = pixels.w; im.h = pixels.h; im.px = pixels.rgba;
+                }
                 publish_image(*j,ln,std::move(im),ln.external_preview);
             }
         } catch (const std::exception& e) {

@@ -288,7 +288,7 @@ mm::FrameRGBA EditPipeline::decode(const uint16_t* rows, EditCanvas size, const 
     if (!valid_target(size)) throw std::invalid_argument("krea edit: invalid decode geometry");
     const auto latent = unpack_vae_latent(rows, (size.height + 15) / 16, (size.width + 15) / 16,
                                          size.height / 8, size.width / 8);
-    return decoded_pixels(vae_.decode(latent, cancel), size.height, size.width);
+    return decoded_pixels(vae_.decode(latent, cancel), size.height, size.width, true);
 }
 
 } // namespace rad::gen::krea

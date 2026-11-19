@@ -19,7 +19,9 @@ void rebalance(ConditioningRows&, int32_t options);
 // Input is already denormalized; output is raw VAE-space BC1HW BF16.
 provider::Tensor unpack_vae_latent(const uint16_t* rows, int32_t height, int32_t width,
                                   int32_t crop_height = 0, int32_t crop_width = 0);
-mm::FrameRGBA decoded_pixels(const provider::Tensor&, int32_t pixel_height, int32_t pixel_width);
+/* `keep_twice`: a picture the decoder made at twice the size stays that size (see krea_aux.cpp). */
+mm::FrameRGBA decoded_pixels(const provider::Tensor&, int32_t pixel_height, int32_t pixel_width,
+                             bool keep_twice = false);
 // Convert raw VAE BCHW or BC1HW back to packed BF16 rows; normalization is
 // applied separately by the model before a reference enters the denoiser.
 std::vector<uint16_t> pack_vae_latent(const provider::Tensor&);
