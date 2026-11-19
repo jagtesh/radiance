@@ -28,10 +28,11 @@
 ## Compare ceramic and glass
 
 1. From a browser on the LAN, open the lab homepage. In the **API access** dialog, enter your key in **Radiance API key** and select **Connect**. To reopen the dialog, select **API access** at the top of the page. The key stays in the current browser tab. [Open the lab homepage](http://192.168.2.191:8000/v1/experiments/ui)
-2. Keep **Configured default**, the ceramic teapot prompt, and seed **42**. Select **Create tree** to see the initial noise. The first request can take longer while Krea2 starts. Bookmark the resulting tree URL to return to it.
-3. Select **Continue** to advance exactly one step. The first advance locks the model and adapter stack. Continue through step 8 to save a ceramic baseline.
-4. Select **Apply and restart** with the original prompt and seed. Continue to step 4, select **Change ceramic to glass**, then **Apply and continue**. Under **Compare with**, choose **Run 1 → Step 5** to see what changed at the same point in the baseline.
-5. To try a local intervention, open **Noise inspector**, enable **Inject Gaussian noise once**, choose **Feathered rectangle**, and drag over the teapot. Select **Preview proposal** to inspect the field and mask, then **Apply and continue**. Use **New tree from these settings** when you want to change the adapter stack.
+2. In the setup card enter **a red ceramic teapot on a white table**, set the seed to **42**, and select **Create tree**. Continue to step 5. Each thumbnail is a saved checkpoint.
+3. Click the step-4 thumbnail, change *ceramic* to *glass*, and select **Fork & advance**. The glass result appears on its own row beside the saved ceramic trajectory. Select a thumbnail to inspect its settings. Use **Pin for comparison**, then select the other step-5 thumbnail.
+4. Select **+ New tree** in the top toolbar. Enter the glass prompt and seed 42, then select **Create tree**. This starts an independent experiment at step zero in the same workspace. **Copy settings to new tree** also starts at zero and records where you copied the settings from.
+5. Drag the background to pan, scroll or pinch to zoom, and use **Fit all** to find your roots. **Fit tree** frames the selected experiment. Drag a root’s move handle to rearrange the workspace. Bookmark the URL to return to your selected checkpoint.
+6. For a local intervention, select a checkpoint, enable **Inject Gaussian noise once**, choose **Feathered rectangle**, and drag over the teapot in the placement preview. Select **Preview proposal**, then advance or fork. On a phone, collapse the inspector to give the canvas more room.
 
 For one-click sign-in, append `#connect=<percent-encoded-key>` to the lab URL. Encode the key with `encodeURIComponent`. The lab removes the fragment before making API requests and keeps the key for this browser tab. Keep the sign-in link private and use the resulting tree URL when bookmarking.
 
@@ -42,4 +43,16 @@ The qualification script compares final pixels and continuation digests with uni
 ```sh
 cd /opt/radiance
 python3 scripts/check-image-experiment.py --key-file runtime/manager/api-keys
+```
+
+## Test the interface without a GPU
+
+The browser fixture runs the production JavaScript modules with local responses, including concurrent tree creation and a failed request. Install the pinned development tools and Chromium once.
+
+```sh
+cd /opt/radiance/manager/tests/lab
+npm ci
+npx playwright-core install chromium
+npm run typecheck
+npm test
 ```

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test browser.test.js",
+    "test": "node --test *.test.js",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
