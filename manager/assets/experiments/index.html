@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Krea2 Denoising Lab · Radiance</title>
+  <link rel="stylesheet" href="/v1/experiments/ui/styles.css">
+  <script src="/v1/experiments/ui/app.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand"><span class="brand-mark" aria-hidden="true">✦</span> Radiance</span>
+    <button type="button" id="access" class="quiet">API access</button>
+  </header>
+  <main>
+    <header class="intro">
+      <div>
+        <h1>Krea2 Denoising Lab</h1>
+        <p>Advance one step at a time and see how changes to the prompt or noise affect the image.</p>
+      </div>
+      <button type="button" id="copy-tree" class="quiet" disabled>New tree from these settings</button>
+    </header>
+    <p id="status" role="status" hidden></p>
+    <p id="error" role="alert" hidden></p>
+    <div class="workspace">
+      <section class="review" aria-labelledby="preview-heading">
+        <header class="panel-heading">
+          <h2 id="preview-heading">Denoising preview</h2>
+          <output id="progress">No tree yet</output>
+        </header>
+        <div class="comparisons">
+          <figure>
+            <figcaption id="before-label">Previous</figcaption>
+            <div class="frame">
+              <img id="before-image" alt="" hidden>
+              <span id="before-empty">The previous revision will appear here.</span>
+            </div>
+          </figure>
+          <figure>
+            <figcaption id="current-label">Current</figcaption>
+            <div class="frame">
+              <img id="current-image" alt="" hidden>
+              <span id="current-empty">Create a tree to inspect the initial noise.</span>
+            </div>
+          </figure>
+        </div>
+        <dl id="snapshot" class="snapshot" hidden>
+          <div><dt>Prompt used</dt><dd id="used-prompt"></dd></div>
+          <div><dt>Seed used</dt><dd id="used-seed"></dd></div>
+        </dl>
+        <section class="history" aria-labelledby="history-heading">
+          <div class="panel-heading">
+            <h2 id="history-heading">Revision history</h2>
+            <button type="button" id="refresh" class="quiet" disabled>Refresh</button>
+          </div>
+          <ol id="revisions"><li id="history-empty">Revisions appear as you advance or restart.</li></ol>
+        </section>
+      </section>
+      <aside class="settings" aria-labelledby="settings-heading">
+        <h2 id="settings-heading">Run settings</h2>
+        <fieldset id="setup">
+          <legend class="sr-only">Model and adapters</legend>
+          <label for="model">Generation model</label>
+          <select id="model" disabled required></select>
+          <label for="stack">LoRA configuration</label>
+          <select id="stack" disabled></select>
+          <div id="custom" hidden>
+            <div id="adapters"></div>
+            <button type="button" id="add-adapter" class="quiet">Add adapter</button>
+          </div>
+        </fieldset>
+        <p id="resolved" class="help"></p>
+        <fieldset id="inputs">
+          <legend class="sr-only">Prompt and seed</legend>
+          <label for="prompt">Prompt</label>
+          <textarea id="prompt" rows="3" required>a red ceramic teapot on a white table</textarea>
+          <label for="seed">Seed</label>
+          <div class="inline">
+            <input id="seed" type="text" inputmode="numeric" value="42" aria-describedby="seed-help" required>
+            <button type="button" id="randomize" class="quiet" aria-label="Randomize seed">Randomize</button>
+          </div>
+          <p id="seed-help" class="help">At step zero, the seed sets the initial noise. Later edits affect future random draws. With a deterministic sampler and no injected noise, the next image can stay identical. Restart to regenerate the initial noise.</p>
+        </fieldset>
+        <details id="noise-inspector" hidden>
+          <summary>Noise inspector</summary>
+          <fieldset id="noise-controls">
+            <legend class="sr-only">Noise intervention</legend>
+            <label class="check"><input id="noise-enabled" type="checkbox"> Inject Gaussian noise once</label>
+            <div id="noise-fields" hidden>
+              <label for="noise-seed">Noise seed</label>
+              <input id="noise-seed" type="text" inputmode="numeric" value="42">
+              <label for="strength">Strength <output id="strength-value" for="strength"></output></label>
+              <input id="strength" type="range" min="0" max="2" step="0.01" value="0.25">
+              <p class="help">Multiplier of the upcoming step’s noise scale.</p>
+              <label for="grain">Grain <output id="grain-value" for="grain"></output></label>
+              <input id="grain" type="range" min="1" max="32" step="1" value="1">
+              <label for="placement">Placement</label>
+              <select id="placement">
+                <option value="whole">Whole image</option>
+                <option value="rectangle">Feathered rectangle</option>
+              </select>
+              <div id="rectangle" hidden>
+                <p class="help">Drag over the placement preview or enter percentages.</p>
+                <div id="placement-preview">
+                  <img id="placement-image" alt="Current preview for positioning the noise" hidden>
+                  <div id="placement-outline" aria-hidden="true"></div>
+                </div>
+                <div class="coordinates">
+                  <label>Left <input id="mask-x" type="number" min="0" max="99" value="25"></label>
+                  <label>Top <input id="mask-y" type="number" min="0" max="99" value="25"></label>
+                  <label>Width <input id="mask-w" type="number" min="1" max="100" value="50"></label>
+                  <label>Height <input id="mask-h" type="number" min="1" max="100" value="50"></label>
+                </div>
+                <label for="feather">Feather <output id="feather-value" for="feather"></output></label>
+                <input id="feather" type="range" min="0" max="50" value="12">
+              </div>
+              <button type="button" id="preview-noise" class="quiet">Preview proposal</button>
+              <div class="noise-previews" id="noise-previews" hidden>
+                <figure><img id="noise-field" alt="Proposed Gaussian noise field"><figcaption>Noise field</figcaption></figure>
+                <figure><img id="noise-mask" alt="Noise placement mask"><figcaption>Mask</figcaption></figure>
+              </div>
+            </div>
+          </fieldset>
+        </details>
+        <div class="actions">
+          <button type="button" id="create" class="primary" disabled>Create tree</button>
+          <button type="button" id="save-setup" class="quiet" hidden>Update seed screen</button>
+          <button type="button" id="continue" class="primary" hidden>Continue</button>
+          <button type="button" id="apply" class="primary" hidden>Apply and continue</button>
+          <button type="button" id="restart" class="quiet" hidden>Apply and restart</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <dialog id="auth">
+    <form id="auth-form">
+      <h2>API access</h2>
+      <label for="token">Radiance API key</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false">
+      <p class="help">The key is kept in this tab’s session storage.</p>
+      <div class="inline">
+        <button type="button" id="cancel-auth" class="quiet">Cancel</button>
+        <button type="submit" class="primary">Connect</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
