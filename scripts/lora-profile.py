@@ -2,7 +2,7 @@
 """Change a Krea LoRA profile's multipliers and have the running models pick it up.
 
 The profiles file is the one radiance.conf names: each [model:NAME] section's image-aux-config JSON
-gives a `lora_profiles_file` (deploy/lora-profiles/krea2.json for krea2), which the engine reads
+gives a `lora_profiles_file` (lora-profiles/krea2.json for krea2), which the engine reads
 when it starts, loading a stack's adapter files from disk when a request first names it. This tool does the whole change in one go: edit the file, then, through radiance
 manager, wait until each model that reads the file is idle, stop it (it saves its KV and exits; the
 next request starts it with the new file), and render one small picture with the profile to check

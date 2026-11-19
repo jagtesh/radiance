@@ -1,7 +1,7 @@
 /* gen/lora_profiles.h -- a generator's named LoRA stacks, re-read when their files change.
  *
  * A Krea-style model takes `lora_profile` by name; the names and stacks come from its auxiliary
- * settings (image-aux-config) and the `lora_profiles_file` they name (deploy/lora-profiles/). The
+ * settings (image-aux-config) and the `lora_profiles_file` they name (lora-profiles/). The
  * engine used to read them once at start, so a new profile needed a restart. A source re-reads them
  * when either file's modification time or size changes (looked at no more than once a second, on a
  * request), checks the new set (every adapter in the LoRA library, the default profile still
