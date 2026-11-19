@@ -29,6 +29,13 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/arch/esrgan/esrgan.cpp
 # compiler chose on its own (GCC contracts even intrinsic multiplies and adds by default).
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/util/simd.cpp
                             PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+# Host code that reproduces an external reference bit for bit keeps unfused arithmetic under the
+# host -march (CMakeLists.txt, RAD_HOST_ARCH): Kroma's Wan 2.1 latent initialisation matches
+# PyTorch's (tests/kroma_enhance_test.cpp); the image resizes reproduce PIL's and ATen's, and fuse
+# only where --resize-fma asks (mm/imaging.cpp, through util/simd.h and std::fma).
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/gen/kroma_enhance.cpp
+                            ${CMAKE_CURRENT_SOURCE_DIR}/mm/imaging.cpp
+                            PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 target_link_libraries(rad_core PUBLIC rad_abi ${CMAKE_DL_LIBS} Threads::Threads)
 target_compile_definitions(rad_core PUBLIC RAD_VERSION="${PROJECT_VERSION}")
 if(RAD_ENABLE_KV_ROLLBACK_TEST_HOOK)

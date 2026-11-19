@@ -137,6 +137,12 @@ set(RAD_TEST_CPU_BUDGET_arch_test 15)  # every plugin's graph declared; ~10.8 s 
 set(RAD_TEST_CPU_BUDGET_glm5next_test 20)  # GLM-5.3-Flash's graphs and op schemas: ~4.8 s built by GCC 16, ~10.1 s by GCC 14 (the image's Ubuntu)
 set(RAD_TEST_CPU_BUDGET_esrgan_test 30)  # The optional checkpoint comparison runs the full graph through libref and libavx.
 
+# The tests' own arithmetic (fixtures, expected values, pinned hashes' inputs) is the plain scalar
+# reference: no compiler-chosen FMA in this directory, whatever the host -march (CMakeLists.txt,
+# RAD_HOST_ARCH). The code under test keeps its production flags: rad_core and the plugins are
+# linked as built.
+add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-ffp-contract=off>)
+
 # Binaries whose OpenMP team is busy for most of their run, so a parallel ctest counts them as a
 # team's worth of slots rather than one.
 set(RAD_TESTS_THREADED quant_ggml_test relayout_parity_test esrgan_test)

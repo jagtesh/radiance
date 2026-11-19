@@ -181,8 +181,9 @@ static const Flag g_flags[] = {
     "                                    a whole stack against the reference with off" },
     { "--resize-fma",         "MODE",   "on (default) | off -- the float image resize (ATen's\n"
     "                                    antialiased bicubic: edit reference images, the vision\n"
-    "                                    preprocessor) fuses each tap's multiply and add, rounding\n"
-    "                                    once instead of twice. off reproduces ATen's bits (the\n"
+    "                                    preprocessor) fuses each tap's multiply and add and the\n"
+    "                                    weights' polynomial, rounding once instead of twice. off\n"
+    "                                    reproduces ATen's bits (the\n"
     "                                    golden tests' reference pixels)" },
     { "--lora-target-modules", "LIST",  "comma-separated HF module leaf names adapters may\n"
     "                                    target (q_proj,k_proj,...). Default: what the --lora\n"
