@@ -419,6 +419,10 @@ pub(crate) fn ui(path: &str) -> Option<Resp> {
             include_str!("../assets/experiments/canvas.js"),
             "text/javascript; charset=utf-8",
         ),
+        "/v1/experiments/ui/edge-notes.js" => (
+            include_str!("../assets/experiments/edge-notes.js"),
+            "text/javascript; charset=utf-8",
+        ),
         "/v1/experiments/ui/canvas-layout.js" => (
             include_str!("../assets/experiments/canvas-layout.js"),
             "text/javascript; charset=utf-8",
@@ -747,7 +751,6 @@ async fn worker_job(
     if boundary.schema_version != crate::protocol::EXPERIMENT_SCHEMA
         || boundary.preview_content_type != "image/png"
         || boundary.steps == 0
-        || boundary.step > boundary.steps
     {
         return Err(Failure::worker(
             "incompatible experiment boundary returned by worker",
@@ -769,6 +772,7 @@ async fn publish(
     let expected_kind = match boundary.step {
         0 => "initial_noise",
         step if step == boundary.steps => "final",
+        step if step > boundary.steps => "refined_image",
         _ => "clean_estimate",
     };
     if boundary.preview_kind.as_deref() != Some(expected_kind)
@@ -1043,9 +1047,6 @@ async fn mutate(
             "seed screen edits require an unlocked tree at step zero",
         ));
     }
-    if advance && current.step == current.total_steps {
-        return Err(Failure::conflict("this trajectory has finished"));
-    }
     let noise = input.noise.take();
     if noise.is_some() && !advance {
         return Err(Failure::invalid(
@@ -1153,9 +1154,6 @@ async fn noise_preview(
         .iter()
         .find(|rev| rev.id == selected)
         .ok_or_else(|| Failure::missing("no such selected revision"))?;
-    if rev.step == rev.total_steps {
-        return Err(Failure::conflict("this trajectory has finished"));
-    }
     let noise = input
         .noise
         .ok_or_else(|| Failure::invalid("noise settings are required"))?;

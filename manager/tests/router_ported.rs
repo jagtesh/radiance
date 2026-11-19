@@ -747,6 +747,34 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
         format!("{path}/1b@3"));
     assert_eq!(manager.post(&format!("{tree}/continue"),
         json!({"expected_revision":b["id"],"idempotency_key":"continue-b-again"})).status, 409);
+    let mut after_schedule = continued.json();
+    let final_revision = after_schedule["head"].clone();
+    let noise = json!({"seed":80,"strength":0.3,"grain":1});
+    let preview = manager.post(&format!("{tree}/noise-preview"),
+        json!({"expected_revision":final_revision,"noise":noise}));
+    assert_eq!(preview.status, 200, "{}", preview.json());
+    assert_eq!(preview.json()["step"], 3);
+    for step in 4..=5 {
+        let next = manager.post(&format!("{tree}/continue"), json!({
+            "expected_revision": after_schedule["head"],
+            "idempotency_key": format!("refinement-{step}"),
+            "noise":noise,
+        }));
+        assert_eq!(next.status, 200, "{}", next.json());
+        after_schedule = next.json();
+        let revision = after_schedule["revisions"].as_array().unwrap().last().unwrap();
+        assert_eq!(revision["step"], step);
+        assert_eq!(revision["total_steps"], 3);
+        assert_eq!(revision["preview_kind"], "refined_image");
+    }
+    let refinement_fork = manager.post(&fork,
+        json!({"expected_revision":final_revision,"idempotency_key":"refinement-fork"}));
+    assert_eq!(refinement_fork.status, 200, "{}", refinement_fork.json());
+    let refinement_fork = refinement_fork.json();
+    let forked = refinement_fork["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(forked["parent"], final_revision);
+    assert_eq!(forked["step"], 4);
+    assert_eq!(forked["preview_kind"], "refined_image");
     let historical_restart = manager.post(&format!("{tree}/fork-restart"),
         json!({"expected_revision":a["id"],"idempotency_key":"restart-a","seed":103}));
     assert_eq!(historical_restart.status, 200, "{}", historical_restart.json());

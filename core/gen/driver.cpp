@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <limits>
 
 namespace rad {
 namespace gen {
@@ -536,7 +537,7 @@ std::vector<uint8_t> encode_checkpoint(const ExperimentCheckpoint& cp, const std
 
 bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
                         const std::string& signature, const std::string& initial_signature,
-                        int steps, ExperimentCheckpoint& cp) {
+                        ExperimentCheckpoint& cp) {
     constexpr size_t header = 24;
     if (bytes.size() < header || !std::equal(kCheckpointMagic.begin(), kCheckpointMagic.end(), bytes.begin()))
         return false;
@@ -544,7 +545,7 @@ bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
     const uint64_t seed = read_le(bytes.data() + 12, 8);
     const std::string& expected = step == 0 ? initial_signature : signature;
     const uint64_t signature_size = read_le(bytes.data() + 20, 4);
-    if (step >= uint64_t(steps) || seed > ((1ull << 53) - 1) ||
+    if (step >= uint64_t(std::numeric_limits<int32_t>::max()) || seed > ((1ull << 53) - 1) ||
         signature_size != expected.size() || bytes.size() != header + signature_size + 2 * elements ||
         std::memcmp(expected.data(), bytes.data() + header, expected.size()) != 0)
         return false;
@@ -625,8 +626,7 @@ int Driver::prepare_experiment(Request& r, std::string* why) const {
     identity["assets"] = ex.asset_identity;
     state.signature = identity.dump();
     ExperimentCheckpoint checkpoint;
-    if (!restore_checkpoint(ex.checkpoint, elements, state.signature, initial_signature,
-                            ex.result.steps, checkpoint))
+    if (!restore_checkpoint(ex.checkpoint, elements, state.signature, initial_signature, checkpoint))
         return fail(RAD_E_STATE, "checkpoint is incompatible with the selected model, schedule, or pinned assets");
     if (checkpoint.step == 0 && checkpoint.initial_seed != r.seed)
         return fail(RAD_E_INVAL, "refresh the initial noise before advancing with a different seed");
@@ -634,12 +634,22 @@ int Driver::prepare_experiment(Request& r, std::string* why) const {
     state.initial_seed = checkpoint.initial_seed;
     state.input = std::move(checkpoint.latent);
     ex.result.step = state.step;
+    if (state.step >= ex.result.steps) {
+        // The saved latent is clean. Move it to a low positive sigma on the
+        // flow interpolation before a new Euler step back to zero.
+        state.refinement_sigma = std::min(sigmas[sigmas.size() - 2], 0.15f);
+        if (!(state.refinement_sigma > 0))
+            return fail(RAD_E_STATE, "the schedule has no positive finishing sigma");
+    }
+    const float sigma = state.refinement_sigma > 0 ? state.refinement_sigma : sigmas[size_t(state.step)];
+    if (state.refinement_sigma > 0 && ex.action == ExperimentAction::Advance &&
+        !experiment_refinement_noise(state.input, w, h, r.seed, state.step, sigma))
+        return fail(RAD_E_INVAL, "could not generate refinement noise");
     if (!ex.noise) return RAD_OK;
 
     std::vector<float> field, mask;
     if (!experiment_noise_field(*ex.noise, w, h, 64, field, mask))
         return fail(RAD_E_INVAL, "invalid noise field");
-    const float sigma = sigmas[size_t(state.step)];
     const float scale = float(ex.noise->strength) * sigma;
     ex.result.noise_sigma = sigma;
     if (ex.action == ExperimentAction::NoisePreview) {
@@ -769,7 +779,8 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         const size_t elements = size_t(tokens) * 64;
         if (r->n != 1 || r->variations != 1 || r->previews || r->sampler_switch_step ||
             r->sampler != RAD_GEN_SAMPLER_EULER || r->inpaint ||
-            sigmas.size() < 2 || advance.step < 0 || size_t(advance.step) >= sigmas.size() - 1 ||
+            sigmas.size() < 2 || advance.step < 0 ||
+            (advance.refinement_sigma == 0 && size_t(advance.step) >= sigmas.size() - 1) ||
             (restore && advance.input.size() != elements))
             return no("this boundary cannot be restored by the Krea2 flow Euler sampler");
         advance.output.resize(elements);
@@ -993,6 +1004,8 @@ int Driver::admit_locked() {
         } else if (!M.kroma) {
             j.sigmas = schedule(md, M.fixed, r.steps, j.tokens);
         }
+        const bool refining = r.advance && r.advance->refinement_sigma > 0;
+        if (refining) j.sigmas = {r.advance->refinement_sigma, 0.0f};
         const int32_t n_steps = (int32_t)j.sigmas.size() - 1;
         for (int b = 0; b < j.n_branch; ++b) {
             Cond& c = j.cond[b];
@@ -1015,7 +1028,7 @@ int Driver::admit_locked() {
             ln.index = i;
             ln.seed = r.seed + (uint64_t)i;
             if (r.experiment && r.experiment->action == ExperimentAction::Advance) {
-                ln.step = r.advance->step;
+                ln.step = refining ? 0 : r.advance->step;
                 if (ln.step + 1 < n_steps) ln.preview_at.push_back(ln.step + 1);
             }
             for (int32_t k = 1; k <= r.previews; ++k) {
@@ -1942,8 +1955,10 @@ void Driver::publish_image(Job& j, Lane& ln, Image&& im, bool preview) {
         auto& state = *j.req->advance;
         auto& result = experiment->result;
         const bool initial = experiment->action == ExperimentAction::Initial;
-        result.step = initial ? 0 : ln.step;
+        const bool refining = state.refinement_sigma > 0;
+        result.step = initial ? 0 : refining ? state.step + 1 : ln.step;
         result.preview_kind = initial ? PreviewKind::InitialNoise
+            : refining ? PreviewKind::RefinedImage
             : preview ? PreviewKind::CleanEstimate : PreviewKind::FinalImage;
         if (experiment->action != ExperimentAction::Reference) {
             result.tensor_digest = tensor_digest(state.output);
