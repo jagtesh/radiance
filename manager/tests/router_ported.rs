@@ -546,6 +546,9 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
         "idempotency_key":"bad-artifact","prompt":"fixture bad artifact"}));
     assert_eq!(unavailable.status, 502);
     assert_eq!(unavailable.json()["error"]["revision"], step["head"]);
+    let truncated = manager.post(&advance, json!({"expected_revision":step["head"],
+        "idempotency_key":"truncated-preview","prompt":"fixture truncated preview"}));
+    assert_eq!(truncated.status, 502);
     assert_eq!(manager.get(&tree).json()["head"], step["head"]);
     assert!(std::fs::read_dir(setup.dir.join("experiments")).unwrap()
         .all(|entry| !entry.unwrap().file_name().to_string_lossy().starts_with(".job-")));
@@ -617,4 +620,11 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(corrupt.json()["error"]["revision"], head);
     assert_eq!(manager.get(&tree).json()["head"], head);
 
+    // Even a new tree cannot claim that an already resident worker loaded a replacement model.
+    std::fs::write(setup.dir.join("model.rad"), b"replacement weights").unwrap();
+    let stale_load = manager.post(API, json!({"model":"krea2", "stack":"base",
+        "seed":42, "prompt":"ceramic teapot", "idempotency_key":"new-after-replacement"}));
+    assert_ne!(stale_load.status, 200);
+    assert!(stale_load.json()["error"]["message"].as_str().unwrap().contains("model.rad"));
+    assert_eq!(manager.get(&tree).json()["head"], head);
 }

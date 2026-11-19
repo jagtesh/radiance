@@ -540,10 +540,26 @@ struct Boundary {
 
 fn decode_png(encoded: &str) -> Result<Vec<u8>, Failure> {
     let data = STANDARD.decode(encoded).map_err(Failure::worker)?;
-    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err(Failure::worker("worker returned an invalid PNG artifact"));
+    let invalid = || Failure::worker("worker returned an incomplete or invalid PNG artifact");
+    let mut chunks = data.strip_prefix(b"\x89PNG\r\n\x1a\n").ok_or_else(invalid)?;
+    let mut header = false;
+    let mut pixels = false;
+    while chunks.len() >= 12 {
+        let length = u32::from_be_bytes(chunks[..4].try_into().unwrap()) as usize;
+        if length > chunks.len() - 12 { return Err(invalid()); }
+        let kind = &chunks[4..8];
+        if !header && kind != b"IHDR" { return Err(invalid()); }
+        match kind {
+            b"IHDR" if !header && length == 13 => header = true,
+            b"IHDR" => return Err(invalid()),
+            b"IDAT" => pixels |= length > 0,
+            b"IEND" if pixels && length == 0 && chunks.len() == 12 => return Ok(data),
+            b"IEND" => return Err(invalid()),
+            _ => {}
+        }
+        chunks = &chunks[length + 12..];
     }
-    Ok(data)
+    Err(invalid())
 }
 
 async fn worker_job(

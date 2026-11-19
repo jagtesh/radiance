@@ -393,7 +393,11 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             let steps = settings["steps"].as_u64().unwrap_or(3);
             let checkpoint = request["checkpoint_b64"].as_str().and_then(|value| STANDARD.decode(value).ok())
                 .and_then(|value| serde_json::from_slice::<Value>(&value).ok());
-            let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAIAAAUAAel63NgAAAAASUVORK5CYII=";
+            let png = if settings["prompt"] == "fixture truncated preview" {
+                "iVBORw0KGgoAAAANSUhEUg=="
+            } else {
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOI8/YAAAH8APJ9MQ0ZAAAAAElFTkSuQmCC"
+            };
             let mut boundary = json!({
                 "schema_version": EXPERIMENT_SCHEMA, "steps": steps, "seed": settings["seed"],
                 "preview_content_type": "image/png", "preview_b64": png,
