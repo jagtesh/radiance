@@ -7,7 +7,7 @@ const lastWorkspaceKey = "radiance-experiment-last-workspace";
 /**
  * @typedef {"model" | "stack" | "comparison" | "placement"} SelectId
  * @typedef {"seed" | "token" | "noise-seed" | "noise-enabled" | "strength" | "grain" |
- *   "feather" | "mask-x" | "mask-y" | "mask-w" | "mask-h" | "new-workspace-name" | "rename-workspace"} InputId
+ *   "feather" | "mask-x" | "mask-y" | "mask-w" | "mask-h" | "new-workspace-name" | "rename-workspace" | "workspace-filter"} InputId
  * @typedef {"create" | "refresh" | "save-setup" | "copy-tree" | "continue" | "apply" |
  *   "restart" | "fork" | "enlarge-placement" | "preview-noise"} ButtonId
  */
@@ -16,7 +16,7 @@ const lastWorkspaceKey = "radiance-experiment-last-workspace";
  * @template {string} T
  * @typedef {T extends SelectId ? HTMLSelectElement : T extends InputId ? HTMLInputElement :
  *   T extends ButtonId ? HTMLButtonElement : T extends "setup" | "inputs" | "noise-controls" ?
- *   HTMLFieldSetElement : T extends "auth" | "enlarged" | "workspace-picker" ? HTMLDialogElement :
+ *   HTMLFieldSetElement : T extends "auth" | "enlarged" ? HTMLDialogElement :
  *   T extends "prompt" ? HTMLTextAreaElement : T extends "step-progress" ? HTMLProgressElement :
  *   T extends `${string}-image` | "noise-mask" | "noise-field" ? HTMLImageElement : HTMLElement} LabElement
  */
@@ -107,14 +107,16 @@ async function api(path = "", {body, blob = false, signal} = {}) {
     if (response.status === 401 && !el("auth").open) el("auth").showModal();
     const data = await response.json().catch(() => null);
     const detail = typeof data?.error === "string" ? data.error : data?.error?.message ?? data?.message;
-    throw new Error(detail || `Request failed (HTTP ${response.status}).`);
+    throw Object.assign(new Error(detail || `Request failed (HTTP ${response.status}).`),
+      {type: data?.error?.type});
   }
   return blob ? response.blob() : response.json();
 }
 
 function notice(id, message = "") {
-  el(id).textContent = message;
-  el(id).hidden = !message;
+  const target = el(id);
+  if (target.textContent !== message) target.textContent = message;
+  if (id !== "status" && id !== "error") target.hidden = !message;
 }
 
 function showError(error) {
@@ -422,6 +424,7 @@ function openRevision(id, writeLink = true) {
   invalidateNoise();
   updateResolved();
   renderCanvas();
+  paintOperations();
   return renderRevision().catch(showError);
 }
 
@@ -764,7 +767,30 @@ async function loadLocation({preserveView = false, link = readLink(location.hash
 }
 
 function pickerIsOpen(version) {
-  return version === pickerVersion && el("workspace-picker").open;
+  return version === pickerVersion && el("workspace-picker").matches(":popover-open");
+}
+
+/** @returns {HTMLButtonElement[]} */
+function visibleWorkspaceButtons() {
+  return [...el("workspace-list").querySelectorAll("li:not([hidden]) button")].filter(button =>
+    button instanceof HTMLButtonElement);
+}
+
+function filterWorkspaceList() {
+  const list = el("workspace-list");
+  const query = el("workspace-filter").value.trim().toLocaleLowerCase();
+  for (const item of list.querySelectorAll("li")) {
+    const name = item.querySelector(".workspace-row-name");
+    item.hidden = !name.textContent.toLocaleLowerCase().includes(query);
+  }
+  const buttons = visibleWorkspaceButtons();
+  const entryPoint = buttons.find(button => button.getAttribute("aria-current") === "true") ?? buttons[0];
+  for (const button of list.querySelectorAll("button")) {
+    button.tabIndex = button === entryPoint ? 0 : -1;
+  }
+  list.scrollTop = 0;
+  const message = list.childElementCount ? "No workspaces match your filter." : "No workspaces yet.";
+  notice("workspace-status", buttons.length ? "" : message);
 }
 
 async function loadWorkspacePicker(version) {
@@ -779,15 +805,21 @@ async function loadWorkspacePicker(version) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "quiet";
-      if (workspace?.id === value.id) button.setAttribute("aria-current", "true");
+      const current = workspace?.id === value.id;
+      if (current) button.setAttribute("aria-current", "true");
+      const check = document.createElement("span");
+      check.className = "workspace-row-check";
+      check.setAttribute("aria-hidden", "true");
+      if (current) check.textContent = "✓";
       const name = document.createElement("span");
+      name.className = "workspace-row-name";
       name.textContent = workspaceName(value);
       const count = document.createElement("span");
       count.textContent = `${value.tree_count} ${value.tree_count === 1 ? "tree" : "trees"}`;
-      button.append(name, count);
+      button.append(check, name, count);
       button.addEventListener("click", () => changeWorkspace(async current => {
         if (workspace?.id === value.id) {
-          el("workspace-picker").close();
+          el("workspace-picker").hidePopover();
         } else if (confirmWorkspaceChange()) {
           await selectWorkspace(value.id, current);
         }
@@ -795,7 +827,11 @@ async function loadWorkspacePicker(version) {
       item.append(button);
       return item;
     }));
-    notice("workspace-status", workspaces.length ? "" : "No workspaces yet.");
+    const filterRow = el("workspace-filter-row");
+    filterRow.hidden = workspaces.length <= 7;
+    if (filterRow.hidden) el("workspace-filter").value = "";
+    filterWorkspaceList();
+    if (!filterRow.hidden && document.activeElement === el("close-workspaces")) el("workspace-filter").focus();
   } catch (error) {
     if (request !== pickerListVersion || !pickerIsOpen(version)) return;
     notice("workspace-status");
@@ -803,16 +839,38 @@ async function loadWorkspacePicker(version) {
   }
 }
 
+function positionWorkspacePicker() {
+  const anchor = el("workspaces").getBoundingClientRect();
+  const picker = el("workspace-picker");
+  picker.style.setProperty("--workspace-picker-anchor-right", anchor.right + "px");
+  picker.style.setProperty("--workspace-picker-top", "calc(" + anchor.bottom + "px + .35rem)");
+}
+
+function showWorkspaceForm(form) {
+  const creating = form === "create";
+  const renaming = form === "rename";
+  el("create-workspace-form").hidden = !creating;
+  el("rename-workspace-form").hidden = !renaming;
+  el("new-workspace-action").setAttribute("aria-expanded", String(creating));
+  el("rename-workspace-action").setAttribute("aria-expanded", String(renaming));
+  if (creating) el("new-workspace-name").focus();
+  if (renaming) {
+    el("rename-workspace").value = workspace ? workspaceName(workspace) : "";
+    el("rename-workspace").select();
+    el("rename-workspace").focus();
+  }
+}
+
 function openWorkspacePicker() {
-  if (el("workspace-picker").open) return;
   const version = ++pickerVersion;
   notice("workspace-error");
   el("workspace-list").replaceChildren();
-  el("rename-workspace-form").hidden = !workspace;
-  el("rename-workspace").value = workspace ? workspaceName(workspace) : "";
+  el("workspace-filter-row").hidden = true;
+  el("workspace-filter").value = "";
+  el("rename-workspace-action").hidden = !workspace;
   el("new-workspace-name").value = "";
-  // Focus leaves and returns to the toolbar button through the native dialog.
-  el("workspace-picker").showModal();
+  showWorkspaceForm(undefined);
+  positionWorkspacePicker();
   void loadWorkspacePicker(version);
 }
 
@@ -841,7 +899,7 @@ function confirmWorkspaceChange() {
 async function selectWorkspace(id, picker, newWorkspace) {
   if (!pickerIsOpen(picker)) return;
   await loadLocation({link: {kind: "workspace", id}, push: true, picker, newWorkspace});
-  if (pickerIsOpen(picker) && workspace?.id === id) el("workspace-picker").close();
+  if (pickerIsOpen(picker) && workspace?.id === id) el("workspace-picker").hidePopover();
 }
 
 async function saveWorkspaceName(path, name) {
@@ -914,38 +972,73 @@ async function ensureWorkspace() {
 
 function paintOperations() {
   const list = el("operations");
-  list.replaceChildren();
+  const rows = new Map(Array.from(list.querySelectorAll("li"), row => [row.dataset.operation, row]));
+  const focused = list.contains(document.activeElement) ? document.activeElement : null;
+  const announcements = [];
   const owner = workspace?.id ?? tree?.id ?? "";
   for (const [id, operation] of operations) {
     if (!operationInWorkspace(operation)) continue;
     if (operation.owner && operation.owner !== owner && !trees.has(operation.owner)) continue;
-    const row = document.createElement("li");
+    const previous = rows.get(id);
+    rows.delete(id);
     const info = document.createElement("span");
     const active = running.has(id) || queued.has(id);
-    info.textContent = operation.label + (active ? "…" :
-      ` · ${failures.get(id) ?? "Request can be retried."}`);
-    info.setAttribute("role", active ? "status" : "alert");
+    const canRebuild = !active && canRebuildOperation(id);
+    const revision = canRebuild && revisionEntry(operation.body.expected_revision)?.revision;
+    if (canRebuild) {
+      const checkpoint = revision?.address ?? "This checkpoint";
+      info.textContent = `${checkpoint} was saved with an earlier engine. Rebuild a verified copy to keep going.`;
+      info.title = operation.label;
+    } else {
+      info.textContent = operation.label + (active ? "…" :
+        ` · ${failures.get(id) ?? "Request can be retried."}`);
+    }
+    if (previous?.firstElementChild?.textContent === info.textContent &&
+        Boolean(previous.querySelector("[data-rebuild]")) === canRebuild) continue;
+    announcements.push(info.textContent);
+    const row = document.createElement("li");
+    row.dataset.operation = id;
     row.append(info);
     if (!active) {
-      const retry = document.createElement("button");
-      retry.className = "quiet";
-      retry.type = "button";
-      retry.textContent = "Retry";
-      retry.addEventListener("click", () => safely(() => dispatchOperation(id)));
+      if (canRebuild) {
+        const rebuild = document.createElement("button");
+        rebuild.type = "button";
+        rebuild.className = "primary";
+        rebuild.dataset.rebuild = "";
+        rebuild.textContent = revision?.step >= revision?.total_steps ? "Rebuild & refine" : "Rebuild & continue";
+        rebuild.addEventListener("click", () => safely(() => rebuildOperation(id)));
+        row.append(rebuild);
+      } else {
+        const retry = document.createElement("button");
+        retry.className = "quiet";
+        retry.type = "button";
+        retry.textContent = "Retry";
+        retry.setAttribute("aria-label", `Retry: ${operation.label}`);
+        retry.addEventListener("click", () => safely(() => dispatchOperation(id)));
+        row.append(retry);
+      }
       const dismiss = document.createElement("button");
       dismiss.className = "quiet";
       dismiss.type = "button";
       dismiss.textContent = "Dismiss";
+      dismiss.setAttribute("aria-label", `Dismiss: ${operation.label}`);
       dismiss.addEventListener("click", () => safely(() => {
         forgetOperation(id);
         if (draft?.submitted === id) delete draft.submitted;
         repaint();
       }));
-      row.append(retry, dismiss);
+      row.append(dismiss);
     }
-    list.append(row);
+    if (previous) previous.replaceWith(row);
+    else list.append(row);
   }
+  for (const row of rows.values()) row.remove();
   list.hidden = !list.children.length;
+  if (announcements.length) el("operation-announcement").textContent = announcements.join(" ");
+  if (focused && !focused.isConnected) {
+    const next = list.querySelector("button") ?? document.querySelector(".branch-viewport");
+    if (next instanceof HTMLElement) next.focus({preventScroll: true});
+  }
 }
 
 function operationInWorkspace(operation) {
@@ -1017,7 +1110,8 @@ async function dispatchOperation(id) {
         const treeResult = await api(treePath(value.command_tree));
         if (!sameScope()) { forgetOperation(id); return; }
         const newTree = receiveTree(treeResult);
-        if (submittedDraft && viewVersion === beforeView) {
+        if (viewVersion === beforeView && (submittedDraft ||
+            (operation.body.rebuild && context.revision === selected?.id))) {
           openRevision(newTree.head);
           if (canvas.cameraVersion() === camera) canvas.reveal(newTree.head);
         }
@@ -1034,6 +1128,12 @@ async function dispatchOperation(id) {
     repaint();
   } catch (error) {
     failures.set(id, error.message);
+    if (isCheckpointOperation(operation) &&
+        (error.type === "experiment_pins_changed" || context.rebuildError)) {
+      operation.context = {...context,
+        rebuildError: error.type === "experiment_pins_changed" ? error.message : undefined};
+      saveOperations(sessionStorage, operations);
+    }
     if (sameScope() && context.revision && tree?.id === operation.owner && !tree.locked) {
       const value = await api(treePath(operation.owner)).catch(() => null);
       if (sameScope() && value && trees.has(value.id)) receiveTree(value);
@@ -1042,6 +1142,40 @@ async function dispatchOperation(id) {
     running.delete(id);
     repaint();
   }
+}
+
+function isCheckpointOperation(operation) {
+  return Boolean(operation?.body?.expected_revision &&
+    /\/(?:continue|advance|fork)$/.test(operation.path));
+}
+
+function canRebuildOperation(id) {
+  const operation = operations.get(id);
+  return isCheckpointOperation(operation) && !running.has(id) &&
+    Boolean(operation.context?.rebuildError);
+}
+
+async function rebuildOperation(id) {
+  if (!canRebuildOperation(id)) return;
+  const operation = operations.get(id);
+  const source = revisionEntry(operation.body.expected_revision);
+  if (!source) throw new Error("Open the original checkpoint to rebuild its trajectory.");
+  const {expected_revision, idempotency_key, ...settings} = operation.body;
+  const value = await ensureWorkspace();
+  if (!canRebuildOperation(id)) return;
+  const placement = canvas.nextPlacement();
+  const path = workspacePath(value.id) + "/trees";
+  for (const pending of operations.values()) {
+    if (pending.path === path) placement.y = Math.max(placement.y, Number(pending.body.y) + 240);
+  }
+  const label = source.revision.step >= source.revision.total_steps
+    ? "Rebuild & refine" : "Rebuild & continue";
+  const replacement = startOperation(path, {
+    ...settings, ...placement, rebuild: true, from_tree: source.tree.id, from_revision: expected_revision,
+  }, `${label} · ${treeName(source.tree)} · ${stepLabel(source.revision)}`,
+  value.id, {revision: expected_revision});
+  forgetOperation(id);
+  await dispatchOperation(replacement);
 }
 
 async function newTree() {
@@ -1369,8 +1503,55 @@ el("auth-form").addEventListener("submit", event => {
   el("auth").close();
   safely(initialize);
 });
-el("workspaces").addEventListener("click", openWorkspacePicker);
-el("close-workspaces").addEventListener("click", () => el("workspace-picker").close());
+el("workspace-picker").addEventListener("beforetoggle", event => {
+  if (event.newState === "open") openWorkspacePicker();
+});
+window.addEventListener("resize", () => {
+  if (pickerIsOpen(pickerVersion)) positionWorkspacePicker();
+});
+el("close-workspaces").addEventListener("click", () => el("workspace-picker").hidePopover());
+el("workspace-filter").addEventListener("input", filterWorkspaceList);
+el("workspace-filter").addEventListener("keydown", event => {
+  if (event.key !== "ArrowDown") return;
+  const first = visibleWorkspaceButtons()[0];
+  if (!first) return;
+  event.preventDefault();
+  first.focus();
+});
+el("workspace-picker").addEventListener("keydown", event => {
+  const input = el("workspace-filter");
+  if (event.key !== "Escape" || !input.value ||
+      (document.activeElement !== input && !el("workspace-list").contains(document.activeElement))) return;
+  event.preventDefault();
+  input.value = "";
+  filterWorkspaceList();
+  input.focus();
+});
+el("workspace-list").addEventListener("focusin", event => {
+  if (!(event.target instanceof HTMLButtonElement)) return;
+  const previous = el("workspace-list").querySelector("button[tabindex='0']");
+  if (previous instanceof HTMLButtonElement) previous.tabIndex = -1;
+  event.target.tabIndex = 0;
+});
+el("workspace-list").addEventListener("keydown", event => {
+  const buttons = visibleWorkspaceButtons();
+  const index = buttons.indexOf(/** @type {HTMLButtonElement} */ (event.target));
+  if (index === -1) return;
+  let next;
+  if (event.key === "ArrowDown") next = Math.min(index + 1, buttons.length - 1);
+  if (event.key === "ArrowUp") next = Math.max(index - 1, 0);
+  if (event.key === "Home") next = 0;
+  if (event.key === "End") next = buttons.length - 1;
+  if (next === undefined) return;
+  event.preventDefault();
+  buttons[next].focus();
+});
+for (const [id, form] of [["new-workspace-action", "create"], ["rename-workspace-action", "rename"]]) {
+  el(id).addEventListener("click", () => {
+    const expanded = el(id).getAttribute("aria-expanded") === "true";
+    showWorkspaceForm(expanded ? undefined : form);
+  });
+}
 el("create-workspace-form").addEventListener("submit", event => {
   event.preventDefault();
   void changeWorkspace(async version => {
@@ -1391,7 +1572,9 @@ el("rename-workspace-form").addEventListener("submit", event => {
       paintWorkspaceTitle();
     }
     if (pickerIsOpen(version)) {
-      el("rename-workspace").value = workspaceName(value);
+      showWorkspaceForm(undefined);
+      el("workspace-filter").value = "";
+      el("rename-workspace-action").focus();
       await loadWorkspacePicker(version);
     }
   });

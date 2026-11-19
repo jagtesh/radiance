@@ -21,6 +21,10 @@ test("workspaces can be opened, created, renamed, and restored while operations 
       ["alpha", {id: "alpha", name: "Alpha studio", trees: [{id: "a-tree", x: 0, y: 0}]}],
       ["beta", {id: "beta", name: "Beta studio", trees: []}],
     ]);
+    for (let index = 1; index <= 30; index++) {
+      const id = "studio-" + index;
+      workspaces.set(id, {id, name: "Studio " + index, trees: []});
+    }
     const tree = {id: "a-tree", head: "tip", locked: true,
       revisions: [revision("source", 0, null), revision("tip", 1, "source", "continue")]};
     const writes = [];
@@ -72,8 +76,40 @@ test("workspaces can be opened, created, renamed, and restored while operations 
     const tip = page.locator('.branch-card[data-node-id="tip"]');
     const pending = page.locator(".branch-card.is-pending");
     const prompt = page.locator("#prompt");
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const alpha = picker.getByRole("button", {name: "Alpha studio 1 tree"});
+    await alpha.waitFor();
+    assert.equal(await picker.getByLabel("New workspace name").isVisible(), false);
+    assert.equal(await page.locator("#workspace-list").evaluate(list => list.scrollHeight > list.clientHeight), true);
+    assert.equal(await picker.evaluate(picker => picker.scrollHeight === picker.clientHeight), true);
+    const filter = picker.getByRole("textbox", {name: "Filter workspaces"});
+    assert.equal(await filter.evaluate(input => input === document.activeElement), true);
+    await filter.fill("STUDIO 2");
+    const studio2 = picker.getByRole("button", {name: "Studio 2 0 trees"});
+    await filter.press("ArrowDown");
+    assert.equal(await studio2.evaluate(button => button === document.activeElement), true);
+    assert.equal(await alpha.isVisible(), false);
+    await studio2.press("Escape");
+    assert.equal(await filter.inputValue(), "");
+    assert.equal(await picker.isVisible(), true);
+    await filter.fill("missing studio");
+    assert.equal(await picker.getByRole("status").textContent(), "No workspaces match your filter.");
+    assert.equal(await picker.getByRole("button", {name: "+ New workspace", exact: true}).isVisible(), true);
+    await filter.press("Escape");
+    await filter.press("ArrowDown");
+    assert.equal(await alpha.evaluate(button => button === document.activeElement), true);
+    await page.keyboard.press("End");
+    assert.equal(await picker.getByRole("button", {name: "Studio 30 0 trees"}).evaluate(button =>
+      button === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await picker.getByRole("button", {name: "+ New workspace", exact: true}).evaluate(button =>
+      button === document.activeElement), true);
+    await page.keyboard.press("Escape");
+    await picker.waitFor({state: "hidden"});
+    assert.equal(await trigger.evaluate(button => button === document.activeElement), true);
     await trigger.click();
-    await picker.getByRole("button", {name: "Alpha studio 1 tree"}).click();
+    await alpha.click();
     await tip.waitFor();
     await source.click();
     await prompt.fill("Unsaved cobalt glaze");
@@ -111,24 +147,42 @@ test("workspaces can be opened, created, renamed, and restored while operations 
     await page.locator('.branch-card[data-node-id="fork"]').waitFor();
     assert.match(page.url(), /#workspace\/alpha\/source$/);
 
-    await page.setViewportSize({width: 390, height: 844});
+    await page.setViewportSize({width: 320, height: 740});
     await trigger.click();
+    const anchor = await trigger.boundingBox();
+    const dropdown = await picker.boundingBox();
+    assert.ok(dropdown.x >= 0 && dropdown.x + dropdown.width <= 320);
+    assert.equal(await page.locator(".topbar").evaluate(header => header.scrollWidth <= header.clientWidth), true);
+    assert.equal(await alpha.getAttribute("aria-current"), "true");
+    assert.equal(await alpha.locator(".workspace-row-check").textContent(), "✓");
+    assert.ok(dropdown.y >= anchor.y + anchor.height && dropdown.y - (anchor.y + anchor.height) < 12);
+    await picker.getByRole("button", {name: "+ New workspace", exact: true}).click();
     await picker.getByLabel("New workspace name", {exact: true}).fill(" Test ceramics ");
     await picker.getByRole("button", {name: "Create workspace", exact: true}).click();
     await picker.waitFor({state: "hidden"});
     assert.match(page.url(), /#workspace\/new$/);
     assert.match(await trigger.textContent(), /Test ceramics/);
     await trigger.click();
-    await picker.getByLabel("Current workspace name").fill("Glaze studies");
     await picker.getByRole("button", {name: "Rename", exact: true}).click();
+    await picker.getByLabel("Current workspace name").fill("Glaze studies");
+    await picker.getByLabel("Current workspace name").press("Enter");
     await picker.getByRole("button", {name: "Glaze studies 0 trees"}).waitFor();
     assert.match(await trigger.textContent(), /Glaze studies/);
     assert.deepEqual(writes.map(({name}) => name), ["Test ceramics", "Glaze studies"]);
     assert.ok(writes.every(value => /^[a-f0-9]{32}$/.test(value.idempotency_key)));
 
+    await page.mouse.click(5, 5);
+    await picker.waitFor({state: "hidden"});
     await page.goto(base + "/ui");
     await trigger.getByText("Glaze studies").waitFor();
     assert.match(page.url(), /#workspace\/new$/);
+
+    for (const id of workspaces.keys()) {
+      if (id.startsWith("studio-")) workspaces.delete(id);
+    }
+    await trigger.click();
+    await picker.getByRole("button", {name: "Glaze studies 0 trees"}).waitFor();
+    assert.equal(await filter.isVisible(), false);
   } finally {
     forkGate.resolve();
     await browser.close();

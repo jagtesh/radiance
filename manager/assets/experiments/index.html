@@ -11,26 +11,28 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="app-title"><span class="brand"><span class="brand-mark" aria-hidden="true">✦</span> Radiance</span><h1>Krea2 Denoising Lab</h1></div>
+    <div class="app-title"><span class="brand"><span class="brand-mark" aria-hidden="true">✦</span> Radiance</span><h1>Krea2 <span class="app-title-detail">Denoising </span>Lab</h1></div>
     <div class="toolbar">
-      <button type="button" id="workspaces" class="quiet" aria-haspopup="dialog" aria-controls="workspace-picker"><span id="workspace-title">Workspaces</span> <span aria-hidden="true">⌄</span></button>
-      <button type="button" id="new-tree" class="primary">+ New tree</button>
-      <button type="button" id="access" class="quiet">API access</button>
+      <button type="button" id="workspaces" class="quiet" aria-haspopup="dialog" aria-controls="workspace-picker" popovertarget="workspace-picker"><span class="workspace-tiles" aria-hidden="true"></span><span id="workspace-title">Workspaces</span><span class="workspace-chevron" aria-hidden="true"></span></button>
+      <button type="button" id="new-tree" class="primary"><span class="new-tree-plus" aria-hidden="true">+ </span>New tree</button>
+      <button type="button" id="refresh" class="quiet nav-icon" title="Refresh" aria-label="Refresh" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M19.3 10a7.5 7.5 0 1 0 .1 4.3"/></svg>
+      </button>
+      <button type="button" id="access" class="quiet nav-icon" title="API access" aria-label="API access">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="14" r="4"/><path d="m11 11 8-8 2 2-2 2 1.5 1.5-2 2L17 9l-3 3"/></svg>
+      </button>
     </div>
   </header>
   <main>
-    <p id="status" role="status" hidden></p>
-    <p id="error" role="alert" hidden></p>
-    <ul id="operations" aria-label="Pending operations" hidden></ul>
     <section class="history branch-panel" aria-labelledby="history-heading">
-      <div class="panel-heading">
-        <h2 id="history-heading">Branch canvas</h2>
-        <div class="toolbar">
-          <button type="button" id="cancel-draft" class="quiet" hidden>Cancel setup</button>
-          <button type="button" id="refresh" class="quiet" disabled>Refresh</button>
-        </div>
-      </div>
+      <h2 id="history-heading" class="sr-only">Branch canvas</h2>
       <div id="branch-canvas"></div>
+      <div class="canvas-notices">
+        <p id="status" role="status"></p>
+        <p id="error" role="alert"></p>
+        <ul id="operations" aria-label="Operations" hidden></ul>
+        <p id="operation-announcement" class="sr-only" role="status"></p>
+      </div>
     </section>
     <div class="workspace" aria-label="Inspector"><button type="button" id="toggle-inspector" aria-expanded="true">Inspector <span aria-hidden="true">⌄</span></button>
       <section class="review" aria-labelledby="preview-heading">
@@ -73,7 +75,10 @@
         </div>
       </section>
       <aside class="settings" aria-labelledby="settings-heading">
-        <h2 id="settings-heading"><span class="selection-heading">Run settings</span><span class="draft-heading">New tree</span></h2>
+        <div class="settings-heading">
+          <h2 id="settings-heading"><span class="selection-heading">Run settings</span><span class="draft-heading">New tree</span></h2>
+          <button type="button" id="cancel-draft" class="quiet" hidden>Cancel setup</button>
+        </div>
         <fieldset id="setup">
           <legend class="sr-only">Model and adapters</legend>
           <label for="model">Generation model</label>
@@ -154,29 +159,37 @@
       </aside>
     </div>
   </main>
-  <dialog id="workspace-picker" aria-labelledby="workspace-heading">
-    <header class="panel-heading">
+  <div id="workspace-picker" popover="auto" role="dialog" aria-labelledby="workspace-heading">
+    <header class="workspace-picker-heading">
       <h2 id="workspace-heading">Workspaces</h2>
-      <button type="button" id="close-workspaces" class="quiet" autofocus>Close</button>
+      <button type="button" id="close-workspaces" class="quiet" aria-label="Close" autofocus>×</button>
     </header>
+    <div id="workspace-filter-row" hidden>
+      <label class="sr-only" for="workspace-filter">Filter workspaces</label>
+      <input id="workspace-filter" type="text" placeholder="Filter by name" autocomplete="off" aria-controls="workspace-list">
+    </div>
     <p id="workspace-status" role="status" hidden></p>
     <p id="workspace-error" role="alert" hidden></p>
     <ul id="workspace-list" aria-label="Available workspaces"></ul>
+    <div id="workspace-actions">
+      <button type="button" id="new-workspace-action" class="quiet" aria-controls="create-workspace-form" aria-expanded="false">+ New workspace</button>
+      <button type="button" id="rename-workspace-action" class="quiet" aria-controls="rename-workspace-form" aria-expanded="false" hidden>Rename</button>
+    </div>
     <form id="rename-workspace-form" hidden>
       <label for="rename-workspace">Current workspace name</label>
       <div class="workspace-name-row">
         <input id="rename-workspace" maxlength="160" required>
-        <button type="submit" class="quiet">Rename</button>
+        <button type="submit" class="quiet">Save name</button>
       </div>
     </form>
-    <form id="create-workspace-form">
+    <form id="create-workspace-form" hidden>
       <label for="new-workspace-name">New workspace name</label>
       <div class="workspace-name-row">
         <input id="new-workspace-name" maxlength="160" required>
         <button type="submit" class="primary">Create workspace</button>
       </div>
     </form>
-  </dialog>
+  </div>
   <dialog id="enlarged">
     <div class="panel-heading">
       <h2 id="enlarged-title">Preview</h2>
