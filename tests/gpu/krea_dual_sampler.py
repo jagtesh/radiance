@@ -1,4 +1,4 @@
-"""Direct HIP gate for the optional Krea Euler/DPM++ 2M step, ABI 38.
+"""Direct HIP gate for the optional Krea Euler/DPM++ 2M step, ABI 39.
 
 Runs tiny hand-computed fixtures against the production plugin, with guarded GPU buffers.
 Usage: python3 tests/gpu/krea_dual_sampler.py
@@ -64,7 +64,7 @@ if __name__ == '__main__':
         d = Driver(Path('/opt/rocm/core-10.0/lib/libamdhip64.so'), hip_mode=True)
         try:
             lib = c.CDLL(str(Path('build/radiance_home/kernels/libr4d.so').resolve()))
-            assert lib.rad_plugin_abi_version() == 38
+            assert lib.rad_plugin_abi_version() == 39
             fn = lib.r4d_rad_flow_euler
             fn.argtypes = [c.POINTER(Args), c.c_void_p]; fn.restype = c.c_int
             fixtures = [(2, 0, .25, 200, 1.5, 1), (2, 1, .25, .5, 1.625, 1),

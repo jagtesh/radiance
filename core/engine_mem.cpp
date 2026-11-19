@@ -69,7 +69,9 @@ void Engine::mem_open() {
     {
         /* serve() builds the generator; plan() only has the program. */
         const Program* pg = ranks_.empty() ? nullptr : &ranks_[0]->program;
-        const bool img = gen_ ? img_gen_ != nullptr : pg && pg->is_generator();
+        /* An upscaler serves pictures: the manager sees it as an image model. */
+        const bool img = gen_ ? (img_gen_ != nullptr || ups_gen_ != nullptr)
+                              : pg && (pg->is_generator() || pg->is_upscale_generator());
         const bool aud = gen_ ? aud_gen_ != nullptr : pg && pg->is_audio_generator();
         const bool vid = gen_ ? vid_gen_ != nullptr : pg && pg->is_video_generator();
         const bool shp = gen_ ? shp_gen_ != nullptr : pg && pg->is_shape_generator();

@@ -967,9 +967,9 @@ int Ctx::lane_join(int from, int to) {
  * field added to RadBatch changes its size: decide whether the key must read it, then update the
  * size here. The ABI-35 host mirrors are used by issue-time split selection; unsupported dynamic
  * geometries fail closed via the pass-key contract, while Qwen keys its full-group maximum in the
- * architecture callback. `agen_b`, `vgen_b` and `sgen_b` are set only on generator passes, which are
- * never recorded (below). */
-static_assert(sizeof(void*) != 8 || sizeof(RadBatch) == 496,
+ * architecture callback. `agen_b`, `vgen_b`, `sgen_b` and `ugen_b` are set only on generator passes,
+ * which are never recorded (below). */
+static_assert(sizeof(void*) != 8 || sizeof(RadBatch) == 504,
               "RadBatch changed: check that Ctx::pass_key reads every new field a pass depends on");
 static_assert(sizeof(void*) != 8 || sizeof(RadKVGroupBatch) == 88,
               "RadKVGroupBatch changed: check that Ctx::pass_key reads every new field");

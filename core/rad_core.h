@@ -536,10 +536,15 @@ public:
     RadShapeGenDecl shape_gen{};
     std::string     sgen_name;
     bool is_shape_generator() const { return shape_gen.max_lanes != 0; }
+    /* The declared upscaler (rad_declare_upscale_generator); `scale` 0 when none. Its name points
+     * at `ugen_name`. */
+    RadUpscaleGenDecl upscale_gen{};
+    std::string       ugen_name;
+    bool is_upscale_generator() const { return upscale_gen.scale != 0; }
     /* Driven by passes, not token steps: any generator. */
     bool is_pass_driven() const {
         return is_generator() || is_audio_generator() || is_video_generator() ||
-               is_shape_generator();
+               is_shape_generator() || is_upscale_generator();
     }
 
     /* Two arenas, because a host-site activation cannot index device memory. The buffer plan

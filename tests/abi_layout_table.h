@@ -1,4 +1,4 @@
-/* abi_layout_table.h -- every abi/ struct's size and field offsets at RAD_ABI_VERSION 38 and
+/* abi_layout_table.h -- every abi/ struct's size and field offsets at RAD_ABI_VERSION 39 and
  * RAD_FORMAT_VER 2, as { type, field, offset, size } rows ("" is the struct itself). A snapshot
  * of the headers on x86-64 Linux, which abi_layout_test.cpp holds the layout to; regenerate it
  * from the test's printout only together with a version bump. */
@@ -35,7 +35,7 @@
 { "RadArgs", "world_size", 60, 4 },
 { "RadArgs", "kv_used_max_h", 64, 4 },
 { "RadArgs", "wgp_count", 68, 4 },
-{ "RadBatch", "", 0, 496 },
+{ "RadBatch", "", 0, 504 },
 { "RadBatch", "phase", 0, 4 },
 { "RadBatch", "step", 4, 4 },
 { "RadBatch", "n_tok", 8, 8 },
@@ -103,6 +103,7 @@
 { "RadBatch", "anchor_rows", 472, 8 },
 { "RadBatch", "spec_path", 480, 8 },
 { "RadBatch", "spec_path_w", 488, 4 },
+{ "RadBatch", "ugen_b", 496, 8 },
 { "RadBufDecl", "", 0, 80 },
 { "RadBufDecl", "dtype", 0, 4 },
 { "RadBufDecl", "rank", 4, 4 },
@@ -731,6 +732,9 @@
 { "RadShapeGenBatch", "n_query", 88, 8 },
 { "RadShapeGenBatch", "query", 96, 8 },
 { "RadShapeGenBatch", "query_cu", 104, 8 },
+{ "RadUpscaleGenBatch", "", 0, 8 },
+{ "RadUpscaleGenBatch", "width", 0, 4 },
+{ "RadUpscaleGenBatch", "height", 4, 4 },
 { "RadShapeGenDecl", "", 0, 200 },
 { "RadShapeGenDecl", "name", 0, 8 },
 { "RadShapeGenDecl", "canvas", 8, 8 },
@@ -753,6 +757,14 @@
 { "RadShapeGenDecl", "max_lanes", 176, 8 },
 { "RadShapeGenDecl", "max_query", 184, 8 },
 { "RadShapeGenDecl", "field_out", 192, 4 },
+{ "RadUpscaleGenDecl", "", 0, 48 },
+{ "RadUpscaleGenDecl", "name", 0, 8 },
+{ "RadUpscaleGenDecl", "scale", 8, 8 },
+{ "RadUpscaleGenDecl", "tile", 16, 8 },
+{ "RadUpscaleGenDecl", "overlap", 24, 8 },
+{ "RadUpscaleGenDecl", "max_pixels", 32, 8 },
+{ "RadUpscaleGenDecl", "in", 40, 4 },
+{ "RadUpscaleGenDecl", "out", 44, 4 },
 { "RadTensor", "", 0, 112 },
 { "RadTensor", "data", 0, 8 },
 { "RadTensor", "dtype", 8, 4 },

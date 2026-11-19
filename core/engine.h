@@ -50,7 +50,8 @@ namespace mp { class Agent; class StorePool; class JobQueue; struct Snapshot; cl
 
 class Kld;
 class StallWatch;
-namespace gen { class LoraProfileSource; class Driver; class AudioDriver; class VideoDriver; class ShapeDriver; struct IPassDriver; }
+namespace gen { class LoraProfileSource; class Driver; class AudioDriver; class VideoDriver; class ShapeDriver; class UpscaleDriver; struct IPassDriver;
+                namespace esrgan { class Adapter; } }
 namespace server { class Sink; class Server; }
 struct TierJob;
 struct StepSlot;
@@ -568,6 +569,10 @@ private:
     gen::AudioDriver*                 aud_gen_ = nullptr;
     gen::VideoDriver*                 vid_gen_ = nullptr;
     gen::ShapeDriver*                 shp_gen_ = nullptr;
+    /* The upscaler (rad_declare_upscale_generator): its driver, and the adapter the HTTP route
+     * hands pictures to, which cuts them into the driver's tiles. */
+    gen::UpscaleDriver*                    ups_gen_ = nullptr;
+    std::unique_ptr<gen::esrgan::Adapter>  ups_adapter_;
     int  gen_loop();
     /* Zeroes the state slots the KV manager granted since the last step, on every rank's stream,
      * before the step or pass that first reads them. */

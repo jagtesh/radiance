@@ -1215,6 +1215,11 @@ int Builder::declare_logits(rad_buf b) {
             prog_.sgen_name.c_str());
         return RAD_E_STATE;
     }
+    if (prog_.is_upscale_generator()) {
+        err(RAD_E_STATE, "declare_logits: this program already declared the upscaler '%s'",
+            prog_.ugen_name.c_str());
+        return RAD_E_STATE;
+    }
     prog_.logits_buf = b;
     return RAD_OK;
 }
@@ -1258,6 +1263,11 @@ int Builder::declare_pooled(rad_buf b) {
     if (prog_.is_shape_generator()) {
         err(RAD_E_STATE, "declare_pooled: this program already declared the shape generator '%s'",
             prog_.sgen_name.c_str());
+        return RAD_E_STATE;
+    }
+    if (prog_.is_upscale_generator()) {
+        err(RAD_E_STATE, "declare_pooled: this program already declared the upscaler '%s'",
+            prog_.ugen_name.c_str());
         return RAD_E_STATE;
     }
     const RadBufDecl& d = prog_.buffers[b].decl;
@@ -1395,7 +1405,8 @@ int Builder::declare_generator(const RadGeneratorDecl* d) {
         }
     }
     if (prog_.logits_buf != RAD_NULL_HANDLE || prog_.pooled_buf != RAD_NULL_HANDLE ||
-        prog_.is_audio_generator() || prog_.is_video_generator() || prog_.is_shape_generator()) {
+        prog_.is_audio_generator() || prog_.is_video_generator() || prog_.is_shape_generator() ||
+        prog_.is_upscale_generator()) {
         err(RAD_E_STATE, "declare_generator '%s': this program already declared %s; a program "
                          "generates text, embeds, makes images, audio, video or shapes -- one of "
                          "the six", nm, prog_.logits_buf != RAD_NULL_HANDLE ? "logits"
@@ -1567,7 +1578,8 @@ int Builder::declare_audio_generator(const RadAudioGenDecl* d) {
         return RAD_E_STATE;
     }
     if (prog_.logits_buf != RAD_NULL_HANDLE || prog_.pooled_buf != RAD_NULL_HANDLE ||
-        prog_.generator.layout != 0 || prog_.is_video_generator() || prog_.is_shape_generator()) {
+        prog_.generator.layout != 0 || prog_.is_video_generator() || prog_.is_shape_generator() ||
+        prog_.is_upscale_generator()) {
         err(RAD_E_STATE, "declare_audio_generator '%s': this program already declared %s; a "
                          "program generates text, embeds, makes images, audio, video or shapes -- "
                          "one of the six", nm,
@@ -1745,7 +1757,8 @@ int Builder::declare_video_generator(const RadVideoGenDecl* d) {
         return RAD_E_STATE;
     }
     if (prog_.logits_buf != RAD_NULL_HANDLE || prog_.pooled_buf != RAD_NULL_HANDLE ||
-        prog_.generator.layout != 0 || prog_.is_audio_generator() || prog_.is_shape_generator()) {
+        prog_.generator.layout != 0 || prog_.is_audio_generator() || prog_.is_shape_generator() ||
+        prog_.is_upscale_generator()) {
         err(RAD_E_STATE, "declare_video_generator '%s': this program already declared %s; a "
                          "program generates text, embeds, makes images, audio, video or shapes -- "
                          "one of the six", nm,
@@ -1983,7 +1996,8 @@ int Builder::declare_shape_generator(const RadShapeGenDecl* d) {
         return RAD_E_STATE;
     }
     if (prog_.logits_buf != RAD_NULL_HANDLE || prog_.pooled_buf != RAD_NULL_HANDLE ||
-        prog_.generator.layout != 0 || prog_.is_audio_generator() || prog_.is_video_generator()) {
+        prog_.generator.layout != 0 || prog_.is_audio_generator() || prog_.is_video_generator() ||
+        prog_.is_upscale_generator()) {
         err(RAD_E_STATE, "declare_shape_generator '%s': this program already declared %s; a "
                          "program generates text, embeds, makes images, audio, video or shapes -- "
                          "one of the six", nm,
@@ -2066,6 +2080,74 @@ int Builder::declare_shape_generator(const RadShapeGenDecl* d) {
     /* As for the other generators: the Program is moved after declare; the name lives in
      * sgen_name. */
     prog_.shape_gen.name = nullptr;
+    return RAD_OK;
+}
+
+/* The upscaler (rad_declare_upscale_generator). Checked here rather than at the first request: the
+ * scale and tiling, and the two buffers the core writes before a pass and reads after it. */
+int Builder::declare_upscale_generator(const RadUpscaleGenDecl* d) {
+    if (finished_) {
+        err(RAD_E_STATE, "declare_upscale_generator after declare finished");
+        return RAD_E_STATE;
+    }
+    if (!d) { err(RAD_E_INVAL, "declare_upscale_generator: null declaration"); return RAD_E_INVAL; }
+    const char* nm = d->name && *d->name ? d->name : "(unnamed)";
+    if (prog_.is_upscale_generator()) {
+        err(RAD_E_STATE, "declare_upscale_generator: '%s' was already declared; '%s' is a second "
+                         "one", prog_.ugen_name.c_str(), nm);
+        return RAD_E_STATE;
+    }
+    if (prog_.logits_buf != RAD_NULL_HANDLE || prog_.pooled_buf != RAD_NULL_HANDLE ||
+        prog_.generator.layout != 0 || prog_.is_audio_generator() || prog_.is_video_generator() ||
+        prog_.is_shape_generator()) {
+        err(RAD_E_STATE, "declare_upscale_generator '%s': this program already declared %s; a "
+                         "program generates text, embeds, makes images, audio, video or shapes, "
+                         "or upscales -- one of the seven", nm,
+            prog_.logits_buf != RAD_NULL_HANDLE ? "logits"
+                : prog_.pooled_buf != RAD_NULL_HANDLE ? "a pooled output"
+                : prog_.generator.layout != 0 ? "an image generator"
+                : prog_.is_audio_generator() ? "an audio generator"
+                : prog_.is_video_generator() ? "a video generator" : "a shape generator");
+        return RAD_E_STATE;
+    }
+    if (d->scale < 2 || d->scale > 8 || d->tile < 16 || d->tile > 4096 || d->tile % 8 != 0 ||
+        d->overlap < 0 || 2 * d->overlap >= d->tile || d->max_pixels < 1 ||
+        d->max_pixels > ((int64_t)1 << 28)) {
+        err(RAD_E_INVAL, "declare_upscale_generator '%s': scale %lld, tile %lld, overlap %lld, "
+                         "max_pixels %lld: the scale 2..8, the tile 16..4096 and a multiple of 8, "
+                         "the overlap under half a tile, max_pixels 1..2^28", nm,
+            (long long)d->scale, (long long)d->tile, (long long)d->overlap,
+            (long long)d->max_pixels);
+        return RAD_E_INVAL;
+    }
+    const int64_t need[2] = { d->tile * d->tile * 3, d->tile * d->scale * d->tile * d->scale * 3 };
+    const rad_buf bufs[2] = { d->in, d->out };
+    const char* names[2] = { "in", "out" };
+    for (int i = 0; i < 2; ++i) {
+        const rad_buf h = bufs[i];
+        if (h == RAD_NULL_HANDLE || (size_t)h >= prog_.buffers.size()) {
+            err(RAD_E_INVAL, "declare_upscale_generator '%s': %s %u is not a declared buffer", nm,
+                names[i], (unsigned)h);
+            return RAD_E_INVAL;
+        }
+        const RadBufDecl& b = prog_.buffers[h].decl;
+        if (b.dtype != RAD_BF16 || b.domain != RAD_DOMAIN_DEVICE ||
+            decl_numel(b.rank, b.shape) < need[i]) {
+            err(RAD_E_INVAL, "declare_upscale_generator '%s': %s '%s' must be a device bf16 "
+                             "buffer of at least %lld elements", nm, names[i],
+                prog_.buffers[h].name.c_str(), (long long)need[i]);
+            return RAD_E_INVAL;
+        }
+    }
+    if (d->in == d->out) {
+        err(RAD_E_INVAL, "declare_upscale_generator '%s': in and out are one buffer", nm);
+        return RAD_E_INVAL;
+    }
+    prog_.ugen_name = nm;
+    prog_.upscale_gen = *d;
+    /* As for the other generators: the Program is moved after declare; the name lives in
+     * ugen_name. */
+    prog_.upscale_gen.name = nullptr;
     return RAD_OK;
 }
 
@@ -2915,6 +2997,11 @@ int rad_declare_video_generator(RadBuilder* b, const RadVideoGenDecl* d) {
 int rad_declare_shape_generator(RadBuilder* b, const RadShapeGenDecl* d) {
     if (!b) return RAD_E_INVAL;
     return B(b)->declare_shape_generator(d);
+}
+
+int rad_declare_upscale_generator(RadBuilder* b, const RadUpscaleGenDecl* d) {
+    if (!b) return RAD_E_INVAL;
+    return B(b)->declare_upscale_generator(d);
 }
 
 void rad_note(RadBuilder* b, const char* f, ...) {

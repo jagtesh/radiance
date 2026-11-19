@@ -1576,6 +1576,35 @@ typedef struct RadShapeGenDecl {
 
 int rad_declare_shape_generator(RadBuilder* b, const RadShapeGenDecl* d);
 
+/* ================================================================== the upscaler */
+/* A program that enlarges one picture by a fixed factor with a convolutional network (ESRGAN's
+ * RRDBNet and its kin): no prompt, no sampler, no conditioning. The core cuts the picture into
+ * tiles of at most `tile` x `tile` pixels that overlap by `overlap`, runs one pass a tile and
+ * blends the tiles' outputs back together (feathered over the overlap, as ComfyUI's tiled
+ * upscale), carrying the picture's alpha through a bilinear resize of its own.
+ *
+ *   RAD_GEN_PASS_UPSCALE  one tile, RadUpscaleGenBatch::width x height pixels, in `in`: RGB
+ *                         channels innermost, row-major at a row pitch of tile * 3 values, bf16
+ *                         in [0, 1]. The plugin leaves the tile's output in `out`, (width x scale)
+ *                         x (height x scale) pixels at a row pitch of tile * scale * 3 values,
+ *                         bf16, nominally [0, 1] (the core clamps).
+ *
+ * `in` and `out` are device bf16 buffers of at least tile^2 * 3 and (tile scale)^2 * 3 elements,
+ * which persist (the core writes one before the pass and reads the other after it). A program
+ * declares exactly one of this, the other generators, logits or pooled vectors. */
+enum { RAD_GEN_PASS_UPSCALE = 19 };
+
+typedef struct RadUpscaleGenDecl {
+    const char* name;       /* "4x-esrgan" -- the served model id and messages */
+    int64_t     scale;      /* the factor, 2..8 */
+    int64_t     tile;       /* the largest tile side, a multiple of 8 */
+    int64_t     overlap;    /* pixels shared by neighbouring tiles, < tile / 2 */
+    int64_t     max_pixels; /* the largest picture a request may send (width x height) */
+    rad_buf     in, out;
+} RadUpscaleGenDecl;
+
+int rad_declare_upscale_generator(RadBuilder* b, const RadUpscaleGenDecl* d);
+
 /* ================================================================== diagnostics */
 /* A plugin may annotate the graph dump. Free-form, printed under --debug-graph. */
 void rad_note(RadBuilder* b, const char* fmt, ...);
