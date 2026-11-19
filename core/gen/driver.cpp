@@ -1,5 +1,9 @@
 /* driver.cpp -- the image generator's pass driver (driver.h). */
 #include "driver.h"
+#include "experiment.h"
+#include "experiment_store.h"
+
+#include <nlohmann/json.hpp>
 #include "mempress/hostbudget.h"
 #include "qwen_comfy_schedule.h"
 #include "qwen_torch_noise.h"
@@ -9,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdio>
 
 namespace rad {
 namespace gen {
@@ -485,17 +490,169 @@ int Driver::prepare_external(Job& j) {
     return RAD_OK;
 }
 
+namespace {
+
+constexpr std::string_view kCheckpointMagic = "RADEXP01";
+
+struct ExperimentCheckpoint {
+    int32_t step = 0;
+    uint64_t initial_seed = 0;
+    std::vector<uint16_t> latent;
+};
+
+void append_le(std::vector<uint8_t>& bytes, uint64_t v, int n) {
+    for (int i = 0; i < n; ++i) bytes.push_back(uint8_t(v >> (8 * i)));
+}
+
+uint64_t read_le(const uint8_t* bytes, int n) {
+    uint64_t v = 0;
+    for (int i = 0; i < n; ++i) v |= uint64_t(bytes[i]) << (8 * i);
+    return v;
+}
+
+std::string tensor_digest(const std::vector<uint16_t>& latent) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (uint16_t word : latent) {
+        h = (h ^ uint8_t(word)) * 0x100000001b3ull;
+        h = (h ^ uint8_t(word >> 8)) * 0x100000001b3ull;
+    }
+    char text[25];
+    std::snprintf(text, sizeof(text), "fnv1a64:%016llx", static_cast<unsigned long long>(h));
+    return text;
+}
+
+std::vector<uint8_t> encode_checkpoint(const ExperimentCheckpoint& cp, const std::string& signature) {
+    std::vector<uint8_t> bytes;
+    bytes.reserve(24 + signature.size() + 2 * cp.latent.size());
+    bytes.insert(bytes.end(), kCheckpointMagic.begin(), kCheckpointMagic.end());
+    append_le(bytes, cp.step, 4);
+    append_le(bytes, cp.initial_seed, 8);
+    append_le(bytes, signature.size(), 4);
+    bytes.insert(bytes.end(), signature.begin(), signature.end());
+    for (auto v : cp.latent) append_le(bytes, v, 2);
+    return bytes;
+}
+
+bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
+                        const std::string& signature, const std::string& initial_signature,
+                        int steps, ExperimentCheckpoint& cp) {
+    constexpr size_t header = 24;
+    if (bytes.size() < header || !std::equal(kCheckpointMagic.begin(), kCheckpointMagic.end(), bytes.begin()))
+        return false;
+    const uint64_t step = read_le(bytes.data() + 8, 4);
+    const uint64_t seed = read_le(bytes.data() + 12, 8);
+    const std::string& expected = step == 0 ? initial_signature : signature;
+    const uint64_t signature_size = read_le(bytes.data() + 20, 4);
+    if (step >= uint64_t(steps) || seed > ((1ull << 53) - 1) ||
+        signature_size != expected.size() || bytes.size() != header + signature_size + 2 * elements ||
+        std::memcmp(expected.data(), bytes.data() + header, expected.size()) != 0)
+        return false;
+    cp.step = int32_t(step);
+    cp.initial_seed = seed;
+    cp.latent.resize(elements);
+    for (size_t i = 0; i < elements; ++i) {
+        const auto v = uint16_t(read_le(bytes.data() + header + signature_size + 2 * i, 2));
+        if ((v & 0x7f80u) == 0x7f80u) return false;
+        cp.latent[i] = v;
+    }
+    return true;
+}
+
+Image experiment_grid_image(int w, int h, const std::vector<float>& field,
+                                const std::vector<float>& mask, float scale) {
+    Image image;
+    image.w = w; image.h = h; image.ch = 3;
+    auto& rgb = image.px;
+    rgb.resize(size_t(w) * h * 3);
+    for (size_t i = 0; i < rgb.size() / 3; ++i) {
+        for (int c = 0; c < 3; ++c) {
+            const float value = field.empty() ? mask[i] : 0.5f + field[i * 64 + c] * scale / 6.0f;
+            rgb[i * 3 + c] = uint8_t(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+        }
+    }
+    return image;
+}
+
+}  // namespace
+
+bool Driver::supports_experiment(int mode) const {
+    if (mode < 0 || size_t(mode) >= modes_.size()) return false;
+    const Mode& m = modes_[size_t(mode)];
+    return m.krea && !m.edit && !m.kroma && !m.discrete() && external_state_ && external_preview_;
+}
+
 std::vector<float> Driver::experiment_schedule(int mode, int32_t width, int32_t height,
                                                int32_t steps) const {
-    if (mode < 0 || size_t(mode) >= modes_.size()) return {};
+    if (!supports_experiment(mode)) return {};
     const Mode& m = modes_[size_t(mode)];
     const auto& d = m.decl;
-    if (!m.krea || m.edit || m.kroma || m.discrete() || !external_state_ || !external_preview_ ||
-        width <= 0 || height <= 0 || width % d.size_multiple || height % d.size_multiple)
+    if (width <= 0 || height <= 0 || width % d.size_multiple || height % d.size_multiple)
         return {};
     const int64_t tokens = int64_t(width / d.latent_scale) * (height / d.latent_scale);
     if (tokens <= 0 || tokens > d.max_tokens || tokens > max_tok_) return {};
     return schedule(d, m.fixed, steps, tokens);
+}
+
+int Driver::prepare_experiment(Request& r, std::string* why) const {
+    auto fail = [&](int status, const char* msg) { *why = msg; return status; };
+    if (!r.experiment) return fail(RAD_E_INVAL, "no experiment request");
+    if (r.n != 1 || r.variations != 1 || r.previews || r.sampler_switch_step ||
+        r.sampler != RAD_GEN_SAMPLER_EULER || r.inpaint || !r.refs.empty() ||
+        (r.auxiliary && !r.auxiliary->references.empty()))
+        return fail(RAD_E_INVAL, "the experiment requires one unmasked flow Euler generation");
+    const auto sigmas = experiment_schedule(r.mode, r.width, r.height, r.steps);
+    if (sigmas.size() < 2)
+        return fail(RAD_E_UNSUPPORTED, "this generation mode does not support flow Euler checkpoints");
+    const int w = r.width / int(decl_.latent_scale), h = r.height / int(decl_.latent_scale);
+    const size_t elements = size_t(w) * h * 64;
+    auto& ex = *r.experiment;
+    ex.result.steps = int(sigmas.size()) - 1;
+    r.advance = std::make_shared<ExperimentAdvance>();
+    auto& state = *r.advance;
+    state.output.resize(elements);
+
+    nlohmann::json identity = {{"generator", model_name_}, {"mode", modes_[size_t(r.mode)].name},
+        {"width", r.width}, {"height", r.height}, {"sigmas", sigmas}, {"cfg", r.cfg},
+        {"has_negative", r.has_neg}, {"negative", r.auxiliary ? r.auxiliary->negative : ""},
+        {"conditioning_options", r.cond_opts}};
+    const std::string initial_signature = identity.dump();
+    if (ex.action == ExperimentAction::Initial || ex.action == ExperimentAction::Reference) {
+        state.signature = initial_signature;
+        state.initial_seed = r.seed;
+        return RAD_OK;
+    }
+    identity["assets"] = ex.asset_identity;
+    state.signature = identity.dump();
+    ExperimentCheckpoint checkpoint;
+    if (!restore_checkpoint(ex.checkpoint, elements, state.signature, initial_signature,
+                            ex.result.steps, checkpoint))
+        return fail(RAD_E_STATE, "checkpoint is incompatible with the selected model, schedule, or pinned assets");
+    if (checkpoint.step == 0 && checkpoint.initial_seed != r.seed)
+        return fail(RAD_E_INVAL, "refresh the initial noise before advancing with a different seed");
+    state.step = checkpoint.step;
+    state.initial_seed = checkpoint.initial_seed;
+    state.input = std::move(checkpoint.latent);
+    ex.result.step = state.step;
+    if (!ex.noise) return RAD_OK;
+
+    std::vector<float> field, mask;
+    if (!experiment_noise_field(*ex.noise, w, h, 64, field, mask))
+        return fail(RAD_E_INVAL, "invalid noise field");
+    const float sigma = sigmas[size_t(state.step)];
+    const float scale = float(ex.noise->strength) * sigma;
+    ex.result.noise_sigma = sigma;
+    if (ex.action == ExperimentAction::NoisePreview) {
+        ex.result.preview_kind = PreviewKind::ProposedNoise;
+        ex.result.preview = experiment_grid_image(w, h, field, {}, scale);
+        ex.result.mask = experiment_grid_image(w, h, {}, mask, 1.0f);
+        return RAD_OK;
+    }
+    for (size_t i = 0; i < elements; ++i) {
+        const float delta = field[i] * mask[i / 64] * scale;
+        if (delta == 0.0f) continue;
+        state.input[i] = rad_f32_to_bf16(rad_bf16_to_f32(state.input[i]) + delta);
+    }
+    return RAD_OK;
 }
 
 /* ================================================================== requests */
@@ -605,13 +762,14 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     if ((uint32_t)r->cond_opts & ~d.cond_opts)
         return no("a conditioning option (rebalance) this model does not serve");
     if (r->advance) {
+        const bool restore = r->experiment && r->experiment->action == ExperimentAction::Advance;
         const auto sigmas = experiment_schedule(r->mode, r->width, r->height, r->steps);
         auto& advance = *r->advance;
         const size_t elements = size_t(tokens) * 64;
         if (r->n != 1 || r->variations != 1 || r->previews || r->sampler_switch_step ||
             r->sampler != RAD_GEN_SAMPLER_EULER || r->inpaint ||
             sigmas.size() < 2 || advance.step < 0 || size_t(advance.step) >= sigmas.size() - 1 ||
-            ((advance.step || !advance.input.empty()) && advance.input.size() != elements))
+            (restore && advance.input.size() != elements))
             return no("this boundary cannot be restored by the Krea2 flow Euler sampler");
         advance.output.resize(elements);
     }
@@ -744,6 +902,19 @@ int Driver::admit_locked() {
         const Mode& M = mode_of(j);
         const RadGeneratorDecl& md = M.decl;
         if ((int64_t)free_lanes_.size() < r.n) break;
+        if (r.experiment && r.experiment->action == ExperimentAction::Initial) {
+            const int32_t lane = free_lanes_.back();
+            free_lanes_.pop_back();
+            Lane& ln = lanes_[size_t(lane)];
+            ln = Lane{};
+            ln.busy = true;
+            ln.job_id = j.id;
+            ln.seed = r.seed;
+            j.lanes.push_back(lane);
+            j.lane_start_ns = rad_mono_ns();
+            j.admitted = true;
+            continue;
+        }
         if (r.auxiliary) {
             const int status = prepare_external(j);
             if (status > 0) break;
@@ -842,7 +1013,7 @@ int Driver::admit_locked() {
             ln.job_id = j.id;
             ln.index = i;
             ln.seed = r.seed + (uint64_t)i;
-            if (r.advance) {
+            if (r.experiment && r.experiment->action == ExperimentAction::Advance) {
                 ln.step = r.advance->step;
                 if (ln.step + 1 < n_steps) ln.preview_at.push_back(ln.step + 1);
             }
@@ -864,6 +1035,7 @@ int Driver::admit_locked() {
         if (r.has_neg) in_tok += (int64_t)r.neg.tokens.size();
         r.ticket->in_tokens = in_tok;
         r.ticket->out_tokens = j.tokens * r.n * r.variations;
+        j.lane_start_ns = rad_mono_ns();
         j.admitted = true;
     }
     return RAD_OK;
@@ -1031,6 +1203,10 @@ const RadBatch* Driver::next(int step) {
     for (auto& jp : jobs_) {
         Job& j = *jp;
         if (!j.admitted || j.failed || j.req->ticket->cancel.load()) continue;
+        if (j.req->experiment && j.req->experiment->action == ExperimentAction::Initial) {
+            if (j.tokens <= rows_cap_) return build_initial(j, step);
+            continue;
+        }
         for (int b = 0; b < j.n_branch; ++b)
             if (!j.cond[b].encoded && j.cond[b].lay.rows <= rows_cap_) return build_cond(j, b, step);
     }
@@ -1081,6 +1257,43 @@ void Driver::set_pass_mode(int32_t mode) {
 const RadBatch* Driver::batch_for(int rank) const {
     if (rank < 0 || (size_t)rank >= out_.size() || pass_.kind == 0) return nullptr;
     return &out_[(size_t)rank];
+}
+
+const RadBatch* Driver::build_initial(Job& j, int step) {
+    for (auto& region : reg_) region.used = 0;
+    const int32_t lane = j.lanes.front();
+    const uint64_t seed = j.req->seed;
+    auto* cu = hptr<int32_t>(R_ICU);
+    cu[0] = 0;
+    cu[1] = int32_t(j.tokens);
+    hptr<int32_t>(R_LANE)[0] = lane;
+    hptr<int32_t>(R_FLAGS)[0] = RAD_GEN_F_FIRST;
+    auto* words = hptr<uint32_t>(R_SEED);
+    words[0] = uint32_t(seed);
+    words[1] = uint32_t(seed >> 32);
+    reg_[R_ICU].used = 8;
+    reg_[R_LANE].used = reg_[R_FLAGS].used = 4;
+    reg_[R_SEED].used = 8;
+    if (upload() < 0) return nullptr;
+    finish_batches(j.tokens, 1, int32_t(j.tokens), step);
+    for (size_t r = 0; r < ranks_.size(); ++r) {
+        out_[r].gen = RAD_GEN_PASS_INITIALIZE;
+        RadGenBatch& g = gout_[r];
+        g = RadGenBatch{};
+        g.n_img = j.tokens;
+        g.img_cu = dptr<int32_t>(int(r), R_ICU);
+        g.lane = dptr<int32_t>(int(r), R_LANE);
+        g.flags = dptr<int32_t>(int(r), R_FLAGS);
+        g.seed = dptr<uint32_t>(int(r), R_SEED);
+    }
+    auto& state = *j.req->advance;
+    rb_.push_back({external_state_, j.tokens * 64 * 2, state.output.data(),
+                   int64_t(lane) * decl_.max_tokens * 64 * 2});
+    pass_.kind = RAD_GEN_PASS_INITIALIZE;
+    pass_.job = j.id;
+    pass_.lane = lane;
+    set_pass_mode(j.mode);
+    return &out_[0];
 }
 
 const RadBatch* Driver::build_cond(Job& j, int branch, int step) {
@@ -1617,6 +1830,17 @@ int Driver::done() {
     std::lock_guard<std::mutex> lk(mu_);
     const uint64_t now = rad_mono_ns();
     switch (pass_.kind) {
+    case RAD_GEN_PASS_INITIALIZE: {
+        Job* j = job_locked(pass_.job);
+        if (!j) break;
+        const auto& latent = j->req->advance->output;
+        std::vector<float> field(latent.size());
+        std::transform(latent.begin(), latent.end(), field.begin(), rad_bf16_to_f32);
+        auto image = experiment_grid_image(j->w_lat, j->h_lat, field, {}, 1.0f);
+        image.seed = j->req->seed;
+        publish_image(*j, lanes_[size_t(pass_.lane)], std::move(image), false);
+        break;
+    }
     case RAD_GEN_PASS_COND: {
         Job* j = job_locked(pass_.job);
         if (!j) break;
@@ -1635,6 +1859,8 @@ int Driver::done() {
                 j->req->ticket->t_first_step_ns = (int64_t)now;
             ++j->req->ticket->denoiser_evaluations;
             ++ln.step;
+            if (j->req->experiment && j->req->experiment->action == ExperimentAction::Reference)
+                j->req->experiment->result.tensor_digests.push_back(tensor_digest(j->req->advance->output));
             const int32_t n_steps = (int32_t)j->sigmas.size() - 1;
             if (pass_.marks[i]) ln.preview_due = true;
             if (ln.step >= n_steps) {
@@ -1711,14 +1937,41 @@ int Driver::done() {
 }
 
 void Driver::publish_image(Job& j, Lane& ln, Image&& im, bool preview) {
+    if (auto& experiment = j.req->experiment) {
+        auto& state = *j.req->advance;
+        auto& result = experiment->result;
+        const bool initial = experiment->action == ExperimentAction::Initial;
+        result.step = initial ? 0 : ln.step;
+        result.preview_kind = initial ? PreviewKind::InitialNoise
+            : preview ? PreviewKind::CleanEstimate : PreviewKind::FinalImage;
+        if (experiment->action != ExperimentAction::Reference) {
+            result.tensor_digest = tensor_digest(state.output);
+            result.checkpoint = encode_checkpoint({result.step, state.initial_seed, std::move(state.output)},
+                                                  state.signature);
+        }
+        result.preview = std::move(im);
+        if (!experiment->checkpoint_stage_path.empty()) {
+            const uint64_t start = rad_mono_ns();
+            std::string error;
+            if (!write_experiment_checkpoint(experiment->checkpoint_stage_path, result.checkpoint, error)) {
+                fail_locked(j, RAD_E_IO, error);
+                return;
+            }
+            result.checkpoint.clear();
+            result.checkpoint_write_ms = double(rad_mono_ns() - start) / 1e6;
+        }
+        const uint64_t end = rad_mono_ns();
+        result.lane_ms = double(end - j.lane_start_ns) / 1e6;
+        ln.finished = true;
+        ++j.images_done;
+        j.req->ticket->t_done_ns = int64_t(end);
+        j.req->ticket->finish(RAD_OK);
+        return;
+    }
     if (preview) {
         im.preview = true;
         im.preview_no = ln.previews_done++;
         ln.preview_due = false;
-        if (j.req->advance) {
-            ln.finished = true;
-            ++j.images_done;
-        }
     } else {
         ln.final_due = false;
         ln.finished = true;

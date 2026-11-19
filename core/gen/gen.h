@@ -35,6 +35,7 @@ namespace rad {
 struct IKVManager;
 namespace gen {
 namespace qwen { struct AuxiliaryRequest; }
+struct Experiment;
 
 /* A picture as the generator's own encoder reads it: RGBA (or `ch` channels), row-major, each value
  * bf16 in [-1, 1]. */
@@ -103,6 +104,7 @@ private:
 struct ExperimentAdvance {
     int32_t step = 0;
     uint64_t initial_seed = 0;
+    std::string signature;
     std::vector<uint16_t> input;
     std::vector<uint16_t> output;
 };
@@ -111,6 +113,7 @@ struct Request {
     /* The HTTP admission place stays with the driver until the job retires. Declared first
      * so it is released after the request's LoRA hold and other resources. */
     std::shared_ptr<void> admission_hold;
+    std::shared_ptr<Experiment> experiment;
     std::shared_ptr<ExperimentAdvance> advance;
     std::shared_ptr<qwen::AuxiliaryRequest> auxiliary;
     Branch   pos, neg;

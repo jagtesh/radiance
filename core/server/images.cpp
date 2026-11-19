@@ -27,8 +27,7 @@
 
 #include "gen/gen.h"
 #include "manager_protocol.h"
-#include "gen/experiment_noise.h"
-#include "rad_philox.h"
+#include "gen/experiment.h"
 #include "gen/esrgan_adapter.h"
 #include "../../arch/esrgan/esrgan.h"
 #include "gen/kroma_enhance.h"
@@ -172,61 +171,6 @@ std::vector<uint8_t> on_white(const std::vector<uint8_t>& rgba, int32_t w, int32
 
 constexpr size_t kExperimentBodyBytes = 8u << 20;
 constexpr uint64_t kMaxExperimentSeed = (1ull << 53) - 1;
-constexpr std::string_view kCheckpointMagic = "RADEXP01";
-
-struct ExperimentCheckpoint {
-    int32_t step = 0;
-    uint64_t initial_seed = 0;
-    std::vector<uint16_t> latent;
-};
-
-void append_le(std::vector<uint8_t>& bytes, uint64_t v, int n) {
-    for (int i = 0; i < n; ++i) bytes.push_back(uint8_t(v >> (8 * i)));
-}
-
-uint64_t read_le(const uint8_t* bytes, int n) {
-    uint64_t v = 0;
-    for (int i = 0; i < n; ++i) v |= uint64_t(bytes[i]) << (8 * i);
-    return v;
-}
-
-std::string encode_checkpoint(const ExperimentCheckpoint& cp, const std::string& signature) {
-    std::vector<uint8_t> bytes;
-    bytes.reserve(24 + signature.size() + 2 * cp.latent.size());
-    bytes.insert(bytes.end(), kCheckpointMagic.begin(), kCheckpointMagic.end());
-    append_le(bytes, cp.step, 4);
-    append_le(bytes, cp.initial_seed, 8);
-    append_le(bytes, signature.size(), 4);
-    bytes.insert(bytes.end(), signature.begin(), signature.end());
-    for (auto v : cp.latent) append_le(bytes, v, 2);
-    return base64_encode(bytes.data(), bytes.size());
-}
-
-bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
-                        const std::string& signature, const std::string& initial_signature,
-                        int steps, ExperimentCheckpoint& cp) {
-    constexpr size_t header = 24;
-    if (bytes.size() < header || !std::equal(kCheckpointMagic.begin(), kCheckpointMagic.end(), bytes.begin()))
-        return false;
-    const uint64_t step = read_le(bytes.data() + 8, 4);
-    const uint64_t seed = read_le(bytes.data() + 12, 8);
-    const std::string& expected = step == 0 ? initial_signature : signature;
-    const uint64_t signature_size = read_le(bytes.data() + 20, 4);
-    if (step >= uint64_t(steps) || seed > kMaxExperimentSeed ||
-        signature_size != expected.size() || bytes.size() != header + signature_size + 2 * elements ||
-        std::memcmp(expected.data(), bytes.data() + header, expected.size()) != 0)
-        return false;
-    cp.step = int32_t(step);
-    cp.initial_seed = seed;
-    cp.latent.resize(elements);
-    for (size_t i = 0; i < elements; ++i) {
-        const auto v = uint16_t(read_le(bytes.data() + header + signature_size + 2 * i, 2));
-        if ((v & 0x7f80u) == 0x7f80u) return false;
-        cp.latent[i] = v;
-    }
-    return true;
-}
-
 bool parse_experiment_noise(const json& j, gen::ExperimentNoise& out) {
     if (!j.is_object()) return false;
     const auto seed = j.find("seed"), strength = j.find("strength"), grain = j.find("grain");
@@ -271,26 +215,11 @@ json resolved_experiment_noise(const gen::ExperimentNoise& noise, float sigma) {
             {"grain", noise.grain}, {"mask", std::move(mask)}, {"sigma", sigma}};
 }
 
-std::string experiment_grid_png(int w, int h, const std::vector<float>& field,
-                                const std::vector<float>& mask, float scale) {
-    std::vector<uint8_t> rgb(size_t(w) * h * 3);
-    for (size_t i = 0; i < rgb.size() / 3; ++i) {
-        for (int c = 0; c < 3; ++c) {
-            const float value = field.empty() ? mask[i] : 0.5f + field[i * 64 + c] * scale / 6.0f;
-            rgb[i * 3 + c] = uint8_t(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
-        }
-    }
-    std::vector<uint8_t> png;
-    std::string why;
-    if (mm::encode_image(rgb.data(), w, h, 3, "png", -1, &png, &why) < 0) return {};
-    return base64_encode(png.data(), png.size());
-}
 }  // namespace
 
 struct Server::ImageExperiment {
     std::string action;
-    std::vector<uint8_t> checkpoint;
-    std::optional<gen::ExperimentNoise> noise;
+    std::shared_ptr<gen::Experiment> job = std::make_shared<gen::Experiment>();
     json pinned = json::array();
     json asset_identity;
 };
@@ -317,41 +246,54 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
     if (experiment.action == "capabilities") {
         json available = json::array();
         for (const auto& info : deps_.images->modes()) {
-            if (!deps_.images->experiment_schedule(info.mode_index, info.default_width, info.default_height, 0).empty())
+            if (deps_.images->supports_experiment(info.mode_index))
                 available.push_back({{"mode", info.mode}, {"sampler", "flow_euler"}});
         }
         return HttpResponse::json_body(200, json_dump({{"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA}, {"modes", available},
             {"preview_content_type", "image/png"}, {"checkpoint_content_type", "application/octet-stream"}}));
     }
     const bool initial = experiment.action == "initial";
-    if (!initial && experiment.action != "advance" && experiment.action != "noise_preview")
-        return error_response(err_bad("action", "expected initial, advance or noise_preview"), req.peer);
+    if (initial) experiment.job->action = gen::ExperimentAction::Initial;
+    else if (experiment.action == "advance") experiment.job->action = gen::ExperimentAction::Advance;
+    else if (experiment.action == "noise_preview") experiment.job->action = gen::ExperimentAction::NoisePreview;
+    else if (experiment.action == "reference") experiment.job->action = gen::ExperimentAction::Reference;
+    else return error_response(err_bad("action", "expected initial, advance, noise_preview or reference"), req.peer);
+    const bool reference = experiment.job->action == gen::ExperimentAction::Reference;
     if (!body.contains("settings") || !body["settings"].is_object())
         return error_response(err_bad("settings", "expected image generation settings"), req.peer);
-    if (!initial) {
+    if (!initial && !reference) {
         const auto checkpoint = body.find("checkpoint_b64");
         if (checkpoint == body.end() || !checkpoint->is_string())
             return error_response(err_bad("checkpoint_b64", "expected a base64 checkpoint"), req.peer);
         const auto& encoded = checkpoint->get_ref<const std::string&>();
-        if (encoded.empty() || !base64_decode(encoded, &experiment.checkpoint) ||
-            encoded != base64_encode(experiment.checkpoint.data(), experiment.checkpoint.size()))
+        if (encoded.empty() || !base64_decode(encoded, &experiment.job->checkpoint) ||
+            encoded != base64_encode(experiment.job->checkpoint.data(), experiment.job->checkpoint.size()))
             return error_response(err_bad("checkpoint_b64", "expected a canonical base64 checkpoint"), req.peer);
     }
     if (const auto p = body.find("pinned_adapters"); p != body.end()) {
         if (!p->is_array()) return error_response(err_bad("pinned_adapters", "expected an array"), req.peer);
         experiment.pinned = *p;
     }
+    if (const auto stage = body.find("checkpoint_stage_path"); stage != body.end()) {
+        if ((!initial && experiment.job->action != gen::ExperimentAction::Advance) || !stage->is_string())
+            return error_response(err_bad("checkpoint_stage_path", "expected a checkpoint staging path for this action"), req.peer);
+        experiment.job->checkpoint_stage_path = stage->get<std::string>();
+        if (experiment.job->checkpoint_stage_path.empty())
+            return error_response(err_bad("checkpoint_stage_path", "checkpoint staging path is empty"), req.peer);
+    }
     if (const auto identity = body.find("asset_identity"); identity != body.end())
         experiment.asset_identity = *identity;
     if (const auto noise = body.find("noise"); noise != body.end() && !noise->is_null()) {
         gen::ExperimentNoise parsed{};
-        if (initial || !parse_experiment_noise(*noise, parsed))
+        if (initial || reference || !parse_experiment_noise(*noise, parsed))
             return error_response(err_bad("noise", "expected seed, strength 0..2, grain 1..32 and an optional normalized rectangle"), req.peer);
-        experiment.noise = parsed;
+        experiment.job->noise = parsed;
     }
-    if (experiment.action == "noise_preview" && !experiment.noise)
+    if (experiment.action == "noise_preview" && !experiment.job->noise)
         return error_response(err_bad("noise", "noise preview requires noise settings"), req.peer);
 
+    experiment.job->asset_identity =
+        json_dump(json::array({experiment.asset_identity, experiment.pinned}));
     HttpRequest settings = req;
     settings.body = json_dump(body["settings"]);
     return handle_images(settings, false, &experiment);
@@ -1014,95 +956,55 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
         r.seed = (((uint64_t)rd() << 32) ^ rd()) & (((uint64_t)1 << 53) - 1);
     }
 
-    ExperimentCheckpoint checkpoint;
-    std::string checkpoint_signature;
-    auto advance = std::shared_ptr<gen::ExperimentAdvance>();
-    json experiment_result;
-    if (experiment) {
-        if (r.n != 1 || r.variations != 1 || r.previews || r.stream ||
-            r.sampler_switch_step || r.sampler != RAD_GEN_SAMPLER_EULER || r.format != "png" ||
-            r.has_mask || !files.empty())
-            return error_response(err_bad("settings",
-                "the experiment requires one unmasked flow Euler generation and PNG output"), req.peer);
-        const auto sigmas = deps_.images->experiment_schedule(info.mode_index, r.w, r.h, r.steps);
-        if (sigmas.size() < 2)
-            return error_response(err_bad("settings", "this generation mode does not support flow Euler checkpoints"), req.peer);
-        const int steps = int(sigmas.size()) - 1;
-        const int w = r.w / int(info.latent_scale), h = r.h / int(info.latent_scale);
-        const size_t elements = size_t(w) * h * 64;
-        json signature = {{"mode", info.mode}, {"generator", info.name}, {"model", opt_.model_path},
-                          {"width", r.w}, {"height", r.h}, {"sigmas", sigmas},
-                          {"cfg", r.cfg}, {"negative", r.negative}, {"has_negative", r.has_neg},
-                          {"background", r.background}, {"rebalance", r.rebalance}};
-        const std::string initial_signature = json_dump(signature);
-        signature["pinned_adapters"] = experiment->pinned;
-        signature["asset_identity"] = experiment->asset_identity;
-        checkpoint_signature = json_dump(signature);
-        experiment_result = {{"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA}, {"steps", steps}, {"seed", r.seed},
-                             {"preview_content_type", "image/png"},
-                             {"checkpoint_content_type", "application/octet-stream"}};
-        if (experiment->action == "initial") {
-            checkpoint.initial_seed = r.seed;
-            checkpoint.latent.resize(elements);
-            std::vector<float> field(elements);
-            for (size_t i = 0; i < elements; ++i) {
-                checkpoint.latent[i] = rad_f32_to_bf16(rad_philox_normal(r.seed, i));
-                field[i] = rad_bf16_to_f32(checkpoint.latent[i]);
-            }
-            const std::string png = experiment_grid_png(w, h, field, {}, 1.0f);
-            if (png.empty()) return error_response(err_internal("could not encode the initial noise"), req.peer);
-            experiment_result["step"] = 0;
-            experiment_result["preview_kind"] = "initial_noise";
-            experiment_result["preview_b64"] = png;
-            experiment_result["checkpoint_b64"] = encode_checkpoint(checkpoint, initial_signature);
-            return HttpResponse::json_body(200, json_dump(experiment_result));
+    if (experiment && (r.stream || r.format != "png" || r.has_mask || !files.empty()))
+        return error_response(err_bad("settings", "the experiment requires an unmasked PNG generation"), req.peer);
+
+    // Standard worker transport for all experiment modes. The generator owns latent state,
+    // visualization pixels, and each boundary's opaque checkpoint encoding.
+    auto experiment_response = [&]() {
+        auto& job = *experiment->job;
+        auto& result = job.result;
+        auto png = [](const gen::Image& image) {
+            std::vector<uint8_t> bytes;
+            std::string why;
+            if (mm::encode_image(image.px.data(), image.w, image.h, image.ch, "png", -1, &bytes, &why) < 0)
+                return std::string();
+            return base64_encode(bytes.data(), bytes.size());
+        };
+        std::string preview = png(result.preview);
+        if (preview.empty()) return error_response(err_internal("could not encode the boundary preview"), req.peer);
+        const char* kind = nullptr;
+        switch (result.preview_kind) {
+        case gen::PreviewKind::InitialNoise: kind = "initial_noise"; break;
+        case gen::PreviewKind::CleanEstimate: kind = "clean_estimate"; break;
+        case gen::PreviewKind::FinalImage: kind = "final"; break;
+        case gen::PreviewKind::ProposedNoise: kind = "proposed_noise"; break;
         }
-        if (!restore_checkpoint(experiment->checkpoint, elements, checkpoint_signature,
-                                initial_signature, steps, checkpoint)) {
-            ApiError e = err_bad("checkpoint_b64", "checkpoint is incompatible with the selected model, schedule, or pinned assets");
-            e.status = 409;
-            return error_response(e, req.peer);
+        json out = {{"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA}, {"steps", result.steps},
+                    {"seed", r.seed}, {"step", result.step}, {"preview_kind", kind},
+                    {"preview_content_type", "image/png"}, {"preview_b64", std::move(preview)}};
+        if (!result.checkpoint.empty() || !job.checkpoint_stage_path.empty())
+            out["checkpoint_content_type"] = "application/octet-stream";
+        if (!result.checkpoint.empty()) {
+            out["checkpoint_b64"] = base64_encode(result.checkpoint.data(), result.checkpoint.size());
         }
-        if (checkpoint.step == 0 && checkpoint.initial_seed != r.seed)
-            return error_response(err_bad("seed", "refresh the initial noise before advancing with a different seed"), req.peer);
-        bool transform = false;
-        if (experiment->noise) {
-            std::vector<float> field, mask;
-            if (!gen::experiment_noise_field(*experiment->noise, w, h, 64, field, mask))
-                return error_response(err_bad("noise", "invalid noise field"), req.peer);
-            const float sigma = sigmas[size_t(checkpoint.step)];
-            const float scale = float(experiment->noise->strength) * sigma;
-            experiment_result["noise"] = resolved_experiment_noise(*experiment->noise, sigma);
-            if (experiment->action == "noise_preview") {
-                // Show the field and mask separately so both can be inspected before applying.
-                const auto noise_png = experiment_grid_png(w, h, field, {}, scale);
-                const auto mask_png = experiment_grid_png(w, h, {}, mask, 1.0f);
-                if (noise_png.empty() || mask_png.empty())
-                    return error_response(err_internal("could not encode the proposed noise field"), req.peer);
-                experiment_result["step"] = checkpoint.step;
-                experiment_result["preview_kind"] = "proposed_noise";
-                experiment_result["preview_b64"] = noise_png;
-                experiment_result["mask_b64"] = mask_png;
-                return HttpResponse::json_body(200, json_dump(experiment_result));
-            }
-            for (size_t i = 0; i < elements; ++i) {
-                const float delta = field[i] * mask[i / 64] * scale;
-                if (delta == 0.0f) continue;
-                transform = true;
-                checkpoint.latent[i] = rad_f32_to_bf16(rad_bf16_to_f32(checkpoint.latent[i]) + delta);
-            }
+        if (result.mask.w > 0) {
+            auto mask = png(result.mask);
+            if (mask.empty()) return error_response(err_internal("could not encode the boundary mask"), req.peer);
+            out["mask_b64"] = std::move(mask);
         }
-        advance = std::make_shared<gen::ExperimentAdvance>();
-        advance->step = checkpoint.step;
-        advance->initial_seed = checkpoint.initial_seed;
-        // Ordinary and interrupted trajectories both start on the production backend. The seed
-        // screen's host visualization can differ in the last bit when libm implementations differ.
-        if (checkpoint.step > 0 || transform) advance->input = std::move(checkpoint.latent);
-    }
+        if (result.noise_sigma && job.noise) out["noise"] = resolved_experiment_noise(*job.noise, *result.noise_sigma);
+        if (result.lane_ms) out["lane_ms"] = *result.lane_ms;
+        if (result.checkpoint_write_ms) out["checkpoint_write_ms"] = *result.checkpoint_write_ms;
+        if (!result.tensor_digest.empty()) out["tensor_digest"] = result.tensor_digest;
+        if (!result.tensor_digests.empty()) out["tensor_digests"] = result.tensor_digests;
+        metrics_.observe_http(200);
+        return HttpResponse::json_body(200, json_dump(out));
+    };
 
     /* ---- the request: prompts rendered and tokenised, pictures resized */
     auto g = std::make_unique<gen::Request>();
-    g->advance = advance;
+    if (experiment) g->experiment = experiment->job;
     g->width = r.w;
     g->height = r.h;
     g->n = r.n;
@@ -1323,6 +1225,19 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             return error_response(err, req.peer);
     }
 
+    if (experiment) {
+        std::string why;
+        const int status = deps_.images->prepare_experiment(*g, &why);
+        if (status < 0) {
+            if (status == RAD_E_UNSUPPORTED)
+                return error_response(err_not_implemented(why), req.peer);
+            ApiError e = err_bad(status == RAD_E_STATE ? "checkpoint_b64" : "settings", why);
+            if (status == RAD_E_STATE) e.status = 409;
+            return error_response(e, req.peer);
+        }
+        if (experiment->job->action == gen::ExperimentAction::NoisePreview) return experiment_response();
+    }
+
     auto admission = std::make_shared<ImageAdmissionHold>();
     if (auto no = admit(1, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
     admission->counts = admissions_;
@@ -1331,7 +1246,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
     if (req.peer_gone()) return HttpResponse::text(499, "client closed request\n");
     /* ---- the adapters' slot, held until the driver retires the request */
     std::string lora_note;
-    if ((experiment && !experiment->pinned.empty()) || !loras.empty()) {
+    if ((experiment && experiment->job->action != gen::ExperimentAction::Initial && !experiment->pinned.empty()) ||
+        !loras.empty()) {
         std::string why;
         if (experiment && !opt_.gen_pinned_lora_acquire)
             return error_response(err_not_implemented("this worker cannot load pinned image adapters"), req.peer);
@@ -1422,7 +1338,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             gen::Image im;
             bool to = false;
             if (ticket->next(&im, 20, &to)) {
-                if (!im.preview || experiment) done.push_back(std::move(im));
+                if (!im.preview) done.push_back(std::move(im));
                 continue;
             }
             if (!to) break;
@@ -1437,7 +1353,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             }
         }
         admission.reset();
-        if (ticket->status() < 0 || (int32_t)done.size() != r.n * r.variations) {
+        if (ticket->status() < 0 || (!experiment && (int32_t)done.size() != r.n * r.variations)) {
             /* RAD_E_INVAL is the driver's admission refusal (a request this deployment can never
              * serve, e.g. conditioning longer than the cache), so a 400; anything else failed
              * while running. */
@@ -1448,20 +1364,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             e.message = ticket->why().empty() ? "the image generator failed" : ticket->why();
             return error_response(e, req.peer);
         }
-        if (experiment) {
-            auto& image = done.front();
-            std::string png, why;
-            if (encode(image, &png, &why) < 0)
-                return error_response(err_internal("could not encode the step preview: " + why), req.peer);
-            checkpoint.step = advance->step + 1;
-            checkpoint.latent = std::move(advance->output);
-            experiment_result["step"] = checkpoint.step;
-            experiment_result["preview_kind"] = image.preview ? "clean_estimate" : "final";
-            experiment_result["preview_b64"] = std::move(png);
-            experiment_result["checkpoint_b64"] = encode_checkpoint(checkpoint, checkpoint_signature);
-            metrics_.observe_http(200);
-            return HttpResponse::json_body(200, json_dump(experiment_result));
-        }
+        if (experiment) return experiment_response();
         if (ticket->t_submit_ns > 0 && ticket->t_cond_ns >= ticket->t_submit_ns &&
             ticket->t_denoised_ns >= ticket->t_cond_ns && ticket->t_done_ns >= ticket->t_denoised_ns) {
             RAD_INFO("image timing: size=%dx%d steps=%d seed=%llu prepare_and_queue_ms=%.3f "

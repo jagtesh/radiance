@@ -925,6 +925,9 @@ int rad_declare_encoder(RadBuilder* b, const RadEncoderDecl* d);
  * makes, its sampler's schedule. The core turns a request into passes from them without naming
  * any model. */
 enum { RAD_GEN_PASS_COND = 1, RAD_GEN_PASS_DENOISE = 2, RAD_GEN_PASS_DECODE = 3 };
+/* Initialize one image's seeded lane without conditioning, denoising or decoding.
+ * Its RadGenBatch carries flags, seed, lane, img_cu and n_img as in a denoise pass. */
+enum { RAD_GEN_PASS_INITIALIZE = 20 };
 
 /* How the generator's sequence is laid out; the core builds it from the conditioning prompt.
  *

@@ -3312,8 +3312,9 @@ int Engine::run_server() {
         Tokenizer            aux;
         bool                 has_aux = false;
         const server::ImageGenInfo& info() const override { return inf; }
-        std::vector<float> experiment_schedule(int mode, int32_t w, int32_t h, int32_t steps) const override {
-            return drv->experiment_schedule(mode, w, h, steps);
+        bool supports_experiment(int mode) const override { return drv->supports_experiment(mode); }
+        int prepare_experiment(gen::Request& request, std::string* why) const override {
+            return drv->prepare_experiment(request, why);
         }
         const std::vector<server::ImageGenInfo>& modes() const override { return mode_infos; }
         int encode_aux(const std::string& text, std::vector<int32_t>* out) const override {
