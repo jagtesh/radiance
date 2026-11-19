@@ -1,7 +1,7 @@
 //! Pure request logic (docs/MANAGER.md §4): which worker an ID names, a preset's rewrite of a JSON
 //! or multipart body, the API key check, and which paths are refused or must not start a worker.
 
-use crate::config::{Config, Preset};
+use crate::config::{Config, Route};
 use base64::Engine as _;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -14,6 +14,11 @@ pub struct Target {
     /// A parameter set's params, for a preset ID.
     pub params: Option<Map<String, Value>>,
     pub kind: IdKind,
+    /// A route's own /v1/models name and description (empty: none; a model's are its
+    /// [manager:NAME] display-name and description) and whether it is listed.
+    pub name: String,
+    pub description: String,
+    pub listed: bool,
 }
 
 impl Target {
@@ -36,21 +41,32 @@ pub enum IdKind {
 #[derive(Debug, Clone, Default)]
 pub struct Routes {
     pub ids: BTreeMap<String, Target>,
+    /// The IDs in listing order: the models as radiance.conf has them, then the routes file's.
+    pub order: Vec<String>,
 }
 
 impl Routes {
     pub fn new(cfg: &Config) -> Routes {
-        let mut ids = BTreeMap::new();
+        let mut r = Routes::default();
         for m in &cfg.models {
-            ids.insert(m.name.clone(), Target { model: m.name.clone(), params: None, kind: IdKind::Model });
-            for a in m.opts.list("aliases") {
-                ids.insert(a, Target { model: m.name.clone(), params: None, kind: IdKind::Alias });
-            }
+            let t = Target { model: m.name.clone(), params: None, kind: IdKind::Model, name: String::new(),
+                             description: String::new(), listed: true };
+            r.ids.insert(m.name.clone(), t);
+            r.order.push(m.name.clone());
         }
-        for (id, Preset { model, params }) in &cfg.presets {
-            ids.insert(id.clone(), Target { model: model.clone(), params: Some(params.clone()), kind: IdKind::Preset });
+        for (id, Route { model, params, name, description, listed }) in &cfg.routes {
+            let (params, kind) =
+                if params.is_empty() { (None, IdKind::Alias) } else { (Some(params.clone()), IdKind::Preset) };
+            let t = Target { model: model.clone(), params, kind, name: name.clone(), description: description.clone(),
+                             listed: *listed };
+            r.ids.insert(id.clone(), t);
+            r.order.push(id.clone());
         }
-        Routes { ids }
+        r
+    }
+    /// Every ID with its target, in listing order.
+    pub fn in_order(&self) -> impl Iterator<Item = (&String, &Target)> {
+        self.order.iter().filter_map(|id| self.ids.get_key_value(id))
     }
     pub fn resolve(&self, id: &str) -> Option<&Target> {
         self.ids.get(id)
@@ -365,17 +381,16 @@ mod tests {
         let d = std::env::temp_dir().join(format!("rm-routes-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(
-            d.join("p.json"),
-            r#"{"krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}},
-                "radiance-swift-ftp-nothink": {"model": "radiance-swift", "params": {
-                    "temperature": 0.7, "chat_template_kwargs": {"enable_thinking": false},
-                    "reasoning_effort": "none"}}}"#,
+            d.join("r.toml"),
+            "[krea2-skye]\nmodel = \"krea2\"\ndefaults = { lora_profile = \"skye\" }\n\
+             [radiance-swift-ftp-nothink]\nmodel = \"radiance-swift\"\n\
+             set = { temperature = 0.7, chat_template_kwargs = { enable_thinking = false }, reasoning_effort = \"none\" }\n\
+             [qwen-edit]\nmodel = \"qwen-image\"\n",
         )
         .unwrap();
         let c = crate::config::load_text(
             &d.join("radiance.conf"),
-            "[model:radiance-swift]\n[model:krea2]\n[model:qwen-image]\n[manager:qwen-image]\naliases = qwen-edit\n\
-             [manager]\npresets = p.json\n",
+            "[model:radiance-swift]\n[model:krea2]\n[model:qwen-image]\n[manager]\nroutes = r.toml\n",
         )
         .unwrap();
         std::fs::remove_dir_all(&d).unwrap();
@@ -390,6 +405,9 @@ mod tests {
         assert_eq!(r.resolve("krea2-skye").unwrap().model, "krea2");
         assert_eq!(r.resolve("radiance-swift").unwrap().kind, IdKind::Model);
         assert!(r.resolve("radiance/radiance-swift").is_none());
+        // Listing order: the models as radiance.conf has them, then the routes file's.
+        let order: Vec<&str> = r.in_order().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(order, ["radiance-swift", "krea2", "qwen-image", "krea2-skye", "radiance-swift-ftp-nothink", "qwen-edit"]);
     }
 
     #[test]

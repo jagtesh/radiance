@@ -230,7 +230,7 @@ the whole tree) and the tests. Then:
   at a time onto the new build. Each one saves its KV first.
 - **A manager or unit change:** `ninja -C build install-service && systemctl restart radiance-manager`.
   This restarts every model.
-- **A `radiance.conf` or `deploy/manager/presets.json` edit:** `systemctl reload radiance-manager`.
+- **A `radiance.conf` or `deploy/manager/routes.toml` edit:** `systemctl reload radiance-manager`.
 - **A model's own files** (its adapter JSON, its LoRA profiles in `deploy/lora-profiles/`): these
   are read when the model starts, so restart that one model with
   `curl -X POST 'localhost:8000/manager/restart?model=NAME'`.

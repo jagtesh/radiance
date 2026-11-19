@@ -205,19 +205,23 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
 fn model_card(m: &Manager, id: &str, t: &Target) -> Option<Value> {
     let cfg = m.cfg();
     let e = cfg.model(&t.model)?;
-    if !e.opts.on("listed") {
+    if !e.opts.on("listed") || !t.listed {
         return None;
     }
     let mut card = json!({ "id": id, "object": "model", "created": m.started_unix, "owned_by": "radiance" });
     if t.kind != IdKind::Model {
         card["parent"] = json!(t.model);
     }
-    let name = e.opts.get("display-name");
-    if !name.is_empty() && t.kind == IdKind::Model {
+    // A model's text is its [manager:NAME]'s; a route's its own (routes file).
+    let (name, desc) = if t.kind == IdKind::Model {
+        (e.opts.get("display-name"), e.opts.get("description"))
+    } else {
+        (t.name.as_str(), t.description.as_str())
+    };
+    if !name.is_empty() {
         card["name"] = json!(name);
     }
-    let desc = e.opts.get("description");
-    if !desc.is_empty() && t.kind == IdKind::Model {
+    if !desc.is_empty() {
         card["description"] = json!(desc);
     }
     // What the engine reported of itself (an alias or preset shows its model's).
@@ -240,7 +244,7 @@ fn models(m: &Manager, one: Option<&str>) -> Resp {
             None => error(StatusCode::NOT_FOUND, "not_found_error", &format!("no such model: {id}")),
         };
     }
-    let data: Vec<Value> = routes.ids.iter().filter_map(|(id, t)| model_card(m, id, t)).collect();
+    let data: Vec<Value> = routes.in_order().filter_map(|(id, t)| model_card(m, id, t)).collect();
     json_resp(StatusCode::OK, &json!({ "object": "list", "data": data }))
 }
 

@@ -25,11 +25,11 @@ pub(crate) fn catalog(m: &Manager) -> Catalog {
     let cfg = m.cfg();
     let routes = m.routes();
     let mut models = vec![];
-    for (id, target) in &routes.ids {
+    for (id, target) in routes.in_order() {
         let Some(model) = cfg.model(&target.model) else {
             continue;
         };
-        if !model.opts.on("listed") {
+        if !model.opts.on("listed") || !target.listed {
             continue;
         }
         let output = model.opts.list("capabilities-out");
@@ -37,7 +37,9 @@ pub(crate) fn catalog(m: &Manager) -> Catalog {
             continue;
         }
         let input = model.opts.list("capabilities-in");
-        let description = if target.kind == routing::IdKind::Preset {
+        let description = if !target.description.is_empty() {
+            target.description.clone()
+        } else if target.kind == routing::IdKind::Preset {
             format!(
                 "{}; preset {}",
                 model.opts.get("description"),

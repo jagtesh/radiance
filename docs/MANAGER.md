@@ -127,8 +127,8 @@ The manager computes each worker's limit from the same resolution the worker wil
 recomputed by a script. llama-swap's profile scripts and its generated `active.yaml` were removed
 with it on 2026-11-16.
 
-Parameter sets (llama-swap's `filters.setParamsByID`) are nested JSON, so they live in
-`deploy/manager/presets.json`, named by `presets` in `[manager]`. API keys are secrets, so they
+The public IDs besides the models (aliases, parameter sets, one ID per LoRA profile) live in
+`deploy/manager/routes.toml`, named by `routes` in `[manager]` (section 3.2). API keys are secrets, so they
 are not in the checked-in file: `api-keys-file` names a file (one key per line, mode 0600,
 `runtime/manager/api-keys`, outside version control).
 
@@ -143,7 +143,7 @@ when that section drifts from its option table).
 | --- | --- | --- |
 | `listen` | 0.0.0.0:8000 | address:port the manager serves (clients, keys, routing) |
 | `api-keys-file` | (none) | one API key per line (mode 0600, outside version control); empty: no key needed. Sent as Authorization: Bearer, x-api-key or a Basic password |
-| `presets` | (none) | JSON file of parameter-set IDs: {"ID": {"model": BASE, "params": {...}}}; a key ending in ? is set only when the request lacks it |
+| `routes` | (none) | TOML file of the public IDs besides the models (`deploy/manager/routes.toml`, below): each `[ID]` names its model, the request fields it sets and its `/v1/models` text; an ID with `{profile}` and `for-each = "lora-profile"` is one per LoRA profile of its model |
 | `worker-binary` | (none) | the engine the workers run; empty: the radiance beside this executable (build/bin/radiance) |
 | `radiance-home` | (none) | RADIANCE_HOME of the workers; empty: radiance_home beside bin/ (build/radiance_home) |
 | `worker-port-base` | 18600 | first loopback port for workers; each model has a slot from here, the next free port if it is taken |
@@ -180,19 +180,46 @@ when that section drifts from its option table).
 | --- | --- | --- |
 | `enabled` | on | off: not served (the `[model:NAME]` section stays for a hand start) |
 | `listed` | on | in `/v1/models` |
-| `aliases` | (none) | more IDs for this worker, comma-separated (`qwen-edit` on `qwen-image`) |
 | `capabilities-in`, `capabilities-out` | (none) | what `/v1/models` reports (`text,image` / `image`) |
 | `display-name`, `description` | (none) | `/v1/models` `name` and `description` |
 | `max-in-flight` | 0 | requests passed through at once; 0 = the worker's `max-queued-requests + max-waiting-requests` |
 | `preload` | off | start at manager start instead of on the first request |
 | `start-requests` | on | off: a request never starts this worker (only `/manager/start`); for a model that must never evict another by accident |
 
-`deploy/manager/presets.json`: `{ "ID": { "model": "BASE", "params": { ... } } }`. The params are
-applied to a JSON body exactly as llama-swap's `setParamsByID`: a key is set (replacing what the
-client sent; objects are replaced whole), and a key ending in `?` is set only when the request
-does not have it. For a multipart body (an image edit) scalar params are applied to form fields
-the same way. A preset ID is listed and routed like an alias. The fixed-sampling Swift IDs and
-`krea2-skye` move here unchanged.
+`deploy/manager/routes.toml` (`manager/src/routes_file.rs`) holds every public ID that is not a
+model's own name, one table an ID, in the order `/v1/models` lists them (after the models):
+
+```toml
+[krea2-edit]
+model = "krea2"                          # the served model it goes to
+name = "Krea 2 Identity Edit"            # /v1/models name and description
+description = "..."
+set = { mode = "identity_edit" }         # fields replaced in the request (objects whole)
+defaults = { lora_profile = "skye" }     # fields set only when the request lacks them
+# listed = false                         # routed, but not in /v1/models or the MCP catalogue
+
+[qwen-edit]                              # neither set nor defaults: an alias
+model = "qwen-image"
+
+["krea2-{profile}"]                      # one ID per LoRA profile of krea2
+model = "krea2"
+for-each = "lora-profile"
+skip = ["default", "base", "edit"]
+name = "Krea 2 · {profile}"
+defaults = { lora_profile = "{profile}" }
+```
+
+`set` and `defaults` apply to a JSON body as llama-swap's `setParamsByID` did (a `defaults` key is
+its `key?`); for a multipart body (an image edit) scalar fields are applied to the form the same way.
+A route with `for-each = "lora-profile"` reads the profiles the engine reads (the model's
+`image-aux-config` JSON names its `lora_profiles_file`) and substitutes `{profile}` in the ID,
+`name`, `description` and every string in `set` and `defaults`. A profile whose LoRA file is not
+in the model's `lora-dir` is left out with a warning (`--check` prints it, a start or reload logs
+it), since the engine could not serve it; anything else wrong in the file (an unknown key, a model
+that is not served, an ID twice, a `skip` naming no profile) refuses the configuration. A model's
+own card text stays in its `[manager:NAME]` (`display-name`, `description`, capabilities); a route
+shows its model's capabilities and its own name and description. `--print-config` lists each route
+with the fields it sets.
 
 ## 4. API surface
 
@@ -204,7 +231,7 @@ multipart, `/v1/responses`, `/v1/messages`). See section 4.1 for who uses what.
 | Route | Auth | Model from | What the manager does |
 | --- | --- | --- | --- |
 | `GET /health` | no | - | 200 `OK` from the manager itself (router health, as llama-swap) |
-| `GET /v1/models`, `GET /v1/models/{id}` | key | - | the registry: models, aliases and preset IDs, with `owned_by`, `created`, `capabilities`, `name`/`description`, and `context_length` once the model has run (the engine's `max_model_len`, read from its own `/v1/models` when it becomes ready and kept in `model-meta-file`); no worker is started |
+| `GET /v1/models`, `GET /v1/models/{id}` | key | - | the registry: the models, then `routes.toml`'s IDs in its order, with `owned_by`, `created`, `capabilities`, `name`/`description`, and `context_length` once the model has run (the engine's `max_model_len`, read from its own `/v1/models` when it becomes ready and kept in `model-meta-file`); no worker is started |
 | `POST /v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/embeddings`, `/v1/images/generations`, `/v1/audio/*`, `/v1/videos` | key | JSON `model` | resolve the ID, apply a preset, rewrite `model` to the served name, pass through |
 | `POST /v1/images/edits`, any multipart POST | key | form field `model` | the same; the multipart body is passed through byte for byte except the `model` field (rewritten when it is an alias) and preset fields. JSON edits (`images` as data URLs) work here too: llama-swap refused them |
 | `ANY /upstream/{id}/{path}` | key | path | to the worker's `/{path}`; aliases and preset IDs name their worker (no preset applied). A stopped worker is started, except for `/server_info`, `/internal/critic/*` and static-file paths, which answer 409 (llama-swap's `ignorePaths`) |
@@ -512,8 +539,8 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
 ## 8. Reload and rolling restart
 
 - **Reload** (`SIGHUP`, `systemctl reload radiance-manager`, or `POST /manager/reload`): the
-  manager re-reads radiance.conf, the presets and the key file. Routing changes (aliases,
-  presets, keys, listing, limits) apply at once. For each worker it compares a fingerprint of the
+  manager re-reads radiance.conf, the routes file (with the LoRA profiles it expands) and the key
+  file. Routing changes (routes, keys, listing, limits) apply at once. For each worker it compares a fingerprint of the
   worker's *resolved* options (every row of the engine's own `--print-config`, minus the port and
   the descriptors) with the running worker's. Only workers whose options changed restart, and
   only when idle (nothing in flight or held); until then they keep serving with the old options

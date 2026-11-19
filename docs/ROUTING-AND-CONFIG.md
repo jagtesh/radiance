@@ -19,7 +19,7 @@ manager's hot cache, and its next start adopts it.
 | Served models and every engine option | `radiance.conf` `[global]`, `[text]`/`[image]`, `[model:NAME]` |
 | Aliases, listing, capabilities, limits, start policy | `radiance.conf` `[manager:NAME]` |
 | The manager's own options (listen, keys, timeouts, the host-RAM pool, VRAM blocks) | `radiance.conf` `[manager]`; defaults in `radiance.defaults.conf` |
-| Parameter-set IDs (krea2-skye, krea2-edit, kroma-enhance, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/presets.json` |
+| Public IDs besides the models (krea2-<profile> from the LoRA profiles, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/routes.toml` |
 | API keys | `runtime/manager/api-keys` (0600, not in git) |
 | Image models' endpoints and adapters | `deploy/macpro/*-native-adapters.json` (each model's `image-aux-config`) |
 | Krea named/ordered LoRA stacks | `deploy/lora-profiles/krea2.json` (`scripts/lora-profile.py`) |

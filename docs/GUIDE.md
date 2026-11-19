@@ -2358,12 +2358,11 @@ API keys, routes each request by its `model` to a worker, and starts each worker
 `RADIANCE_HOME` beside `bin/`. There is no launcher between them, and no second router.
 
 **Configuration.** Every `[model:NAME]` section of `radiance.conf` is a model the manager serves; the
-engine reads it as in §4.1. The manager reads `[manager]` (listen address, key file, presets file,
+engine reads it as in §4.1. The manager reads `[manager]` (listen address, key file, routes file,
 timeouts, the host-RAM pool, `vram-blocks`) and one `[manager:NAME]` a model for routing:
 
 ```ini
 [manager:qwen-image]
-aliases = qwen-edit              # more IDs for the same process
 capabilities-in = text,image     # what /v1/models reports
 max-in-flight = 0                # 0: the engine's own max-queued-requests + max-waiting-requests
 start-requests = on              # off: only POST /manager/start starts it
@@ -2371,16 +2370,29 @@ listed = on                      # off: routed, but not in /v1/models
 enabled = on                     # off: not served at all
 ```
 
-`deploy/manager/presets.json` holds parameter-set IDs: `{"krea2-skye": {"model": "krea2", "params":
-{"lora_profile?": "skye"}}}` routes `krea2-skye` to the krea2 process with `lora_profile` set when the
-request has none (a key without `?` replaces the client's value). `radiance-manager --check`
-loads the file and resolves every worker through the engine; `--print-config` shows the manager's
+`deploy/manager/routes.toml` holds every other public ID, one table each:
+
+```toml
+[krea2-edit]
+model = "krea2"
+name = "Krea 2 Identity Edit"
+set = { mode = "identity_edit" }           # replaces the client's value
+["krea2-{profile}"]                        # one ID per krea2 LoRA profile
+model = "krea2"
+for-each = "lora-profile"
+defaults = { lora_profile = "{profile}" }  # set when the request has none
+[qwen-edit]                                # an alias: the name only
+model = "qwen-image"
+```
+
+([MANAGER.md](MANAGER.md) §3.2 has every key.) `radiance-manager --check` loads the file, warns
+of a LoRA profile whose file is missing, and resolves every worker through the engine; `--print-config` shows the manager's
 options and their sources.
 
 **Requests.** A request for a stopped model starts it and is held until it is ready (503 with
 Retry-After past `hold-timeout-s`). Past a model's limit the answer is 429 with Retry-After, as the
 engine's own would be, and models never stop each other to take a request. `/v1/models` lists
-models, aliases and presets (`parent` names the process); once a model has run, its card carries
+the models, then the routes file's IDs in its order (`parent` names the process); once a model has run, its card carries
 `context_length`, the engine's own `max_model_len`, kept in `model-meta-file` across manager
 restarts. `/upstream/NAME/PATH` reaches a worker's own routes (`/server_info`, `/metrics`); the
 engines' `/admin` routes are never proxied. Every response carries `X-Radiance-Worker`.
