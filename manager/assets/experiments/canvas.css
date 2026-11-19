@@ -128,3 +128,34 @@
 @media (pointer: coarse) {
   .branch-cards .branch-row-toggle { width: 34px; height: 34px; }
 }
+
+.branch-actions-trigger, .branch-action-tray {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 2;
+  touch-action: manipulation;
+}
+
+.branch-action-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  width: max-content;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  padding: .35rem;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  background: var(--panel);
+  box-shadow: 0 4px 14px #0005;
+  cursor: default;
+}
+
+.branch-action-tray button, .branch-actions-trigger {
+  min-height: 2.25rem;
+  padding: .22rem .55rem;
+  font-size: .8rem;
+  white-space: nowrap;
+}

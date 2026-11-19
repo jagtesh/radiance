@@ -8,7 +8,9 @@ import {
 /** @typedef {import("./canvas-layout.js").Placement} Placement */
 /** @typedef {import("./canvas-layout.js").CanvasCard} CanvasCard */
 /** @typedef {{treeId: string, nodes: CanvasNode[], focusedId: string|null, comparisonId: string|null, placements?: Placement[]}} CanvasState */
-/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
+/** @typedef {{preview?: boolean, compare?: boolean, continuation?: boolean, continuationLabel?: string, fork?: boolean, copy?: boolean, noise?: boolean}} NodeActions */
+/** @typedef {"preview"|"compare"|"continuation"|"fork"|"copy"|"noise"} NodeAction */
+/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, onContinue?: (id: string) => void, onCopy?: (id: string) => void, onNoise?: (id: string) => void, actions?: (id: string) => NodeActions, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
 /** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, toggle: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string}} MountedCard */
 /** @typedef {{x: number, y: number}} Point */
 
@@ -60,7 +62,27 @@ export function createBranchCanvas(host, options) {
   world.append(edges, cardsLayer);
   const empty = element("p", "branch-empty");
   empty.textContent = "Create a tree to start an experiment.";
-  viewport.append(world, empty);
+  const actionsTrigger = toolbarButton("Actions", () => {
+    if (state.focusedId) openActions(state.focusedId, "explicit");
+  });
+  actionsTrigger.className = "branch-actions-trigger";
+  actionsTrigger.setAttribute("aria-expanded", "false");
+  actionsTrigger.hidden = true;
+  const actionTray = element("div", "branch-action-tray");
+  actionTray.setAttribute("role", "group");
+  actionTray.setAttribute("aria-label", "Node actions");
+  actionTray.hidden = true;
+  /** @type {Record<NodeAction, HTMLButtonElement>} */
+  const actionButtons = {
+    preview: toolbarButton("Preview", () => invokeAction("preview")),
+    compare: toolbarButton("Pin for compare", () => invokeAction("compare")),
+    continuation: toolbarButton("Continue", () => invokeAction("continuation")),
+    fork: toolbarButton("Fork & advance", () => invokeAction("fork")),
+    copy: toolbarButton("Copy settings", () => invokeAction("copy")),
+    noise: toolbarButton("Add noise…", () => invokeAction("noise")),
+  };
+  actionTray.append(...Object.values(actionButtons));
+  viewport.append(world, empty, actionsTrigger, actionTray);
 
   /** @type {CanvasState} */
   let state = {treeId: "", nodes: [], focusedId: null, comparisonId: null};
@@ -79,6 +101,10 @@ export function createBranchCanvas(host, options) {
   let keyboardFocus = false;
   let storedCamera = "";
   let cameraVersion = 0;
+  /** @type {{id: string, mode: "hover"|"focus"|"explicit"}|null} */
+  let actionAnchor = null;
+  let actionTimer = 0;
+  let focusTray = false;
   /** @type {Map<string, MountedCard>} */
   const mounted = new Map();
   /** @type {Map<number, Point>} */
@@ -105,15 +131,9 @@ export function createBranchCanvas(host, options) {
     cameraVersion++;
     fit();
   });
-  const compare = toolbarButton("Compare", () => {
-    if (state.focusedId) options.onCompare(state.focusedId);
-  });
-  const fork = toolbarButton("Fork", () => {
-    if (state.focusedId) options.onFork(state.focusedId);
-  });
   const collapseAll = toolbarButton("Collapse all", () => setCollapsedRows(rowIds(), true));
   const expandAll = toolbarButton("Expand all", () => setCollapsedRows(collapsedRows, false));
-  toolbar.append(zoomOut, zoomLevel, zoomIn, fitTree, fitAll, collapseAll, expandAll, compare, fork);
+  toolbar.append(zoomOut, zoomLevel, zoomIn, fitTree, fitAll, collapseAll, expandAll);
   host.replaceChildren(toolbar, viewport);
 
   const resize = new ResizeObserver(scheduleRender);
@@ -125,11 +145,143 @@ export function createBranchCanvas(host, options) {
   viewport.addEventListener("pointerup", pointerEnd);
   viewport.addEventListener("pointercancel", pointerEnd);
   viewport.addEventListener("lostpointercapture", pointerEnd);
+  actionTray.addEventListener("pointerenter", cancelActionDismissal);
+  actionTray.addEventListener("pointerleave", dismissHoverActions);
+  actionTray.addEventListener("focusin", cancelActionDismissal);
+  actionTray.addEventListener("focusout", event => {
+    if (!isActionControl(event.relatedTarget) && actionAnchor?.mode !== "hover") closeActions();
+    else if (!isActionControl(event.relatedTarget)) dismissHoverActions();
+  });
+  actionsTrigger.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") focusTray = true;
+  });
+  document.addEventListener("pointerdown", dismissOutsideActions);
   viewport.addEventListener("click", event => {
     if (!suppressClick || event.detail === 0) return;
     event.stopPropagation();
     event.preventDefault();
   }, true);
+
+  /** @param {EventTarget|null} target */
+  function isActionControl(target) {
+    return target instanceof Element &&
+      (actionTray.contains(target) || actionsTrigger.contains(target));
+  }
+
+  /** @param {string} id */
+  function capabilities(id) {
+    const requested = options.actions?.(id);
+    return {
+      preview: Boolean(options.onEnlarge && (requested?.preview ?? !requested)),
+      compare: requested?.compare ?? !requested,
+      continuation: Boolean(options.onContinue && requested?.continuation),
+      continuationLabel: requested?.continuationLabel ?? "Continue",
+      fork: requested?.fork ?? !requested,
+      copy: Boolean(options.onCopy && requested?.copy),
+      noise: Boolean(options.onNoise && requested?.noise),
+    };
+  }
+
+  /** @param {string} id @param {"hover"|"focus"|"explicit"} mode */
+  function openActions(id, mode) {
+    if (!Object.values(capabilities(id)).includes(true)) return;
+    cancelActionDismissal();
+    actionAnchor = {id, mode};
+    scheduleRender();
+  }
+
+  function cancelActionDismissal() {
+    window.clearTimeout(actionTimer);
+    actionTimer = 0;
+  }
+
+  function dismissHoverActions() {
+    if (actionAnchor?.mode !== "hover" || actionTray.contains(document.activeElement)) return;
+    cancelActionDismissal();
+    actionTimer = window.setTimeout(closeActions, 160);
+  }
+
+  function closeActions() {
+    cancelActionDismissal();
+    if (!actionAnchor) return;
+    actionAnchor = null;
+    focusTray = false;
+    scheduleRender();
+  }
+
+  /** @param {PointerEvent} event */
+  function dismissOutsideActions(event) {
+    if (!actionAnchor || isActionControl(event.target)) return;
+    const target = event.target;
+    const covering = target instanceof Element ? target.closest(".branch-card") : null;
+    if (covering instanceof HTMLElement && covering.dataset.nodeId === actionAnchor.id) return;
+    closeActions();
+  }
+
+  /** @param {NodeAction} key */
+  function invokeAction(key) {
+    const id = actionAnchor?.id;
+    if (!id || !capabilities(id)[key]) return;
+    if (key === "compare") {
+      options.onCompare(id);
+      return;
+    }
+    const handler = {
+      preview: options.onEnlarge, continuation: options.onContinue, fork: options.onFork,
+      copy: options.onCopy, noise: options.onNoise,
+    }[key];
+    closeActions();
+    handler?.(id);
+  }
+
+  /** @param {string|null} id */
+  function actionRect(id) {
+    const card = id ? display.forNode.get(id) : undefined;
+    if (!card || card.collapsed || card.item.node.pending || card.item.node.failure) return null;
+    const rect = cardRect(card);
+    const width = rect.width * scale;
+    const height = rect.height * scale;
+    const screen = {x: rect.x * scale + offset.x, y: rect.y * scale + offset.y, width, height};
+    return intersects(screen, {x: 0, y: 0, width: viewport.clientWidth, height: viewport.clientHeight}) ? screen : null;
+  }
+
+  /** @param {HTMLElement} control @param {number} x @param {number} y */
+  function positionActionControl(control, x, y) {
+    const left = Math.max(4, Math.min(x, viewport.clientWidth - control.offsetWidth - 4));
+    const top = Math.max(4, Math.min(y, viewport.clientHeight - control.offsetHeight - 4));
+    control.style.transform = `translate(${left}px, ${top}px)`;
+  }
+
+  function renderActions() {
+    const id = actionAnchor?.id ?? null;
+    const rect = actionRect(id);
+    const available = id && rect ? capabilities(id) : null;
+    actionTray.hidden = !available || !Object.values(available).includes(true);
+    const selection = actionRect(state.focusedId);
+    actionsTrigger.hidden = !actionTray.hidden || !selection || !state.focusedId ||
+      !Object.values(capabilities(state.focusedId)).includes(true);
+    actionsTrigger.setAttribute("aria-expanded", String(!actionTray.hidden && actionAnchor?.mode === "explicit"));
+    if (selection && !actionsTrigger.hidden) {
+      positionActionControl(actionsTrigger, selection.x + selection.width - actionsTrigger.offsetWidth, selection.y + selection.height);
+    }
+    if (!rect || !available || actionTray.hidden) return;
+    for (const key of /** @type {NodeAction[]} */ (Object.keys(actionButtons))) {
+      actionButtons[key].hidden = !available[key];
+    }
+    const compareLabel = id === state.comparisonId ? "Unpin comparison" : "Pin for compare";
+    if (actionButtons.compare.textContent !== compareLabel) actionButtons.compare.textContent = compareLabel;
+    if (actionButtons.continuation.textContent !== available.continuationLabel) {
+      actionButtons.continuation.textContent = available.continuationLabel;
+    }
+    const belowThumbnail = rect.y + 100 * scale;
+    const y = belowThumbnail + actionTray.offsetHeight <= viewport.clientHeight ?
+      belowThumbnail : rect.y - actionTray.offsetHeight;
+    positionActionControl(actionTray, rect.x, y);
+    if (focusTray) {
+      focusTray = false;
+      Object.values(actionButtons).find(button => !button.hidden)?.focus({preventScroll: true});
+    }
+  }
 
   function center() {
     return {x: viewport.clientWidth / 2, y: viewport.clientHeight / 2};
@@ -317,8 +469,6 @@ export function createBranchCanvas(host, options) {
     const rows = rowIds();
     collapseAll.disabled = ![...rows].some(id => !collapsedRows.has(id));
     expandAll.disabled = !collapsedRows.size;
-    compare.disabled = !state.focusedId;
-    fork.disabled = !state.focusedId;
 
     const overscan = 72;
     const visible = {
@@ -355,6 +505,7 @@ export function createBranchCanvas(host, options) {
       if (card) mounted.get(card.id)?.button.focus({preventScroll: true});
       keyboardFocus = false;
     }
+    renderActions();
     loadVisibleThumbnails();
   }
 
@@ -396,6 +547,20 @@ export function createBranchCanvas(host, options) {
     if (!entry) {
       const button = element("button", "branch-card");
       button.type = "button";
+      button.dataset.nodeId = node.id;
+      button.addEventListener("pointerenter", event => {
+        if (event.pointerType === "touch" || pointers.size || display.forNode.get(card.id)?.collapsed) return;
+        openActions(node.id, "hover");
+      });
+      button.addEventListener("pointerleave", event => {
+        if (actionAnchor?.id === node.id && !isActionControl(event.relatedTarget)) dismissHoverActions();
+      });
+      button.addEventListener("focus", () => {
+        if (button.matches(":focus-visible") && !display.forNode.get(card.id)?.collapsed) openActions(node.id, "focus");
+      });
+      button.addEventListener("blur", event => {
+        if (actionAnchor?.mode === "focus" && actionAnchor.id === node.id && !isActionControl(event.relatedTarget)) closeActions();
+      });
       const image = element("img", "branch-thumbnail");
       image.alt = "";
       image.draggable = false;
@@ -408,14 +573,14 @@ export function createBranchCanvas(host, options) {
         if (current.collapsed) {
           setCollapsedRows([current.first.rowId], false, current.first.node.id);
         } else if (event.shiftKey) {
-          options.onCompare(current.item.node.id);
+          if (capabilities(current.item.node.id).compare) options.onCompare(current.item.node.id);
         } else {
           options.onFocus(current.item.node.id);
         }
       });
       button.addEventListener("dblclick", () => {
         const current = display.forNode.get(card.id);
-        if (current && !current.collapsed) options.onEnlarge?.(current.item.node.id);
+        if (current && !current.collapsed && capabilities(current.item.node.id).preview) options.onEnlarge?.(current.item.node.id);
       });
       let move = null;
       if (!origin.parentId && origin.row === 0 && options.onPlace && !origin.node.pending && !origin.node.failure) {
@@ -501,6 +666,7 @@ export function createBranchCanvas(host, options) {
 
   /** @param {WheelEvent} event */
   function wheel(event) {
+    if (isActionControl(event.target)) return;
     event.preventDefault();
     const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
     if (event.shiftKey && !event.ctrlKey) {
@@ -514,11 +680,36 @@ export function createBranchCanvas(host, options) {
 
   /** @param {KeyboardEvent} event */
   function keydown(event) {
-    const focusedId = state.focusedId ?? state.nodes[0]?.id;
-    const current = focusedId ? layout.byId.get(focusedId) : undefined;
     const target = event.target;
+    const focusedId = (target instanceof HTMLElement && target.dataset.nodeId) ||
+      state.focusedId || state.nodes[0]?.id;
+    const current = focusedId ? layout.byId.get(focusedId) : undefined;
     const arrows = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
     const direction = arrows[/** @type {keyof typeof arrows} */ (event.key)];
+    if (event.key === "Escape" && actionAnchor) {
+      const {id} = actionAnchor;
+      const inTray = isActionControl(target);
+      closeActions();
+      if (inTray) {
+        const card = display.forNode.get(id);
+        const button = card ? mounted.get(card.id)?.button : undefined;
+        (button ?? viewport).focus({preventScroll: true});
+        closeActions();
+      }
+      event.preventDefault();
+      return;
+    }
+    if (isActionControl(target)) return;
+    if (event.key === "Tab" && !event.shiftKey && actionAnchor &&
+        target instanceof HTMLElement && target.dataset.nodeId === actionAnchor.id) {
+      renderActions();
+      const firstAction = Object.values(actionButtons).find(button => !button.hidden);
+      if (firstAction && !actionTray.hidden) {
+        firstAction.focus({preventScroll: true});
+        event.preventDefault();
+        return;
+      }
+    }
     if (direction && target instanceof HTMLElement && target.dataset.treeMove) {
       const id = target.dataset.treeMove;
       const tree = layout.trees.get(id);
@@ -528,9 +719,9 @@ export function createBranchCanvas(host, options) {
     }
 
     if (event.key === "Enter" && target instanceof HTMLElement && target.classList.contains("is-stack")) return;
-    if (event.key === "Enter" && current && options.onEnlarge &&
+    if (event.key === "Enter" && current && capabilities(current.node.id).preview &&
         (target === viewport || target instanceof HTMLElement && target.classList.contains("branch-card"))) {
-      options.onEnlarge(current.node.id);
+      options.onEnlarge?.(current.node.id);
     } else if (event.key === "+" || event.key === "=") zoomAt(scale * 1.25, center());
     else if (event.key === "-") zoomAt(scale / 1.25, center());
     else if (event.key.toLowerCase() === "c" && current) options.onCompare(current.node.id);
@@ -584,6 +775,10 @@ export function createBranchCanvas(host, options) {
     if (event.button !== 0 && event.button !== 1) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (isActionControl(target)) {
+      suppressClick = false;
+      return;
+    }
     const point = localPoint(event);
     if (!pointers.size) {
       suppressClick = false;
@@ -648,6 +843,7 @@ export function createBranchCanvas(host, options) {
     update(next) {
       const newWorkspace = state.treeId !== next.treeId;
       if (newWorkspace) {
+        closeActions();
         storeCamera();
         for (const entry of mounted.values()) cleanCard(entry);
         mounted.clear();
@@ -662,6 +858,7 @@ export function createBranchCanvas(host, options) {
       scheduleRender();
     },
     fit,
+    refreshActions: scheduleRender,
     cameraVersion: () => cameraVersion,
     /** @param {string} id */
     reveal: id => moveTo(id),
@@ -671,6 +868,8 @@ export function createBranchCanvas(host, options) {
       destroyed = true;
       cancelAnimationFrame(frame);
       resize.disconnect();
+      cancelActionDismissal();
+      document.removeEventListener("pointerdown", dismissOutsideActions);
       for (const entry of mounted.values()) cleanCard(entry);
       mounted.clear();
       host.replaceChildren();
