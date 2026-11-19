@@ -7,6 +7,7 @@
 using namespace sched_fake;
 
 #include "gen/driver.h"
+#include "gen/experiment.h"
 #include "gen/gen.h"
 #include "rad_plugin.h"
 
@@ -816,6 +817,112 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
     CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
     CHECK_EQ(cond,2); CHECK_EQ(denoise,14); CHECK_EQ(decode,4); CHECK_EQ(images,4);
     CHECK_EQ(ticket->shared_steps, 6); CHECK_EQ(ticket->denoiser_evaluations.load(), 14);
+
+    // Drive the same host scheduler with a deterministic stand-in for the backend's ops.
+    // Seed-only initialization and the reference's FIRST flag receive the same tensor.
+    const size_t elements = 16 * 64;
+    std::vector<uint16_t> seeded(elements), device_state;
+    for (size_t i = 0; i < elements; ++i)
+        seeded[i] = rad_f32_to_bf16(float(i % 64) / 64.0f - 0.5f);
+    auto boundary = [&](gen::ExperimentAction action, const std::vector<uint8_t>& checkpoint,
+                        std::optional<gen::ExperimentNoise> noise = {}) {
+        auto experiment = std::make_shared<gen::Experiment>();
+        experiment->action = action;
+        experiment->asset_identity = "test asset identity";
+        experiment->checkpoint = checkpoint;
+        experiment->noise = noise;
+        return experiment;
+    };
+    auto run_boundary = [&](const std::shared_ptr<gen::Experiment>& ex) {
+        auto r = f.req(64, 64);
+        r->steps = 3;
+        r->seed = 72;
+        r->experiment = ex;
+        r->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+        REQUIRE_EQ(f.drv.prepare_experiment(*r, &why), RAD_OK);
+        auto t = r->ticket;
+        REQUIRE_EQ(f.drv.submit(std::move(r), &why), RAD_OK);
+        int initialize = 0, sampled = 0;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!t->finished() && std::chrono::steady_clock::now() < deadline) {
+            const auto* b = f.drv.next(0);
+            if (!b) {
+                std::this_thread::yield();
+                continue;
+            }
+            if (b->gen == RAD_GEN_PASS_INITIALIZE) {
+                ++initialize;
+                CHECK(b->gen_b->flags[0] & RAD_GEN_F_FIRST);
+                CHECK_EQ(b->gen_b->seed[0], uint32_t(72));
+                device_state = seeded;
+            }
+            if (b->gen == RAD_GEN_PASS_DENOISE) {
+                ++sampled;
+                const auto& g = *b->gen_b;
+                if (g.flags[0] & RAD_GEN_F_FIRST) device_state = seeded;
+                if (ex->action == gen::ExperimentAction::Advance) {
+                    CHECK(!(g.flags[0] & RAD_GEN_F_FIRST));
+                    REQUIRE_EQ(f.drv.uploads().size(), size_t(1));
+                    const auto& upload = f.drv.uploads().front();
+                    REQUIRE_EQ(upload.bytes, int64_t(elements * 2));
+                    const auto* host = static_cast<const uint16_t*>(upload.host);
+                    device_state.assign(host, host + elements);
+                    if (ex->noise) {
+                        bool changed = false;
+                        for (size_t i = 0; i < elements; ++i) {
+                            if ((i / 64) % 4 >= 2) CHECK_EQ(host[i], seeded[i]);
+                            else changed |= host[i] != seeded[i];
+                        }
+                        CHECK(changed);
+                    }
+                }
+                REQUIRE_EQ(device_state.size(), elements);
+                const float delta = g.sigma_next[0] - g.sigma[0];
+                for (auto& x : device_state) x = rad_f32_to_bf16(rad_bf16_to_f32(x) + delta);
+            }
+            if (b->gen == RAD_GEN_PASS_INITIALIZE || b->gen == RAD_GEN_PASS_DENOISE) {
+                REQUIRE_EQ(f.drv.readbacks().size(), size_t(1));
+                const auto& rb = f.drv.readbacks().front();
+                REQUIRE_EQ(rb.bytes, int64_t(elements * 2));
+                std::memcpy(rb.host, device_state.data(), size_t(rb.bytes));
+            }
+            if (b->gen == RAD_GEN_PASS_DECODE) {
+                REQUIRE_EQ(f.drv.readbacks().size(), size_t(1));
+                const auto& rb = f.drv.readbacks().front();
+                std::memset(rb.host, 0, size_t(rb.bytes));
+            }
+            CHECK_EQ(f.drv.done(), RAD_OK);
+        }
+        REQUIRE(t->finished());
+        CHECK_EQ(t->status(), RAD_OK);
+        CHECK_EQ(initialize, ex->action == gen::ExperimentAction::Initial ? 1 : 0);
+        const int steps = ex->action == gen::ExperimentAction::Reference ? 3 :
+                          ex->action == gen::ExperimentAction::Advance ? 1 : 0;
+        CHECK_EQ(sampled, steps);
+        f.drv.maintenance();
+        CHECK_EQ(f.drv.running(), int64_t(0));
+    };
+
+    const auto initial = boundary(gen::ExperimentAction::Initial, {});
+    run_boundary(initial);
+    REQUIRE(!initial->result.checkpoint.empty());
+    const auto reference = boundary(gen::ExperimentAction::Reference, {});
+    run_boundary(reference);
+    REQUIRE_EQ(reference->result.tensor_digests.size(), size_t(3));
+    auto checkpoint = initial->result.checkpoint;
+    for (const auto& hash : reference->result.tensor_digests) {
+        const auto advance = boundary(gen::ExperimentAction::Advance, checkpoint);
+        run_boundary(advance);
+        CHECK_EQ(advance->result.tensor_digest, hash);
+        checkpoint = advance->result.checkpoint;
+    }
+
+    gen::ExperimentNoise noise{};
+    noise.seed = 21;
+    noise.mask = gen::ExperimentMask{0, 0, 0.5, 1, 0};
+    const auto edited = boundary(gen::ExperimentAction::Advance, initial->result.checkpoint, noise);
+    run_boundary(edited);
+    CHECK(edited->result.tensor_digest != reference->result.tensor_digests.front());
 }
 
 TEST(cancelled_external_preparation_keeps_ownership_until_the_http_operation_settles) {
