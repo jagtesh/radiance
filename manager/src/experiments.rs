@@ -26,6 +26,7 @@ use std::{
 };
 use tokio::sync::Mutex;
 
+mod thumbnails;
 mod workspaces;
 
 const ROOT: &str = "/v1/experiments";
@@ -246,11 +247,14 @@ impl Tree {
             "step": revision.step, "total_steps": revision.total_steps,
             "settings": revision.settings.public(),
             "preview": format!("{ROOT}/{}/artifacts/{}/preview.png", self.id, revision.id),
+            "thumbnail": format!("{ROOT}/{}/artifacts/{}/thumbnail.png", self.id, revision.id),
             "preview_kind": revision.preview_kind, "checkpoint_digest": revision.checkpoint_digest,
             "tensor_digest": revision.tensor_digest,
             "artifacts": {
                 "preview": {"media_type":"image/png",
                             "url":format!("{ROOT}/{}/artifacts/{}/preview.png", self.id, revision.id)},
+                "thumbnail": {"media_type":"image/png",
+                              "url":format!("{ROOT}/{}/artifacts/{}/thumbnail.png", self.id, revision.id)},
                 "checkpoint": {"media_type":"application/octet-stream",
                                "url":format!("{ROOT}/{}/artifacts/{}/checkpoint.bin", self.id, revision.id)},
             },
@@ -1254,7 +1258,7 @@ async fn reference(
 
 async fn artifact(root: &Path, id: &str, revision: &str, artifact: &str) -> Result<Resp, Failure> {
     let mime = match artifact {
-        "preview.png" => "image/png",
+        "preview.png" | "thumbnail.png" => "image/png",
         "checkpoint.bin" => "application/octet-stream",
         _ => return Err(Failure::missing("no such artifact")),
     };
@@ -1264,7 +1268,11 @@ async fn artifact(root: &Path, id: &str, revision: &str, artifact: &str) -> Resu
         .iter()
         .find(|r| r.id == revision)
         .ok_or_else(|| Failure::missing("no such revision"))?;
-    let path = root.join(id).join(revision).join(artifact);
+    let folder = root.join(id).join(revision);
+    if artifact == "thumbnail.png" {
+        return Ok(content(thumbnails::get(folder).await?, mime));
+    }
+    let path = folder.join(artifact);
     let bytes = tokio::fs::read(path).await.map_err(Failure::storage)?;
     if artifact == "checkpoint.bin" && sha256(&bytes) != record.checkpoint_digest {
         return Err(Failure::storage(

@@ -497,7 +497,9 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     let tree = format!("{API}/{id}");
     assert_eq!(initial["revisions"][0]["settings"]["adapters"][0]["weight"], 1.0);
     let preview = initial["revisions"][0]["preview"].as_str().unwrap();
+    let thumbnail = initial["revisions"][0]["thumbnail"].as_str().unwrap();
     assert_eq!(request(manager.port, "GET", preview, &[], b"").status, 401);
+    assert_eq!(request(manager.port, "GET", thumbnail, &[], b"").status, 401);
     assert_eq!(manager.get(preview).headers["content-type"], "image/png");
     assert_eq!(manager.post(API, create.clone()).json()["head"], initial["head"]);
 
@@ -632,6 +634,18 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     std::fs::write(&tree_manifest, serde_json::to_vec(&legacy).unwrap()).unwrap();
     let mut manager = setup.start();
     assert_eq!(manager.get(&tree).json()["head"], step["head"]);
+    let thumbnail_response = manager.get(thumbnail);
+    assert_eq!(thumbnail_response.status, 200);
+    assert_eq!(thumbnail_response.headers["content-type"], "image/png");
+    let legacy_artifacts = tree_manifest.parent().unwrap().join(initial["head"].as_str().unwrap());
+    let cached_thumbnail = std::fs::read_dir(&legacy_artifacts).unwrap().map(|entry| entry.unwrap().path())
+        .find(|path| path.file_name().unwrap().to_string_lossy().starts_with("thumbnail-")).unwrap();
+    assert_eq!(std::fs::read(cached_thumbnail).unwrap(), thumbnail_response.body);
+    let original_preview = legacy_artifacts.join("preview.png");
+    let parked_preview = legacy_artifacts.join("parked-preview.png");
+    std::fs::rename(&original_preview, &parked_preview).unwrap();
+    assert_eq!(manager.get(thumbnail).body, thumbnail_response.body);
+    std::fs::rename(parked_preview, original_preview).unwrap();
     assert_eq!(manager.post(&workspaces, workspace_request).json()["id"], workspace["id"]);
     assert_eq!(manager.get(&board).json()["trees"], workspace_before_restart["trees"]);
     assert_eq!(manager.post(API, create).json()["id"], initial["id"]);
@@ -754,4 +768,5 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     let reopened = setup.start();
     assert_eq!(reopened.get(&tree).json()["revisions"], historical_restart["revisions"]);
     assert_eq!(reopened.get(older["artifacts"]["checkpoint"]["url"].as_str().unwrap()).status, 200);
+    assert_eq!(reopened.get(thumbnail).body, thumbnail_response.body);
 }
