@@ -1,6 +1,6 @@
 // @ts-check
 import {
-  boundsOf, CARD_HEIGHT, CARD_WIDTH, COLLAPSE_ZOOM, displayCards, intersects, layoutNodes,
+  boundsOf, CARD_HEIGHT, CARD_WIDTH, COLLAPSE_ZOOM, displayCards, intersects, isForkPoint, layoutNodes,
 } from "./canvas-layout.js";
 
 /** @typedef {import("./canvas-layout.js").CanvasNode} CanvasNode */
@@ -406,14 +406,15 @@ export function createBranchCanvas(host, options) {
     button.disabled = unavailable;
     button.classList.toggle("is-pending", Boolean(node.pending));
     button.classList.toggle("is-failure", Boolean(node.failure));
-    button.classList.toggle("is-fork", children.length > 1);
+    const forkPoint = isForkPoint(card.item, layout.byId);
+    button.classList.toggle("is-fork", forkPoint);
     button.classList.toggle("is-range", card.count > 1);
     button.classList.toggle("is-comparison", node.id === state.comparisonId);
     button.setAttribute("aria-current", node.id === state.focusedId ? "true" : "false");
     button.tabIndex = (node.id === state.focusedId || (!state.focusedId && node.id === state.nodes[0]?.id)) ? 0 : -1;
     const address = card.count > 1 ? `Steps ${card.first.node.step}–${node.step}` : node.address;
     const description = card.count > 1 ? `${card.count} steps · Zoom in` :
-      children.length > 1 ? `${children.length} children` :
+      forkPoint ? `${children.length} ${children.length === 1 ? "child" : "children"}` :
       node.action ?? `Step ${node.step}`;
     const rootTitle = !card.item.parentId && node.rootTitle;
     const detail = [rootTitle, node.failure ?? (node.pending ? "Generating…" : description)]

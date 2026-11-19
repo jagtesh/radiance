@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {chromium} from "playwright-core";
 
-import {displayCards, layoutNodes} from "../../assets/experiments/canvas-layout.js";
+import {displayCards, isForkPoint, layoutNodes} from "../../assets/experiments/canvas-layout.js";
 
 function chain(count, treeId = "first") {
   return Array.from({length: count}, (_, step) => ({
@@ -40,6 +40,17 @@ test("fork append preserves existing positions and collapsing preserves fork poi
     assert.equal(collapsed.forNode.get(id).count, 1);
   }
   assert.equal(collapsed.forNode.get("first20").count, 441);
+});
+
+test("a fork from the tip remains visible before an ordinary continuation is added", () => {
+  const nodes = chain(12);
+  const layout = layoutNodes([...nodes, {
+    id: "fork-at-tip", parentId: "first11", step: 12, treeId: "first", address: "R/11a@12", action: "fork",
+  }], "workspace");
+  const source = layout.byId.get("first11");
+  assert.equal(source.children.length, 1);
+  assert.equal(isForkPoint(source, layout.byId), true);
+  assert.equal(displayCards(layout.byId, true, new Set()).forNode.get("first11").count, 1);
 });
 
 test("forks added after an independent tree preserve its lanes", () => {

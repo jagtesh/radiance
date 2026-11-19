@@ -99,6 +99,12 @@ export function layoutNodes(nodes, defaultTree, placements = [], previous) {
   return {byId, trees, nextPlacement: {x: 0, y: nextY}};
 }
 
+/** @param {PositionedNode} item @param {Map<string, PositionedNode>} byId */
+export function isForkPoint(item, byId) {
+  return item.children.length > 1 ||
+    item.children.some(id => byId.get(id)?.row !== item.row);
+}
+
 /**
  * Collapse only interior nodes in an uninterrupted run. Both sides of forks,
  * root nodes, leaves, and current focus/compare targets remain accessible.
@@ -115,6 +121,7 @@ export function displayCards(byId, collapse, pinned) {
   const joinable = item => {
     const parent = item.parentId ? byId.get(item.parentId) : undefined;
     return collapse && !item.node.pending && !item.node.failure && !item.node.incomingEdit && !pinned.has(item.node.id) && item.children.length === 1 &&
+      !isForkPoint(item, byId) &&
       parent?.children.length === 1 && parent.row === item.row;
   };
   for (const item of byId.values()) {
