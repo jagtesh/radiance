@@ -573,7 +573,8 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
 
 ## 11. The unit; llama-swap retired
 
-- `deploy/manager/radiance-manager.service`: `ExecStart=/opt/radiance/build/bin/radiance-manager`,
+- `deploy/manager/radiance-manager.service.in` (filled in by the build with this checkout's paths, installed by
+  `ninja -C build install-service`): `ExecStart=/opt/radiance/build/bin/radiance-manager`,
   `WorkingDirectory=/opt/radiance`, `Environment=RADIANCE_HOME=/opt/radiance/build/radiance_home`,
   the ROCm PATH, `KillMode=mixed`, `TimeoutStopSec=120`, `Restart=on-failure`,
   `ExecReload=/bin/kill -HUP $MAINPID`, `Conflicts=` the standalone Swift units.
