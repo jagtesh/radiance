@@ -450,7 +450,15 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             if step > 0 {
                 boundary["lane_ms"] = json!(75.0);
             }
-            boundary["preview_kind"] = json!(if step == 0 {"initial_noise"} else if step == steps {"final"} else {"clean_estimate"});
+            boundary["preview_kind"] = json!(if step == 0 {
+                "initial_noise"
+            } else if step == steps {
+                "final"
+            } else if step > steps {
+                "refined_image"
+            } else {
+                "clean_estimate"
+            });
             let stage = std::path::Path::new(request["checkpoint_stage_path"].as_str().unwrap());
             let mut checkpoint = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600)
                 .open(stage).unwrap();

@@ -2,6 +2,8 @@
  * gaussian-grid-v1 draws on a coarse grid, interpolates to latent cell centres,
  * then normalizes the complete field before applying the optional spatial mask. */
 #pragma once
+#include "rad_plugin.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -85,6 +87,18 @@ inline bool experiment_noise_field(const ExperimentNoise& n, int width, int heig
         const double scale = 1 / std::sqrt(variance);
         for (float& v : field) v = float((v - mean) * scale);
     }
+    return true;
+}
+
+inline bool experiment_refinement_noise(std::vector<uint16_t>& latent, int width, int height,
+                                        uint64_t seed, int32_t step, float sigma) {
+    ExperimentNoise noise;
+    noise.seed = seed + uint64_t(step) * UINT64_C(0x9e3779b97f4a7c15);
+    std::vector<float> field, mask;
+    if (!experiment_noise_field(noise, width, height, 64, field, mask) ||
+        latent.size() != field.size()) return false;
+    for (size_t i = 0; i < latent.size(); ++i)
+        latent[i] = rad_f32_to_bf16(std::lerp(rad_bf16_to_f32(latent[i]), field[i], sigma));
     return true;
 }
 

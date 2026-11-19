@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 13
+#define RAD_MANAGER_PROTOCOL_VERSION 14
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -107,18 +107,19 @@
 #define RAD_MANAGER_MAX_VRAM_BLOCKS 500
 
 /* ---- worker routes the manager calls itself */
-/* Direct loopback POST (protocol 13). JSON always carries schema_version and action.
+/* Direct loopback POST. JSON always carries schema_version and action.
  * capabilities lists supported {mode,sampler} pairs. initial and advance take resolved
  * image settings, asset_identity, pinned_adapters and a private checkpoint_stage_path.
  * advance also takes the previous checkpoint_b64 and optional seeded spatial noise.
  * On success the worker has synced its opaque continuation before releasing its lane.
- * The JSON boundary carries step, steps, seed, preview_kind (initial_noise, clean_estimate
- * or final), preview_content_type (image/png), preview_b64, checkpoint_content_type
+ * The JSON boundary carries the cumulative step, baseline schedule length (steps), seed,
+ * preview_kind (initial_noise, clean_estimate, final or refined_image), preview_content_type
+ * (image/png), preview_b64, checkpoint_content_type
  * (application/octet-stream), tensor_digest and timings. noise_preview returns the proposed
  * field and mask_b64 for a checkpoint. reference runs uninterrupted and returns the final
  * preview and tensor_digests in completed-step order. Only the manager publishes revisions. */
 #define RAD_MANAGER_ROUTE_IMAGE_EXPERIMENT "/admin/experiments/image"
-#define RAD_MANAGER_EXPERIMENT_SCHEMA 1
+#define RAD_MANAGER_EXPERIMENT_SCHEMA 2
 #define RAD_MANAGER_ROUTE_HEALTH "/health"
 /* The memory routes, on the worker's loopback port, no X-Forwarded-For (docs/MEMORY_PRESSURE.md
  * §5.4, §10.1). tests/data/protocol/golden.json holds one of each body; both binaries' tests read it.

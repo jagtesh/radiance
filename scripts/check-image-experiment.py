@@ -140,6 +140,31 @@ def qualify(manager, args):
             "noise intervention failed to replay or had no effect")
     receipt["checks"]["intervention"] = {"step": at + 1, "pixel_sha256": interventions[0][0],
                                          "tensor_digest": interventions[0][1]}
+
+    finished = baseline["revisions"][-1]
+    proposal = manager.request(tree_path + "/noise-preview", {"expected_revision": finished["id"], "noise": delta})
+    require(proposal["step"] == args.steps and proposal["steps"] == args.steps,
+            "noise preview did not use the final baseline checkpoint")
+    refined = mutate(baseline, "continue", noise=delta)
+    replay = mutate(baseline, "fork", noise=delta)
+    first, replayed = refined["revisions"][-1], replay["revisions"][-1]
+    require(first["step"] == args.steps + 1 and first["total_steps"] == args.steps
+            and first["preview_kind"] == "refined_image", "incorrect refinement metadata")
+    require(first["tensor_digest"] != bounded[-1], "first refinement left the latent unchanged")
+    require(first["tensor_digest"] == replayed["tensor_digest"] and preview(refined) == preview(replay),
+            "refinement did not replay from the same checkpoint with the same settings")
+    refined_again = manager.request(tree_path + "/continue", {
+        "expected_revision": first["id"], "idempotency_key": uuid.uuid4().hex,
+    })
+    second = refined_again["revisions"][-1]
+    require(second["step"] == args.steps + 2 and second["parent"] == first["id"]
+            and second["tensor_digest"] != first["tensor_digest"],
+            "could not advance again from a refined checkpoint")
+    receipt["checks"]["refinement"] = {
+        "steps": [first["step"], second["step"]],
+        "tensor_digests": [first["tensor_digest"], second["tensor_digest"]],
+        "replayed": True,
+    }
     return receipt
 
 

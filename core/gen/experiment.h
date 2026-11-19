@@ -7,7 +7,7 @@
 namespace rad::gen {
 
 enum class ExperimentAction { Initial, Advance, NoisePreview, Reference };
-enum class PreviewKind { InitialNoise, CleanEstimate, FinalImage, ProposedNoise };
+enum class PreviewKind { InitialNoise, CleanEstimate, FinalImage, RefinedImage, ProposedNoise };
 
 struct ExperimentBoundary {
     int32_t step = 0, steps = 0;

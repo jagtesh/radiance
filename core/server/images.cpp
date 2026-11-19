@@ -978,6 +978,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
         case gen::PreviewKind::InitialNoise: kind = "initial_noise"; break;
         case gen::PreviewKind::CleanEstimate: kind = "clean_estimate"; break;
         case gen::PreviewKind::FinalImage: kind = "final"; break;
+        case gen::PreviewKind::RefinedImage: kind = "refined_image"; break;
         case gen::PreviewKind::ProposedNoise: kind = "proposed_noise"; break;
         }
         json out = {{"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA}, {"steps", result.steps},

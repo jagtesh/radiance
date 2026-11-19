@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 13;
+pub const PROTOCOL_VERSION: u32 = 14;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -46,7 +46,7 @@ pub const MAX_VRAM_BLOCKS: usize = 500;
 pub const EVENT: &str = "EVENT";
 pub const EVENT_EXTENTS: &str = "extents";
 
-pub const EXPERIMENT_SCHEMA: u32 = 1;
+pub const EXPERIMENT_SCHEMA: u32 = 2;
 pub const ROUTE_IMAGE_EXPERIMENT: &str = "/admin/experiments/image";
 pub const ROUTE_HEALTH: &str = "/health";
 /// The workers' memory routes the arbiter calls (loopback, never proxied).

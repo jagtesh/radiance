@@ -103,6 +103,7 @@ private:
  * The result buffer is populated by the sampler pass before its preview is decoded. */
 struct ExperimentAdvance {
     int32_t step = 0;
+    float refinement_sigma = 0;
     uint64_t initial_seed = 0;
     std::string signature;
     std::vector<uint16_t> input;
