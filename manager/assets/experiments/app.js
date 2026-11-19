@@ -11,11 +11,12 @@ let tree;
 let selected;
 let busy = false;
 let pending;
+let copySource;
 let noiseProposal;
 let imageUrls = [];
 let renderGeneration = 0;
 
-async function api(path = "", {body, signal, blob = false} = {}) {
+async function api(path = "", {body, blob = false} = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -24,7 +25,6 @@ async function api(path = "", {body, signal, blob = false} = {}) {
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
-    signal,
   });
   if (!response.ok) {
     if (response.status === 401 && !el("auth").open) el("auth").showModal();
@@ -148,8 +148,10 @@ function updateResolved() {
   el("custom").hidden = el("stack").value !== "custom";
   try {
     const stack = readStack();
-    const previous = tree?.locked ? selected?.settings : null;
-    const adapters = previous?.adapters ??
+    const previous = selected?.settings;
+    const sameSetup = previous && previous.model === el("model").value &&
+      JSON.stringify(previous.stack) === JSON.stringify(stack);
+    const adapters = (sameSetup ? previous.adapters : null) ??
       (stack?.adapters ? stack.adapters :
         stack === "base" ? [] :
         stack === "default" ? model?.profiles?.find(profile => profile.name === model.default_profile)?.adapters :
@@ -205,11 +207,12 @@ function updateControls() {
   const canAdvance = atHead && selected.step < selected.total_steps;
   const changed = hasChanges();
   const injecting = el("noise-enabled").checked;
+  const seedScreenEdited = canEditSetup() && changed;
   el("setup").disabled = busy || !canEditSetup();
   el("model").disabled = !models.length;
   el("stack").disabled = !models.length;
   el("inputs").disabled = busy || (Boolean(tree) && !atHead);
-  el("noise-controls").disabled = busy || !canAdvance;
+  el("noise-controls").disabled = busy || !canAdvance || seedScreenEdited;
   el("noise-inspector").hidden = !canAdvance;
   el("noise-fields").hidden = !injecting;
   el("rectangle").hidden = el("placement").value === "whole";
@@ -217,19 +220,21 @@ function updateControls() {
   el("create").disabled = busy || !models.length;
   el("copy-tree").disabled = busy || !selected || !models.length;
   el("refresh").disabled = busy || !tree;
+  el("access").disabled = busy;
   el("save-setup").hidden = !tree || !canEditSetup() || !changed;
-  el("continue").hidden = !canAdvance;
+  el("continue").hidden = !canAdvance || changed || injecting;
   el("continue").disabled = busy || changed || injecting;
-  el("apply").hidden = !canAdvance || (!changed && !injecting);
+  el("apply").hidden = !canAdvance || seedScreenEdited || (!changed && !injecting);
   el("apply").disabled = busy || (injecting && !noiseProposal);
   el("restart").hidden = !atHead || (!tree.locked && selected.step === 0);
   el("restart").disabled = busy;
+  el("proposal-help").hidden = !injecting || Boolean(noiseProposal);
   for (const id of ["save-setup", "preview-noise"]) el(id).disabled = busy;
   for (const button of el("revisions").querySelectorAll("button")) button.disabled = busy;
 }
 
 const revisionPath = () => "/" + encodeURIComponent(tree.id);
-const browserTree = () => decodeURIComponent(location.hash.slice(1));
+const browserTree = () => location.hash.slice(1);
 const headRevision = () => tree.revisions.find(revision => revision.id === tree.head);
 
 function previewLabel(revision) {
@@ -299,6 +304,18 @@ async function renderRevision() {
   el("snapshot").hidden = false;
   el("used-prompt").textContent = selected.settings.prompt;
   el("used-seed").textContent = selected.settings.seed;
+  const noise = selected.noise;
+  el("noise-summary").hidden = !noise;
+  if (noise) {
+    const details = [
+      `Seed ${noise.seed}`,
+      `strength ${noise.strength}×`,
+      `grain ${noise.grain} latent cells`,
+      noise.mask ? "feathered rectangle" : "whole image",
+      noise.algorithm,
+    ];
+    el("used-noise").textContent = details.filter(Boolean).join(" · ");
+  }
   el("placement-image").hidden = true;
   el("placement-image").removeAttribute("src");
   el("before-label").textContent = previous ? `Previous · ${previewLabel(previous)}` : "Previous";
@@ -351,16 +368,32 @@ async function openTree() {
 }
 
 async function initialize() {
-  await Promise.all([loadOptions(), openTree()]);
+  await loadOptions();
+  await openTree();
 }
 
 function newTree(settings) {
-  return api("", {body: settings}).then(useTree);
+  return sendCommand("", {...copySource, ...settings}).then(result => {
+    copySource = undefined;
+    useTree(result);
+  });
 }
 
 function command(action, values) {
   const path = revisionPath() + "/" + action;
-  const body = {expected_revision: selected.id, ...values};
+  return sendCommand(path, {expected_revision: selected.id, ...values}).then(useTree).catch(async error => {
+    if (action === "advance" && !tree.locked) {
+      const updated = await api(revisionPath()).catch(() => null);
+      if (updated?.locked && updated.head === tree.head) {
+        tree.locked = true;
+        updateResolved();
+      }
+    }
+    throw error;
+  });
+}
+
+function sendCommand(path, body) {
   const fingerprint = JSON.stringify({path, body});
   if (pending?.fingerprint !== fingerprint) {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -370,7 +403,7 @@ function command(action, values) {
   return api(path, {body: {...body, idempotency_key: pending.idempotencyKey}})
     .then(result => {
       pending = undefined;
-      useTree(result);
+      return result;
     });
 }
 
@@ -382,6 +415,7 @@ function resetForCopy() {
     prompt: el("prompt").value,
     seed: el("seed").value,
   };
+  copySource = {from_tree: tree.id, from_revision: selected.id};
   tree = undefined;
   selected = undefined;
   ++renderGeneration;
@@ -525,7 +559,7 @@ el("copy-tree").addEventListener("click", () => run("Copying settings…", reset
 el("save-setup").addEventListener("click", () => run("Updating the seed screen…", () => command("edit", setup())));
 el("continue").addEventListener("click", () => run("Advancing one step…", () => command("advance")));
 el("apply").addEventListener("click", () => run("Applying settings and advancing one step…", () => {
-  const values = canEditSetup() ? setup() : conditioning();
+  const values = conditioning();
   if (el("noise-enabled").checked) values.noise = noiseProposal;
   return command("advance", values);
 }));
