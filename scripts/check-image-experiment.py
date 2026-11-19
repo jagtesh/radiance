@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Exercise Phase 1 through the configured manager and print a JSON qualification receipt."""
+import argparse
+import base64
+import hashlib
+import io
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def pixel_hash(png):
+    from PIL import Image
+    with Image.open(io.BytesIO(png)) as im:
+        rgba = im.convert("RGBA")
+        return hashlib.sha256(str(rgba.size).encode() + rgba.tobytes()).hexdigest()
+
+
+class Manager:
+    def __init__(self, address, key):
+        self.address = address.rstrip("/")
+        self.headers = {"Content-Type": "application/json"}
+        if key:
+            self.headers["Authorization"] = "Bearer " + key
+
+    def request(self, path, data=None, *, binary=False):
+        req = Request(self.address + path, headers=self.headers,
+                      data=None if data is None else json.dumps(data).encode())
+        try:
+            with urlopen(req, timeout=900) as response:
+                payload = response.read()
+        except HTTPError as exc:
+            raise RuntimeError(f"{req.get_method()} {path}: "
+                               f"HTTP {exc.code}: {exc.read(2048).decode(errors='replace')}") from exc
+        return payload if binary else json.loads(payload)
+
+
+def qualify(manager, args):
+    root = "/v1/experiments"
+    prompt = "a red ceramic teapot on a white table"
+    glass = prompt.replace("ceramic", "glass")
+    settings = dict(model="krea2", stack=args.profile, seed=args.seed, size=args.size, steps=args.steps)
+    receipt = {"trees": [], "checks": {}}
+
+    def create(text):
+        tree = manager.request(root, dict(settings, prompt=text, idempotency_key=uuid.uuid4().hex))
+        receipt["trees"].append(tree["id"])
+        return tree
+
+    def mutate(tree, action, **edits):
+        return manager.request(f"{root}/{tree['id']}/{action}",
+                               dict(expected_revision=tree["head"], idempotency_key=uuid.uuid4().hex, **edits))
+
+    def preview(tree):
+        return pixel_hash(manager.request(tree["revisions"][-1]["preview"], binary=True))
+
+    baseline = create(prompt)
+    tree_path = f"{root}/{baseline['id']}"
+    # During this ordinary generation the experiment has a published checkpoint and holds no lane.
+    ordinary = manager.request("/v1/images/generations", dict(model="krea2", loras=baseline["revisions"][0]["settings"]["adapters"],
+        prompt=prompt, seed=args.seed, size=args.size, steps=args.steps, output_format="png"))
+    ordinary_hash = pixel_hash(base64.b64decode(ordinary["data"][0]["b64_json"], validate=True))
+    reference = manager.request(tree_path + "/reference", {"expected_revision": baseline["head"]})
+    for _ in range(args.steps):
+        baseline = mutate(baseline, "advance")
+    actual = preview(baseline)
+    require(actual == ordinary_hash, f"final image diverged from ordinary generation in {tree_path}")
+    reference_final = pixel_hash(base64.b64decode(reference["final_preview_b64"], validate=True))
+    require(actual == reference_final, f"uninterrupted reference final diverged in {tree_path}")
+    bounded = [r["tensor_digest"] for r in baseline["revisions"] if r["action"] == "advance"]
+    expected = reference["tensor_digests"]
+    require(len(bounded) == args.steps and all(bounded) and bounded == expected,
+            f"continuation hashes differ in {tree_path}")
+    receipt["checks"]["uninterrupted"] = {"pixel_sha256": actual, "tensor_digests": bounded,
+        "boundaries": [{k: r[k] for k in ("id", "step", "measurements") if k in r} for r in baseline["revisions"]]}
+
+    # Compare the restart at every boundary with a separate tree using the same settings.
+    restarted = mutate(baseline, "restart", prompt=glass)
+    fresh = create(glass)
+    require(preview(restarted) == preview(fresh), "restarted seed preview differs from fresh generation")
+    for _ in range(args.steps):
+        restarted, fresh = mutate(restarted, "advance"), mutate(fresh, "advance")
+        require(preview(restarted) == preview(fresh), "restarted trajectory diverged")
+    receipt["checks"]["restart_final_pixel_sha256"] = preview(fresh)
+
+    edited = create(prompt)
+    edited = mutate(edited, "advance")
+    before_edit = preview(edited)
+    edited = mutate(edited, "advance", prompt=glass)
+    require(before_edit == pixel_hash(manager.request(baseline["revisions"][1]["preview"], binary=True)),
+            "the pre-edit boundary differs from the baseline")
+    require(edited["revisions"][-1]["tensor_digest"] != bounded[1],
+            "the new conditioning produced the same next boundary as the baseline")
+    receipt["checks"]["prompt_change"] = {"first_changed_step": 2, "tree": edited["id"]}
+
+    # Two independent replays use the same mask and proposal. Check the before artifact again
+    # after publication and compare against the unmodified baseline at the following boundary.
+    delta = {"seed": args.seed + 1, "strength": 0.65, "grain": 3,
+             "mask": {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5, "feather": 0.12}}
+    interventions = []
+    at = max(1, args.steps // 2)
+    for _ in range(2):
+        tree = create(prompt)
+        for _step in range(at):
+            tree = mutate(tree, "advance")
+        source = tree["revisions"][-1]
+        before = preview(tree)
+        proposal = manager.request(f"{root}/{tree['id']}/noise-preview",
+                                   {"expected_revision": tree["head"], "noise": delta})
+        require(all(pixel_hash(base64.b64decode(proposal[k], validate=True))
+                    for k in ("preview_b64", "mask_b64")), "invalid noise proposal")
+        tree = mutate(tree, "advance", noise=delta)
+        require(pixel_hash(manager.request(source["preview"], binary=True)) == before,
+                "applying an intervention changed the before image")
+        interventions.append((preview(tree), tree["revisions"][-1]["tensor_digest"]))
+    require(interventions[0] == interventions[1] and interventions[0][1] != bounded[at],
+            "noise intervention failed to replay or had no effect")
+    receipt["checks"]["intervention"] = {"step": at + 1, "pixel_sha256": interventions[0][0],
+                                         "tensor_digest": interventions[0][1]}
+    return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manager", default="http://127.0.0.1:8000")
+    parser.add_argument("--key-file", type=Path, help="API key file (first line), or set RADIANCE_API_KEY")
+    parser.add_argument("--profile", default="base")
+    parser.add_argument("--size", default="768x768")
+    parser.add_argument("--steps", type=int, choices=range(2, 33), default=4, metavar="2..32")
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+    if not 0 <= args.seed < 2**53 - 1:
+        parser.error("seed must be between 0 and 2^53 - 2")
+    key = args.key_file.read_text().splitlines()[0].strip() if args.key_file else os.getenv("RADIANCE_API_KEY", "")
+    start = time.monotonic()
+    receipt = qualify(Manager(args.manager, key), args)
+    receipt["elapsed_seconds"] = round(time.monotonic() - start, 3)
+    print(json.dumps(receipt, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -238,6 +238,10 @@ the whole tree) and the tests. Then:
 
 [`deploy/manager/README.md`](deploy/manager/README.md) is the runbook.
 
+Open `/v1/experiments` on the manager to step through Krea2 generation, edit the prompt,
+inspect a local noise intervention, and compare saved runs.
+[Interactive Krea2 experiment](KREA2-INTERACTIVE-EXPERIMENT.md)
+
 With ROCm 10.1 the build turns the compiler's VOPD pairing (dual-issue instruction pairs) off: its
 LLVM 24 pairs in an order that follows heap addresses, so two builds of the same source can differ.
 The Docker image builds its compiler with the fix and keeps the pairing, which is 1.4-3.5% faster
