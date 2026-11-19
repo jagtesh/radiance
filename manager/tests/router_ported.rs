@@ -851,6 +851,56 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(restarted_a["settings"]["seed"], 103);
     let head = historical_restart["head"].as_str().unwrap();
 
+    // Rebuilding the engine invalidates existing pins. Explicit recovery replays the
+    // selected branch, keeps its original adapters, and refines under current pins.
+    manager.stop();
+    std::fs::write(setup.dir.join("home/architectures/krea2.so"), b"rebuilt plugin").unwrap();
+    let mut manager = setup.start();
+    let selected = after_schedule["head"].as_str().unwrap();
+    let refine = json!({"expected_revision":selected, "idempotency_key":"stale-refine",
+                       "prompt":"refine the glaze","seed":203,"noise":noise});
+    let stale_refinement = manager.post(&format!("{tree}/continue"), refine);
+    assert_eq!(stale_refinement.status, 409, "{}", stale_refinement.json());
+    assert_eq!(stale_refinement.json()["error"]["type"], "experiment_pins_changed");
+    let before_rebuild = std::fs::read(&tree_manifest).unwrap();
+    let rebuild = json!({"from_tree":id,"from_revision":selected,"rebuild":true,
+                        "idempotency_key":"rebuild-refinement","prompt":"refine the glaze",
+                        "seed":203,"noise":noise});
+    let result = manager.post(&entries, rebuild.clone());
+    assert_eq!(result.status, 200, "{}", result.json());
+    let result = result.json();
+    let rebuilt_id = result["command_tree"].as_str().unwrap();
+    assert_ne!(rebuilt_id, id);
+    assert_eq!(manager.post(&entries, rebuild.clone()).json()["command_tree"], rebuilt_id);
+    let rebuilt = manager.get(&format!("{API}/{rebuilt_id}")).json();
+    assert_eq!(rebuilt["source"], json!({"tree":id,"revision":selected}));
+    assert_eq!(rebuilt["locked"], true);
+    let revisions = rebuilt["revisions"].as_array().unwrap();
+    assert_eq!(revisions.len(), 7);
+    assert_eq!(revisions[5]["tensor_digest"], after_schedule["revisions"].as_array().unwrap().last().unwrap()["tensor_digest"]);
+    assert_eq!(revisions[6]["step"], 6);
+    assert_eq!(revisions[6]["preview_kind"], "refined_image");
+    assert_eq!(revisions[6]["settings"]["prompt"], "refine the glaze");
+    assert_eq!(revisions[6]["settings"]["seed"], 203);
+    assert_eq!(revisions[6]["settings"]["adapters"][0]["weight"], 1.0);
+    assert_eq!(revisions[6]["noise"]["seed"], 80);
+    assert_eq!(std::fs::read(&tree_manifest).unwrap(), before_rebuild);
+
+    let mut mismatched: Value = serde_json::from_slice(&before_rebuild).unwrap();
+    let saved = mismatched["revisions"].as_array_mut().unwrap().iter_mut()
+        .find(|revision| revision["id"] == selected).unwrap();
+    saved["tensor_digest"] = json!("fnv1a64:ffffffffffffffff");
+    std::fs::write(&tree_manifest, serde_json::to_vec(&mismatched).unwrap()).unwrap();
+    let mut mismatch = rebuild;
+    mismatch["idempotency_key"] = json!("rebuild-mismatch");
+    let rejected = manager.post(&entries, mismatch);
+    assert_eq!(rejected.status, 409, "{}", rejected.json());
+    assert!(rejected.json()["error"]["message"].as_str().unwrap().contains("did not reproduce"));
+    assert_eq!(manager.get(&board).json()["trees"], result["trees"]);
+    assert!(std::fs::read_dir(&production).unwrap().all(|entry|
+        !entry.unwrap().file_name().to_string_lossy().starts_with(".rebuild-")));
+    std::fs::write(&tree_manifest, before_rebuild).unwrap();
+
     // Even a new tree cannot claim that an already resident worker loaded a replacement model.
     std::fs::write(setup.dir.join("model.rad"), b"replacement weights").unwrap();
     let stale_load = manager.post(API, json!({"model":"krea2", "stack":"base",

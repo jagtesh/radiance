@@ -26,6 +26,7 @@ use std::{
 };
 use tokio::sync::Mutex;
 
+mod rebuild;
 mod thumbnails;
 mod workspaces;
 
@@ -334,6 +335,8 @@ struct Input {
     noise: Option<Value>,
     from_tree: Option<String>,
     from_revision: Option<String>,
+    #[serde(default)]
+    rebuild: bool,
 }
 
 impl Input {
@@ -900,8 +903,9 @@ async fn create(
     namespace: Option<&str>,
 ) -> Result<Tree, Failure> {
     if input.expected_revision.is_some()
-        || input.noise.is_some()
+        || (!input.rebuild && input.noise.is_some())
         || (input.from_revision.is_some() && input.from_tree.is_none())
+        || (input.rebuild && input.from_revision.is_none())
     {
         return Err(Failure::invalid(
             "invalid fields for creating an experiment tree",
@@ -946,6 +950,19 @@ async fn create(
                 .find(|r| r.id == source.revision)
                 .map(|r| &r.settings)
         });
+    if input.rebuild {
+        return rebuild::run(
+            manager.clone(),
+            peer,
+            &root,
+            id,
+            input,
+            receipt,
+            source_tree.expect("rebuild requires a source tree"),
+            source.expect("rebuild requires a source revision"),
+        )
+        .await;
+    }
     let (mut settings, _) = input.settings(old, false)?;
     settings.assets =
         assets::resolve(&manager, &settings.model, &settings.stack).map_err(Failure::invalid)?;
@@ -1026,7 +1043,7 @@ async fn mutate(
     receipt: Option<Receipt>,
 ) -> Result<Tree, Failure> {
     let receipt = receipt.ok_or_else(|| Failure::invalid("idempotency_key is required"))?;
-    if input.from_tree.is_some() || input.from_revision.is_some() {
+    if input.from_tree.is_some() || input.from_revision.is_some() || input.rebuild {
         return Err(Failure::invalid(
             "source fields are only allowed when creating a new tree",
         ));
@@ -1107,7 +1124,13 @@ async fn mutate(
         settings.assets = assets::resolve(&manager, &settings.model, &settings.stack)
             .map_err(Failure::invalid)?;
     } else {
-        assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
+        assets::verify(&manager, &settings.assets).map_err(|reason| {
+            if advance {
+                Failure(StatusCode::CONFLICT, "experiment_pins_changed", reason)
+            } else {
+                Failure::conflict(reason)
+            }
+        })?;
     }
     let current_step = current.step;
     let total = current.total_steps;
@@ -1174,6 +1197,7 @@ async fn noise_preview(
         || input.steps.is_some()
         || input.from_tree.is_some()
         || input.from_revision.is_some()
+        || input.rebuild
     {
         return Err(Failure::invalid(
             "noise preview accepts an expected revision and noise settings",
@@ -1241,6 +1265,7 @@ async fn reference(
         || input.from_tree.is_some()
         || input.from_revision.is_some()
         || input.noise.is_some()
+        || input.rebuild
     {
         return Err(Failure::invalid(
             "a reference run accepts only an expected revision",

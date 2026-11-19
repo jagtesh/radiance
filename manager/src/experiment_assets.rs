@@ -279,3 +279,32 @@ pub(crate) fn verify(manager: &Manager, pins: &Value) -> Result<(), String> {
     }
     Ok(())
 }
+
+pub(crate) fn resolve_rebuild(
+    manager: &Manager,
+    model: &str,
+    adapters: Value,
+    previous: &Value,
+) -> Result<Value, String> {
+    let current = resolve(manager, model, &json!({"adapters": adapters}))?;
+    if previous["configuration"] != current["configuration"]
+        || previous["adapters"] != current["adapters"]
+    {
+        return Err("the pinned engine options or adapters changed".into());
+    }
+    let cfg = manager.cfg();
+    for key in ["model", "image-aux-config"] {
+        let path = setting_path(&cfg, model, key)?;
+        let identity = file_id(&path)?;
+        if !previous["files"]
+            .as_array()
+            .is_some_and(|files| files.contains(&identity))
+            || !current["files"]
+                .as_array()
+                .is_some_and(|files| files.contains(&identity))
+        {
+            return Err(format!("pinned {key} changed: {}", path.display()));
+        }
+    }
+    Ok(current)
+}
