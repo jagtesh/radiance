@@ -501,6 +501,41 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(manager.get(preview).headers["content-type"], "image/png");
     assert_eq!(manager.post(API, create.clone()).json()["head"], initial["head"]);
 
+    let workspaces = format!("{API}/workspaces");
+    let workspace_request = json!({"idempotency_key":"canvas"});
+    let workspace = manager.post(&workspaces, workspace_request.clone()).json();
+    let board = format!("{workspaces}/{}", workspace["id"].as_str().unwrap());
+    let entries = format!("{board}/trees");
+    assert_eq!(workspace["trees"], json!([]));
+    assert_eq!(request(manager.port, "GET", &board, &[], b"").status, 401);
+    let attach = json!({"idempotency_key":"attach-existing","tree_id":id,"x":10,"y":20});
+    assert_eq!(manager.post(&entries, attach.clone()).json()["command_tree"], id);
+    assert_eq!(manager.post(&entries, attach.clone()).json()["trees"].as_array().unwrap().len(), 1);
+    let mut conflicting_attach = attach.clone();
+    conflicting_attach["x"] = json!(0);
+    assert_eq!(manager.post(&entries, conflicting_attach).status, 409);
+    let placement = format!("{entries}/{id}/placement");
+    let move_tree = json!({"idempotency_key":"move-existing","x":-200.5,"y":25});
+    assert_eq!(manager.post(&placement, move_tree.clone()).json()["trees"][0]["x"], -200.5);
+    assert_eq!(manager.post(&placement, move_tree).json()["trees"][0]["y"], 25.0);
+
+    // Recreate the interval after the tree manifest committed and before the workspace did.
+    let board_manifest = setup.dir.join("experiments").join("workspaces")
+        .join(workspace["id"].as_str().unwrap()).join("workspace.json");
+    let before_attach = std::fs::read(&board_manifest).unwrap();
+    let board_tree = json!({"idempotency_key":"create-inside","from_tree":id,
+                            "from_revision":initial["head"],"stack":"base"});
+    let attached = manager.post(&entries, board_tree.clone()).json();
+    let attached_id = attached["command_tree"].as_str().unwrap();
+    let attached_tree = format!("{API}/{attached_id}");
+    let created_inside = manager.get(&attached_tree).json();
+    assert_eq!(created_inside["source"], json!({"tree":id,"revision":initial["head"]}));
+    assert_eq!(attached["trees"][1]["y"], 425.0);
+    std::fs::write(&board_manifest, before_attach).unwrap();
+    let recovered = manager.post(&entries, board_tree).json();
+    assert_eq!(recovered, attached);
+    assert_eq!(manager.get(&attached_tree).json()["head"], created_inside["head"]);
+
     let editable = manager.post(&format!("{tree}/edit"),
         json!({"expected_revision":initial["head"],"idempotency_key":"base","stack":"base"}));
     assert_eq!(editable.status, 200, "{}", editable.json());
@@ -557,8 +592,10 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
 
     write_weight(2.0);
     manager.stop();
-    let manager = setup.start();
+    let mut manager = setup.start();
     assert_eq!(manager.get(&tree).json()["head"], step["head"]);
+    assert_eq!(manager.post(&workspaces, workspace_request).json()["id"], workspace["id"]);
+    assert_eq!(manager.get(&board).json()["trees"], attached["trees"]);
     assert_eq!(manager.post(API, create).json()["id"], initial["id"]);
     let resumed = manager.post(&advance,
         json!({"expected_revision":step["head"],"idempotency_key":"advance-2",
@@ -620,6 +657,54 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(corrupt.json()["error"]["revision"], head);
     assert_eq!(manager.get(&tree).json()["head"], head);
 
+    let fork = format!("{tree}/fork");
+    let older = &step["revisions"][3];
+    let fork_a_body = json!({"expected_revision":older["id"],"idempotency_key":"fork-a","prompt":"branch a"});
+    let fork_prelock = manager.post(&fork,
+        json!({"expected_revision":editable["head"],"idempotency_key":"old-stack"}));
+    assert_eq!(fork_prelock.status, 409);
+    let fork_a = manager.post(&fork, fork_a_body.clone());
+    assert_eq!(fork_a.status, 200, "{}", fork_a.json());
+    let fork_a = fork_a.json();
+    let a = fork_a["revisions"].as_array().unwrap().last().unwrap();
+    let fork_b = manager.post(&fork,
+        json!({"expected_revision":older["id"],"idempotency_key":"fork-b","prompt":"branch b"}));
+    assert_eq!(fork_b.status, 200, "{}", fork_b.json());
+    let fork_b = fork_b.json();
+    let b = fork_b["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(a["parent"], older["id"]);
+    assert_eq!(b["parent"], older["id"]);
+    let path = older["address"].as_str().unwrap().split_once('@').unwrap().0;
+    assert_eq!(a["address"], format!("{path}/1a@2"));
+    assert_eq!(b["address"], format!("{path}/1b@2"));
+    assert_eq!(fork_b["revisions"][3]["child_count"], 3);
+    let old_noise = manager.post(&format!("{tree}/noise-preview"), json!({
+        "expected_revision":older["id"], "noise":{"seed":79,"strength":0.3,"grain":1}
+    }));
+    assert_eq!(old_noise.status, 200, "{}", old_noise.json());
+    assert_eq!(old_noise.json()["step"], 1);
+    assert_eq!(manager.post(&fork, fork_a_body).json()["command_revision"], a["id"]);
+    let nested = manager.post(&fork, json!({"expected_revision":a["id"],"idempotency_key":"nested"}));
+    assert_eq!(nested.status, 200, "{}", nested.json());
+    assert_eq!(nested.json()["revisions"].as_array().unwrap().last().unwrap()["address"],
+        format!("{path}/1a/2a@3"));
+    let continued = manager.post(&format!("{tree}/continue"),
+        json!({"expected_revision":b["id"],"idempotency_key":"continue-b"}));
+    assert_eq!(continued.status, 200, "{}", continued.json());
+    assert_eq!(continued.json()["revisions"].as_array().unwrap().last().unwrap()["address"],
+        format!("{path}/1b@3"));
+    assert_eq!(manager.post(&format!("{tree}/continue"),
+        json!({"expected_revision":b["id"],"idempotency_key":"continue-b-again"})).status, 409);
+    let historical_restart = manager.post(&format!("{tree}/fork-restart"),
+        json!({"expected_revision":a["id"],"idempotency_key":"restart-a","seed":103}));
+    assert_eq!(historical_restart.status, 200, "{}", historical_restart.json());
+    let historical_restart = historical_restart.json();
+    let restarted_a = historical_restart["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(restarted_a["parent"], a["id"]);
+    assert_eq!(restarted_a["address"], format!("{path}/1a/2b@0"));
+    assert_eq!(restarted_a["settings"]["seed"], 103);
+    let head = historical_restart["head"].as_str().unwrap();
+
     // Even a new tree cannot claim that an already resident worker loaded a replacement model.
     std::fs::write(setup.dir.join("model.rad"), b"replacement weights").unwrap();
     let stale_load = manager.post(API, json!({"model":"krea2", "stack":"base",
@@ -627,4 +712,8 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_ne!(stale_load.status, 200);
     assert!(stale_load.json()["error"]["message"].as_str().unwrap().contains("model.rad"));
     assert_eq!(manager.get(&tree).json()["head"], head);
+    manager.stop();
+    let reopened = setup.start();
+    assert_eq!(reopened.get(&tree).json()["revisions"], historical_restart["revisions"]);
+    assert_eq!(reopened.get(older["artifacts"]["checkpoint"]["url"].as_str().unwrap()).status, 200);
 }
