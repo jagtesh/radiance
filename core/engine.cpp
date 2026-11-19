@@ -14,6 +14,9 @@
 #include "gen/audio_driver.h"
 #include "gen/video_driver.h"
 #include "gen/shape_driver.h"
+#include "gen/upscale_driver.h"
+#include "gen/esrgan_adapter.h"
+#include "../arch/esrgan/esrgan.h"
 #include "kld.h"
 #include "mm/processor.h"
 #include "mm/media.h"
@@ -282,6 +285,10 @@ Engine::Readback::~Readback() {
 }
 
 Engine::~Engine() {
+    /* The upscaler's adapter worker may wait on a tile pass the stopped loop will never run:
+     * end those first, so its destructor can join. */
+    if (ups_gen_) ups_gen_->shutdown("the engine is stopping", RAD_E_STATE);
+    ups_adapter_.reset();
     /* The control vector's per-rank direction copies. Uploaded at declare, outside any arena, so
      * nothing else frees them; each rank's copy is freed with that rank's device bound, since the
      * allocator is per device. */
@@ -1941,19 +1948,21 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
     const bool audio_gen = ranks_[0]->program.is_audio_generator();
     const bool video_gen = ranks_[0]->program.is_video_generator();
     const bool shape_gen = ranks_[0]->program.is_shape_generator();
+    const bool upscale_gen = ranks_[0]->program.is_upscale_generator();
     const bool generator = ranks_[0]->program.is_pass_driven();
     if (ranks_[0]->program.logits_buf == RAD_NULL_HANDLE && !embedding_ && !generator) {
         RAD_ERR("the '%s' plugin declared no logits buffer (rad_declare_logits), no pooled output "
                 "(rad_declare_pooled) and no generator (rad_declare_generator, "
                 "rad_declare_audio_generator, rad_declare_video_generator, "
-                "rad_declare_shape_generator), so a step produces "
+                "rad_declare_shape_generator, rad_declare_upscale_generator), so a step produces "
                 "nothing anyone can read. An encoder-only plugin cannot serve.",
                 plugins_.arch_plugin.c_str());
         return RAD_E_UNSUPPORTED;
     }
     if (generator) {
         const char* const what = audio_gen ? "audio" : video_gen ? "video"
-                               : shape_gen ? "shapes" : "images";
+                               : shape_gen ? "shapes" : upscale_gen ? "upscaled pictures"
+                               : "images";
         if (cfg_.kld() || cfg_.n_spec > 0) {
             RAD_ERR("the '%s' plugin makes %s: --kld and speculative decoding have no tokens to "
                     "work on", plugins_.arch_plugin.c_str(), what);
@@ -1963,6 +1972,7 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
             if (ranks_[i]->program.is_audio_generator() != audio_gen ||
                 ranks_[i]->program.is_video_generator() != video_gen ||
                 ranks_[i]->program.is_shape_generator() != shape_gen ||
+                ranks_[i]->program.is_upscale_generator() != upscale_gen ||
                 !ranks_[i]->program.is_pass_driven()) {
                 RAD_ERR("rank %zu declared a different generator from rank 0's", i);
                 return RAD_E_STATE;
@@ -1975,6 +1985,8 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
             ? "a video generator: a prompt is read by its own request's steps and keeps no KV"
             : shape_gen
             ? "a shape generator: a picture is read by its own request's steps and keeps no KV"
+            : upscale_gen
+            ? "an upscaler: a picture is read by its own request's tiles and keeps no KV"
             : "an image generator: a conditioning is read by its own request's images and by "
               "nothing after them";
         decide("--no-prefix-cache", "prefix caching off", prefix_off_why_);
@@ -2145,7 +2157,41 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
         rio.push_back({ rk->device, rk->ctx.stream(), &rk->program, rk->pools.kv().base(),
                         rank_stream_views_[r].data() });
     }
-    if (shape_gen) {
+    if (upscale_gen) {
+        /* No staging of its own: a tile goes into the plugin's `in` and comes back from its
+         * `out` (IPassDriver::uploads, readbacks). The tiling, feathering and alpha are the CPU
+         * path's (arch/esrgan), which fixes the scale and overlap the plugin may declare. */
+        auto d = std::make_unique<gen::UpscaleDriver>();
+        RAD_TRY(d->init(ranks_[0]->program, ranks_.size()));
+        const RadUpscaleGenDecl& ud = d->decl();
+        if (ud.scale != gen::esrgan::kScale || ud.overlap != gen::esrgan::kOverlap ||
+            ud.tile > gen::esrgan::kTile || ud.tile <= gen::esrgan::kOverlap ||
+            ud.max_pixels > gen::esrgan::kMaxPixels) {
+            RAD_ERR("upscaler '%s': scale %lld, tile %lld, overlap %lld and %lld pixels; the tiler "
+                    "serves scale %d, overlap %d, tiles of %d..%d and at most %lld pixels",
+                    d->name().c_str(), (long long)ud.scale, (long long)ud.tile,
+                    (long long)ud.overlap, (long long)ud.max_pixels, gen::esrgan::kScale,
+                    gen::esrgan::kOverlap, gen::esrgan::kOverlap + 1, gen::esrgan::kTile,
+                    (long long)gen::esrgan::kMaxPixels);
+            return RAD_E_UNSUPPORTED;
+        }
+        gen::UpscaleDriver* drv = d.get();
+        const int tile = (int)ud.tile;
+        ups_adapter_ = std::make_unique<gen::esrgan::Adapter>(
+            [drv, tile](const mm::FrameRGBA& input, const std::atomic<bool>& cancel,
+                        mm::FrameRGBA* output, std::string* why) {
+                const gen::esrgan::TileEvaluator eval =
+                    [drv](std::span<const float> rgb, int w, int h, const std::atomic<bool>& c,
+                          std::vector<float>* out, std::string* e) {
+                        return drv->run_tile(rgb, w, h, c, out, e);
+                    };
+                return gen::esrgan::upscale(input, tile, eval, cancel, output, why);
+            },
+            (size_t)std::max<int64_t>(1, cfg_.max_seqs));
+        ups_gen_ = drv;
+        gen_ = std::move(d);
+        RAD_TRY(rad_dev_set(ranks_[0]->device));
+    } else if (shape_gen) {
         /* As for the image generator below. */
         std::vector<gen::ShapeDriver::RankIO> gio;
         for (auto& rk : ranks_) gio.push_back({ rk->device, rk->ctx.stream() });
@@ -2826,7 +2872,7 @@ int Engine::run_server() {
 
     server::ServerOptions o{};
     o.embedding_model = embedding_;
-    o.image_model = img_gen_ != nullptr;
+    o.image_model = img_gen_ != nullptr || ups_gen_ != nullptr;
     o.audio_model = aud_gen_ != nullptr;
     o.video_model = vid_gen_ != nullptr;
     o.shape_model = shp_gen_ != nullptr;
@@ -3556,6 +3602,17 @@ int Engine::run_server() {
                  in.name.c_str(), (long long)in.canvas, (long long)in.canvas,
                  (long long)in.default_resolution, (long long)in.min_resolution,
                  (long long)in.max_resolution, (long long)in.default_steps, in.default_guidance);
+    }
+    if (ups_gen_) {
+        d.upscale = ups_adapter_.get();
+        if (cfg_.served_model_name.empty() && !ups_gen_->name().empty()) {
+            o.model_id = ups_gen_->name();
+            decide("--served-model-name", o.model_id, "an upscaler: its own name");
+        }
+        const RadUpscaleGenDecl& ud = ups_gen_->decl();
+        RAD_INFO("upscale: '%s', %lldx on the card in tiles of %lld pixels overlapping by %lld, "
+                 "pictures of up to %lld pixels", ups_gen_->name().c_str(), (long long)ud.scale,
+                 (long long)ud.tile, (long long)ud.overlap, (long long)ud.max_pixels);
     }
     struct VideoBridge final : server::IVideoGen {
         gen::VideoDriver*    drv = nullptr;

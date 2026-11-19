@@ -20,6 +20,7 @@
 #include "gen/audio_driver.h"
 #include "gen/video_driver.h"
 #include "gen/shape_driver.h"
+#include "gen/upscale_driver.h"
 #include "util/simd.h"
 
 #include "build/startup.h"
@@ -1979,7 +1980,7 @@ int Engine::plan() {
              * base weights only and every group keeps its load-time source. */
             const bool image_ok = pg.is_generator() && cfg_.mem_gen_weights_park == "on";
             if ((pg.is_generator() && !image_ok) || pg.is_audio_generator() || pg.is_video_generator() ||
-                pg.is_shape_generator() || pg.pooled_buf != RAD_NULL_HANDLE || (!pg.lora_pools.empty() && !image_ok))
+                pg.is_shape_generator() || pg.is_upscale_generator() || pg.pooled_buf != RAD_NULL_HANDLE || (!pg.lora_pools.empty() && !image_ok))
                 elastic_weights_ = false;
         }
         for (auto& r : ranks_) {
@@ -2109,6 +2110,7 @@ int Engine::plan() {
                       : r->program.is_audio_generator() ? gen::AudioDriver::device_bytes(r->program)
                       : r->program.is_video_generator() ? gen::VideoDriver::device_bytes(r->program)
                       : r->program.is_shape_generator() ? gen::ShapeDriver::device_bytes(r->program)
+                      : r->program.is_upscale_generator() ? gen::UpscaleDriver::device_bytes(r->program)
                                                         : BatchBuilder::device_bytes(r->program, cfg_, kg);
             if (f.staging < 0) return RAD_E_INVAL;
             late_step_bytes_ = std::max(late_step_bytes_, f.staging);
@@ -4162,7 +4164,8 @@ int Engine::configure_kv() {
         /* Text engines only: a generator's pool is request-scoped conditioning its driver may
          * address whole (Stage 6 decides what it becomes). */
         const bool generator = r->program.is_generator() || r->program.is_audio_generator() ||
-                               r->program.is_video_generator() || r->program.is_shape_generator();
+                               r->program.is_video_generator() || r->program.is_shape_generator() ||
+                               r->program.is_upscale_generator();
         if (mem_agent_ && mem_agent_->arbitrated())
             r->kv.set_carve_commit_hook([this](int64_t bytes) { return mem_carve_claim(bytes); });
         r->kv.set_elastic_chunks(ranks_.size() == 1 && !generator,

@@ -373,6 +373,10 @@ typedef struct RadBatch {
      * not speculate. */
     const int32_t* spec_path;
     int32_t        spec_path_w;
+    /* ---- appended in ABI 39 (the upscaler) */
+    /* An upscaler's pass (rad_declare_upscale_generator; `gen` RAD_GEN_PASS_UPSCALE): the tile.
+     * Null on every other step. */
+    const struct RadUpscaleGenBatch* ugen_b;
 } RadBatch;
 
 /* What a generator pass carries beside the step batch's own fields, which keep their meanings:
@@ -801,6 +805,12 @@ typedef struct RadShapeGenBatch {
     const float*    query;
     const int32_t*  query_cu;
 } RadShapeGenBatch;
+
+/* An upscaler's pass (rad_declare_upscale_generator): the tile's size in pixels, at most the
+ * declared `tile` each way. Host memory, like the struct; the pixels are in the declared `in`. */
+typedef struct RadUpscaleGenBatch {
+    int32_t width, height;
+} RadUpscaleGenBatch;
 
 /* RadVideoGenBatch::enc_kind: the media an encode pass carries, numbered from 1 within a kind. A
  * keyframe is 1 for the first frame and 2 for the last. */
