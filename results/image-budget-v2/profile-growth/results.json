@@ -522,7 +522,7 @@
         "workload_max_pixels": 262144,
         "lora_profile": "default",
         "enabled_loras": [
-          "PornKrea2_epoch_10.safetensors",
+          "OpenKrea2_epoch_10.safetensors",
           "krea2_identity_edit_v1_2.safetensors",
           "realism_engine_krea2_v3.1.safetensors"
         ],
@@ -530,7 +530,7 @@
         "lora_allowance_mib": 3963.38330078125,
         "lora_estimates": [
           {
-            "filename": "PornKrea2_epoch_10.safetensors",
+            "filename": "OpenKrea2_epoch_10.safetensors",
             "bytes": 228524032,
             "method": "tensor-shapes",
             "stored_dtypes": [

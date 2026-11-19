@@ -1,7 +1,7 @@
 {
   "adapters": [
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "modules": 256,
       "skipped": 0,
       "unplaced": []

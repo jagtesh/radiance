@@ -10,7 +10,7 @@ the engine takes it.
 
   lora-profile.py list
   lora-profile.py set skye RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye=0.9 realism_engine_krea2_v3.1=1.0
-  lora-profile.py set skye PornKrea2_epoch_10=0          # 0 removes it from the stack
+  lora-profile.py set skye OpenKrea2_epoch_10=0          # 0 removes it from the stack
   lora-profile.py build [PROFILE ...]                    # load and render each profile once, all by default
   lora-profile.py set ... --no-build                     # edit only
   lora-profile.py --config PATH --manager URL ...        # another settings file or manager

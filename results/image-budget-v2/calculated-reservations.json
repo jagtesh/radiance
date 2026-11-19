@@ -8,7 +8,7 @@
     "workload_max_pixels": 262144,
     "lora_profile": "default",
     "enabled_loras": [
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "krea2_identity_edit_v1_2.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
@@ -16,7 +16,7 @@
     "lora_allowance_mib": 3963.38330078125,
     "lora_estimates": [
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -57,7 +57,7 @@
     "workload_max_pixels": 589824,
     "lora_profile": "default",
     "enabled_loras": [
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "krea2_identity_edit_v1_2.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
@@ -65,7 +65,7 @@
     "lora_allowance_mib": 3963.38330078125,
     "lora_estimates": [
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -106,7 +106,7 @@
     "workload_max_pixels": 1048576,
     "lora_profile": "default",
     "enabled_loras": [
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "krea2_identity_edit_v1_2.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
@@ -114,7 +114,7 @@
     "lora_allowance_mib": 3963.38330078125,
     "lora_estimates": [
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -156,7 +156,7 @@
     "lora_profile": "skye",
     "enabled_loras": [
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 1925.82080078125,
@@ -172,7 +172,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -205,7 +205,7 @@
     "lora_profile": "skye",
     "enabled_loras": [
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 1925.82080078125,
@@ -221,7 +221,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -254,7 +254,7 @@
     "lora_profile": "skye",
     "enabled_loras": [
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 1925.82080078125,
@@ -270,7 +270,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -354,7 +354,7 @@
     "lora_profile": "anygles",
     "enabled_loras": [
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 1925.82080078125,
@@ -370,7 +370,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -403,7 +403,7 @@
     "lora_profile": "anygles",
     "enabled_loras": [
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 1925.82080078125,
@@ -419,7 +419,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -452,7 +452,7 @@
     "lora_profile": "anygles",
     "enabled_loras": [
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 1925.82080078125,
@@ -468,7 +468,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -587,7 +587,7 @@
     "workload_max_pixels": 262144,
     "lora_profile": "default",
     "enabled_loras": [
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "krea2_identity_edit_v1_2.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
@@ -595,7 +595,7 @@
     "lora_allowance_mib": 3963.38330078125,
     "lora_estimates": [
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -636,7 +636,7 @@
     "workload_max_pixels": 1055040,
     "lora_profile": "default",
     "enabled_loras": [
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "krea2_identity_edit_v1_2.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
@@ -644,7 +644,7 @@
     "lora_allowance_mib": 3963.38330078125,
     "lora_estimates": [
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -687,7 +687,7 @@
     "enabled_loras": [
       "krea2_identity_edit_v1_2.safetensors",
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 3669.32080078125,
@@ -712,7 +712,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -746,7 +746,7 @@
     "enabled_loras": [
       "krea2_identity_edit_v1_2.safetensors",
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 3669.32080078125,
@@ -771,7 +771,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -863,7 +863,7 @@
     "enabled_loras": [
       "krea2_identity_edit_v1_2.safetensors",
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 3669.32080078125,
@@ -888,7 +888,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [
@@ -922,7 +922,7 @@
     "enabled_loras": [
       "krea2_identity_edit_v1_2.safetensors",
       "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-      "PornKrea2_epoch_10.safetensors",
+      "OpenKrea2_epoch_10.safetensors",
       "realism_engine_krea2_v3.1.safetensors"
     ],
     "lora_tensors_mib": 3669.32080078125,
@@ -947,7 +947,7 @@
         "loaded_precision": "stored"
       },
       {
-        "filename": "PornKrea2_epoch_10.safetensors",
+        "filename": "OpenKrea2_epoch_10.safetensors",
         "bytes": 228524032,
         "method": "tensor-shapes",
         "stored_dtypes": [

@@ -179,10 +179,10 @@ I        why: a host thread that faults on a swapped page stalls the step it is 
 I        fix: free memory, or turn swap off on a machine that only serves
 I serving on http://127.0.0.1:18977  (/v1/images/generations and /v1/images/edits; completions and chat are 501)
 I server: listening on http://127.0.0.1:18977 (20 threads, up to 68)
-I lora: 'PornKrea2_epoch_10' opened from --lora-dir -- LoRA, 256 modules
+I lora: 'OpenKrea2_epoch_10' opened from --lora-dir -- LoRA, 256 modules
 I lora: 'krea2_identity_edit_v1_2' opened from --lora-dir -- LoRA, 256 modules
 I lora: 'realism_engine_krea2_v3.1' opened from --lora-dir -- LoKr, 256 modules
-I lora: slot 0 <- PornKrea2_epoch_10*1.3+krea2_identity_edit_v1_2*1+realism_engine_krea2_v3.1*0.8: 256 lowrank modules (256 exact), 256 exact full-LoKr modules in 77967 ms
-I images: edit 840x1256 n=1 steps=0 seed=1234 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v1_2:1,realism_engine_krea2_v3.1:0.8
+I lora: slot 0 <- OpenKrea2_epoch_10*1.3+krea2_identity_edit_v1_2*1+realism_engine_krea2_v3.1*0.8: 256 lowrank modules (256 exact), 256 exact full-LoKr modules in 77967 ms
+I images: edit 840x1256 n=1 steps=0 seed=1234 loras=OpenKrea2_epoch_10:1.3,krea2_identity_edit_v1_2:1,realism_engine_krea2_v3.1:0.8
 I image timing: size=840x1256 steps=0 seed=1234 prepare_and_queue_ms=1942.086 denoise_ms=70487.402 decode_and_finish_ms=1575.217 driver_total_ms=74004.705
 I stopping: draining in-flight requests
