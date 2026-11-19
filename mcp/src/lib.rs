@@ -1017,7 +1017,7 @@ mod tests {
                         .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
                         .unwrap();
                     let chunk = vec![0u8; 1024 * 1024];
-                    for _ in 0..33 {
+                    for _ in 0..=IMAGE_LIMIT / chunk.len() {
                         if socket.write_all(&chunk).is_err() {
                             break;
                         }
