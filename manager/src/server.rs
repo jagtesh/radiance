@@ -169,7 +169,9 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
         return r;
     }
     if routing::canonical_path(&path).is_some_and(|p| crate::experiments::matches(&p)) {
-        return crate::experiments::handle(m, req, &path, peer).await;
+        let mut response = crate::experiments::handle(m, req, &path, peer).await;
+        response.headers_mut().insert("cache-control", HeaderValue::from_static("private, no-store"));
+        return response;
     }
     // Decided on the canonical path (decoded, slashes joined, dot segments resolved): what a
     // worker could read the path as, not how it was spelled.
