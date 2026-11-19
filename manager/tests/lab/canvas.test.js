@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {chromium} from "playwright-core";
 
-import {displayCards, isForkPoint, layoutNodes} from "../../assets/experiments/canvas-layout.js";
+import {displayCards, isForkPoint, layoutNodes, subtreeRows} from "../../assets/experiments/canvas-layout.js";
 
 function chain(count, treeId = "first") {
   return Array.from({length: count}, (_, step) => ({
@@ -13,7 +13,7 @@ function chain(count, treeId = "first") {
   }));
 }
 
-test("fork append preserves positions and collapsed rows map hidden fork sources to one stack", () => {
+test("fork append preserves positions and a collapsed root hides all descendant rows", () => {
   const initial = chain(500);
   const before = layoutNodes(initial, "workspace");
   const branches = [
@@ -44,17 +44,23 @@ test("fork append preserves positions and collapsed rows map hidden fork sources
   for (const id of ["first7", "first20", "first450", "first499"]) {
     assert.equal(collapsed.forNode.get(id), stack);
   }
-  // The fork origins can be hidden while their descendant rows remain separate.
-  for (const id of ["fork", "nested", "restart", "second1"]) {
+  for (const id of ["fork", "fork-next", "nested"]) assert.equal(collapsed.forNode.has(id), false);
+  for (const id of ["restart", "second1"]) {
     assert.equal(collapsed.forNode.get(id).count, 1);
     assert.notEqual(collapsed.forNode.get(id), stack);
   }
+  const forkCollapsed = displayCards(after.byId, new Set(["fork"]));
+  assert.equal(forkCollapsed.forNode.get("fork").item.node.id, "fork-next");
+  assert.equal(forkCollapsed.forNode.has("nested"), false);
+  assert.equal(forkCollapsed.forNode.get("first8").collapsed, false);
+  assert.deepEqual([...subtreeRows(after.byId, ["fork"])], ["fork", "nested"]);
+  assert.deepEqual([...subtreeRows(after.byId, ["first0"])], ["first0", "fork", "nested"]);
   const expanded = displayCards(after.byId, new Set());
   assert.equal(expanded.cards.length, after.byId.size);
   assert.equal(expanded.forNode.get("first20").count, 1);
 });
 
-test("a fork from the tip remains visible before an ordinary continuation is added", () => {
+test("a fork from the tip hides under its collapsed parent before a continuation is added", () => {
   const nodes = chain(12);
   const layout = layoutNodes([...nodes, {
     id: "fork-at-tip", parentId: "first11", step: 12, treeId: "first", address: "R/11a@12", action: "fork",
@@ -65,7 +71,7 @@ test("a fork from the tip remains visible before an ordinary continuation is add
   const collapsed = displayCards(layout.byId, new Set(["first0"]));
   assert.equal(collapsed.forNode.get("first11").item.node.id, "first11");
   assert.equal(collapsed.forNode.get("first11").count, 12);
-  assert.notEqual(collapsed.forNode.get("first11"), collapsed.forNode.get("fork-at-tip"));
+  assert.equal(collapsed.forNode.has("fork-at-tip"), false);
 });
 
 test("collapsed rows keep the last completed step while a command is pending or failed", () => {
@@ -151,6 +157,7 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
       {id: "fork", parentId: "first7", step: 8, address: "R/7b@8", action: "fork", treeId: "first"},
       {id: "fork9", parentId: "fork", step: 9, address: "R/7b@9", treeId: "first"},
       {id: "fork10", parentId: "fork9", step: 10, address: "R/7b@10", treeId: "first"},
+      {id: "nested", parentId: "fork9", step: 10, address: "R/7b/9b@10", action: "fork", treeId: "first"},
     ];
     const nodes = [...chain(500), ...branch, ...chain(5, "second")];
     await page.evaluate(mountFixture, nodes);
@@ -165,6 +172,10 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     const secondaryToggle = page.locator('.branch-row-toggle[data-row-id="second0"]');
     const forkToggle = page.locator('.branch-row-toggle[data-row-id="fork"]');
     const afterPaint = () => page.evaluate(() => new Promise(requestAnimationFrame));
+    async function reveal(id) {
+      await page.evaluate(id => window.canvasFixture.canvas.reveal(id), id);
+      await afterPaint();
+    }
     async function zoomToDetails() {
       for (let i = 0; i < 35 && Number.parseFloat(await zoom.textContent()) < 60; i++) {
         await page.getByRole("button", {name: "Zoom in"}).click();
@@ -282,7 +293,8 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     const secondaryStack = stacks.filter({has: page.locator(".branch-address", {hasText: /^R@4$/})});
     await primaryStack.waitFor({state: "attached"});
     assert.equal(await primaryToggle.getAttribute("aria-expanded"), "false");
-    assert.equal(await forkToggle.getAttribute("aria-expanded"), "true");
+    assert.equal(await forkToggle.count(), 0);
+    assert.equal(await cards.filter({hasText: /^R\/7b/}).count(), 0);
     assert.equal(await secondaryToggle.getAttribute("aria-expanded"), "true");
     assert.equal(await stacks.count(), 1);
     assert.match(await primaryStack.textContent(), /500 steps/);
@@ -292,13 +304,21 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
       (await fetch(image.src)).text());
     assert.match(thumbnail, /data-revision="first499"/);
 
-    // Collapsing a different root or a fork does not require focusing it.
+    // The fork can be collapsed independently after expanding its parent.
     await secondaryToggle.click();
+    await primaryToggle.click();
+    await reveal("fork");
     await forkToggle.click();
-    await fitAll.click();
-    await secondaryStack.waitFor({state: "attached"});
     await forkStack.waitFor({state: "attached"});
-    assert.equal(await stacks.count(), 3);
+    const nestedToggle = page.locator('.branch-row-toggle[data-row-id="nested"]');
+    assert.equal(await nestedToggle.count(), 0);
+    await reveal("first0");
+    await primaryToggle.click();
+    await fitAll.click();
+    await primaryStack.waitFor({state: "attached"});
+    await secondaryStack.waitFor({state: "attached"});
+    assert.equal(await forkStack.count(), 0);
+    assert.equal(await stacks.count(), 2);
     assert.equal(await page.evaluate(() => window.canvasFixture.settings.focusedId), "first0");
 
     await page.reload();
@@ -306,7 +326,7 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     await fitAll.click();
     await primaryStack.waitFor({state: "attached"});
     await secondaryStack.waitFor({state: "attached"});
-    await forkStack.waitFor({state: "attached"});
+    assert.equal(await forkStack.count(), 0);
 
     await page.evaluate(() => {
       const {canvas, settings} = window.canvasFixture;
@@ -324,15 +344,17 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     await fitAll.click();
     await primaryStack.waitFor({state: "attached"});
     await secondaryStack.waitFor({state: "attached"});
-    await forkStack.waitFor({state: "attached"});
+    assert.equal(await forkStack.count(), 0);
 
-    // The whole stack acts as an expand control with mouse and keyboard.
-    await secondaryStack.locator(".branch-thumbnail").click();
-    await secondaryStack.waitFor({state: "detached"});
-    await forkStack.press("Enter");
-    await forkStack.waitFor({state: "detached"});
+    // Expanding the parent also expands the previously collapsed fork.
     await primaryStack.press("Space");
     await primaryStack.waitFor({state: "detached"});
+    await reveal("nested");
+    await nestedToggle.waitFor({state: "attached"});
+    assert.equal(await forkStack.count(), 0);
+    await reveal("second0");
+    await secondaryStack.locator(".branch-thumbnail").click();
+    await secondaryStack.waitFor({state: "detached"});
     assert.equal(await page.evaluate(() => window.canvasFixture.settings.focusedId), "first0");
     assert.deepEqual(await page.evaluate(() => window.interactions), []);
 
@@ -340,10 +362,12 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     await fitAll.click();
     await primaryStack.waitFor({state: "attached"});
     await secondaryStack.waitFor({state: "attached"});
-    await forkStack.waitFor({state: "attached"});
-    assert.equal(await stacks.count(), 3);
+    assert.equal(await forkStack.count(), 0);
+    assert.equal(await stacks.count(), 2);
     await primaryToggle.click();
     await primaryStack.waitFor({state: "detached"});
+    assert.equal(await forkStack.count(), 0);
+    assert.equal(await secondaryToggle.getAttribute("aria-expanded"), "false");
     await page.getByRole("button", {name: "Expand all", exact: true}).click();
     await fitAll.click();
     await fitTree.click();
