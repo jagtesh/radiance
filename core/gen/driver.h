@@ -63,7 +63,8 @@ public:
     /* Queue a request. Refused at once, with `why`, when it can never run: a size past the
      * largest image, more pictures than the model takes, a conditioning longer than a pass. */
     int  submit(std::unique_ptr<Request> r, std::string* why);
-    std::vector<float> experiment_schedule(int mode, int32_t width, int32_t height, int32_t steps) const;
+    bool supports_experiment(int mode) const;
+    int prepare_experiment(Request&, std::string* why) const;
     /* The model's limits, for the server to check before the expensive part of preparing a
      * request. */
     const RadGeneratorDecl&    decl() const { return decl_; }
@@ -124,6 +125,7 @@ private:
         std::vector<int32_t> lanes;
         std::vector<std::pair<int32_t, int32_t>> ref_hw;
         int32_t  images_done = 0;
+        uint64_t lane_start_ns = 0;
         bool     admitted = false;
         bool     failed = false;
         qwen::ConditioningRows external[2];
@@ -210,6 +212,8 @@ private:
     int64_t job_rows_locked(const Job& j) const;
     int64_t rows_cap_ = INT64_MAX;   /* under mu_ */
 
+    std::vector<float> experiment_schedule(int mode, int32_t width, int32_t height, int32_t steps) const;
+    const RadBatch* build_initial(Job& j, int step);
     const RadBatch* build_cond(Job& j, int branch, int step);
     const RadBatch* build_denoise(const std::vector<int32_t>& lanes, int step);
     const RadBatch* build_decode(int32_t lane, bool preview, int step);

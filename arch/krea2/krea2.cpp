@@ -1526,6 +1526,13 @@ static void step_cond(RadCtx* c, const RadBatch* batch, const Model& m) {
 
 /* One denoising step: the entries' modulation, the joint rows, the blocks, and the image rows'
  * output through the sampler. */
+static void initialize_latent(RadCtx* c, const RadBatch* batch, const Model& m) {
+    const auto& g = *batch->gen_b;
+    const int64_t s = batch->n_seq, lane_rows = int64_t(kMaxLanes) * kMaxImageTokens;
+    RAD_ISSUE_N(c, m.op_randn, g.n_img, praw(g.flags, RAD_I32, s), praw(g.seed, RAD_U32, 2 * s),
+                praw(g.lane, RAD_I32, s), praw(g.img_cu, RAD_I32, s + 1), brows(m.b_state, lane_rows));
+}
+
 static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int mode) {
     const RadGenBatch* G = batch->gen_b;
     const Geom& g = m.gd;
@@ -1556,9 +1563,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
     RAD_ISSUE_N(c, m.op_ftab, S, brows(m.b_temb, S), RAD_W(m.w_ftab), brows(m.b_fmod, S));
 
     /* ---- the rows: the images' latents (noise on a first step), img_in, joined with the text */
-    if (!edit && !enhance)
-        RAD_ISSUE_N(c, m.op_randn, NI, praw(G->flags, RAD_I32, S), praw(G->seed, RAD_U32, 2 * S),
-                    lanes, icu, brows(m.b_state, LR));
+    if (!edit && !enhance) initialize_latent(c, batch, m);
     RAD_ISSUE_N(c, m.op_lgather, NI, brows(m.b_state, LR), lanes, icu, brows(m.b_lat, NI));
     RAD_ISSUE_N(c, m.op_imgin, NI, brows(m.b_lat, NI), RAD_W(m.w_imgin), RAD_W(m.b_imgin), RAD_NONE,
               brows(m.b_himg, NI));
@@ -1701,6 +1706,10 @@ static void step(RadCtx* c, const RadBatch* batch) {
     switch (batch->gen) {
     case RAD_GEN_PASS_COND:    step_cond(c, batch, m); return;
     case RAD_GEN_PASS_DENOISE: step_denoise(c, batch, m, mode); return;
+    case RAD_GEN_PASS_INITIALIZE:
+        if (mode != kModeEdit && mode != kModeEnhance) initialize_latent(c, batch, m);
+        else rad_step_fail(c, "krea2: this mode cannot initialize a seed-only latent");
+        return;
     case RAD_GEN_PASS_DECODE:  step_decode(c, batch, m, mode); return;
     default: rad_step_fail(c, "krea2: a generator pass of a kind this plugin does not know");
     }

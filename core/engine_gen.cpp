@@ -19,6 +19,7 @@ static const char* pass_name(int gen) {
     switch (gen) {
     case RAD_GEN_PASS_COND:    return "cond";
     case RAD_GEN_PASS_DENOISE: return "denoise";
+    case RAD_GEN_PASS_INITIALIZE: return "initialize";
     case RAD_GEN_PASS_DECODE:  return "decode";
     case RAD_GEN_PASS_PROMPT:  return "prompt";
     case RAD_GEN_PASS_FRAME:   return "frame";

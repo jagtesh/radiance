@@ -738,7 +738,8 @@ class IImageGen {
 public:
     virtual ~IImageGen() = default;
     virtual const ImageGenInfo& info() const = 0;
-    virtual std::vector<float> experiment_schedule(int, int32_t, int32_t, int32_t) const { return {}; }
+    virtual bool supports_experiment(int) const { return false; }
+    virtual int prepare_experiment(gen::Request&, std::string*) const { return RAD_E_UNSUPPORTED; }
     /* Every mode's info, the first info()'s (one entry, or none, for a single pipeline). */
     virtual const std::vector<ImageGenInfo>& modes() const {
         static const std::vector<ImageGenInfo> none;
