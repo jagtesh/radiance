@@ -224,14 +224,22 @@ void composite_white(const FrameRGBA& src, Frame* out) {
  * shrinking. */
 namespace {
 struct AaTaps { std::vector<int32_t> lo, n; std::vector<float> w; int32_t width = 0; };
-inline float aa_cubic(float x) {
+/* ATen's polynomial, each multiply and add rounded (this file is built -ffp-contract=off), or with
+ * --resize-fma every multiply-add fused like the taps' sums (simd::resize_fma). */
+inline float aa_cubic(float x, bool fused) {
     const float a = -0.5f;
     x = std::fabs(x);
+    if (fused) {
+        if (x < 1.0f) return std::fma(std::fma(a + 2.0f, x, -(a + 3.0f)) * x, x, 1.0f);
+        if (x < 2.0f) return std::fma(std::fma(std::fma(a, x, -5.0f * a), x, 8.0f * a), x, -4.0f * a);
+        return 0.0f;
+    }
     if (x < 1.0f) return ((a + 2.0f) * x - (a + 3.0f)) * x * x + 1.0f;
     if (x < 2.0f) return ((a * x - 5.0f * a) * x + 8.0f * a) * x - 4.0f * a;
     return 0.0f;
 }
 AaTaps aa_taps_f32(int32_t in, int32_t out) {
+    const bool fused = simd::resize_fma();
     AaTaps t;
     const float scale = (float)in / (float)out;
     const float support = scale >= 1.0f ? 2.0f * scale : 2.0f;
@@ -247,7 +255,7 @@ AaTaps aa_taps_f32(int32_t in, int32_t out) {
         float* w = &t.w[(size_t)i * t.width];
         float total = 0.0f;
         for (int32_t j = 0; j < n && j < t.width; ++j) {
-            w[j] = aa_cubic(((float)(j + lo) - center + 0.5f) * inv);
+            w[j] = aa_cubic(((float)(j + lo) - center + 0.5f) * inv, fused);
             total += w[j];
         }
         for (int32_t j = 0; j < n && j < t.width; ++j) w[j] = total != 0.0f ? w[j] / total : 0.0f;

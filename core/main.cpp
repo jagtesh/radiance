@@ -20,6 +20,42 @@
 #include <string>
 #include <unistd.h>
 
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+/* The build targets the CPU it was built on (CMakeLists.txt, RAD_HOST_ARCH): on another CPU any
+ * function may already hold an instruction it lacks. This one is compiled for the baseline and runs
+ * before every other constructor, so the refusal is a message, not SIGILL. */
+__attribute__((constructor(101), target("arch=x86-64"))) static void rad_require_build_cpu() {
+    __builtin_cpu_init();
+    const char* missing = nullptr;
+#ifdef __AVX2__
+    if (!__builtin_cpu_supports("avx2")) missing = "AVX2";
+#endif
+#ifdef __FMA__
+    if (!__builtin_cpu_supports("fma")) missing = "FMA";
+#endif
+#ifdef __F16C__
+    if (!__builtin_cpu_supports("f16c")) missing = "F16C";
+#endif
+#ifdef __BMI2__
+    if (!__builtin_cpu_supports("bmi2")) missing = "BMI2";
+#endif
+#ifdef __AVXVNNI__
+    if (!__builtin_cpu_supports("avxvnni")) missing = "AVX-VNNI";
+#endif
+#ifdef __AVX512F__
+    if (!__builtin_cpu_supports("avx512f")) missing = "AVX-512F";
+#endif
+    if (missing) {
+        static const char a[] = "radiance: this build targets the CPU it was built on, and this CPU lacks ";
+        static const char b[] = "; rebuild here (or configure with -DRAD_HOST_ARCH=x86-64-v3 or empty)\n";
+        (void)!write(2, a, sizeof a - 1);
+        (void)!write(2, missing, std::strlen(missing));
+        (void)!write(2, b, sizeof b - 1);
+        _exit(1);
+    }
+}
+#endif
+
 int main(int argc, char** argv) {
     /* The manager's handshake (core/manager_protocol.h): before anything else, no settings file. */
     if (argc == 2 && !std::strcmp(argv[1], RAD_MANAGER_FLAG_PROTOCOL)) {

@@ -144,6 +144,33 @@ endif()
 
 add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 
+# Host instruction set: the machine the build runs on (`native`, the compiler's own detection at
+# build time; on this server alderlake: AVX2, FMA, F16C, AVX-VNNI, no AVX-512). The binaries are
+# used where they are built (build/ is production), so they take everything the CPU has; the
+# engine refuses a CPU without it at start (core/main.cpp) rather than dying on an illegal
+# instruction. Host C/C++ only: GPU code is compiled for its own targets. Contraction keeps GCC's
+# GNU-mode default (-ffp-contract=fast), so with FMA available the compiler fuses a*b+c; code that
+# must reproduce a reference's bits pins -ffp-contract=off itself (libref, libquant, util/simd.cpp,
+# the HIP sources). -DRAD_HOST_ARCH=x86-64-v3 (or another -march value) for a portable build;
+# empty for the compiler's baseline.
+set(RAD_HOST_ARCH "native" CACHE STRING "Host -march: native (default), x86-64-v3, ..., or empty for the baseline")
+if(RAD_HOST_ARCH AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-march=${RAD_HOST_ARCH}>)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    execute_process(COMMAND ${CMAKE_CXX_COMPILER} -march=${RAD_HOST_ARCH} -Q --help=target
+                    OUTPUT_VARIABLE _rad_target ERROR_QUIET)
+    string(REGEX MATCH "-march=[ \t]+([a-z0-9_-]+)" _m "${_rad_target}")
+    set(_cpu "${CMAKE_MATCH_1}")
+    set(_isa "")
+    foreach(f avx2 fma f16c avx512f avxvnni)
+      if(_rad_target MATCHES "-m${f}[ \t]+\\[enabled\\]")
+        list(APPEND _isa ${f})
+      endif()
+    endforeach()
+    message(STATUS "Host -march=${RAD_HOST_ARCH}: ${_cpu} (${_isa})")
+  endif()
+endif()
+
 # Before the ABI: its INSTALL_INTERFACE path uses CMAKE_INSTALL_INCLUDEDIR, which would otherwise
 # expand to nothing and silently export the wrong include directory.
 include(GNUInstallDirs)
