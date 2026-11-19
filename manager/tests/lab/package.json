@@ -1,0 +1,13 @@
+{
+  "name": "radiance-lab-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test browser.test.js",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "playwright-core": "1.57.0",
+    "typescript": "5.9.3"
+  }
+}
