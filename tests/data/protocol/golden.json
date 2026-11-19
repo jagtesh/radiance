@@ -1,5 +1,5 @@
 {
- "protocol": 12,
+ "protocol": 13,
  "_about": "One of each body and line radiance manager's arbiter and its workers exchange (core/manager_protocol.h). The engine's half (report, event_extents, park_reply, park_stale_reply, exit_reply, lines.claim, lines.done) is what tests/manager_contract_test.cpp makes with the real agent; the manager's half (report_view, event_view, park_order, exit_order, lines.grant, lines.refuse, lines.pressure) is what manager/src/arbiter.rs contract_tests make with the arbiter's functions. Each side's test also reads the other's half. RAD_CONTRACT_PRINT=1 on either test prints what that side writes today.",
  "report": {
   "schema": 2,

@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 12
+#define RAD_MANAGER_PROTOCOL_VERSION 13
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -107,6 +107,10 @@
 #define RAD_MANAGER_MAX_VRAM_BLOCKS 500
 
 /* ---- worker routes the manager calls itself */
+/* A bounded image job (protocol 13). The checkpoint is an opaque, worker-owned
+ * continuation. A versioned boundary describes the preview separately from its payload. */
+#define RAD_MANAGER_ROUTE_IMAGE_EXPERIMENT "/admin/experiments/image"
+#define RAD_MANAGER_EXPERIMENT_SCHEMA 1
 #define RAD_MANAGER_ROUTE_HEALTH "/health"
 /* The memory routes, on the worker's loopback port, no X-Forwarded-For (docs/MEMORY_PRESSURE.md
  * §5.4, §10.1). tests/data/protocol/golden.json holds one of each body; both binaries' tests read it.

@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 12;
+pub const PROTOCOL_VERSION: u32 = 13;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -46,6 +46,8 @@ pub const MAX_VRAM_BLOCKS: usize = 500;
 pub const EVENT: &str = "EVENT";
 pub const EVENT_EXTENTS: &str = "extents";
 
+pub const EXPERIMENT_SCHEMA: u32 = 1;
+pub const ROUTE_IMAGE_EXPERIMENT: &str = "/admin/experiments/image";
 pub const ROUTE_HEALTH: &str = "/health";
 /// The workers' memory routes the arbiter calls (loopback, never proxied).
 pub const ROUTE_MEM: &str = "/admin/mem";
@@ -132,6 +134,7 @@ mod tests {
             ("RAD_MANAGER_FLAG_VRAM_RESERVE", FLAG_VRAM_RESERVE),
             ("RAD_MANAGER_FLAG_PRINT_CONFIG", FLAG_PRINT_CONFIG),
             ("RAD_MANAGER_FLAG_PROTOCOL", FLAG_PROTOCOL),
+            ("RAD_MANAGER_ROUTE_IMAGE_EXPERIMENT", ROUTE_IMAGE_EXPERIMENT),
             ("RAD_MANAGER_ROUTE_HEALTH", ROUTE_HEALTH),
             ("RAD_MANAGER_ROUTE_ADMIN_PREFIX", ROUTE_ADMIN_PREFIX),
             ("RAD_MANAGER_ASK", ASK),
@@ -175,6 +178,7 @@ mod tests {
             assert_eq!(h.get(*name).map(String::as_str), Some(format!("\"{want}\"").as_str()), "{name}");
         }
         let nums: &[(&str, u64)] = &[
+            ("RAD_MANAGER_EXPERIMENT_SCHEMA", EXPERIMENT_SCHEMA as u64),
             ("RAD_MANAGER_PROTOCOL_VERSION", PROTOCOL_VERSION as u64),
             ("RAD_MANAGER_FD_CHUNK0", FD_CHUNK0 as u64),
             ("RAD_MANAGER_FD_CONTROL", FD_CONTROL as u64),
