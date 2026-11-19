@@ -32,8 +32,7 @@ service does not fetch remote URLs or resolve OpenAI file IDs. Example:
 | `firered-edit` | Up to 3; the three native Qwen Edit Plus image inputs carry all references; explicit `size` sets the output canvas; automatic sizing follows the first reference. |
 | `flux2` | Both generation and editing endpoints; each image adds its own VAE reference latent, in order. No model count cap is imposed by this adapter; upload and memory budgets still apply. |
 | Krea identity edit | One image (the picture to edit) or two, in order: the scene, then the person or object to place in it. A third returns a clear 400. |
-| Kroma enhance | One source image. Multiple inputs return a clear 400 rather than silently ignoring extras. |
-| Native image engine | Accepts all four aliases and enforces the loaded plugin's `max_refs`. |
+| Native image engine | Enforces the loaded plugin's `max_refs`. |
 
 `qwen-edit`, `firered-edit`, and `flux2` honor explicit `size: "WIDTHxHEIGHT"`
 within the configured dimension/pixel budget. Qwen dimensions follow its native

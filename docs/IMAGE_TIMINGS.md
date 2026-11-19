@@ -1,10 +1,10 @@
 # Image generation times
 
 > **A dated record, not the current deployment.** These were measured before radiance manager
-> (2026-11-15), the image arena levels (`mem-arena-gen-levels`) and Stage 6b's merges: `krea2-edit`
-> is now a parameter set of the `krea2` process and `kroma-enhance` of `kroma`
-> (`deploy/manager/presets.json`), so they have no cold start of their own, and the image models
-> now stay resident beside Swift, giving memory back between requests (docs/MEMORY_PRESSURE.md).
+> (2026-11-15), the image arena levels (`mem-arena-gen-levels`) and Stage 6b's merges.
+> `krea2-edit` now shares the `krea2` process, and `kroma-enhance` has been retired from the
+> serving configuration. Image models can stay resident beside Swift and give memory back
+> between requests (docs/MEMORY_PRESSURE.md).
 > `lora-delta = cache` is on for krea2. Re-measure before quoting a number.
 
 Measured 2026-11-13/14 through the llama-swap router (since removed) on this machine (one AMD
