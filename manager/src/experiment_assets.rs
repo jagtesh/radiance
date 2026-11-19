@@ -145,7 +145,11 @@ fn build_files(manager: &Manager, cfg: &Config, model: &str) -> Result<Vec<Value
     paths.iter().map(|p| file_id(p)).collect()
 }
 
-fn configuration(manager: &Manager, model: &str) -> Result<String, String> {
+fn configuration(
+    manager: &Manager,
+    model: &str,
+    startup_files: &[Value],
+) -> Result<String, String> {
     let w = manager
         .worker(model)
         .ok_or_else(|| format!("model {model} is unavailable"))?;
@@ -153,14 +157,36 @@ fn configuration(manager: &Manager, model: &str) -> Result<String, String> {
     let resolved = inner.resolved.as_ref().map_err(ToString::to_string)?;
     if let Some(pid) = inner.pid {
         if inner.running_fp.as_ref() != Some(&resolved.fingerprint) {
-            return Err(format!("the running {model} worker has different engine options"));
+            return Err(format!(
+                "the running {model} worker has different engine options"
+            ));
+        }
+        // These files are opened or loaded into VRAM at startup. A new tree may
+        // only claim the on-disk generation if this worker could have loaded it.
+        if let Some(launched) = inner
+            .launched_at
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        {
+            for file in startup_files {
+                let stamp = i128::from(file["ctime_s"].as_i64().ok_or("invalid file timestamp")?)
+                    * 1_000_000_000
+                    + i128::from(file["ctime_ns"].as_i64().ok_or("invalid file timestamp")?);
+                if stamp > launched.as_nanos() as i128 {
+                    return Err(format!(
+                        "{} changed since the {model} worker started",
+                        file["path"].as_str().unwrap_or("model asset")
+                    ));
+                }
+            }
         }
         let exe = fs::metadata(format!("/proc/{pid}/exe"))
             .map_err(|e| format!("could not identify the running {model} worker: {e}"))?;
         let installed = fs::metadata(&manager.binary)
             .map_err(|e| format!("{}: {e}", manager.binary.display()))?;
         if (exe.dev(), exe.ino()) != (installed.dev(), installed.ino()) {
-            return Err(format!("the running {model} worker uses a previous engine build"));
+            return Err(format!(
+                "the running {model} worker uses a previous engine build"
+            ));
         }
     }
     Ok(resolved.fingerprint.clone())
@@ -220,21 +246,20 @@ pub(crate) fn resolve(manager: &Manager, model: &str, stack: &Value) -> Result<V
             .ok_or_else(|| format!("unknown adapter {}", s.name))?;
         adapters.push(json!({"name":s.name,"weight":s.weight,"file": file_id(p)?}));
     }
-    Ok(
-        json!({"model":model,"adapters":adapters,"files":build_files(manager,&cfg,model)?,
-              "configuration":configuration(manager,model)?}),
-    )
+    let files = build_files(manager, &cfg, model)?;
+    let configuration = configuration(manager, model, &files)?;
+    Ok(json!({"model":model, "adapters":adapters, "files":files, "configuration":configuration}))
 }
 
 pub(crate) fn verify(manager: &Manager, pins: &Value) -> Result<(), String> {
     let model = pins["model"].as_str().ok_or("invalid pinned model")?;
     let cfg = manager.cfg();
-    if pins["configuration"] != configuration(manager, model)? {
+    let files = pins["files"].as_array().ok_or("invalid pinned build")?;
+    if pins["configuration"] != configuration(manager, model, files)? {
         return Err(format!(
             "the resolved engine configuration for {model} changed"
         ));
     }
-    let files = pins["files"].as_array().ok_or("invalid pinned build")?;
     // Also catch a new plugin or a change in which file the model section names.
     let current = build_files(manager, &cfg, model)?;
     for f in files.iter().chain(
