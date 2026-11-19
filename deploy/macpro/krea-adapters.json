@@ -10,7 +10,7 @@
       "provider": "remote",
       "origin": "http://192.168.2.191:8000",
       "path": "/vae",
-      "expected_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+      "expected_sha256": "2413554bbec24215185662d009893cf4666b8e777efece2d895e03e1a6b63e06"
     }
   },
   "identity_edit": {

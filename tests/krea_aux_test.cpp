@@ -266,4 +266,26 @@ TEST(krea_text_to_image_auxiliary_pipeline_uses_remote_encoder_and_vae) {
     CHECK_EQ(pixels.rgba[3], 255);
 }
 
+TEST(krea_decoded_pixels_brings_a_twice_sized_picture_to_the_requested_size) {
+    /* A decoder with 2x upscaling built in answers at twice the latent's 8x size. */
+    auto filled = [](uint64_t h, uint64_t w, float value) {
+        provider::Tensor t{"F32", {1, h, w, 3}, std::vector<uint8_t>(size_t(h*w*3*4))};
+        for (size_t i = 0; i < size_t(h*w*3); ++i) std::memcpy(t.data.data() + i*4, &value, 4);
+        return t;
+    };
+    const auto same = krea::decoded_pixels(filled(32, 48, 0.5f), 32, 48);
+    CHECK_EQ(same.w, 48); CHECK_EQ(same.h, 32); CHECK_EQ(same.rgba[0], 127);
+    const auto twice = krea::decoded_pixels(filled(64, 96, 0.5f), 32, 48);
+    CHECK_EQ(twice.w, 48); CHECK_EQ(twice.h, 32);
+    CHECK_EQ(twice.rgba.size(), size_t(48 * 32 * 4));
+    CHECK_EQ(twice.rgba[0], 127); CHECK_EQ(twice.rgba[3], 255);
+    CHECK_EQ(twice.rgba[twice.rgba.size() - 4], 127);
+    bool refused = false;
+    try { krea::decoded_pixels(filled(96, 144, 0.5f), 32, 48); } catch (const std::runtime_error&) { refused = true; }
+    CHECK(refused);
+    refused = false;
+    try { krea::decoded_pixels(filled(64, 48, 0.5f), 32, 48); } catch (const std::runtime_error&) { refused = true; }
+    CHECK(refused);
+}
+
 RAD_TEST_MAIN()
