@@ -149,7 +149,7 @@ TEST(lora_profile_files_preserve_existing_stacks_and_validate_before_conversion)
         std::ofstream file(path, std::ios::binary); file << text;
     };
     const json profiles = {
-        {"default", {{{"filename", "PornKrea2_epoch_10.safetensors"}, {"strength", 1.3}},
+        {"default", {{{"filename", "OpenKrea2_epoch_10.safetensors"}, {"strength", 1.3}},
                      {{"filename", "krea2_identity_edit_v2.safetensors"}, {"strength", 1}},
                      {{"filename", "realism_engine_krea2_v3.1.safetensors"}, {"strength", .8}}}},
         {"base", json::array()},
@@ -163,7 +163,7 @@ TEST(lora_profile_files_preserve_existing_stacks_and_validate_before_conversion)
     const auto settings = load();
     CHECK_EQ(settings.default_lora_profile, std::string("default"));
     CHECK_EQ(settings.lora_profiles.at("default").size(), size_t(3));
-    CHECK_EQ(settings.lora_profiles.at("default")[0].first, std::string("PornKrea2_epoch_10"));
+    CHECK_EQ(settings.lora_profiles.at("default")[0].first, std::string("OpenKrea2_epoch_10"));
     CHECK_EQ(settings.lora_profiles.at("default")[0].second, 1.3);
     CHECK_EQ(settings.lora_profiles.at("default")[2].first, std::string("realism_engine_krea2_v3.1"));
     CHECK(settings.lora_profiles.at("base").empty());

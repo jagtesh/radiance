@@ -1,7 +1,7 @@
 {
   "default": [
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 1.3
     },
     {
@@ -11,7 +11,7 @@
   ],
   "realism": [
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 1.3
     },
     {
@@ -29,7 +29,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -43,7 +43,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -57,7 +57,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -71,7 +71,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -85,7 +85,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -99,7 +99,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -113,7 +113,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -127,7 +127,7 @@
       "strength": 0.8
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {
@@ -142,7 +142,7 @@
       "strength": 0.9
     },
     {
-      "filename": "PornKrea2_epoch_10.safetensors",
+      "filename": "OpenKrea2_epoch_10.safetensors",
       "strength": 0.8
     },
     {

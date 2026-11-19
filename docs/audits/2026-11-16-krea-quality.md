@@ -16,7 +16,7 @@
 
 - Manager `/v1/images/generations`, `model=krea2`; model file `models/krea2/krea2-edit.rad` shared by generate/identity_edit.
 - Config: generation defaults768×768,8steps; max rank320, one combination slot; `lora-delta=cache`.
-- Default generate stack: PornKrea2_epoch_10 strength1.3, krea2_identity_edit_v2 strength1, realism_engine_krea2_v3.1 strength0.8.
+- Default generate stack: OpenKrea2_epoch_10 strength1.3, krea2_identity_edit_v2 strength1, realism_engine_krea2_v3.1 strength0.8.
 - `base` generate profile is empty. Required identity adapter is inserted for identity-edit mode, not ordinary generation.
 - HTTP conditioning `192.168.2.249:8201/encode`; VAE `192.168.2.249:8199/vae`, expected SHA256 a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f.
 - Rebalance omitted defaults off. Balanced rebalance control rendered mean luma0.6250; no large brightness change versus0.6187 base.
