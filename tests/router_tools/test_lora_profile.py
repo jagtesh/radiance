@@ -107,7 +107,7 @@ class LoraProfileTests(unittest.TestCase):
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('skye:', r.stdout)
-        self.assertIn('deploy/lora-profiles/krea2.json', r.stdout)
+        self.assertIn('lora-profiles/krea2.json', r.stdout)
 
 
 if __name__ == '__main__':

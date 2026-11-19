@@ -22,7 +22,7 @@ manager's hot cache, and its next start adopts it.
 | Public IDs besides the models (krea2-<profile> from the LoRA profiles, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/routes.toml` |
 | API keys | `runtime/manager/api-keys` (0600, not in git) |
 | Image models' endpoints and adapters | `deploy/macpro/*-native-adapters.json` (each model's `image-aux-config`) |
-| Krea named/ordered LoRA stacks | `deploy/lora-profiles/krea2.json` (`scripts/lora-profile.py`) |
+| Krea named/ordered LoRA stacks | `lora-profiles/krea2.json` (`scripts/lora-profile.py`) |
 | Calibration the memory plans use | `runtime/mem/calib.json` (`mem-calib`) |
 | Each engine's `context_length` for `/v1/models` | `runtime/manager/model-meta.json` (written by the manager) |
 

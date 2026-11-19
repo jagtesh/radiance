@@ -19,7 +19,7 @@ systemd -> radiance-manager.service -> build/bin/radiance-manager   :8000, keys,
 | Public IDs besides the models (krea2-<profile>, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/routes.toml` |
 | API keys (one a line, 0600) | `runtime/manager/api-keys` (not in git) |
 | Each engine's self-reported card data (`context_length` on `/v1/models`), kept across restarts | `runtime/manager/model-meta.json` (`model-meta-file`) |
-| The Krea LoRA profiles (read by krea2 at start; `scripts/lora-profile.py` edits them) | `deploy/lora-profiles/krea2.json` |
+| The Krea LoRA profiles (krea2 re-reads them when they change; `scripts/lora-profile.py` edits them) | `lora-profiles/krea2.json` |
 | The manager-worker contract | `core/manager_protocol.h`, mirrored in `manager/src/protocol.rs` |
 | Unit | `deploy/manager/radiance-manager.service.in`, filled in by the build (`build/deploy/radiance-manager.service`) |
 | Source and tests | `manager/` (Rust, built by `ninja -C build` into `build/bin/radiance-manager`) |

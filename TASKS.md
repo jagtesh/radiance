@@ -695,7 +695,7 @@ Done (2026-11-16; hashes are after the history rewrite)
 - [x] Krea Identity Edit V2 replaces v1.2 in active adapter configs, default/edit profiles
   and call examples. Full rank-256 weights pinned to upstream f33b26291c640e8ec50b0da420bfee3c9a660daa,
   SHA256 c53843f9451963a6cb3c22dc4975205056b93a6575fb9347dd2bc6e055ef9877
-  verified against upstream LFS. Source receipt: deploy/lora-profiles/krea2-identity-v2-source.json.
+  verified against upstream LFS. Source receipt: lora-profiles/krea2-identity-v2-source.json.
   V2 uses BF16 log(2) reference attention bias, scene boost 1, 8 default edit steps.
   MCP reference-guided generation places the person beside the canvas; editing aligns it.
   Two-image calls retain aligned scene first, person second. Native API supports explicit
