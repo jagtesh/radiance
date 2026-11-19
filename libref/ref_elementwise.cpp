@@ -653,6 +653,54 @@ int ref_relu(const RadArgs* a, RadStream) {
     return RAD_OK;
 }
 
+/* ------------------------------------------------------------------ leaky_relu */
+/* y = x >= 0 ? x : x * slope over [M, n] (slope 0.01 when absent), each operand at its own row
+ * pitch; the product in f32, rounded once into y. */
+int ref_leaky_relu(const RadArgs* a, RadStream) {
+    if (!have(a, 2)) return RAD_E_INVAL;
+    const RadTensor *X = &a->t[0], *Y = &a->t[1];
+    const int64_t n = p_int(a, "n", numel(Y));
+    if (n <= 0) return RAD_E_SHAPE;
+    const int64_t rows = rows_of(Y, n);
+    if (rows <= 0 || numel(X) < rows * n) return RAD_E_SHAPE;
+    const float slope = (float)rad_args_getf_or(a, "slope", 0.01);
+
+    REF_PAR_FOR(rows * n)
+    for (int64_t r = 0; r < rows; ++r) {
+        const int64_t xb = rowoff(X, r, n), yb = rowoff(Y, r, n);
+        const int64_t xs = laststride(X), ys = laststride(Y);
+        for (int64_t i = 0; i < n; ++i) {
+            const float v = ldt(X, xb + i * xs);
+            stt(Y, yb + i * ys, v >= 0.0f ? v : v * slope);
+        }
+    }
+    return RAD_OK;
+}
+
+/* ------------------------------------------------------------------ scale_add */
+/* y = x * scale + r over [M, n] (scale 1 when absent): the product and the sum each in f32 (this
+ * file is built without contraction, so never fused), rounded once into y. y may alias x or r. */
+int ref_scale_add(const RadArgs* a, RadStream) {
+    if (!have(a, 3)) return RAD_E_INVAL;
+    const RadTensor *X = &a->t[0], *R = &a->t[1], *Y = &a->t[2];
+    const int64_t n = p_int(a, "n", numel(Y));
+    if (n <= 0) return RAD_E_SHAPE;
+    const int64_t rows = rows_of(Y, n);
+    if (rows <= 0 || numel(X) < rows * n || numel(R) < rows * n) return RAD_E_SHAPE;
+    const float scale = (float)rad_args_getf_or(a, "scale", 1.0);
+
+    REF_PAR_FOR(rows * n)
+    for (int64_t r = 0; r < rows; ++r) {
+        const int64_t xb = rowoff(X, r, n), rb = rowoff(R, r, n), yb = rowoff(Y, r, n);
+        const int64_t xs = laststride(X), rs = laststride(R), ys = laststride(Y);
+        for (int64_t i = 0; i < n; ++i) {
+            const float v = ldt(X, xb + i * xs) * scale;
+            stt(Y, yb + i * ys, v + ldt(R, rb + i * rs));
+        }
+    }
+    return RAD_OK;
+}
+
 /* ------------------------------------------------------------------ clamp */
 /* y = min(max(x, lo), hi), the bounds being one-element weights: a clipped linear's input or output
  * range, stated per projection in the checkpoint (Gemma 4's audio tower). */

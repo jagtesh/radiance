@@ -2178,6 +2178,24 @@ static const RadOperandSpec oGateUp[] = {
     { "gate_up", RAD_OPD_IN,  0 },
     { "y",       RAD_OPD_OUT, 0 },
 };
+/* leaky_relu and scale_add: an activation's slope and a residual's scale, f64 parameters. */
+static const RadParamSpec pLeaky[] = {
+    { "M",     RAD_P_INT, RAD_REQUIRED },
+    { "n",     RAD_P_INT, RAD_REQUIRED },
+    { "dtype", RAD_P_STR, RAD_REQUIRED },
+    P_F64O("slope"),
+};
+static const RadParamSpec pScaleAdd[] = {
+    { "M",     RAD_P_INT, RAD_REQUIRED },
+    { "n",     RAD_P_INT, RAD_REQUIRED },
+    { "dtype", RAD_P_STR, RAD_REQUIRED },
+    P_F64O("scale"),
+};
+static const RadOperandSpec oScaleAdd[] = {
+    { "x", RAD_OPD_IN,  0 },
+    { "r", RAD_OPD_IN,  0 },
+    { "y", RAD_OPD_OUT, 0 },
+};
 static const RadOperandSpec oUnary[] = {
     { "x", RAD_OPD_IN,  0 },
     { "y", RAD_OPD_OUT, 0 },
@@ -3293,6 +3311,11 @@ static const RadOpSchema kSchemas[] = {
            "[M, n (2 freqs + 1)]."),
     SCHEMA("sigmoid", pMnDtype, oUnary, "y = 1 / (1 + exp(-x))."),
     SCHEMA("relu", pMnDtype, oUnary, "y = max(x, 0)."),
+    SCHEMA("leaky_relu", pLeaky, oUnary,
+           "y = x >= 0 ? x : x * slope (slope 0.01 when absent), the product rounded once."),
+    SCHEMA("scale_add", pScaleAdd, oScaleAdd,
+           "y = x * scale + r (scale 1 when absent): the product and the sum in f32, unfused, "
+           "rounded once into y. A residual through its scale."),
     SCHEMA("silu", pMnDtype, oUnary, "y = x * sigmoid(x)."),
     SCHEMA("gelu", pMnDtype, oUnary,
            "y = 0.5x(1 + erf(x/sqrt(2))). The exact erf form, not the tanh approximation."),
@@ -6446,6 +6469,24 @@ static const RadKernelInfo kKernels[] = {
   ROW(cBf16Row), NOTUNE,
   nullptr, nullptr, r4d_rad_relu, nullptr, nullptr, nullptr,
   r4d_shape_unary },
+
+{ "leaky_relu_bf16", "leaky_relu", "elem",
+  "x or x * slope",
+  "any n; both row pitches read off the operands",
+  "bf16 in and out, the product in f32 rounded once",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_leaky_relu, nullptr, nullptr, nullptr,
+  r4d_shape_unary },
+
+{ "scale_add_bf16", "scale_add", "elem",
+  "x * scale + r",
+  "any n; the three row pitches read off the operands, y may alias x or r",
+  "bf16 in and out, f32 product and sum unfused, one rounding",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_scale_add, nullptr, nullptr, nullptr,
+  r4d_shape_binary },
 
 { "silu_bf16", "silu", "elem",
   "x * sigmoid(x), the sigmoid rounded nowhere: libref's act_silu",

@@ -433,6 +433,31 @@ __global__ __launch_bounds__(kThreads) void relu_kernel(
     }
 }
 
+// ref_leaky_relu: x for x >= 0, otherwise x * slope, the product rounded once (ESRGAN's 0.2).
+__global__ __launch_bounds__(kThreads) void leaky_relu_kernel(
+    const uint16_t* __restrict__ x, uint16_t* __restrict__ y, uint32_t n, uint32_t x_ld,
+    uint32_t y_ld, uint32_t M, float slope) {
+    const uint32_t i = blockIdx.x * kThreads + threadIdx.x;
+    if (i >= n) return;
+    for (uint32_t m = blockIdx.y; m < M; m += gridDim.y) {
+        const float v = bf2f(x[(size_t)m * x_ld + i]);
+        y[(size_t)m * y_ld + i] = f32_to_bf16(v >= 0.0f ? v : __fmul_rn(v, slope));
+    }
+}
+
+// ref_scale_add: y = x * scale + r in f32, the product and the sum each rounded to f32 (never
+// fused, as libref computes it) and the result once to bf16. A residual through its scale.
+__global__ __launch_bounds__(kThreads) void scale_add_kernel(
+    const uint16_t* __restrict__ x, const uint16_t* __restrict__ r, uint16_t* __restrict__ y,
+    uint32_t n, uint32_t x_ld, uint32_t r_ld, uint32_t y_ld, uint32_t M, float scale) {
+    const uint32_t i = blockIdx.x * kThreads + threadIdx.x;
+    if (i >= n) return;
+    for (uint32_t m = blockIdx.y; m < M; m += gridDim.y) {
+        const float v = __fmul_rn(bf2f(x[(size_t)m * x_ld + i]), scale);
+        y[(size_t)m * y_ld + i] = f32_to_bf16(__fadd_rn(v, bf2f(r[(size_t)m * r_ld + i])));
+    }
+}
+
 // ref_silu: x * sigmoid(x) with the sigmoid taken first, as libref's act_silu. Used standalone
 // between two clipped linears in the audio feed-forward.
 __global__ __launch_bounds__(kThreads) void silu_kernel(
@@ -1003,6 +1028,29 @@ extern "C" int r4d_relu_bf16(long x, long y, int M, int n, int x_ld, int y_ld, l
     return hipGetLastError() == hipSuccess ? 0 : -4;
 }
 
+extern "C" int r4d_leaky_relu_bf16(long x, long y, int M, int n, int x_ld, int y_ld,
+                                   float slope, long stream) {
+    if (!x || !y) return -1;
+    if (M <= 0 || n <= 0) return -2;
+    hipLaunchKernelGGL(leaky_relu_kernel,
+                       dim3((uint32_t)((n + kThreads - 1) / kThreads), grid_rows(M)),
+                       dim3(kThreads), 0, (hipStream_t)stream, (const uint16_t*)x, (uint16_t*)y,
+                       (uint32_t)n, (uint32_t)x_ld, (uint32_t)y_ld, (uint32_t)M, slope);
+    return hipGetLastError() == hipSuccess ? 0 : -4;
+}
+
+extern "C" int r4d_scale_add_bf16(long x, long r, long y, int M, int n, int x_ld, int r_ld,
+                                  int y_ld, float scale, long stream) {
+    if (!x || !r || !y) return -1;
+    if (M <= 0 || n <= 0) return -2;
+    hipLaunchKernelGGL(scale_add_kernel,
+                       dim3((uint32_t)((n + kThreads - 1) / kThreads), grid_rows(M)),
+                       dim3(kThreads), 0, (hipStream_t)stream, (const uint16_t*)x,
+                       (const uint16_t*)r, (uint16_t*)y, (uint32_t)n, (uint32_t)x_ld,
+                       (uint32_t)r_ld, (uint32_t)y_ld, (uint32_t)M, scale);
+    return hipGetLastError() == hipSuccess ? 0 : -4;
+}
+
 extern "C" int r4d_gelu_bf16(long x, long y, int M, int n, int x_ld, int y_ld, long stream) {
     if (!x || !y) return -1;
     if (M <= 0 || n <= 0) return -2;
@@ -1442,6 +1490,48 @@ extern "C" int r4d_rad_relu(const RadArgs* a, RadStream s) {
     if (M <= 0 || Mx < M) return R4D_NO(RAD_E_SHAPE);
     return enc_status(r4d_relu_bf16(r4d_addr(X), r4d_addr(Y), (int)M, (int)n, (int)x_ld, (int)y_ld,
                                     (long)(uintptr_t)s));
+}
+
+/* leaky_relu_bf16: x, y at their own row pitches; `slope` an f64 parameter (0.01 when absent). */
+extern "C" int r4d_rad_leaky_relu(const RadArgs* a, RadStream s) {
+    const RadTensor* X = r4d_opt(a, 0);
+    const RadTensor* Y = r4d_opt(a, 1);
+    if (!X || !Y) return R4D_NO(RAD_E_INVAL);
+    R4D_NEED(dt_bf16(X));
+    R4D_NEED(dt_bf16(Y));
+    const long long n = r4d_geti_or(a, "n", r4d_dim(Y, (int)Y->rank - 1));
+    if (n <= 0) return R4D_NO(RAD_E_SHAPE);
+    long long M = 0, Mx = 0;
+    const long long y_ld = r4d_rows_pitch(Y, n, &M);
+    const long long x_ld = r4d_rows_pitch(X, n, &Mx);
+    if (y_ld < 0 || x_ld < 0) return R4D_NO(RAD_E_STRIDE);
+    if (M <= 0 || Mx < M) return R4D_NO(RAD_E_SHAPE);
+    const float slope = (float)r4d_getf(a, "slope", 0.01);
+    return enc_status(r4d_leaky_relu_bf16(r4d_addr(X), r4d_addr(Y), (int)M, (int)n, (int)x_ld,
+                                          (int)y_ld, slope, (long)(uintptr_t)s));
+}
+
+/* scale_add_bf16: y = x * scale + r, all three at their own row pitches; y may alias x or r. */
+extern "C" int r4d_rad_scale_add(const RadArgs* a, RadStream s) {
+    const RadTensor* X = r4d_opt(a, 0);
+    const RadTensor* R = r4d_opt(a, 1);
+    const RadTensor* Y = r4d_opt(a, 2);
+    if (!X || !R || !Y) return R4D_NO(RAD_E_INVAL);
+    R4D_NEED(dt_bf16(X));
+    R4D_NEED(dt_bf16(R));
+    R4D_NEED(dt_bf16(Y));
+    const long long n = r4d_geti_or(a, "n", r4d_dim(Y, (int)Y->rank - 1));
+    if (n <= 0) return R4D_NO(RAD_E_SHAPE);
+    long long M = 0, Mx = 0, Mr = 0;
+    const long long y_ld = r4d_rows_pitch(Y, n, &M);
+    const long long x_ld = r4d_rows_pitch(X, n, &Mx);
+    const long long r_ld = r4d_rows_pitch(R, n, &Mr);
+    if (y_ld < 0 || x_ld < 0 || r_ld < 0) return R4D_NO(RAD_E_STRIDE);
+    if (M <= 0 || Mx < M || Mr < M) return R4D_NO(RAD_E_SHAPE);
+    const float scale = (float)r4d_getf(a, "scale", 1.0);
+    return enc_status(r4d_scale_add_bf16(r4d_addr(X), r4d_addr(R), r4d_addr(Y), (int)M, (int)n,
+                                         (int)x_ld, (int)r_ld, (int)y_ld, scale,
+                                         (long)(uintptr_t)s));
 }
 
 /* Both rows: silu_bf16 (bf16 in and out) and silu_f32 (f32 in, f32 or bf16 out). */

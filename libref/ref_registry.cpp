@@ -243,6 +243,10 @@ static const RadParamSpec pPointFourier[] = { P_INT("M"), P_INT("n"), P_INT("fre
 static const RadParamSpec pPoolRows[] = { P_INT("M"), P_INT("n"), P_INT("k"), P_F64O("mult"),
                                           P_STR("dtype") };
 static const RadOperandSpec oUnary[]   = { OPD("x"), OUT("y") };
+/* leaky_relu's slope and scale_add's scale (libr4d declares the same two schemas). */
+static const RadParamSpec pLeaky[]    = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64O("slope") };
+static const RadParamSpec pScaleAdd[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64O("scale") };
+static const RadOperandSpec oScaleAdd[] = { OPD("x"), OPD("r"), OUT("y") };
 /* The audio (USM conformer) tower's operators. */
 static const RadOperandSpec oClamp[]  = { OPD("x"), WGT("lo"), WGT("hi"), OUT("y") };
 /* `M` is the input time rows. */
@@ -1337,6 +1341,11 @@ static const RadOpSchema kSchemas[] = {
   "sines then cosines each i-major then j, f_j = 2^j for j < freqs (times pi with `pi` 1); the "
   "products f32, the sine and cosine f32 rounded once to y's dtype. y is [M, n (2 freqs + 1)]." },
 { "relu", ARR(pMnD), ARR(oUnary), "y = max(x, 0), each operand at its own row pitch." },
+{ "leaky_relu", ARR(pLeaky), ARR(oUnary),
+  "y = x >= 0 ? x : x * slope (slope 0.01 when absent), the product rounded once." },
+{ "scale_add", ARR(pScaleAdd), ARR(oScaleAdd),
+  "y = x * scale + r (scale 1 when absent): the product and the sum in f32, unfused, rounded once "
+  "into y. A residual through its scale." },
 { "clamp", ARR(pMnD), ARR(oClamp),
   "y = min(max(x, lo), hi), `lo` and `hi` WEIGHTS of one element each: a clipped linear's range." },
 { "conv2d", ARR(pConv2d), ARR(oConv2d),
@@ -2504,6 +2513,8 @@ SIMPLE("ref_pool_cols", "pool_cols", "elem", "mean of every k consecutive column
 SIMPLE("ref_point_fourier", "point_fourier", "elem", "a point's sines and cosines at octaves",
        DT_FLOAT, ref_point_fourier),
 SIMPLE("ref_relu", "relu", "elem", "max(x, 0)", DT_FLOAT, ref_relu),
+SIMPLE("ref_leaky_relu", "leaky_relu", "elem", "x or x * slope", DT_FLOAT, ref_leaky_relu),
+SIMPLE("ref_scale_add", "scale_add", "elem", "x * scale + r", DT_FLOAT, ref_scale_add),
 SIMPLE("ref_clamp", "clamp", "elem", "x clamped to two weight scalars", DT_FLOAT, ref_clamp),
 SIMPLE("ref_conv2d", "conv2d", "elem", "segment-wise 2-D convolution, channels innermost",
        DT_FLOAT, ref_conv2d),
