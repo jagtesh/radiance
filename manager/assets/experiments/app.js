@@ -1,4 +1,6 @@
 const root = "/v1/experiments";
+const pendingCreateKey = "radiance-experiment-create";
+const createLifetime = 24 * 60 * 60 * 1000;
 const el = id => document.getElementById(id);
 const previewNames = {
   initial_noise: "Initial noise",
@@ -11,13 +13,14 @@ let tree;
 let selected;
 let busy = false;
 let pending;
+let pendingCreate = readPendingCreate();
 let copySource;
 let comparisonId = "";
 let noiseProposal;
 let imageUrls = [];
 let renderGeneration = 0;
 
-async function api(path = "", {body, blob = false} = {}) {
+async function api(path = "", {body, blob = false, signal} = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -26,12 +29,15 @@ async function api(path = "", {body, blob = false} = {}) {
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
+    signal,
   });
   if (!response.ok) {
     if (response.status === 401 && !el("auth").open) el("auth").showModal();
     const data = await response.json().catch(() => null);
     const detail = typeof data?.error === "string" ? data.error : data?.error?.message ?? data?.message;
-    throw new Error(detail || `Request failed (HTTP ${response.status}).`);
+    const error = new Error(detail || `Request failed (HTTP ${response.status}).`);
+    error.status = response.status;
+    throw error;
   }
   return blob ? response.blob() : response.json();
 }
@@ -77,7 +83,11 @@ function stackSelect(value = null) {
   const model = modelInfo();
   const select = el("stack");
   select.replaceChildren(option("default", "Configured default"), option("base", "Base · no LoRA"));
-  for (const profile of model?.profiles ?? []) select.add(option("profile:" + profile.name, profile.name));
+  for (const profile of model?.profiles ?? []) {
+    if (profile.name !== "default" && profile.name !== "base") {
+      select.add(option("profile:" + profile.name, profile.name));
+    }
+  }
   if (model?.adapters?.length || Array.isArray(value?.adapters)) select.add(option("custom", "Custom adapters"));
   if (typeof value === "string" && !["default", "base"].includes(value)) {
     const profile = "profile:" + value;
@@ -216,10 +226,11 @@ function updateControls() {
   const seedScreenEdited = canEditSetup() && changed;
   const lockedSeedChanged = Boolean(atHead && tree.locked && selected.step === 0 &&
     Number(el("seed").value) !== selected.settings.seed);
-  el("setup").disabled = busy || !canEditSetup();
+  const recovering = Boolean(!tree && pendingCreate);
+  el("setup").disabled = busy || recovering || !canEditSetup();
   el("model").disabled = !models.length;
   el("stack").disabled = !models.length;
-  el("inputs").disabled = busy || (Boolean(tree) && !atHead);
+  el("inputs").disabled = busy || recovering || (Boolean(tree) && !atHead);
   el("suggest-glass").hidden = !/\bceramic\b/i.test(el("prompt").value) ||
     !/\bteapot\b/i.test(el("prompt").value) || (Boolean(tree) && !atHead);
   el("comparison").disabled = busy;
@@ -228,7 +239,10 @@ function updateControls() {
   el("noise-fields").hidden = !injecting;
   el("rectangle").hidden = el("placement").value === "whole";
   el("create").hidden = Boolean(tree);
-  el("create").disabled = busy || !models.length;
+  el("create").disabled = busy || (!models.length && !recovering);
+  el("create").textContent = recovering ? "Retry creating tree" : "Create tree";
+  el("dismiss-create").hidden = !recovering;
+  el("dismiss-create").disabled = busy;
   el("copy-tree").disabled = busy || !selected || !models.length;
   el("refresh").disabled = busy || !tree;
   el("access").disabled = busy;
@@ -415,10 +429,11 @@ async function loadImage(name, revision, generation) {
 }
 
 async function loadOptions() {
-  const data = await api("/options");
+  const data = await api("/options", {signal: AbortSignal.timeout(8000)});
   models = data.models;
-  modelSelect(tree ? selected.settings.model : el("model").value || undefined);
-  stackSelect(selected?.settings?.stack ?? "default");
+  const current = selected?.settings ?? pendingCreate?.body;
+  modelSelect(current?.model ?? (el("model").value || undefined));
+  stackSelect(current?.stack ?? "default");
 }
 
 async function openTree() {
@@ -427,15 +442,73 @@ async function openTree() {
 }
 
 async function initialize() {
-  await loadOptions();
-  await openTree();
+  const opening = browserTree() ? openTree() : resumeCreation();
+  const [catalog, saved] = await Promise.allSettled([loadOptions(), opening]);
+  const failures = [];
+  if (catalog.status === "rejected") failures.push("Model catalog unavailable. " + catalog.reason.message);
+  if (saved.status === "rejected") failures.push(saved.reason.message);
+  if (failures.length) throw new Error(failures.join(" "));
 }
 
-function newTree(settings) {
-  return sendCommand("", {...copySource, ...settings}).then(result => {
+function readPendingCreate() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(pendingCreateKey));
+    if (saved?.expires > Date.now() && saved.body?.idempotency_key) return saved;
+    sessionStorage.removeItem(pendingCreateKey);
+  } catch {
+    // Storage may be disabled or contain an incomplete entry.
+  }
+}
+
+function clearPendingCreate() {
+  pendingCreate = undefined;
+  sessionStorage.removeItem(pendingCreateKey);
+}
+
+function randomId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function restoreCreationDraft(body) {
+  modelSelect(body.model);
+  stackSelect(body.stack);
+  el("prompt").value = body.prompt;
+  el("seed").value = body.seed;
+  updateControls();
+}
+
+async function resumeCreation() {
+  if (!pendingCreate) return;
+  if (pendingCreate.expires <= Date.now()) {
+    clearPendingCreate();
+    throw new Error("The saved creation request expired. Create a tree to start again.");
+  }
+  const {body} = pendingCreate;
+  restoreCreationDraft(body);
+  try {
+    useTree(await api("", {body}));
+    clearPendingCreate();
     copySource = undefined;
-    useTree(result);
-  });
+  } catch (error) {
+    if (error.status === 400 || error.status === 409 || error.status === 422) clearPendingCreate();
+    else throw new Error("Tree creation is pending. " + error.message);
+    throw error;
+  }
+}
+
+function newTree() {
+  if (!pendingCreate) {
+    const body = {...copySource, ...setup(), idempotency_key: randomId()};
+    pendingCreate = {body, expires: Date.now() + createLifetime};
+    try {
+      sessionStorage.setItem(pendingCreateKey, JSON.stringify(pendingCreate));
+    } catch {
+      pendingCreate = undefined;
+      throw new Error("This tab could not store the creation request. Check that session storage is available.");
+    }
+  }
+  return resumeCreation();
 }
 
 function command(action, values) {
@@ -455,9 +528,7 @@ function command(action, values) {
 function sendCommand(path, body) {
   const fingerprint = JSON.stringify({path, body});
   if (pending?.fingerprint !== fingerprint) {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const idempotencyKey = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-    pending = {fingerprint, idempotencyKey};
+    pending = {fingerprint, idempotencyKey: randomId()};
   }
   return api(path, {body: {...body, idempotency_key: pending.idempotencyKey}})
     .then(result => {
@@ -628,7 +699,12 @@ el("auth-form").addEventListener("submit", event => {
   el("auth").close();
   run("Connecting…", initialize);
 });
-el("create").addEventListener("click", () => run("Creating the seed screen…", () => newTree(setup())));
+el("create").addEventListener("click", () => run("Creating the seed screen…", newTree));
+el("dismiss-create").addEventListener("click", () => {
+  clearPendingCreate();
+  notice("error");
+  updateControls();
+});
 el("copy-tree").addEventListener("click", () => run("Copying settings…", resetForCopy));
 el("save-setup").addEventListener("click", () => run("Updating the seed screen…", () => command("edit", setup())));
 el("continue").addEventListener("click", () => run("Advancing one step…", () => command("advance")));
