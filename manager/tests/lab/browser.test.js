@@ -8,17 +8,25 @@ const assetDir = new URL("../../assets/experiments/", import.meta.url);
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDrsAAAAASUVORK5CYII=", "base64");
 
+function geometry(page) {
+  return page.evaluate(() => ({
+    viewport: document.querySelector(".branch-viewport").getBoundingClientRect().toJSON(),
+    inspector: document.querySelector(".workspace").getBoundingClientRect().toJSON(),
+  }));
+}
+
 // Route the actual production modules against an in-memory manager.
 test("independent creation survives a failed request, another selection, and reload", async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({hasTouch:true});
     const errors = [];
     const creates = [];
     const trees = new Map();
     const workspace = {id: "a".repeat(32), trees: []};
     let releaseCreate;
     let failNext = false;
+    const noiseError = "Fixture noise preview failed. " + "long-noise-field-details".repeat(40);
     page.on("pageerror", error => errors.push(error.message));
     await page.route("http://lab.test/**", async route => {
       const path = new URL(route.request().url()).pathname.slice(root.length);
@@ -30,6 +38,7 @@ test("independent creation survives a failed request, another selection, and rel
       }
       if (path === "/options") return route.fulfill({json:{models:[{id:"krea2", name:"Krea 2", profiles:[], adapters:[]}]}});
       if (path.endsWith("/preview.png")) return route.fulfill({body:png, contentType:"image/png"});
+      if (path.endsWith("/noise-preview")) return route.fulfill({status:503,json:{error:{message:noiseError}}});
       if (path === "/workspaces" || path === "/workspaces/" + workspace.id) return route.fulfill({json:workspace});
       if (path === "/workspaces/" + workspace.id + "/trees") {
         creates.push(data);
@@ -57,10 +66,15 @@ test("independent creation survives a failed request, another selection, and rel
     await page.locator("#new-tree").click();
     assert.equal(await page.locator("#prompt").inputValue(), "");
     await page.locator("#prompt").fill("independent glass teapot");
+    const beforeFailure = await geometry(page);
     failNext = true;
     await page.locator("#create").click();
-    await page.getByRole("button",{name:/retry/i}).first().click();
+    const retry = page.getByRole("button",{name:/retry/i}).first();
+    await retry.waitFor();
+    assert.deepEqual(await geometry(page), beforeFailure);
+    await retry.click();
     await page.waitForFunction(() => location.hash.includes("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2"));
+    assert.deepEqual(await geometry(page), beforeFailure);
     assert.equal(trees.size,2);
     assert.equal(creates.at(-1).idempotency_key, creates.at(-2).idempotency_key);
     assert.equal(creates.at(-1).from_tree,undefined);
@@ -74,14 +88,44 @@ test("independent creation survives a failed request, another selection, and rel
     await page.locator("#create").click();
     await page.locator("#new-tree").click();
     await page.locator("#prompt").fill("quick root");
+    const beforeJobs = await geometry(page);
     await page.locator("#create").click();
     await page.waitForFunction(() => location.hash.endsWith("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb3"));
     const focused = page.url();
     assert.equal(typeof releaseCreate,"function");
+    assert.deepEqual(await geometry(page), beforeJobs);
     releaseCreate();
     await page.waitForResponse(r => r.url().endsWith("00000000000000000000000000000004"));
     await page.waitForFunction(() => !document.querySelector("#operations li"));
+    assert.deepEqual(await geometry(page), beforeJobs);
     assert.equal(page.url(),focused);
+
+    await page.setViewportSize({width:390,height:740});
+    await page.locator("#noise-inspector summary").tap();
+    await page.locator("#noise-enabled").check();
+    const beforeNoise = await geometry(page);
+    await page.locator("#preview-noise").tap();
+    const alert = page.getByRole("alert");
+    await alert.waitFor();
+    assert.equal(await alert.textContent(), noiseError);
+    assert.deepEqual(await geometry(page), beforeNoise);
+    const notice = page.locator(".canvas-notices");
+    const noticeBounds = await notice.boundingBox();
+    assert.ok(noticeBounds.width <= beforeNoise.viewport.width);
+    assert.ok(noticeBounds.height < beforeNoise.viewport.height);
+    assert.equal(await notice.evaluate(node => node.scrollWidth), Math.round(noticeBounds.width));
+
+    await page.locator("#new-tree").tap();
+    await page.locator("#prompt").fill("dismiss this tree");
+    const beforeDismiss = await geometry(page);
+    failNext = true;
+    await page.locator("#create").tap();
+    const dismiss = page.getByRole("button",{name:/dismiss/i});
+    await dismiss.waitFor();
+    assert.deepEqual(await geometry(page), beforeDismiss);
+    await dismiss.tap();
+    await page.waitForFunction(() => !document.querySelector("#operations li"));
+    assert.deepEqual(await geometry(page), beforeDismiss);
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();
