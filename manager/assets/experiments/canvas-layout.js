@@ -18,8 +18,9 @@ export const COLLAPSE_ZOOM = 0.52;
  * @param {CanvasNode[]} nodes
  * @param {string} defaultTree
  * @param {Placement[]} [placements]
+ * @param {{byId: Map<string, PositionedNode>, trees: Map<string, Rect>}} [previous]
  */
-export function layoutNodes(nodes, defaultTree, placements = []) {
+export function layoutNodes(nodes, defaultTree, placements = [], previous) {
   const byId = new Map(/** @type {[string, PositionedNode][]} */ ([]));
   const groups = new Map(/** @type {[string, {items: PositionedNode[], rows: number, width: number} ][]} */ ([]));
   const placementByTree = new Map(placements.map(placement => [placement.id, placement]));
@@ -51,14 +52,49 @@ export function layoutNodes(nodes, defaultTree, placements = []) {
   const trees = new Map(/** @type {[string, Rect][]} */ ([]));
   let nextY = 0;
   for (const [id, group] of groups) {
-    const {x, y} = placementByTree.get(id) ?? {x: 0, y: nextY};
+    const {x, y} = placementByTree.get(id) ?? previous?.trees.get(id) ?? {x: 0, y: nextY};
     const height = (group.rows - 1) * ROW_PITCH + CARD_HEIGHT;
-    trees.set(id, {x, y, width: group.width, height});
+    trees.set(id, {x, y, width: group.width, height: CARD_HEIGHT});
     nextY = Math.max(nextY, y + height + 72);
+  }
+
+  // Reserve every independent root lane before assigning any new branches.
+  // Reuse branch lanes when a history grows, even if another tree appends first.
+  const occupied = [...trees.values()].map(tree => tree.y);
+  const rowsByTree = new Map([...trees].map(([id, tree]) => [id, new Map([[0, tree.y]])]));
+  for (const item of previous?.byId.values() ?? []) {
+    const tree = trees.get(item.treeId);
+    const rows = rowsByTree.get(item.treeId);
+    const current = byId.get(item.node.id);
+    if (!tree || !rows || !current || current.row !== item.row || rows.has(item.row) ||
+        previous?.trees.get(item.treeId)?.y !== tree.y ||
+        occupied.some(y => Math.abs(y - item.y) < CARD_HEIGHT)) continue;
+    rows.set(item.row, item.y);
+    occupied.push(item.y);
+  }
+
+  nextY = 0;
+  for (const [id, group] of groups) {
+    const tree = /** @type {Rect} */ (trees.get(id));
+    const rows = /** @type {Map<number, number>} */ (rowsByTree.get(id));
     for (const item of group.items) {
-      item.x += x;
-      item.y += y;
+      let y = rows.get(item.row);
+      if (y === undefined) {
+        let candidateY = tree.y + item.row * ROW_PITCH;
+        let collision = occupied.find(existing => Math.abs(existing - candidateY) < CARD_HEIGHT);
+        while (collision !== undefined) {
+          candidateY = collision + ROW_PITCH;
+          collision = occupied.find(existing => Math.abs(existing - candidateY) < CARD_HEIGHT);
+        }
+        y = candidateY;
+        rows.set(item.row, y);
+        occupied.push(y);
+      }
+      item.x += tree.x;
+      item.y = y;
+      tree.height = Math.max(tree.height, y - tree.y + CARD_HEIGHT);
     }
+    nextY = Math.max(nextY, tree.y + tree.height + 72);
   }
   return {byId, trees, nextPlacement: {x: 0, y: nextY}};
 }

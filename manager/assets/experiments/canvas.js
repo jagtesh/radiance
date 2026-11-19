@@ -77,6 +77,7 @@ export function createBranchCanvas(host, options) {
   let suppressClick = false;
   let keyboardFocus = false;
   let storedCamera = "";
+  let cameraVersion = 0;
   /** @type {Map<string, MountedCard>} */
   const mounted = new Map();
   /** @type {Map<number, Point>} */
@@ -94,9 +95,15 @@ export function createBranchCanvas(host, options) {
   zoomLevel.setAttribute("aria-label", "Canvas zoom");
   const fitTree = toolbarButton("Fit tree", () => {
     const focused = state.focusedId && layout.byId.get(state.focusedId);
-    if (focused) fit(focused.treeId);
+    if (focused) {
+      cameraVersion++;
+      fit(focused.treeId);
+    }
   });
-  const fitAll = toolbarButton("Fit all", () => fit());
+  const fitAll = toolbarButton("Fit all", () => {
+    cameraVersion++;
+    fit();
+  });
   const compare = toolbarButton("Compare", () => {
     if (state.focusedId) options.onCompare(state.focusedId);
   });
@@ -133,6 +140,7 @@ export function createBranchCanvas(host, options) {
 
   /** @param {number} next @param {Point} anchor @param {Point} [destination] */
   function zoomAt(next, anchor, destination = anchor) {
+    cameraVersion++;
     const applied = Math.max(minimumZoom, Math.min(maximumZoom, next));
     let anchorX = (anchor.x - offset.x) / scale;
     const anchorY = (anchor.y - offset.y) / scale;
@@ -191,6 +199,7 @@ export function createBranchCanvas(host, options) {
   function moveTo(id, reveal = false) {
     const item = layout.byId.get(id);
     if (!item) return;
+    cameraVersion++;
     const point = center();
     if (reveal) scale = Math.max(scale, COLLAPSE_ZOOM + 0.06);
     updateDisplay(scale < COLLAPSE_ZOOM);
@@ -407,8 +416,8 @@ export function createBranchCanvas(host, options) {
       children.length > 1 ? `${children.length} children` :
       node.action ?? `Step ${node.step}`;
     const rootTitle = !card.item.parentId && node.rootTitle;
-    const detail = node.failure ?? (node.pending ? "Generating…" :
-      [rootTitle, description].filter(Boolean).join(" · "));
+    const detail = [rootTitle, node.failure ?? (node.pending ? "Generating…" : description)]
+      .filter(Boolean).join(" · ");
     if (button.children[1].textContent !== address) button.children[1].textContent = address;
     if (button.children[2].textContent !== detail) button.children[2].textContent = detail;
     button.title = `${address} · ${detail}`;
@@ -442,6 +451,7 @@ export function createBranchCanvas(host, options) {
     event.preventDefault();
     const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
     if (event.shiftKey && !event.ctrlKey) {
+      cameraVersion++;
       offset.x -= (event.deltaX || event.deltaY) * multiplier;
       scheduleRender();
     } else {
@@ -500,6 +510,7 @@ export function createBranchCanvas(host, options) {
           }
         }
         if (!next && target === viewport) {
+          cameraVersion++;
           offset.x -= 80 * direction[0];
           offset.y -= 80 * direction[1];
           scheduleRender();
@@ -554,6 +565,7 @@ export function createBranchCanvas(host, options) {
         moving.delta.x = (point.x - moving.start.x) / scale;
         moving.delta.y = (point.y - moving.start.y) / scale;
       } else {
+        cameraVersion++;
         offset.x += point.x - origin.x;
         offset.y += point.y - origin.y;
       }
@@ -588,11 +600,12 @@ export function createBranchCanvas(host, options) {
       }
       state = next;
       if (newWorkspace) fitPending = !restoreCamera();
-      layout = layoutNodes(next.nodes, next.treeId, next.placements);
+      layout = layoutNodes(next.nodes, next.treeId, next.placements, newWorkspace ? undefined : layout);
       displayDirty = true;
       scheduleRender();
     },
     fit,
+    cameraVersion: () => cameraVersion,
     /** @param {string} id */
     reveal: id => moveTo(id),
     nextPlacement: () => ({...layout.nextPlacement}),
