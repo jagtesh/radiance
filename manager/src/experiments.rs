@@ -15,7 +15,7 @@ use ring::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     net::SocketAddr,
@@ -170,7 +170,7 @@ fn elapsed_ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Receipt {
     key: String,
     fingerprint: String,
@@ -219,6 +219,22 @@ impl Tree {
             id.and_then(|id| self.revisions.iter().find(|revision| revision.id == id))
                 .unwrap_or_else(|| self.head()),
         )
+    }
+
+    fn valid_history(&self) -> bool {
+        let mut ids = HashSet::new();
+        for (index, revision) in self.revisions.iter().enumerate() {
+            let valid_parent = match revision.parent.as_deref() {
+                Some(parent) => ids.contains(parent),
+                None => index == 0,
+            };
+            if !valid_parent || !valid_id(&revision.id) || !ids.insert(revision.id.as_str()) {
+                return false;
+            }
+        }
+        self.pinned_revision
+            .as_deref()
+            .is_none_or(|id| self.locked && ids.contains(id))
     }
 
     fn public(&self) -> Value {
@@ -496,7 +512,7 @@ fn read_tree(root: &Path, id: &str) -> Result<Tree, Failure> {
     if tree.version != MANIFEST_VERSION
         || tree.id != id
         || tree.revisions.is_empty()
-        || tree.revisions.iter().any(|r| !valid_id(&r.id))
+        || !tree.valid_history()
     {
         return Err(Failure::storage(
             "invalid or incompatible experiment manifest",
@@ -1412,5 +1428,20 @@ pub(crate) async fn handle(
     match tokio::spawn(command.run(manager, peer, root, input, body)).await {
         Ok(response) => response,
         Err(err) => Failure::storage(err).respond(expected.as_deref()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sibling_label;
+
+    #[test]
+    fn branch_sibling_labels_extend_in_creation_order() {
+        assert_eq!(sibling_label(1), "a");
+        assert_eq!(sibling_label(26), "z");
+        assert_eq!(sibling_label(27), "aa");
+        assert_eq!(sibling_label(52), "az");
+        assert_eq!(sibling_label(53), "ba");
+        assert_eq!(sibling_label(703), "aaa");
     }
 }

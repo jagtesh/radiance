@@ -475,7 +475,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     write_weight(1.0);
 
     setup.write_conf(
-        "[model:krea2]\nuse = image\nmodel = model.rad\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\n",
+        "[model:krea2]\nuse = image\nmodel = model.rad\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\nmax-queued-requests = 2\n",
         "radiance-home = home\nexperiment-store = experiments\n",
     );
     let mut manager = setup.start();
@@ -536,6 +536,38 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(recovered, attached);
     assert_eq!(manager.get(&attached_tree).json()["head"], created_inside["head"]);
 
+    // Two worker jobs may wait while a placement commits to the same workspace. The
+    // completed jobs must re-read it before allocating their default positions.
+    let creating: Vec<_> = ["create-concurrent-a", "create-concurrent-b"].into_iter()
+        .map(|key| {
+            let entries = entries.clone();
+            let port = manager.port;
+            std::thread::spawn(move || post_json(port, &entries, &json!({
+                "idempotency_key":key, "model":"krea2", "seed":103,
+                "prompt":"fixture wait for release"
+            })))
+        }).collect();
+    manager.wait_for("concurrent workspace reservations", |_| {
+        let snapshot: Value = serde_json::from_slice(&std::fs::read(&board_manifest).unwrap()).unwrap();
+        snapshot["pending"].as_array().is_some_and(|commands| commands.len() == 2)
+    });
+    let move_during_creation = manager.post(&format!("{entries}/{attached_id}/placement"),
+        json!({"idempotency_key":"moved-while-creating","x":0,"y":500}));
+    assert_eq!(move_during_creation.status, 200, "{}", move_during_creation.json());
+    assert_eq!(move_during_creation.json()["trees"].as_array().unwrap().len(), 2);
+    let conflicting = manager.post(&format!("{entries}/{attached_id}/placement"),
+        json!({"idempotency_key":"create-concurrent-a","x":0,"y":600}));
+    assert_eq!(conflicting.status, 409, "{}", conflicting.json());
+    std::fs::write(setup.dir.join("experiments").join(".test-release"), "").unwrap();
+    for creating in creating {
+        let completed = creating.join().unwrap();
+        assert_eq!(completed.status, 200, "{}", completed.json());
+    }
+    let workspace_before_restart = manager.get(&board).json();
+    let placed: Vec<_> = workspace_before_restart["trees"].as_array().unwrap()
+        .iter().map(|placement| placement["y"].as_f64().unwrap()).collect();
+    assert_eq!(placed, [25.0, 500.0, 900.0, 1300.0]);
+
     let editable = manager.post(&format!("{tree}/edit"),
         json!({"expected_revision":initial["head"],"idempotency_key":"base","stack":"base"}));
     assert_eq!(editable.status, 200, "{}", editable.json());
@@ -592,10 +624,16 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
 
     write_weight(2.0);
     manager.stop();
+    // Phase 1 manifests have no explicit pin pointer. The first advance's parent
+    // supplies the original pin when an older tree is opened.
+    let tree_manifest = setup.dir.join("experiments").join(id).join("tree.json");
+    let mut legacy: Value = serde_json::from_slice(&std::fs::read(&tree_manifest).unwrap()).unwrap();
+    legacy.as_object_mut().unwrap().remove("pinned_revision");
+    std::fs::write(&tree_manifest, serde_json::to_vec(&legacy).unwrap()).unwrap();
     let mut manager = setup.start();
     assert_eq!(manager.get(&tree).json()["head"], step["head"]);
     assert_eq!(manager.post(&workspaces, workspace_request).json()["id"], workspace["id"]);
-    assert_eq!(manager.get(&board).json()["trees"], attached["trees"]);
+    assert_eq!(manager.get(&board).json()["trees"], workspace_before_restart["trees"]);
     assert_eq!(manager.post(API, create).json()["id"], initial["id"]);
     let resumed = manager.post(&advance,
         json!({"expected_revision":step["head"],"idempotency_key":"advance-2",

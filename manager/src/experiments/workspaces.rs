@@ -11,6 +11,8 @@ struct Workspace {
     creation: Receipt,
     trees: Vec<Placement>,
     commands: Vec<Applied>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending: Vec<Receipt>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -36,19 +38,21 @@ impl Workspace {
     }
 
     fn replay(&self, command: &Receipt) -> Result<Option<&str>, Failure> {
-        match self
+        let applied = self
             .commands
             .iter()
-            .find(|applied| applied.receipt.key == command.key)
-        {
-            Some(applied) if applied.receipt.fingerprint == command.fingerprint => {
-                Ok(Some(&applied.tree))
-            }
-            Some(_) => Err(Failure::conflict(
+            .find(|applied| applied.receipt.key == command.key);
+        let prior = applied.map(|applied| &applied.receipt).or_else(|| {
+            self.pending
+                .iter()
+                .find(|pending| pending.key == command.key)
+        });
+        if prior.is_some_and(|prior| prior.fingerprint != command.fingerprint) {
+            return Err(Failure::conflict(
                 "idempotency key was already used with another workspace command",
-            )),
-            None => Ok(None),
+            ));
         }
+        Ok(applied.map(|applied| applied.tree.as_str()))
     }
 
     fn default_placement(&self) -> (f64, f64) {
@@ -148,21 +152,21 @@ impl Action {
             None => command,
         };
 
-        let _guard = manager.experiments.for_workspace(&id).lock().await;
-        let mut workspace = read(&root, &id)?;
-        if let Some(tree) = workspace.replay(&command)? {
-            return Ok(workspace.public(Some(tree)));
-        }
-
         let placement = match (fields.remove("x"), fields.remove("y")) {
-            (None, None) if placement_tree.is_none() => workspace.default_placement(),
-            (Some(x), Some(y)) => (coordinate(x)?, coordinate(y)?),
+            (None, None) if placement_tree.is_none() => None,
+            (Some(x), Some(y)) => Some((coordinate(x)?, coordinate(y)?)),
             _ => {
                 return Err(Failure::invalid(
                     "provide both x and y placement coordinates",
                 ))
             }
         };
+        let lock = manager.experiments.for_workspace(&id);
+        let mut guard = lock.lock().await;
+        let mut workspace = read(&root, &id)?;
+        if let Some(tree) = workspace.replay(&command)? {
+            return Ok(workspace.public(Some(tree)));
+        }
         let tree = match placement_tree {
             Some(tree) => {
                 if !fields.is_empty() {
@@ -173,7 +177,7 @@ impl Action {
                     .iter_mut()
                     .find(|entry| entry.id == tree)
                     .ok_or_else(|| Failure::missing("tree is not attached to this workspace"))?;
-                (existing.x, existing.y) = placement;
+                (existing.x, existing.y) = placement.expect("placement coordinates required");
                 tree
             }
             None => {
@@ -190,14 +194,22 @@ impl Action {
                     None => {
                         let input = serde_json::from_value::<Input>(body)
                             .map_err(|err| Failure::invalid(err.to_string()))?;
-                        // Stable across retries even if the tree manifest was committed before
-                        // the workspace manifest. Workspace commands have a separate key space.
                         let tree_command = Receipt {
                             key: command.key.clone(),
                             fingerprint: command.fingerprint.clone(),
                         };
+                        // Reserve the command key without holding the workspace during inference.
+                        if !workspace
+                            .pending
+                            .iter()
+                            .any(|pending| pending.key == command.key)
+                        {
+                            workspace.pending.push(tree_command.clone());
+                            save(&root, &workspace)?;
+                        }
+                        drop(guard);
                         let namespace = format!("workspace-tree:{id}");
-                        create(
+                        let tree = create(
                             manager.clone(),
                             peer,
                             root.clone(),
@@ -206,14 +218,24 @@ impl Action {
                             Some(&namespace),
                         )
                         .await?
-                        .id
+                        .id;
+                        guard = lock.lock().await;
+                        workspace = read(&root, &id)?;
+                        if let Some(prior) = workspace.replay(&command)? {
+                            return Ok(workspace.public(Some(prior)));
+                        }
+                        workspace
+                            .pending
+                            .retain(|pending| pending.key != command.key);
+                        tree
                     }
                 };
                 if !workspace.trees.iter().any(|entry| entry.id == tree) {
+                    let (x, y) = placement.unwrap_or_else(|| workspace.default_placement());
                     workspace.trees.push(Placement {
                         id: tree.clone(),
-                        x: placement.0,
-                        y: placement.1,
+                        x,
+                        y,
                     });
                 }
                 tree
@@ -224,6 +246,7 @@ impl Action {
             tree: tree.clone(),
         });
         save(&root, &workspace)?;
+        drop(guard);
         Ok(workspace.public(Some(&tree)))
     }
 }
@@ -257,6 +280,7 @@ async fn create_workspace(
         creation: command,
         trees: Vec::new(),
         commands: Vec::new(),
+        pending: Vec::new(),
     };
     save(root, &workspace)?;
     Ok(workspace.public(None))
