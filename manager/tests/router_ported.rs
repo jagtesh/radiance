@@ -907,9 +907,18 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
         "seed":42, "prompt":"ceramic teapot", "idempotency_key":"new-after-replacement"}));
     assert_ne!(stale_load.status, 200);
     assert!(stale_load.json()["error"]["message"].as_str().unwrap().contains("model.rad"));
+    let stale_weights = manager.post(&format!("{tree}/continue"),
+        json!({"expected_revision":selected,"idempotency_key":"stale-weights"}));
+    assert_eq!(stale_weights.status, 409);
+    assert_eq!(stale_weights.json()["error"]["type"], "conflict_error");
     assert_eq!(manager.get(&tree).json()["head"], head);
     manager.stop();
     let reopened = setup.start();
+    let replacement_weights = reopened.post(&entries,
+        json!({"from_tree":id,"from_revision":selected,"rebuild":true,
+               "idempotency_key":"rebuild-replacement-weights"}));
+    assert_eq!(replacement_weights.status, 409);
+    assert!(replacement_weights.json()["error"]["message"].as_str().unwrap().contains("pinned model changed"));
     assert_eq!(reopened.get(&tree).json()["revisions"], historical_restart["revisions"]);
     assert_eq!(reopened.get(older["artifacts"]["checkpoint"]["url"].as_str().unwrap()).status, 200);
     assert_eq!(reopened.get(thumbnail).body, thumbnail_response.body);
