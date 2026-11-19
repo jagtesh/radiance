@@ -99,6 +99,19 @@ summary { cursor: pointer; font-weight: 650; }
 dialog { width: min(27rem, calc(100% - 2rem)); color: var(--text); }
 dialog::backdrop { background: #000b; }
 dialog .inline { justify-content: flex-end; margin-top: .9rem; }
+#workspaces { display: inline-flex; gap: .35rem; align-items: center; min-width: 0; }
+#workspace-title { max-width: clamp(5rem, 14vw, 12rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#workspace-picker { max-height: calc(100dvh - 2rem); overflow: auto; }
+#workspace-picker h2 { margin: 0; }
+#workspace-picker form { margin-top: .9rem; }
+#workspace-error { color: var(--danger, #ff9d91); }
+#workspace-list { list-style: none; margin: .75rem 0 0; padding: 0; max-height: 40vh; overflow: auto; }
+#workspace-list button { display: flex; width: 100%; justify-content: space-between; gap: .5rem; text-align: left; }
+#workspace-list button span:first-child { overflow-wrap: anywhere; }
+#workspace-list button span:last-child { flex: none; color: var(--muted); }
+#workspace-list button[aria-current="true"] { border-color: var(--accent); }
+.workspace-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.workspace-name-row input { flex: 1 1 9rem; min-width: 0; width: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 62rem) {
@@ -174,7 +187,7 @@ main:has(#create:not([hidden])):has(#cancel-draft[hidden]) .settings { border: 0
 }
 .branch-toolbar button:hover:not(:disabled), .branch-move:hover { background: #30353b; }
 @media (max-width: 700px) {
-  .topbar .toolbar { flex-wrap: nowrap; flex-shrink: 0; }
+  .topbar .toolbar { justify-content: flex-end; }
   .app-title h1 { max-width: 9rem; }
   #branch-canvas .branch-toolbar { gap: .18rem; left: .35rem; bottom: .35rem; max-width: calc(100% - .7rem); }
   .branch-toolbar button { padding-inline: .32rem; }
