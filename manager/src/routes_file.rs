@@ -146,6 +146,20 @@ fn substitute(r: &Route, profile: &str) -> Route {
 /// name in the model's `lora-dir`, a path with a '/' relative to lora.conf), each `[MODEL:PROFILE]`
 /// is a stack. In file order, each profile with its LoRAs and their files.
 pub fn lora_profiles(cfg: &Config, model: &str) -> Result<(PathBuf, Vec<(String, Vec<(String, PathBuf)>)>), String> {
+    let (file, catalog) = lora_catalog(cfg, model)?;
+    let profiles = catalog.stacks.into_iter().map(|(name, stack)| {
+        let files = stack.into_iter().map(|(n, _)| (n.clone(), catalog.files[&n].clone())).collect();
+        (name, files)
+    }).collect();
+    Ok((file, profiles))
+}
+
+pub(crate) struct LoraCatalog {
+    pub files: std::collections::BTreeMap<String, PathBuf>,
+    pub stacks: Vec<(String, Vec<(String, f64)>)>,
+}
+
+pub(crate) fn lora_catalog(cfg: &Config, model: &str) -> Result<(PathBuf, LoraCatalog), String> {
     let conf = cfg
         .engine_opt(model, "lora-conf")
         .ok_or_else(|| format!("model {model} has no lora-conf, so no LoRA profiles"))?;
@@ -155,7 +169,7 @@ pub fn lora_profiles(cfg: &Config, model: &str) -> Result<(PathBuf, Vec<(String,
     let secs = crate::config::parse_ini(&text, &fs)?;
     let lora_dir = cfg.engine_opt(model, "lora-dir").map(|d| resolve_path(&cfg.path, &d));
     let base = file.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let mut loras: Vec<(String, PathBuf)> = Vec::new();
+    let mut loras = std::collections::BTreeMap::new();
     for (name, lines) in &secs {
         if name != model {
             continue;
@@ -172,7 +186,7 @@ pub fn lora_profiles(cfg: &Config, model: &str) -> Result<(PathBuf, Vec<(String,
                     None => return Err(format!("{fs}: [{model}] {} = {v} is a bare file name, but {model} has no lora-dir", l.key)),
                 }
             };
-            loras.push((l.key.clone(), p));
+            loras.insert(l.key.clone(), p);
         }
     }
     let prefix = format!("{model}:");
@@ -181,12 +195,16 @@ pub fn lora_profiles(cfg: &Config, model: &str) -> Result<(PathBuf, Vec<(String,
         let Some(profile) = name.strip_prefix(&prefix) else { continue };
         let mut stack = Vec::new();
         for l in lines {
-            let Some((_, p)) = loras.iter().find(|(n, _)| *n == l.key) else {
+            if !loras.contains_key(&l.key) {
                 return Err(format!("{fs}: [{name}] names {}, which is not one of [{model}]'s LoRAs", l.key));
-            };
-            stack.push((l.key.clone(), p.clone()));
+            }
+            let w = l.value.parse::<f64>().map_err(|_| format!("{fs}: [{name}] {} needs a numeric strength", l.key))?;
+            if !w.is_finite() || w == 0.0 || w.abs() > 16.0 {
+                return Err(format!("{fs}: [{name}] {} strength must be nonzero and within [-16, 16]", l.key));
+            }
+            stack.push((l.key.clone(), w));
         }
         out.push((profile.to_string(), stack));
     }
-    Ok((file, out))
+    Ok((file, LoraCatalog { files: loras, stacks: out }))
 }
