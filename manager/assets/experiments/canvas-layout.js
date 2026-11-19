@@ -4,12 +4,11 @@ export const CARD_WIDTH = 144;
 export const CARD_HEIGHT = 150;
 export const COLUMN_PITCH = 190;
 export const ROW_PITCH = 178;
-export const COLLAPSE_ZOOM = 0.52;
 
 /** @typedef {{id: string, parentId: string|null, step: number, address: string, action?: string, independent?: boolean, treeId?: string, rootTitle?: string, incomingEdit?: string, pending?: boolean, failure?: string}} CanvasNode */
 /** @typedef {{id: string, x: number, y: number}} Placement */
 /** @typedef {{x: number, y: number, width: number, height: number}} Rect */
-/** @typedef {{node: CanvasNode, rootId: string, treeId: string, row: number, parentId: string|null, children: string[], x: number, y: number}} PositionedNode */
+/** @typedef {{node: CanvasNode, rootId: string, treeId: string, row: number, rowId: string, parentId: string|null, children: string[], x: number, y: number}} PositionedNode */
 /** @typedef {{id: string, item: PositionedNode, first: PositionedNode, count: number, x: number}} CanvasCard */
 
 /**
@@ -38,7 +37,7 @@ export function layoutNodes(nodes, defaultTree, placements = [], previous) {
     const row = continuesRow ? parent.row : group.rows++;
     const x = parent ? parent.x + Math.max(1, node.step - parent.node.step) * COLUMN_PITCH : 0;
     const item = {
-      node, treeId, row, x, y: row * ROW_PITCH,
+      node, treeId, row, rowId: continuesRow ? parent.rowId : node.id, x, y: row * ROW_PITCH,
       rootId: parent?.rootId ?? node.id,
       parentId: parent?.node.id ?? null,
       children: /** @type {string[]} */ ([]),
@@ -109,10 +108,10 @@ export function isForkPoint(item, byId) {
  * Collapse only interior nodes in an uninterrupted run. Both sides of forks,
  * root nodes, leaves, and current focus/compare targets remain accessible.
  * @param {Map<string, PositionedNode>} byId
- * @param {boolean} collapse
+ * @param {ReadonlySet<string>} collapsedRows
  * @param {Set<string>} pinned
  */
-export function displayCards(byId, collapse, pinned) {
+export function displayCards(byId, collapsedRows, pinned) {
   /** @type {CanvasCard[]} */
   const cards = [];
   /** @type {Map<string, CanvasCard>} */
@@ -120,7 +119,7 @@ export function displayCards(byId, collapse, pinned) {
   /** @param {PositionedNode} item */
   const joinable = item => {
     const parent = item.parentId ? byId.get(item.parentId) : undefined;
-    return collapse && !item.node.pending && !item.node.failure && !item.node.incomingEdit && !pinned.has(item.node.id) && item.children.length === 1 &&
+    return collapsedRows.has(item.rowId) && !item.node.pending && !item.node.failure && !item.node.incomingEdit && !pinned.has(item.node.id) && item.children.length === 1 &&
       !isForkPoint(item, byId) &&
       parent?.children.length === 1 && parent.row === item.row;
   };
@@ -138,10 +137,11 @@ export function displayCards(byId, collapse, pinned) {
       next = byId.get(next.children[0]);
     }
   }
-  if (collapse) {
-    for (const card of cards) {
-      const parent = card.first.parentId ? forNode.get(card.first.parentId) : undefined;
-      if (parent && parent !== card) card.x = parent.x + COLUMN_PITCH;
+  for (const card of cards) {
+    if (!collapsedRows.has(card.item.rowId)) continue;
+    const parent = card.first.parentId ? forNode.get(card.first.parentId) : undefined;
+    if (parent && parent.item.rowId === card.item.rowId && parent !== card) {
+      card.x = parent.x + COLUMN_PITCH;
     }
   }
   return {cards, forNode};
