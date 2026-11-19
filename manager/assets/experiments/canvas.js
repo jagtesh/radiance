@@ -64,6 +64,10 @@ export function createBranchCanvas(host, options) {
   const cardsLayer = element("div", "branch-cards");
   world.append(edges, cardsLayer);
   const continuationGhost = toolbarButton("+", invokeGhostContinuation);
+  const ghostMark = element("span", "branch-ghost-mark");
+  ghostMark.textContent = "+";
+  const ghostLabel = element("span", "branch-ghost-label");
+  continuationGhost.replaceChildren(ghostMark, ghostLabel);
   continuationGhost.className = "branch-continuation-ghost";
   continuationGhost.tabIndex = -1;
   continuationGhost.hidden = true;
@@ -330,6 +334,9 @@ export function createBranchCanvas(host, options) {
       continuationGhost.style.setProperty("--branch-continuation-gap", `${COLUMN_PITCH - CARD_WIDTH}px`);
       continuationGhost.setAttribute("aria-label", available.continuationLabel);
       continuationGhost.title = available.continuationLabel;
+      ghostLabel.textContent = available.continuationLabel;
+      const thumbnail = mounted.get(source.id)?.url;
+      continuationGhost.style.setProperty("--source-thumbnail", thumbnail ? `url("${thumbnail}")` : "none");
       if (rect.x + COLUMN_PITCH * scale + rect.width > viewport.clientWidth - 8) {
         continuationEdge.hidden = false;
         continuationEdge.setAttribute("aria-label", available.continuationLabel);
