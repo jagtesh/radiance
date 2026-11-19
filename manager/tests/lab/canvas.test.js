@@ -34,12 +34,16 @@ test("fork append preserves existing positions and collapsing preserves fork poi
   assert.equal(after.byId.get("restart").x, after.byId.get("first0").x);
   const first = after.trees.get("first");
   assert.ok(after.trees.get("second").y > first.y + first.height);
-  const collapsed = displayCards(after.byId, true, new Set(["first450"]));
+  const collapsed = displayCards(after.byId, new Set(["first0"]), new Set(["first450"]));
   assert.ok(collapsed.cards.length < 25);
   for (const id of ["first7", "first450", "fork", "nested", "restart"]) {
     assert.equal(collapsed.forNode.get(id).count, 1);
   }
-  assert.equal(collapsed.forNode.get("first20").count, 441);
+  assert.ok(collapsed.forNode.get("first20").count > 1);
+  assert.equal(collapsed.forNode.get("second1").count, 1);
+  const expanded = displayCards(after.byId, new Set(), new Set());
+  assert.equal(expanded.cards.length, after.byId.size);
+  assert.equal(expanded.forNode.get("first20").count, 1);
 });
 
 test("a fork from the tip remains visible before an ordinary continuation is added", () => {
@@ -50,7 +54,7 @@ test("a fork from the tip remains visible before an ordinary continuation is add
   const source = layout.byId.get("first11");
   assert.equal(source.children.length, 1);
   assert.equal(isForkPoint(source, layout.byId), true);
-  assert.equal(displayCards(layout.byId, true, new Set()).forNode.get("first11").count, 1);
+  assert.equal(displayCards(layout.byId, new Set(["first0"]), new Set()).forNode.get("first11").count, 1);
 });
 
 test("forks added after an independent tree preserve its lanes", () => {
@@ -69,7 +73,7 @@ test("forks added after an independent tree preserve its lanes", () => {
   assert.ok(forkY >= layout.trees.get("second").y + layout.trees.get("second").height);
 });
 
-test("canvas virtualizes 500 cards and handles zoom, pan, pinch, focus and tree movement", async () => {
+test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoom, focus and movement", async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
   try {
     const page = await browser.newPage({viewport: {width: 1000, height: 700}, hasTouch: true});
@@ -95,19 +99,19 @@ test("canvas virtualizes 500 cards and handles zoom, pan, pinch, focus and tree 
       const canvas = createBranchCanvas(document.querySelector("#host"), {
         onFocus(id) {
           settings.focusedId = id;
-          canvas.update(settings);
+          canvas.update({...settings});
         },
         onCompare(id) {
           window.interactions.push(["compare", id]);
           settings.comparisonId = id;
-          canvas.update(settings);
+          canvas.update({...settings});
         },
         onFork(id) { window.interactions.push(["fork", id]); },
         onEnlarge(id) { window.interactions.push(["enlarge", id]); },
         onPlace(id, x, y) {
           window.interactions.push(["place", id, x, y]);
           settings.placements = [{id, x, y}];
-          canvas.update(settings);
+          canvas.update({...settings});
         },
         loadThumbnail(id, signal) {
           signal.throwIfAborted();
@@ -115,23 +119,34 @@ test("canvas virtualizes 500 cards and handles zoom, pan, pinch, focus and tree 
           return Promise.resolve(new Blob([svg], {type: "image/svg+xml"}));
         },
       });
-      canvas.update(settings);
+      canvas.update({...settings});
       window.canvasFixture = {canvas, settings};
     }
-    const nodes = [...chain(500), ...chain(2, "second")];
+    const nodes = [...chain(500), ...chain(5, "second")];
     await page.evaluate(mountFixture, nodes);
 
     const viewport = page.locator(".branch-viewport");
     const cards = page.locator(".branch-card");
     const zoom = page.locator(".branch-zoom");
-    await page.locator(".branch-card.is-range").first().waitFor({state: "attached"});
-    assert.ok(await cards.count() < 15);
+    const ranges = page.locator(".branch-card.is-range");
+    const fitAll = page.getByRole("button", {name: "Fit all", exact: true});
+    const fitTree = page.getByRole("button", {name: "Fit tree", exact: true});
+    const collapseRow = page.getByRole("button", {name: "Collapse row", exact: true});
+    const expandRow = page.getByRole("button", {name: "Expand row", exact: true});
+    const afterPaint = () => page.evaluate(() => new Promise(requestAnimationFrame));
+    await cards.first().waitFor({state: "attached"});
+    await afterPaint();
+    assert.equal(await ranges.count(), 0);
+    await fitAll.click();
+    await fitTree.click();
+    await afterPaint();
+    assert.equal(await ranges.count(), 0);
     await viewport.focus();
     await viewport.press("+");
     await viewport.press("End");
-    await page.locator('.branch-card[aria-current=true][aria-label^="R@1 ·"]').waitFor();
+    await page.locator('.branch-card[aria-current=true][aria-label^="R@4 ·"]').waitFor();
     await viewport.press("Enter");
-    assert.deepEqual(await page.evaluate(() => window.interactions.pop()), ["enlarge", "second1"]);
+    assert.deepEqual(await page.evaluate(() => window.interactions.pop()), ["enlarge", "second4"]);
     await viewport.press("Home");
     await page.locator('.branch-card[aria-current=true][aria-label^="R@0 ·"]').waitFor();
     await viewport.press("c");
@@ -140,12 +155,16 @@ test("canvas virtualizes 500 cards and handles zoom, pan, pinch, focus and tree 
       ["compare", "first0"], ["fork", "first0"],
     ]);
 
+    // Move to a detailed view before exercising viewport virtualization.
+    await viewport.press("Home");
     const initialZoom = await zoom.textContent();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 35 && Number.parseFloat(await zoom.textContent()) < 60; i++) {
       await page.getByRole("button", {name: "Zoom in"}).click();
     }
     assert.notEqual(await zoom.textContent(), initialZoom);
     assert.ok(await cards.count() < 20);
+    await afterPaint();
+    assert.equal(await ranges.count(), 0);
     await viewport.press("End");
     await viewport.press("Home");
     await page.waitForFunction(() => document.querySelector('.branch-card[aria-current=true] img')?.naturalWidth > 0);
@@ -178,7 +197,7 @@ test("canvas virtualizes 500 cards and handles zoom, pan, pinch, focus and tree 
         id: "working", parentId: "first0", step: 1, address: "Pending step",
         treeId: "first", pending: true, action: "fork",
       });
-      canvas.update(settings);
+      canvas.update({...settings});
       await new Promise(requestAnimationFrame);
     });
     assert.equal(await world.evaluate(el => el.style.transform), afterPan);
@@ -198,9 +217,64 @@ test("canvas virtualizes 500 cards and handles zoom, pan, pinch, focus and tree 
     });
     await session.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
     await page.waitForFunction(previous => document.querySelector(".branch-zoom").textContent !== previous, beforePinch);
-    await page.getByRole("button", {name: "Fit all"}).click();
-    await page.locator(".branch-card.is-range").first().waitFor({state: "attached"});
-    assert.ok(await cards.count() < 15);
+    await fitAll.click();
+    await fitTree.click();
+    await afterPaint();
+    assert.equal(await ranges.count(), 0);
+
+    // Collapse the first row, then select the other tree and collapse its row independently.
+    await viewport.press("Home");
+    await collapseRow.click();
+    await expandRow.waitFor();
+    await fitAll.click();
+    const primaryRange = ranges.filter({hasText: /Steps 1[–-]498/});
+    const secondaryRange = ranges.filter({hasText: /Steps 1[–-]3/});
+    await primaryRange.waitFor({state: "attached"});
+    assert.equal(await secondaryRange.count(), 0);
+    await expandRow.click();
+    await primaryRange.waitFor({state: "detached"});
+    await collapseRow.click();
+    await viewport.press("End");
+    await collapseRow.click();
+    await fitAll.click();
+    await secondaryRange.waitFor({state: "attached"});
+
+    await page.reload();
+    await page.evaluate(mountFixture, nodes);
+    await fitAll.click();
+    await primaryRange.waitFor({state: "attached"});
+    await secondaryRange.waitFor({state: "attached"});
+
+    await page.evaluate(() => {
+      const {canvas, settings} = window.canvasFixture;
+      settings.treeId = "other-workspace";
+      canvas.update({...settings});
+    });
+    await fitAll.click();
+    await afterPaint();
+    assert.equal(await ranges.count(), 0);
+    await page.evaluate(() => {
+      const {canvas, settings} = window.canvasFixture;
+      settings.treeId = "workspace";
+      canvas.update({...settings});
+    });
+    await fitAll.click();
+    await primaryRange.waitFor({state: "attached"});
+    await secondaryRange.waitFor({state: "attached"});
+    await secondaryRange.click();
+    await fitAll.click();
+    await primaryRange.waitFor({state: "attached"});
+    assert.equal(await secondaryRange.count(), 0);
+
+    await page.getByRole("button", {name: "Collapse all", exact: true}).click();
+    await fitAll.click();
+    await primaryRange.waitFor({state: "attached"});
+    await secondaryRange.waitFor({state: "attached"});
+    await page.getByRole("button", {name: "Expand all", exact: true}).click();
+    await fitAll.click();
+    await fitTree.click();
+    await afterPaint();
+    assert.equal(await ranges.count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
