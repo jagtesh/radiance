@@ -21,7 +21,7 @@ systemd -> radiance-manager.service -> build/bin/radiance-manager   :8000, keys,
 | Each engine's self-reported card data (`context_length` on `/v1/models`), kept across restarts | `runtime/manager/model-meta.json` (`model-meta-file`) |
 | The Krea LoRA profiles (read by krea2 at start; `scripts/lora-profile.py` edits them) | `deploy/lora-profiles/krea2.json` |
 | The manager-worker contract | `core/manager_protocol.h`, mirrored in `manager/src/protocol.rs` |
-| Unit | `deploy/manager/radiance-manager.service` |
+| Unit | `deploy/manager/radiance-manager.service.in`, filled in by the build (`build/deploy/radiance-manager.service`) |
 | Source and tests | `manager/` (Rust, built by `ninja -C build` into `build/bin/radiance-manager`) |
 
 ## Everyday operations
@@ -71,11 +71,14 @@ across a manager restart.
 ## Installing the unit
 
 ```sh
-flock /tmp/radiance-deploy.lock sh -c '
-  build/bin/radiance-manager --check &&
-  install -m 0644 deploy/manager/radiance-manager.service /etc/systemd/system/ &&
-  systemctl daemon-reload && systemctl enable --now radiance-manager'
+ninja -C build install-service
 ```
+
+It checks `radiance.conf` with the built manager, installs `build/deploy/radiance-manager.service`
+(the template with this checkout's paths and ROCm) into `/etc/systemd/system`, reloads systemd and
+enables the service. It never restarts it (deploy/manager/install-service.sh); an unchanged unit is
+left alone. The binaries are not copied anywhere: the unit runs `build/bin/radiance-manager` in
+place, which starts `build/bin/radiance`.
 
 A restart of the manager restarts every engine: run it when Swift is idle, and warm Swift after.
 

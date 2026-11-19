@@ -8,7 +8,8 @@ models are served by the same `radiance` executable. One supervising process,
 by the same build.
 
 - Production runs `build/bin/radiance-manager` (the unit
-  `deploy/manager/radiance-manager.service`), which starts every engine as
+  `deploy/manager/radiance-manager.service.in`, installed by
+  `ninja -C build install-service`), which starts every engine as
   `build/bin/radiance` with `RADIANCE_HOME=build/radiance_home`. Both are outputs of
   `./build.sh` / `ninja -C build`: the engine is C++ (CMake) and the manager is Rust
   (`manager/`, built by cargo with `--locked` from the same `ninja` run).
