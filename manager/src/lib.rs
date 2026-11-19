@@ -2,6 +2,8 @@
 //! the integration tests and the fake worker share it.
 pub mod arbiter;
 pub mod config;
+mod experiments;
+mod experiment_assets;
 pub mod kvsave;
 mod litellm;
 pub mod protocol;

@@ -38,6 +38,7 @@ const fn spec(name: &'static str, default: &'static str, kind: Kind, help: &'sta
 /// (scripts/gen-defaults-conf.py from `radiance-manager --print-defaults`).
 pub static MANAGER_SPECS: &[Spec] = &[
     spec("listen", "0.0.0.0:8000", Kind::Addr, "address:port the manager serves (clients, keys, routing)"),
+    spec("experiment-store", "runtime/manager/experiments", Kind::Path, "durable image experiment records and artifacts; relative to radiance.conf; empty: disabled"),
     spec("mcp", "on", Kind::Switch, "serve MCP in this manager at /mcp, with the same API keys"),
     spec("mcp-store", "runtime/manager/mcp", Kind::Path, "MCP images and durable job records; relative to radiance.conf"),
     spec("mcp-public-url", "", Kind::Text, "public manager origin for MCP upload/image links and accepted browser Origin; empty: relative links and no browser origins"),

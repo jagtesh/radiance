@@ -485,6 +485,19 @@ int Driver::prepare_external(Job& j) {
     return RAD_OK;
 }
 
+std::vector<float> Driver::experiment_schedule(int mode, int32_t width, int32_t height,
+                                               int32_t steps) const {
+    if (mode < 0 || size_t(mode) >= modes_.size()) return {};
+    const Mode& m = modes_[size_t(mode)];
+    const auto& d = m.decl;
+    if (!m.krea || m.edit || m.kroma || m.discrete() || !external_state_ || !external_preview_ ||
+        width <= 0 || height <= 0 || width % d.size_multiple || height % d.size_multiple)
+        return {};
+    const int64_t tokens = int64_t(width / d.latent_scale) * (height / d.latent_scale);
+    if (tokens <= 0 || tokens > d.max_tokens || tokens > max_tok_) return {};
+    return schedule(d, m.fixed, steps, tokens);
+}
+
 /* ================================================================== requests */
 int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     if (!r || !r->ticket) return RAD_E_INVAL;
@@ -591,6 +604,17 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         return no("related variations require one lane, at least two flow Euler steps, and an auxiliary Krea/Qwen/Kroma pipeline; masks and dual samplers are not supported");
     if ((uint32_t)r->cond_opts & ~d.cond_opts)
         return no("a conditioning option (rebalance) this model does not serve");
+    if (r->advance) {
+        const auto sigmas = experiment_schedule(r->mode, r->width, r->height, r->steps);
+        auto& advance = *r->advance;
+        const size_t elements = size_t(tokens) * 64;
+        if (r->n != 1 || r->variations != 1 || r->previews || r->sampler_switch_step ||
+            r->sampler != RAD_GEN_SAMPLER_EULER || r->inpaint ||
+            sigmas.size() < 2 || advance.step < 0 || size_t(advance.step) >= sigmas.size() - 1 ||
+            ((advance.step || !advance.input.empty()) && advance.input.size() != elements))
+            return no("this boundary cannot be restored by the Krea2 flow Euler sampler");
+        advance.output.resize(elements);
+    }
     r->ticket->t_submit_ns = (int64_t)rad_mono_ns();
     std::lock_guard<std::mutex> lk(mu_);
     if (closed_) {
@@ -818,6 +842,10 @@ int Driver::admit_locked() {
             ln.job_id = j.id;
             ln.index = i;
             ln.seed = r.seed + (uint64_t)i;
+            if (r.advance) {
+                ln.step = r.advance->step;
+                if (ln.step + 1 < n_steps) ln.preview_at.push_back(ln.step + 1);
+            }
             for (int32_t k = 1; k <= r.previews; ++k) {
                 const int32_t at = (int32_t)((int64_t)n_steps * k / (r.previews + 1));
                 if (at >= 1 && at < n_steps &&
@@ -1406,7 +1434,8 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
         int32_t f = 0;
         bool mark = false;
         if (!neg) {
-            if (ln.step == 0) f |= RAD_GEN_F_FIRST;
+            if (ln.step == 0 && (!j.req->advance || j.req->advance->input.empty()))
+                f |= RAD_GEN_F_FIRST;
             if (j.req->inpaint) f |= RAD_GEN_F_INPAINT;
             if (ln.previews_done < (int32_t)ln.preview_at.size() &&
                 ln.step + 1 == ln.preview_at[(size_t)ln.previews_done]) {
@@ -1419,8 +1448,10 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
             pass_.marks.push_back(mark ? 1 : 0);
         }
         flags[i] = f;
-        seed[2 * i] = (uint32_t)(ln.seed & 0xffffffffu);
-        seed[2 * i + 1] = (uint32_t)(ln.seed >> 32);
+        const uint64_t step_seed = j.req->advance && ln.step == 0
+            ? j.req->advance->initial_seed : ln.seed;
+        seed[2 * i] = uint32_t(step_seed);
+        seed[2 * i + 1] = uint32_t(step_seed >> 32);
         if (joint()) continue;
         const std::vector<int32_t>& bt = kv_->block_table(c.seq, kv_group_);
         for (int64_t b = 0; b < pitch; ++b)
@@ -1520,6 +1551,12 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
         if (j.req->variations > 1 && ln.index == 0 && ln.step + 1 == j.split_step)
             rb_.push_back({external_preview_, j.tokens * 64 * 2, j.branch_clean.data(),
                            int64_t(e.lane) * decl_.max_tokens * 64 * 2});
+        if (auto& advance = j.req->advance) {
+            const int64_t offset = int64_t(e.lane) * decl_.max_tokens * 64 * 2;
+            rb_.push_back({external_state_, j.tokens * 64 * 2, advance->output.data(), offset});
+            if (!advance->input.empty())
+                uploads_.push_back({external_state_, offset, j.tokens * 64 * 2, advance->input.data()});
+        }
         if (j.branch_upload) {
             uploads_.push_back({external_state_, int64_t(e.lane) * decl_.max_tokens * 64 * 2,
                                int64_t(j.branch_initial.size() * 2), j.branch_initial.data()});
@@ -1678,6 +1715,10 @@ void Driver::publish_image(Job& j, Lane& ln, Image&& im, bool preview) {
         im.preview = true;
         im.preview_no = ln.previews_done++;
         ln.preview_due = false;
+        if (j.req->advance) {
+            ln.finished = true;
+            ++j.images_done;
+        }
     } else {
         ln.final_due = false;
         ln.finished = true;

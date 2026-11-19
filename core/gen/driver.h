@@ -63,6 +63,7 @@ public:
     /* Queue a request. Refused at once, with `why`, when it can never run: a size past the
      * largest image, more pictures than the model takes, a conditioning longer than a pass. */
     int  submit(std::unique_ptr<Request> r, std::string* why);
+    std::vector<float> experiment_schedule(int mode, int32_t width, int32_t height, int32_t steps) const;
     /* The model's limits, for the server to check before the expensive part of preparing a
      * request. */
     const RadGeneratorDecl&    decl() const { return decl_; }
