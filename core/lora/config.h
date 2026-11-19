@@ -23,6 +23,8 @@ struct LoraConfig {
     std::vector<std::pair<std::string, std::string>> adapters;
     /* A generator's adapter directory: a request may name any NAME.safetensors under it. */
     std::string dir;
+    /* lora.conf (gen/lora_conf.h): named LoRAs and the served model's profiles; empty: none. */
+    std::string conf;
     /* Adapter slots resident at once. 0: as many as were named, and two with --lora-dir alone. */
     int max_loras = 0;
     /* The rank every slot is sized for; an adapter of lower rank is zero-padded into it. 0: the

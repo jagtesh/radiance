@@ -1,65 +1,65 @@
 /* gen/lora_profiles.cpp -- see lora_profiles.h. */
 #include "lora_profiles.h"
-#include "qwen_pipeline.h"
 #include "rad_internal.h"
 
 #include <exception>
+#include <stdexcept>
 #include <sys/stat.h>
 
 namespace rad::gen {
-namespace {
 
-void stat_of(const std::string& path, int64_t* ns, int64_t* size) {
-    struct stat sb{};
-    if (path.empty() || ::stat(path.c_str(), &sb) != 0) { *ns = -1; *size = -1; return; }
-    *ns = (int64_t)sb.st_mtim.tv_sec * 1000000000 + sb.st_mtim.tv_nsec;
-    *size = (int64_t)sb.st_size;
-}
-
-}  /* namespace */
-
-LoraProfileSource::LoraProfileSource(std::string aux_config, LoraStacks initial, std::string default_profile,
+LoraProfileSource::LoraProfileSource(Load load, std::vector<std::string> watch, std::string default_profile,
                                      Check check, std::chrono::milliseconds look_every)
-    : aux_(std::move(aux_config)), default_(std::move(default_profile)), check_(std::move(check)),
-      look_every_(look_every), stacks_(std::make_shared<const LoraStacks>(std::move(initial))) {
+    : load_(std::move(load)), watch_(std::move(watch)), default_(std::move(default_profile)),
+      check_(std::move(check)), look_every_(look_every) {
     seen_ = stamp();
+    auto first = std::make_shared<LoraSet>(load_());
+    const std::string why = why_not(*first);
+    if (!why.empty()) throw std::runtime_error(why);
+    set_ = std::move(first);
     next_look_ = std::chrono::steady_clock::now() + look_every_;
 }
 
-LoraProfileSource::Stamp LoraProfileSource::stamp() const {
-    Stamp s;
-    stat_of(aux_, &s.aux_ns, &s.aux_size);
-    std::string file;
-    try { file = qwen::lora_profiles_file(aux_); } catch (const std::exception&) {}
-    stat_of(file, &s.file_ns, &s.file_size);
-    return s;
+std::vector<std::pair<int64_t, int64_t>> LoraProfileSource::stamp() const {
+    std::vector<std::pair<int64_t, int64_t>> out;
+    for (const auto& p : watch_) {
+        struct stat sb{};
+        if (::stat(p.c_str(), &sb) != 0) out.emplace_back(-1, -1);
+        else out.emplace_back((int64_t)sb.st_mtim.tv_sec * 1000000000 + sb.st_mtim.tv_nsec, (int64_t)sb.st_size);
+    }
+    return out;
 }
 
-std::shared_ptr<const LoraStacks> LoraProfileSource::current() {
+std::string LoraProfileSource::why_not(const LoraSet& s) const {
+    if (!default_.empty() && !s.stacks.count(default_)) return "it has no default profile '" + default_ + "'";
+    return check_ ? check_(s) : std::string();
+}
+
+std::shared_ptr<const LoraSet> LoraProfileSource::current() {
     std::lock_guard<std::mutex> lk(mu_);
     const auto now = std::chrono::steady_clock::now();
-    if (now < next_look_) return stacks_;
+    if (now < next_look_) return set_;
     next_look_ = now + look_every_;
-    const Stamp s = stamp();
-    if (s == seen_) return stacks_;
-    seen_ = s;   /* a set that fails is reported once, until the files change again */
+    auto s = stamp();
+    if (s == seen_) return set_;
+    seen_ = std::move(s);   /* a set that fails is reported once, until the files change again */
+    const std::string what = watch_.empty() ? std::string("the LoRA settings") : watch_.front();
     try {
-        auto next = qwen::load_settings(aux_).lora_profiles;
-        std::string why;
-        if (!default_.empty() && !next.count(default_)) why = "it has no default profile '" + default_ + "'";
-        else if (check_) why = check_(next);
+        auto next = std::make_shared<LoraSet>(load_());
+        const std::string why = why_not(*next);
         if (!why.empty()) {
-            RAD_WARN("lora: profiles in %s changed, but %s; still serving the previous %zu profiles", aux_.c_str(),
-                     why.c_str(), stacks_->size());
-            return stacks_;
+            RAD_WARN("lora: %s changed, but %s; still serving the previous %zu profiles", what.c_str(), why.c_str(),
+                     set_->stacks.size());
+            return set_;
         }
-        RAD_INFO("lora: profiles re-read from %s: %zu (were %zu)", aux_.c_str(), next.size(), stacks_->size());
-        stacks_ = std::make_shared<const LoraStacks>(std::move(next));
+        RAD_INFO("lora: %s re-read: %zu profiles, %zu named LoRAs (were %zu, %zu)", what.c_str(), next->stacks.size(),
+                 next->files.size(), set_->stacks.size(), set_->files.size());
+        set_ = std::move(next);
     } catch (const std::exception& e) {
-        RAD_WARN("lora: profiles in %s changed, but do not load (%s); still serving the previous %zu profiles",
-                 aux_.c_str(), e.what(), stacks_->size());
+        RAD_WARN("lora: %s changed, but does not load (%s); still serving the previous %zu profiles", what.c_str(),
+                 e.what(), set_->stacks.size());
     }
-    return stacks_;
+    return set_;
 }
 
 }  /* namespace rad::gen */

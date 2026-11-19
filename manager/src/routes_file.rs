@@ -18,10 +18,9 @@
 //!
 //! An ID with neither `set` nor `defaults` is an alias: the name only. `{profile}` is replaced in
 //! the ID, `name`, `description` and every string in `set` and `defaults`. The profiles are the
-//! ones the engine reads: the model's `image-aux-config` JSON names a `lora_profiles_file`
-//! (core/gen/qwen_pipeline.cpp). A profile whose LoRA file is missing from the model's `lora-dir`
-//! is left out with a warning (the engine could not serve it), not an error: a start still serves
-//! everything else.
+//! ones the engine reads: the `[MODEL:PROFILE]` sections of the lora.conf the model's `lora-conf`
+//! names (core/gen/lora_conf.h). A profile whose LoRA file is missing is left out with a warning
+//! (the engine could not serve it), not an error: a start still serves everything else.
 
 use crate::config::{resolve_path, Config, Route};
 use serde_json::{Map, Value};
@@ -98,21 +97,18 @@ pub fn load(cfg: &Config, path: &Path, ids: &mut HashSet<String>) -> Result<(Vec
                         return Err(format!("routes {ps}: [{id}]: skip names '{s}', which {} does not have", file.display()));
                     }
                 }
-                let dir = cfg.engine_opt(&spec.model, "lora-dir").map(|d| resolve_path(&cfg.path, &d));
                 for (profile, files) in profiles {
                     if spec.skip.contains(&profile) {
                         continue;
                     }
                     let one = id.replace("{profile}", &profile);
-                    if let Some(dir) = &dir {
-                        if let Some(f) = files.iter().find(|f| !dir.join(f).is_file()) {
-                            warnings.push(format!(
-                                "routes {ps}: {one} left out: profile '{profile}' in {} names {f}, which is not in {}",
-                                file.display(),
-                                dir.display()
-                            ));
-                            continue;
-                        }
+                    if let Some((lora, f)) = files.iter().find(|(_, f)| !f.is_file()) {
+                        warnings.push(format!(
+                            "routes {ps}: {one} left out: profile '{profile}' in {} uses {lora}, whose file {} is not there",
+                            file.display(),
+                            f.display()
+                        ));
+                        continue;
                     }
                     add(one, substitute(&route, &profile), ids)?;
                 }
@@ -145,30 +141,52 @@ fn substitute(r: &Route, profile: &str) -> Route {
     }
 }
 
-/// The model's LoRA profiles, as the engine finds them: `image-aux-config` (relative to the settings
-/// file) names a JSON whose `lora_profiles_file` (relative to that JSON) maps each profile to its
-/// adapters' `filename`s. In file order.
-pub fn lora_profiles(cfg: &Config, model: &str) -> Result<(PathBuf, Vec<(String, Vec<String>)>), String> {
-    let aux = cfg
-        .engine_opt(model, "image-aux-config")
-        .ok_or_else(|| format!("model {model} has no image-aux-config, so no LoRA profiles"))?;
-    let aux = resolve_path(&cfg.path, &aux);
-    let read = |p: &Path| -> Result<Value, String> {
-        let t = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-        serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display()))
-    };
-    let j = read(&aux)?;
-    let rel = j
-        .get("lora_profiles_file")
-        .and_then(Value::as_str)
-        .ok_or_else(|| format!("{} names no lora_profiles_file", aux.display()))?;
-    let file = aux.parent().unwrap_or(Path::new(".")).join(rel);
-    let Value::Object(obj) = read(&file)? else { return Err(format!("{}: not a JSON object", file.display())) };
+/// The model's LoRA profiles, as the engine reads them (core/gen/lora_conf.h): the lora.conf its
+/// `lora-conf` names (relative to the settings file); `[MODEL]` maps each LoRA to its file (a bare
+/// name in the model's `lora-dir`, a path with a '/' relative to lora.conf), each `[MODEL:PROFILE]`
+/// is a stack. In file order, each profile with its LoRAs and their files.
+pub fn lora_profiles(cfg: &Config, model: &str) -> Result<(PathBuf, Vec<(String, Vec<(String, PathBuf)>)>), String> {
+    let conf = cfg
+        .engine_opt(model, "lora-conf")
+        .ok_or_else(|| format!("model {model} has no lora-conf, so no LoRA profiles"))?;
+    let file = resolve_path(&cfg.path, &conf);
+    let fs = file.display().to_string();
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{fs}: {e}"))?;
+    let secs = crate::config::parse_ini(&text, &fs)?;
+    let lora_dir = cfg.engine_opt(model, "lora-dir").map(|d| resolve_path(&cfg.path, &d));
+    let base = file.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let mut loras: Vec<(String, PathBuf)> = Vec::new();
+    for (name, lines) in &secs {
+        if name != model {
+            continue;
+        }
+        for l in lines {
+            let v = &l.value;
+            let p = if v.starts_with('/') {
+                PathBuf::from(v)
+            } else if v.contains('/') {
+                base.join(v)
+            } else {
+                match &lora_dir {
+                    Some(d) => d.join(v),
+                    None => return Err(format!("{fs}: [{model}] {} = {v} is a bare file name, but {model} has no lora-dir", l.key)),
+                }
+            };
+            loras.push((l.key.clone(), p));
+        }
+    }
+    let prefix = format!("{model}:");
     let mut out = Vec::new();
-    for (name, stack) in obj {
-        let Some(stack) = stack.as_array() else { return Err(format!("{}: profile '{name}' is not a list", file.display())) };
-        let files = stack.iter().filter_map(|e| e.get("filename").and_then(Value::as_str).map(String::from)).collect();
-        out.push((name, files));
+    for (name, lines) in &secs {
+        let Some(profile) = name.strip_prefix(&prefix) else { continue };
+        let mut stack = Vec::new();
+        for l in lines {
+            let Some((_, p)) = loras.iter().find(|(n, _)| *n == l.key) else {
+                return Err(format!("{fs}: [{name}] names {}, which is not one of [{model}]'s LoRAs", l.key));
+            };
+            stack.push((l.key.clone(), p.clone()));
+        }
+        out.push((profile.to_string(), stack));
     }
     Ok((file, out))
 }

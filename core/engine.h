@@ -50,7 +50,7 @@ namespace mp { class Agent; class StorePool; class JobQueue; struct Snapshot; cl
 
 class Kld;
 class StallWatch;
-namespace gen { class Driver; class AudioDriver; class VideoDriver; class ShapeDriver; struct IPassDriver; }
+namespace gen { class LoraProfileSource; class Driver; class AudioDriver; class VideoDriver; class ShapeDriver; struct IPassDriver; }
 namespace server { class Sink; class Server; }
 struct TierJob;
 struct StepSlot;
@@ -335,6 +335,9 @@ private:
     bool                        lora_gen_ = false;
     std::unique_ptr<lora::KeyMap> lora_keys_;
     mutable std::mutex          lora_lib_mu_;
+    /* lora.conf's LoRAs and stacks for this model (--lora-conf; gen/lora_profiles.h), re-read when
+     * the file changes; null without it. Set once at bring-up. */
+    std::shared_ptr<gen::LoraProfileSource> lora_set_;
     std::map<std::string, std::pair<std::string, std::shared_ptr<const lora::AdapterFile>>> lora_lib_;
 private:
     std::atomic<uint64_t>      lora_epoch_{0};   /* step-loop iterations, for slot reuse */

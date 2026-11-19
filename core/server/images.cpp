@@ -404,7 +404,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             return error_response(err_bad(field.c_str(), why), req.peer);
         const bool explicit_adapters=body.contains("lora") || body.contains("loras") || !loras.empty();
         const auto live=info.lora_source ? info.lora_source->current() : nullptr;
-        const auto& profiles=live ? *live : info.lora_profiles;
+        const auto& profiles=live ? live->stacks : info.lora_profiles;
         if (body.contains("lora_profile")) {
             if (!body["lora_profile"].is_string() || explicit_adapters)
                 return error_response(err_bad("lora_profile","use a named profile or explicit LoRAs, not both"),req.peer);

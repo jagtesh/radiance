@@ -167,6 +167,10 @@ static const Flag g_flags[] = {
     { "--lora-dir",           "DIR",    "image and video generators: a request may name any\n"
     "                                    NAME.safetensors under DIR in `loras`, opened when first\n"
     "                                    asked for"},
+    { "--lora-conf",          "PATH",   "image generators: lora.conf, the LoRAs a request may name\n"
+    "                                    ([lora:NAME] file = ...) and this model's named stacks\n"
+    "                                    ([MODEL:PROFILE], picked with lora_profile); re-read when\n"
+    "                                    it changes"},
     { "--max-loras",          "N",      "adapter slots resident at once (default: the number of\n"
     "                                    --lora, 2 with --lora-dir alone). A text model's slot holds\n"
     "                                    one adapter, a generator's one request's combination"},
@@ -1144,6 +1148,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             c->lora.adapters.emplace_back(std::string(v, eq), std::string(eq + 1));
         }
         else if (S("--lora-dir"))              { if (!(v = need(i))) return RAD_E_INVAL; c->lora.dir = v; }
+        else if (S("--lora-conf"))             { if (!(v = need(i))) return RAD_E_INVAL; c->lora.conf = v; }
         else if (S("--max-loras"))             { if (!num(0, 64, &c->lora.max_loras)) return RAD_E_INVAL; }
         else if (S("--max-lora-rank"))         { if (!num(1, 512, &c->lora.max_rank)) return RAD_E_INVAL; }
         else if (S("--lora-fast")) {
@@ -2036,6 +2041,8 @@ const ShowRow kShow[] = {
           return o.empty() ? std::string("none") : o; } },
     { "--lora-dir",           [](const Config& c) {
           return c.lora.dir.empty() ? std::string("none") : c.lora.dir; } },
+    { "--lora-conf",          [](const Config& c) {
+          return c.lora.conf.empty() ? std::string("none") : c.lora.conf; } },
     { "--max-loras",          [](const Config& c) {
           return c.lora.enabled() ? num(c.lora.slots()) : std::string("0 (off)"); } },
     { "--lora-fast",          [](const Config& c) { return std::string(c.lora.fast ? "on" : "off"); } },

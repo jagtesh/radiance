@@ -211,7 +211,9 @@ Settings parse_settings(const std::string& text) {
     }
     if (j.contains("default_lora_profile")) {
         out.default_lora_profile=string(j,"default_lora_profile");
-        if (!out.lora_profiles.count(out.default_lora_profile)) bad("unknown default_lora_profile");
+        /* Profiles written here are checked here; lora.conf's are checked by the engine against it. */
+        if (!out.lora_profiles.empty() && !out.lora_profiles.count(out.default_lora_profile))
+            bad("unknown default_lora_profile");
     }
     out.conditioning = endpoint(a.at("conditioning"), http, false);
     out.vae.http = endpoint(a.at("vae"), http, true);
@@ -225,52 +227,17 @@ Settings parse_settings(const std::string& text) {
         if (r.contains("resolution")) out.reference_resolution = integer(r.at("resolution"), 32, 1536, "resolution");
         if (r.contains("max_count")) out.max_references = integer(r.at("max_count"), 1, 16, "max_count");
     }
-    if (!out.identity_default_lora_profile.empty() && !out.lora_profiles.count(out.identity_default_lora_profile))
+    if (!out.identity_default_lora_profile.empty() && !out.lora_profiles.empty() &&
+        !out.lora_profiles.count(out.identity_default_lora_profile))
         bad("unknown identity default_lora_profile");
     return out;
-}
-
-std::string lora_profiles_file(const std::string& path) {
-    const auto j = parse_settings_document(read_settings_file(path));
-    if (!j.is_object() || !j.contains("lora_profiles_file") || !j.at("lora_profiles_file").is_string()) return {};
-    std::filesystem::path source = j.at("lora_profiles_file").get<std::string>();
-    if (source.is_relative()) source = std::filesystem::path(path).parent_path() / source;
-    return source.string();
 }
 
 Settings load_settings(const std::string& path) {
     auto j = parse_settings_document(read_settings_file(path));
     if (!j.is_object()) bad("configuration must be an object");
-    if (j.contains("lora_profiles_file")) {
-        if (j.contains("lora_profiles")) bad("choose lora_profiles or lora_profiles_file, not both");
-        std::filesystem::path source = string(j, "lora_profiles_file");
-        if (source.is_relative()) source = std::filesystem::path(path).parent_path() / source;
-        const auto profiles = parse_settings_document(read_settings_file(source));
-        if (!profiles.is_object() || profiles.empty() || profiles.size() > 32)
-            bad("LoRA profile file must contain 1..32 named profiles");
-        json converted = json::object();
-        for (auto it = profiles.begin(); it != profiles.end(); ++it) {
-            if (!it.value().is_array() || it.value().size() > 15)
-                bad("LoRA profiles must be arrays with at most 15 adapters");
-            auto& stack = converted[it.key()] = json::array();
-            for (const auto& entry : it.value()) {
-                keys(entry, {"filename", "strength"});
-                std::string name = string(entry, "filename");
-                const std::string suffix = ".safetensors";
-                if (name.size() <= suffix.size() || name.compare(name.size()-suffix.size(), suffix.size(), suffix))
-                    bad("LoRA profile filename must end in .safetensors");
-                name.resize(name.size()-suffix.size());
-                const std::filesystem::path relative(name);
-                if (relative.is_absolute()) bad("LoRA profile filename must be relative to the adapter library");
-                for (const auto& part : relative)
-                    if (part == ".." || part == ".") bad("LoRA profile filename cannot contain traversal components");
-                if (!entry.contains("strength")) bad("LoRA profile requires strength");
-                stack.push_back({{"name", name}, {"weight", entry.at("strength")}});
-            }
-        }
-        j.erase("lora_profiles_file");
-        j["lora_profiles"] = std::move(converted);
-    }
+    if (j.contains("lora_profiles_file"))
+        bad("lora_profiles_file is gone: the profiles are in lora.conf (radiance.conf's lora-conf)");
     return parse_settings(j.dump());
 }
 

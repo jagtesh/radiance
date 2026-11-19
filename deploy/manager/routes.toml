@@ -11,7 +11,7 @@
 #   defaults = { k = v }    request fields set only when the client sent none
 #
 # Neither set nor defaults: an alias. An ID with {profile} and for-each = "lora-profile" is one ID per
-# LoRA profile of its model (krea2: lora-profiles/krea2.json, through its image-aux-config),
+# LoRA profile of its model (the [MODEL:PROFILE] sections of lora.conf, which its lora-conf names),
 # {profile} replaced everywhere; a profile whose LoRA file is missing is left out with a warning
 # (`radiance-manager --check` prints them). A change here, or a new profile, applies on
 # `systemctl reload radiance-manager`; krea2 itself re-reads its profiles file when it changes.

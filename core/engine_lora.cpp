@@ -10,6 +10,7 @@
  * endpoint), and a slot holds one combination of them at given strengths, named by the
  * combination: the first request that asks for it composes it (lora/adapter.h) into a free slot,
  * or the least recently used one no request holds, and later ones find it there. */
+#include "gen/lora_profiles.h"
 #include "engine_priv.h"
 #include "lora/lora.h"
 #include "lora/gemm.h"
@@ -438,13 +439,26 @@ int Engine::gen_lora_start() {
 
 int Engine::gen_lora_open(const std::string& name, std::shared_ptr<const lora::AdapterFile>* out,
                           std::string* err) {
+    /* A lora.conf name is its file as the file says now (a changed path opens the new file). */
+    std::string conf_path;
+    if (lora_set_) {
+        const auto set = lora_set_->current();
+        if (auto it = set->files.find(name); it != set->files.end()) conf_path = it->second;
+    }
     {
         std::lock_guard<std::mutex> lk(lora_lib_mu_);
         auto it = lora_lib_.find(name);
-        if (it != lora_lib_.end()) { *out = it->second.second; return RAD_OK; }
+        if (it != lora_lib_.end() && (conf_path.empty() || it->second.first == conf_path)) {
+            *out = it->second.second;
+            return RAD_OK;
+        }
     }
-    const std::string path = cfg_.lora.dir + "/" + name + ".safetensors";
-    if (cfg_.lora.dir.empty() || !valid_name(name) || !is_file(path)) {
+    const std::string path = conf_path.empty() ? cfg_.lora.dir + "/" + name + ".safetensors" : conf_path;
+    if (!conf_path.empty() && !is_file(path)) {
+        *err = "LoRA '" + name + "' is " + path + " (lora.conf), which is not there";
+        return RAD_E_NOTFOUND;
+    }
+    if (conf_path.empty() && (cfg_.lora.dir.empty() || !valid_name(name) || !is_file(path))) {
         *err = "no adapter named '" + name + "'" +
                (cfg_.lora.dir.empty() ? std::string(" is loaded")
                                       : " is loaded or under --lora-dir (GET /v1/loras lists them)");
@@ -453,8 +467,8 @@ int Engine::gen_lora_open(const std::string& name, std::shared_ptr<const lora::A
     /* lora_load takes lora_mu_, which the caller holds: open here, as lora_load would. */
     auto f = std::make_shared<lora::AdapterFile>();
     RAD_TRY(f->open(path, err));
-    RAD_INFO("lora: '%s' opened from --lora-dir -- %s, %zu modules", name.c_str(), f->kind_name(),
-             f->modules().size());
+    RAD_INFO("lora: '%s' opened from %s -- %s, %zu modules", name.c_str(),
+             conf_path.empty() ? "--lora-dir" : path.c_str(), f->kind_name(), f->modules().size());
     std::lock_guard<std::mutex> lk(lora_lib_mu_);
     lora_lib_[name] = { path, f };
     *out = f;
@@ -467,6 +481,8 @@ std::vector<std::string> Engine::gen_lora_names() const {
         std::lock_guard<std::mutex> lk(lora_lib_mu_);
         for (const auto& [k, v] : lora_lib_) n.insert(k);
     }
+    if (lora_set_)   /* lora.conf's names for this model, as the file is now */
+        for (const auto& [k, v] : lora_set_->current()->files) n.insert(k);
     if (!cfg_.lora.dir.empty()) {
         /* Two levels: the directory and its subdirectories, as a UI's lora folder is laid out. */
         std::vector<std::string> dirs{ "" };

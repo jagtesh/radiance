@@ -853,6 +853,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--image-gen-max-refs", { "2" } },
         { "--lora", { "a=/adapters/a" } },
         { "--lora-dir", { "/" } },
+        { "--lora-conf", { "/lora.conf" } },
         { "--config", { "/dev/null" } },
         { "--log-level", { "info" } },
         { "--max-loras", { "2", "--lora-target-modules", "q_proj" } },
