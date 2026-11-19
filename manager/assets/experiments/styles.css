@@ -180,3 +180,5 @@ main:has(#create:not([hidden])):has(#cancel-draft[hidden]) .settings { border: 0
   .branch-toolbar button { padding-inline: .32rem; }
   .branch-toolbar .branch-zoom { min-width: 2.25rem; }
 }
+.draft-heading, .settings:has(#create:not([hidden])) .selection-heading { display: none; }
+.settings:has(#create:not([hidden])) .draft-heading { display: inline; }
