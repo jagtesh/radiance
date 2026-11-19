@@ -34,7 +34,7 @@ struct UpscaleFixture {
     int start() { return drv.init(prog, 1); }
 
     /* The engine thread for one pass, the plugin a nearest-neighbour 4x: the tile's uploaded
-     * pixels, read back at their row pitch. Returns false when no pass was staged. */
+     * pixels, packed both ways. Returns false when no pass was staged. */
     bool serve_one(int step, int* w = nullptr, int* h = nullptr) {
         const RadBatch* b = drv.next(step);
         if (!b) return false;
@@ -51,21 +51,21 @@ struct UpscaleFixture {
         if (up.size() != 1 || rb.size() != 1) return false;
         CHECK_EQ(up[0].buf, (rad_buf)1);
         CHECK_EQ(rb[0].buf, (rad_buf)2);
-        const int64_t t = prog.upscale_gen.tile, s = 4;
-        CHECK_EQ(up[0].bytes, (int64_t)U->height * t * 3 * 2);
-        CHECK_EQ(rb[0].bytes, (int64_t)U->height * s * t * s * 3 * 2);
+        const int64_t tw = U->width, s = 4;
+        CHECK_EQ(up[0].bytes, (int64_t)U->height * tw * 3 * 2);
+        CHECK_EQ(rb[0].bytes, (int64_t)U->height * s * tw * s * 3 * 2);
         const uint16_t* in = static_cast<const uint16_t*>(up[0].host);
         uint16_t* out = static_cast<uint16_t*>(rb[0].host);
         for (int64_t y = 0; y < U->height * s; ++y)
-            for (int64_t x = 0; x < U->width * s; ++x)
+            for (int64_t x = 0; x < tw * s; ++x)
                 for (int c = 0; c < 3; ++c)
-                    out[(y * t * s + x) * 3 + c] = in[((y / s) * t + x / s) * 3 + c];
+                    out[(y * tw * s + x) * 3 + c] = in[((y / s) * tw + x / s) * 3 + c];
         CHECK_OK(drv.done());
         return true;
     }
 };
 
-/* A tile is uploaded at the declared row pitch and its output comes back 4x, unpadded. */
+/* A tile is uploaded packed and its output comes back 4x, packed. */
 TEST(a_tile_round_trips_through_one_pass) {
     UpscaleFixture f;
     CHECK_OK(f.start());

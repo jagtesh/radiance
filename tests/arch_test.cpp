@@ -68,6 +68,8 @@
 #include "../arch/qwenimage21/qwenimage21.cpp"
 /* Anima: a cross-attention generator conditioned through two tokenizers. */
 #include "../arch/anima/anima.cpp"
+/* The RRDBNet 4x upscaler on the card. */
+#include "../arch/esrgan/esrgan_gpu.cpp"
 /* Krea 2: a generator conditioned on twelve tapped layers of Qwen3-VL. */
 #include "../arch/krea2/krea2.cpp"
 
@@ -11297,6 +11299,68 @@ TEST(qwenimage21_generator_passes_lint_clean) {
             qwenimage21::step(&c, &tok->b);
             CHECK(!c.step_fail.empty());
         }
+}
+
+/* ==================================================================== esrgan */
+
+namespace {
+
+/* What core/format/checkpoint.cpp's open_esrgan states for an RRDBNet 4x. */
+MetaKV esrgan_meta() {
+    RadModelMeta m{};
+    m.arch_id = "esrgan"; m.name = "test-esrgan"; m.quant = "";
+    m.n_layers = 23; m.n_embd = 64; m.n_head = 1; m.n_head_kv = 1; m.head_dim = 64;
+    m.n_ff = 32; m.n_vocab = 1; m.n_ctx_train = 1;
+    m.rms_eps = 1e-6f; m.rope_theta = 1e4f; m.rope_scale = 1.0f;
+    MetaKV k(m);
+    k.set("esrgan.scale", "4").set("radiance.text", "none");
+    return k;
+}
+
+}  /* namespace */
+
+/* An upscaler: the 702 checkpoint tensors as bf16 3x3 convolutions under ESRGAN's own names,
+ * persistent packed tiles in and out, and a declaration the tiler can serve. */
+TEST(esrgan_declares_an_upscaler_over_every_rrdb_weight) {
+    MetaKV mk = esrgan_meta();
+    RadBuilder b;
+    RadBuildCtx ctx = build_ctx(0, 1);
+    REQUIRE_EQ(esrgan_gpu::declare(&b, mk.meta(), &ctx), RAD_OK);
+    CHECK_EQ(b.upscaler.scale, (int64_t)4);
+    CHECK_EQ(b.upscaler.tile, (int64_t)256);
+    CHECK_EQ(b.upscaler.overlap, (int64_t)32);
+    CHECK_EQ(b.weights.size(), (size_t)(2 * (6 + 23 * 15)));
+    for (const auto& w : b.weights) CHECK_EQ(w.d.dtype, (uint32_t)RAD_BF16);
+    /* A second card is refused: the network is small enough for one. */
+    RadBuilder b2;
+    RadBuildCtx c2 = build_ctx(0, 2);
+    CHECK_EQ(esrgan_gpu::declare(&b2, mk.meta(), &c2), (int)RAD_E_UNSUPPORTED);
+}
+
+/* A full tile and an edge tile issue the body and every tail strip with operands that lint clean;
+ * a token step is refused. */
+TEST(esrgan_upscale_passes_lint_clean) {
+    MetaKV mk = esrgan_meta();
+    RadBuilder b;
+    RadBuildCtx ctx = build_ctx(0, 1);
+    REQUIRE_EQ(esrgan_gpu::declare(&b, mk.meta(), &ctx), RAD_OK);
+    for (const auto& [w, h] : { std::pair<int32_t, int32_t>{ 256, 256 }, { 150, 37 }, { 1, 2 } }) {
+        RadUpscaleGenBatch u{ w, h };
+        RadBatch batch{};
+        batch.gen = RAD_GEN_PASS_UPSCALE;
+        batch.n_tok = 1;
+        batch.n_seq = 1;
+        batch.ugen_b = &u;
+        RadCtx c{ .b = &b, .batch = &batch, .rank = 0, .world = 1 };
+        esrgan_gpu::step(&c, &batch);
+        CHECK(c.step_fail.empty());
+        CHECK(!c.issues.empty());
+        CHECK_LINT(b, &c);
+    }
+    const auto tok = kit(b, { 1 }, {});
+    RadCtx c{ .b = &b, .batch = &tok->b, .rank = 0, .world = 1 };
+    esrgan_gpu::step(&c, &tok->b);
+    CHECK(!c.step_fail.empty());
 }
 
 /* ==================================================================== anima */

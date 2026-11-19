@@ -1584,10 +1584,10 @@ int rad_declare_shape_generator(RadBuilder* b, const RadShapeGenDecl* d);
  * upscale), carrying the picture's alpha through a bilinear resize of its own.
  *
  *   RAD_GEN_PASS_UPSCALE  one tile, RadUpscaleGenBatch::width x height pixels, in `in`: RGB
- *                         channels innermost, row-major at a row pitch of tile * 3 values, bf16
- *                         in [0, 1]. The plugin leaves the tile's output in `out`, (width x scale)
- *                         x (height x scale) pixels at a row pitch of tile * scale * 3 values,
- *                         bf16, nominally [0, 1] (the core clamps).
+ *                         channels innermost, packed ([height, width * 3]), bf16 in [0, 1]. The
+ *                         plugin leaves the tile's output in `out`, packed at its own size
+ *                         ([height x scale, width x scale x 3]), bf16, nominally [0, 1] (the core
+ *                         clamps).
  *
  * `in` and `out` are device bf16 buffers of at least tile^2 * 3 and (tile scale)^2 * 3 elements,
  * which persist (the core writes one before the pass and reads the other after it). A program

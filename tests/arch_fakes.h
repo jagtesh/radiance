@@ -145,6 +145,9 @@ struct RadBuilder {
     /* Every declaration, in order (a program of several modes, RadGeneratorDecl::mode_name). */
     std::vector<RadGeneratorDecl> generators;
     std::vector<std::string>      generator_names, generator_modes;
+    /* The upscaler's declaration (rad_declare_upscale_generator), if any: `scale` 0 when none. */
+    RadUpscaleGenDecl upscaler{};
+    std::string       upscaler_name;
 
     /* Adapter key names (rad_lora_root, rad_lora_alias): (native, spellings), and each alias as
      * (native, from, to, from_lo, from_hi, to_lo). */
@@ -336,6 +339,15 @@ extern "C" int rad_declare_generator(RadBuilder* b, const RadGeneratorDecl* d) {
     b->generators.push_back(*d);
     b->generator_names.push_back(d->name ? d->name : "");
     b->generator_modes.push_back(d->mode_name ? d->mode_name : "");
+    return RAD_OK;
+}
+
+extern "C" int rad_declare_upscale_generator(RadBuilder* b, const RadUpscaleGenDecl* d) {
+    if (!b || !d || !d->in || !d->out || d->in == d->out || b->logits || b->pooled ||
+        !b->generators.empty() || b->upscaler.scale)
+        return RAD_E_INVAL;
+    b->upscaler = *d;
+    b->upscaler_name = d->name ? d->name : "";
     return RAD_OK;
 }
 

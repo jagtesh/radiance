@@ -921,6 +921,142 @@ int Checkpoint::open_hy3d(const std::string& weights) {
     return RAD_OK;
 }
 
+/* An RRDBNet 4x upscaler (ESRGAN and its family: 4x-ESRGAN, 4x-UltraSharp, RealESRGAN_x4plus), one
+ * file: a torch.save .pth (read as data, never unpickled) or a .safetensors. Two key layouts are
+ * published and both are read under the original ESRGAN names arch/esrgan binds:
+ *
+ *   ESRGAN ("old arch")      model.0, model.1.sub.N.RDBk.convC.0, model.1.sub.23, model.3, model.6,
+ *                            model.8, model.10
+ *   Real-ESRGAN (BasicSR)    conv_first, body.N.rdbk.convC, conv_body, conv_up1, conv_up2,
+ *                            conv_hr, conv_last; in a .pth usually under `params_ema.` (or
+ *                            `params.`), which is dropped
+ *
+ * Only the published shape is read: 3 channels in and out, 64 features, growth 32, 23 RRDBs, two
+ * nearest 2x upsamples. The architecture is `esrgan`, the model reads no text. */
+namespace {
+std::string esrgan_name(std::string n) {
+    for (const char* p : { "params_ema.", "params.", "module." })
+        if (n.rfind(p, 0) == 0) { n = n.substr(std::strlen(p)); break; }
+    static const std::pair<const char*, const char*> top[] = {
+        { "conv_first.", "model.0." }, { "conv_body.", "model.1.sub.23." },
+        { "conv_up1.", "model.3." },   { "conv_up2.", "model.6." },
+        { "conv_hr.", "model.8." },    { "conv_last.", "model.10." },
+    };
+    for (const auto& [from, to] : top)
+        if (n.rfind(from, 0) == 0) return to + n.substr(std::strlen(from));
+    /* body.N.rdbK.convC.{weight,bias} -> model.1.sub.N.RDBK.convC.0.{weight,bias} */
+    if (n.rfind("body.", 0) == 0) {
+        const size_t a = n.find(".rdb", 5), c = n.find(".conv", a == std::string::npos ? 0 : a + 4);
+        const size_t d = c == std::string::npos ? c : n.find('.', c + 5);
+        if (a != std::string::npos && c != std::string::npos && d != std::string::npos)
+            return "model.1.sub." + n.substr(5, a - 5) + ".RDB" + n.substr(a + 4, c - a - 4) +
+                   ".conv" + n.substr(c + 5, d - c - 5) + ".0" + n.substr(d);
+    }
+    return n;
+}
+}  /* namespace */
+
+int Checkpoint::open_esrgan(const std::string& file) {
+    kind_ = SafeT;
+    auto add = [&](const std::string& name, uint32_t dtype, const std::vector<int64_t>& shape,
+                   const void* data, int64_t bytes) {
+        const std::string n = esrgan_name(name);
+        if (index_.count(n)) {
+            RAD_ERR("%s: '%s' (as '%s') appears twice", file.c_str(), name.c_str(), n.c_str());
+            return RAD_E_FORMAT;
+        }
+        SrcTensor s;
+        s.name = n;
+        s.rad_dtype = dtype;
+        s.shape = shape;
+        s.data = data;
+        s.bytes = bytes;
+        index_.emplace(s.name, tensors_.size());
+        tensors_.push_back(std::move(s));
+        return RAD_OK;
+    };
+    const bool pth = file.size() > 4 && file.compare(file.size() - 4, 4, ".pth") == 0;
+    if (pth) {
+        auto tz = std::make_unique<TorchZipFile>();
+        std::string why;
+        if (tz->open(file, &why) < 0) {
+            RAD_ERR("%s: %s", file.c_str(), why.c_str());
+            return RAD_E_FORMAT;
+        }
+        for (const TorchTensor& t : tz->tensors())
+            RAD_TRY(add(t.name, t.dtype, t.shape, t.data, (int64_t)t.bytes));
+        torch_.push_back(std::move(tz));
+    } else {
+        /* Read through add_shard, then renamed in place. */
+        RAD_TRY(add_shard(file));
+        std::vector<SrcTensor> was;
+        was.swap(tensors_);
+        index_.clear();
+        index_shard_.clear();
+        for (SrcTensor& t : was) RAD_TRY(add(t.name, t.rad_dtype, t.shape, t.data, t.bytes));
+        for (const SrcTensor& t : tensors_) index_shard_.emplace(t.name, 0);
+    }
+    auto conv = [&](const std::string& n, int64_t out, int64_t in) {
+        const SrcTensor* w = find(n + ".weight");
+        const SrcTensor* b = find(n + ".bias");
+        return w && b && w->shape == std::vector<int64_t>{ out, in, 3, 3 } &&
+               b->shape == std::vector<int64_t>{ out };
+    };
+    int64_t blocks = 0;
+    while (find("model.1.sub." + std::to_string(blocks) + ".RDB1.conv1.0.weight")) ++blocks;
+    bool ok = conv("model.0", 64, 3) && conv("model.1.sub.23", 64, 64) && conv("model.3", 64, 64) &&
+              conv("model.6", 64, 64) && conv("model.8", 64, 64) && conv("model.10", 3, 64) &&
+              blocks == 23;
+    for (int64_t i = 0; ok && i < blocks; ++i)
+        for (int k = 1; ok && k <= 3; ++k)
+            for (int c = 1; ok && c <= 5; ++c)
+                ok = conv("model.1.sub." + std::to_string(i) + ".RDB" + std::to_string(k) + ".conv" +
+                              std::to_string(c) + ".0",
+                          c == 5 ? 64 : 32, 64 + 32 * (c - 1));
+    if (!ok) {
+        RAD_ERR("%s: not the published RRDBNet 4x (3 channels, 64 features, growth 32, 23 RRDBs; "
+                "found %lld RRDBs)", file.c_str(), (long long)blocks);
+        return RAD_E_FORMAT;
+    }
+    if (tensors_.size() != (size_t)(2 * (6 + 23 * 15))) {
+        RAD_ERR("%s: %zu tensors where an RRDBNet 4x has %d", file.c_str(), tensors_.size(),
+                2 * (6 + 23 * 15));
+        return RAD_E_FORMAT;
+    }
+    meta_.arch = "esrgan";
+    meta_.set("radiance.text", "none");
+    meta_.set("esrgan.scale", "4");
+    {
+        /* The typed dimensions a model must state: the trunk's 23 blocks of 64 features, the
+         * one token of a model that reads no text. */
+        RadModelMeta& m = meta_.m;
+        m.n_layers = blocks;
+        m.n_embd = 64;
+        m.head_dim = 64;
+        m.n_head = m.n_head_kv = 1;
+        m.n_ff = 32;
+        m.n_vocab = 1;
+        m.n_ctx_train = 1;
+        m.rms_eps = 1e-6f;
+        m.rope_theta = 10000.0f;
+        m.rope_scale = 1.0f;
+    }
+    meta_.finish();
+    RAD_INFO("%s: an RRDBNet 4x upscaler, %zu tensors", file.c_str(), tensors_.size());
+    return RAD_OK;
+}
+
+/* Whether `file` holds an RRDBNet's first convolution under either published name. */
+static bool esrgan_weights(const std::string& file) {
+    SafeTensorsFile probe;
+    if (probe.open(file) != RAD_OK) return false;
+    for (const auto& t : probe.tensors())
+        if (t.name == "model.0.weight" || t.name == "conv_first.weight" ||
+            t.name == "params_ema.conv_first.weight")
+            return probe.tensors().size() == (size_t)(2 * (6 + 23 * 15));
+    return false;
+}
+
 /* Whether `file` is a Hunyuan3D-2 shape checkpoint: its DiT and image encoder by name. */
 static bool hy3d_weights(const std::string& file) {
     SafeTensorsFile probe;
@@ -1142,6 +1278,7 @@ int Checkpoint::open_safetensors(const std::string& path) {
         if (w != path || is_file)
             if (hy3d_weights(w)) return open_hy3d(w);
     }
+    if (is_file && esrgan_weights(path)) return open_esrgan(path);
     if (is_file) {
         shards.push_back(path);
         /* A single-file Stable Diffusion XL checkpoint, as Stability and every SDXL finetune
@@ -1899,8 +2036,12 @@ int Checkpoint::open(const std::string& path) {
         const size_t n = std::strlen(s);
         return path.size() > n && path.compare(path.size() - n, n, s) == 0;
     };
-    const bool is_file = gguf || ends(".safetensors") || ends("index.json");
+    const bool pth = ends(".pth");
+    const bool is_file = gguf || pth || ends(".safetensors") || ends("index.json");
     if (is_file) dir_ = slash == std::string::npos ? "." : path.substr(0, slash);
+    /* A lone torch checkpoint is read only as an upscaler (open_esrgan); a model's other torch
+     * files ride beside its safetensors (add_torch_files). */
+    if (pth) return open_esrgan(path);
     return gguf ? open_gguf(path) : open_safetensors(path);
 }
 

@@ -92,15 +92,11 @@ const RadBatch* UpscaleDriver::next(int step) {
     rb_.clear();
     if (closed_ || !pending_ || active_) return nullptr;
     Tile& t = *pending_;
-    const int64_t pitch = decl_.tile * 3;
-    for (int y = 0; y < t.h; ++y) {
-        const float* src = t.rgb.data() + (size_t)y * t.w * 3;
-        uint16_t* dst = in_host_ + (size_t)y * pitch;
-        simd::f32_to_bf16(src, dst, (int64_t)t.w * 3);
-    }
-    up_.push_back(Upload{ decl_.in, 0, (int64_t)t.h * pitch * 2, in_host_ });
-    const int64_t opitch = decl_.tile * decl_.scale * 3;
-    rb_.push_back(Readback{ decl_.out, (int64_t)t.h * decl_.scale * opitch * 2, out_host_, 0 });
+    /* Packed both ways: the tile at its own width in, its output at its own width out. */
+    const int64_t n_in = (int64_t)t.w * t.h * 3;
+    simd::f32_to_bf16(t.rgb.data(), in_host_, n_in);
+    up_.push_back(Upload{ decl_.in, 0, n_in * 2, in_host_ });
+    rb_.push_back(Readback{ decl_.out, n_in * decl_.scale * decl_.scale * 2, out_host_, 0 });
     for (size_t r = 0; r < n_ranks_; ++r) {
         RadBatch& B = out_[r];
         B = RadBatch{};
@@ -128,14 +124,9 @@ int UpscaleDriver::done() {
     Tile* t = active_;
     active_ = nullptr;
     if (!t) return RAD_OK;
-    const int64_t s = decl_.scale, ow = t->w * s, oh = t->h * s;
-    const int64_t opitch = decl_.tile * s * 3;
-    t->out->resize((size_t)(ow * oh * 3));
-    for (int64_t y = 0; y < oh; ++y) {
-        const uint16_t* src = out_host_ + (size_t)(y * opitch);
-        float* dst = t->out->data() + (size_t)(y * ow * 3);
-        simd::to_f32(RAD_BF16, src, dst, ow * 3);
-    }
+    const int64_t s = decl_.scale, n = (int64_t)t->w * s * t->h * s * 3;
+    t->out->resize((size_t)n);
+    simd::to_f32(RAD_BF16, out_host_, t->out->data(), n);
     t->status = RAD_OK;
     cv_.notify_all();
     return RAD_OK;

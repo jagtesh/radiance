@@ -1,0 +1,8 @@
+# esrgan-bf16.recipe -- an RRDBNet 4x upscaler (4x-ESRGAN, 4x-UltraSharp, RealESRGAN_x4plus) at bf16.
+#
+#   rad-convert <model>.pth --recipe data/recipes/esrgan-bf16.recipe -o models/esrgan/<model>.rad
+#
+# The checkpoints ship f32 (or f16); every convolution's weight and bias is served bf16, as the GPU
+# path (arch/esrgan, libr4d's conv2d_nhwc) reads them. Either published key layout is read
+# (core/format/checkpoint.cpp, open_esrgan) under ESRGAN's original names.
+*                                    cast dtype=bf16

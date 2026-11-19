@@ -3,8 +3,8 @@
  * An upscale request is a picture cut into tiles on the host (arch/esrgan/esrgan.h, upscale():
  * its tiling, feathering, clamping and alpha are the CPU path's, so the two paths blend alike).
  * Each tile is one pass: the requesting thread hands the tile to run_tile() and waits; the engine
- * thread's next() uploads it into the declared `in` and names `out` for readback; done() hands the
- * output back and wakes the requester.
+ * thread's next() uploads it, packed, into the declared `in` and names `out` (packed at the
+ * tile's own size) for readback; done() hands the output back and wakes the requester.
  *
  * One tile at a time: requests reach the driver through gen::esrgan::Adapter, whose single worker
  * runs them in turn, and the HTTP admission holds the rest. The driver owns no device memory: the
