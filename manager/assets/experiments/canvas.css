@@ -61,6 +61,10 @@
 }
 
 .branch-cards .branch-card:hover { border-color: var(--muted); }
+.branch-cards .branch-card.has-actions:not(:focus-visible) {
+  outline: var(--branch-action-ring, 2px) solid #8da1b6;
+  outline-offset: 1px;
+}
 .branch-cards .branch-card[aria-current="true"] { border-color: var(--accent); }
 .branch-cards .branch-card.is-comparison { box-shadow: 0 0 0 3px #85c9e7; }
 .branch-cards .branch-card.is-stack {
@@ -137,12 +141,12 @@
 }
 
 .branch-action-tray {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: .3rem;
   width: max-content;
-  max-width: calc(100% - 8px);
+  max-width: min(18rem, calc(100% - 8px));
   max-height: calc(100% - 8px);
   overflow: auto;
   padding: .35rem;
@@ -156,6 +160,17 @@
 .branch-action-tray button, .branch-actions-trigger {
   min-height: 2.25rem;
   padding: .22rem .55rem;
+  border: 1px solid var(--border);
+  border-radius: .35rem;
+  color: var(--text);
+  background: var(--surface);
   font-size: .8rem;
   white-space: nowrap;
+}
+
+.branch-action-tray button { white-space: normal; text-align: left; }
+
+.branch-action-tray button:hover, .branch-actions-trigger:hover {
+  border-color: var(--muted);
+  background: #30353b;
 }
