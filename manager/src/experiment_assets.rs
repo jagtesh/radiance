@@ -151,6 +151,18 @@ fn configuration(manager: &Manager, model: &str) -> Result<String, String> {
         .ok_or_else(|| format!("model {model} is unavailable"))?;
     let inner = w.inner.lock().unwrap();
     let resolved = inner.resolved.as_ref().map_err(ToString::to_string)?;
+    if let Some(pid) = inner.pid {
+        if inner.running_fp.as_ref() != Some(&resolved.fingerprint) {
+            return Err(format!("the running {model} worker has different engine options"));
+        }
+        let exe = fs::metadata(format!("/proc/{pid}/exe"))
+            .map_err(|e| format!("could not identify the running {model} worker: {e}"))?;
+        let installed = fs::metadata(&manager.binary)
+            .map_err(|e| format!("{}: {e}", manager.binary.display()))?;
+        if (exe.dev(), exe.ino()) != (installed.dev(), installed.ino()) {
+            return Err(format!("the running {model} worker uses a previous engine build"));
+        }
+    }
     Ok(resolved.fingerprint.clone())
 }
 
