@@ -201,6 +201,8 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
 
     await finalCard.hover();
     await tray.getByRole("button", {name: "Preview", exact: true}).waitFor();
+    await tray.getByRole("button", {name: "Refine", exact: true}).waitFor();
+    await tray.getByRole("button", {name: "Fork & refine", exact: true}).waitFor();
     for (const action of ["Continue", "Fork & advance", "Add noise…"]) {
       assert.equal(await tray.getByRole("button", {name: action, exact: true}).count(), 0);
     }
