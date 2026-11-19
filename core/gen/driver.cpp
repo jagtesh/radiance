@@ -2026,11 +2026,10 @@ void Driver::poll_external_decodes() {
                 Image im;
                 im.index = ln.index; im.ch = 4; im.seed = ln.seed;
                 /* A decoder with 2x upscaling built in hands back twice the requested size. A
-                 * finished picture keeps it; a preview, an experiment's picture and a repaint
-                 * (whose kept pixels are the source's at the requested size) are brought to the
-                 * requested size. */
+                 * finished picture keeps it, including a finished experiment. A preview or a
+                 * repaint (whose kept pixels are at the requested size) uses the requested size. */
                 const bool twice = pixels.w == 2 * j->req->width && pixels.h == 2 * j->req->height;
-                if (twice && (ln.external_preview || j->req->experiment || j->req->inpaint)) {
+                if (twice && (ln.external_preview || j->req->inpaint)) {
                     mm::FrameRGBA sized;
                     mm::resize_lanczos_rgba(pixels, j->req->width, j->req->height, &sized);
                     im.w = sized.w; im.h = sized.h; im.px = std::move(sized.rgba);

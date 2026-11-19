@@ -20,11 +20,15 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def pixel_hash(png):
+def pixel_signature(png):
     from PIL import Image
     with Image.open(io.BytesIO(png)) as im:
         rgba = im.convert("RGBA")
-        return hashlib.sha256(str(rgba.size).encode() + rgba.tobytes()).hexdigest()
+        return rgba.size, hashlib.sha256(str(rgba.size).encode() + rgba.tobytes()).hexdigest()
+
+
+def pixel_hash(png):
+    return pixel_signature(png)[1]
 
 
 class Manager:
@@ -70,19 +74,27 @@ def qualify(manager, args):
     # During this ordinary generation the experiment has a published checkpoint and holds no lane.
     ordinary = manager.request("/v1/images/generations", dict(model="krea2", loras=baseline["revisions"][0]["settings"]["adapters"],
         prompt=prompt, seed=args.seed, size=args.size, steps=args.steps, output_format="png"))
-    ordinary_hash = pixel_hash(base64.b64decode(ordinary["data"][0]["b64_json"], validate=True))
+    ordinary_size, ordinary_hash = pixel_signature(
+        base64.b64decode(ordinary["data"][0]["b64_json"], validate=True))
+    require(ordinary["size"] == "x".join(map(str, ordinary_size)),
+            f"ordinary generation reported {ordinary['size']} for PNG dimensions {ordinary_size}")
     reference = manager.request(tree_path + "/reference", {"expected_revision": baseline["head"]})
     for _ in range(args.steps):
         baseline = mutate(baseline, "advance")
-    actual = preview(baseline)
+    actual_size, actual = pixel_signature(manager.request(baseline["revisions"][-1]["preview"], binary=True))
+    require(actual_size == ordinary_size,
+            f"bounded final dimensions {actual_size} differ from ordinary {ordinary_size} in {tree_path}")
     require(actual == ordinary_hash, f"final image diverged from ordinary generation in {tree_path}")
-    reference_final = pixel_hash(base64.b64decode(reference["final_preview_b64"], validate=True))
+    reference_size, reference_final = pixel_signature(
+        base64.b64decode(reference["final_preview_b64"], validate=True))
+    require(actual_size == reference_size,
+            f"bounded final dimensions {actual_size} differ from reference {reference_size} in {tree_path}")
     require(actual == reference_final, f"uninterrupted reference final diverged in {tree_path}")
     bounded = [r["tensor_digest"] for r in baseline["revisions"] if r["action"] == "advance"]
     expected = reference["tensor_digests"]
     require(len(bounded) == args.steps and all(bounded) and bounded == expected,
             f"continuation hashes differ in {tree_path}")
-    receipt["checks"]["uninterrupted"] = {"pixel_sha256": actual, "tensor_digests": bounded,
+    receipt["checks"]["uninterrupted"] = {"size": actual_size, "pixel_sha256": actual, "tensor_digests": bounded,
         "boundaries": [{k: r[k] for k in ("id", "step", "measurements") if k in r} for r in baseline["revisions"]]}
 
     # Compare the restart at every boundary with a separate tree using the same settings.
