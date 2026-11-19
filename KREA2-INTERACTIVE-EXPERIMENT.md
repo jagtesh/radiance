@@ -1,5 +1,30 @@
 # Interactive Krea2 denoising experiment
 
+## Using the Phase 1 lab
+
+Open `/v1/experiments` on the Radiance manager. Enter your manager API key when prompted.
+The seed screen starts with a ceramic teapot and seed 42. Choose a stack, check the displayed
+adapter weights, and create the tree. **Continue** advances one denoising step. To compare
+materials, finish a baseline, restart with the same seed, and change ceramic to glass at the
+step you want to study. Choose a saved baseline step in **Compare with**. The revision
+history keeps both runs, and the tree URL reopens the experiment.
+
+**Noise inspector** lets you drag a rectangle or enter its coordinates. Preview the field
+and mask, then choose **Apply and continue**. The intervention applies once. For a
+different LoRA stack, select **New tree from these settings**.
+
+### Running the deterministic check
+
+On a manager running this build, the following command generates real images and retains
+its test trees in the configured `experiment-store`. It requires Pillow for decoded pixel
+comparisons. The JSON receipt includes tree IDs, continuation digests and measured boundary
+timings. It checks an uninterrupted reference against bounded advances, compares final
+pixels with the ordinary generation route, and exercises prompt, restart and noise replay.
+
+```sh
+python3 scripts/check-image-experiment.py --key-file runtime/manager/api-keys
+```
+
 ## Experiment
 
 Start with “a red ceramic teapot on a white table.” Inspect the initial noise and advance one denoising step at a time. Compare an unchanged baseline against runs where “ceramic” becomes “glass” early, midway, or late in the trajectory. Repeat one intervention with noise over the teapot body. Start another run with “glass” from step zero to see the effect of using the new prompt throughout. Phase 1 supports sequential comparisons. Phase 2 adds forks from saved checkpoints after Phase 1 passes validation.
