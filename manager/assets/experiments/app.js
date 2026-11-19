@@ -55,7 +55,8 @@ let proposalPending = false;
 let imageUrls = [];
 let renderGeneration = 0;
 let renderController;
-let revisionRender;
+let enlargementVersion = 0;
+let enlargedPreviewUrl;
 const operations = loadOperations(sessionStorage);
 const running = new Set();
 const queued = new Set();
@@ -278,30 +279,59 @@ function canEditSetup() {
     selected.id === tree.head && selected.step === 0));
 }
 
-function parentAction() {
-  return selected && [...operations.values()].some(operation =>
-    operation.path.startsWith(treePath(tree.id) + "/") &&
-    operation.body.expected_revision === selected.id);
+function parentAction(entry = selected && {tree, revision: selected}) {
+  return Boolean(entry && [...operations.values()].some(operation =>
+    operation.path.startsWith(treePath(entry.tree.id) + "/") &&
+    operation.body.expected_revision === entry.revision.id));
+}
+
+function checkpointActions(entry) {
+  if (!entry) return {};
+  const {tree: target, revision} = entry;
+  const head = headRevision(target);
+  // The manager verifies the pinned asset identities. Match the public settings
+  // here so older incompatible seed screens do not offer unusable commands.
+  const compatible = target.locked
+    ? ["model", "stack", "adapters", "size", "steps"].every(key =>
+      JSON.stringify(head.settings[key]) === JSON.stringify(revision.settings[key]))
+    : revision.id === target.head;
+  const canBranch = compatible && revision.step < revision.total_steps;
+  const canAdvance = canBranch && !target.revisions.some(item =>
+    item.parent === revision.id && ["advance", "continue"].includes(item.action));
+  const editing = revision.id === selected?.id;
+  const changed = editing && hasChanges();
+  const injecting = editing && el("noise-enabled").checked;
+  const seedScreenEdited = editing && canEditSetup() && changed;
+  const lockedSeedChanged = editing && target.locked && revision.step === 0 &&
+    Number(el("seed").value) !== revision.settings.seed;
+  const inFlight = parentAction(entry);
+  const draftEdited = draft && (el("prompt").value.trim() || el("seed").value !== draft.initialSeed ||
+    el("model").value !== (draft.initialModel || models[0]?.id || "") || el("stack").value !== "default");
+  const canSwitchInspector = !draftEdited &&
+    !(selected && !parentAction() && ((editing ? changed : hasChanges()) || el("noise-enabled").checked));
+  const ready = canBranch && !inFlight && !seedScreenEdited && !lockedSeedChanged &&
+    (!injecting || Boolean(noiseProposal));
+  return {
+    canBranch, canAdvance, changed, injecting, seedScreenEdited, lockedSeedChanged, inFlight,
+    preview: Boolean(revision.preview), compare: true, copy: Boolean(models.length) && canSwitchInspector,
+    continuation: canAdvance && ready, fork: ready,
+    noise: canBranch && !inFlight && !seedScreenEdited && (editing || canSwitchInspector),
+    continuationLabel: changed || injecting ? "Apply & continue" : "Continue",
+  };
 }
 
 function updateControls() {
   const hasRevision = Boolean(selected && tree);
-  const inFlight = parentAction();
-  const canBranch = hasRevision && selected.step < selected.total_steps;
-  const canAdvance = canBranch && !tree.revisions.some(item =>
-    item.parent === selected.id && ["advance", "continue"].includes(item.action));
-  const changed = hasChanges();
-  const injecting = el("noise-enabled").checked;
-  const seedScreenEdited = canEditSetup() && changed;
-  const lockedSeedChanged = Boolean(hasRevision && tree.locked && selected.step === 0 &&
-    Number(el("seed").value) !== selected.settings.seed);
+  const {canBranch, canAdvance, changed, injecting = el("noise-enabled").checked,
+    seedScreenEdited, lockedSeedChanged, inFlight, continuation, fork, noise} =
+    checkpointActions(hasRevision && {tree, revision: selected});
   el("setup").disabled = !canEditSetup() || inFlight;
   el("model").disabled = !models.length;
   el("stack").disabled = !models.length;
   el("inputs").disabled = (!draft && !hasRevision) || inFlight;
   el("suggest-glass").hidden = !/\bceramic\b/i.test(el("prompt").value) ||
     !/\bteapot\b/i.test(el("prompt").value);
-  el("noise-controls").disabled = inFlight || !canBranch || seedScreenEdited;
+  el("noise-controls").disabled = !noise;
   el("noise-inspector").hidden = !canBranch;
   el("noise-fields").hidden = !injecting;
   el("rectangle").hidden = el("placement").value === "whole";
@@ -313,19 +343,20 @@ function updateControls() {
   el("save-setup").hidden = !hasRevision || !canEditSetup() || !changed;
   el("save-setup").disabled = inFlight;
   el("continue").hidden = !canAdvance || changed || injecting;
-  el("continue").disabled = inFlight;
+  el("continue").disabled = !continuation;
   el("apply").hidden = !canAdvance || seedScreenEdited || (!changed && !injecting);
-  el("apply").disabled = inFlight || lockedSeedChanged || (injecting && !noiseProposal);
+  el("apply").disabled = !continuation;
   el("fork").hidden = !canBranch;
   el("fork").textContent = "Fork & advance";
   el("fork").className = canAdvance ? "quiet" : "primary";
-  el("fork").disabled = inFlight || seedScreenEdited || lockedSeedChanged || (injecting && !noiseProposal);
+  el("fork").disabled = !fork;
   el("restart").hidden = !hasRevision || (!tree.locked && selected.step === 0);
   el("restart").disabled = inFlight;
   el("restart-help").hidden = !lockedSeedChanged;
   el("proposal-help").hidden = !injecting || Boolean(noiseProposal);
   el("preview-noise").disabled = proposalPending;
   el("enlarge-placement").disabled = !el("placement-image").getAttribute("src");
+  canvas.refreshActions?.();
 }
 
 const treePath = id => "/" + encodeURIComponent(id);
@@ -364,11 +395,15 @@ function openRevision(id, writeLink = true) {
   el("seed").value = String(settings.seed);
   el("noise-seed").value = String(settings.seed);
   el("noise-enabled").checked = false;
+  el("strength").value = el("strength").defaultValue;
+  el("grain").value = el("grain").defaultValue;
+  el("placement").selectedIndex = 0;
+  el("feather").value = el("feather").defaultValue;
+  for (const id of maskDimensions) el(id).value = el(id).defaultValue;
   invalidateNoise();
   updateResolved();
   renderCanvas();
-  revisionRender = renderRevision().catch(showError);
-  return revisionRender;
+  return renderRevision().catch(showError);
 }
 
 function writeWorkspaceLink() {
@@ -404,17 +439,17 @@ function treeName(value) {
 }
 
 const canvas = createBranchCanvas(el("branch-canvas"), {
-  onFocus: id => openRevision(id),
+  onFocus: id => selected?.id === id ? expandInspector(true) : openRevision(id),
   onCompare: id => setComparison(id),
-  onFork: id => {
-    if (selected?.id !== id) openRevision(id);
-    if (!el("fork").hidden && !el("fork").disabled) el("fork").click();
-  },
-  onEnlarge: id => safely(async () => {
-    const opening = selected?.id !== id ? openRevision(id) : revisionRender;
-    await opening;
-    if (selected?.id === id) await enlarge("current");
+  actions: id => checkpointActions(revisionEntry(id)),
+  onContinue: id => safely(() => checkpointCommand(id, "continue")),
+  onFork: id => safely(() => checkpointCommand(id, "fork")),
+  onEnlarge: id => safely(() => previewCheckpoint(id)),
+  onCopy: id => safely(() => {
+    const entry = revisionEntry(id);
+    if (checkpointActions(entry).copy) beginDraft(entry);
   }),
+  onNoise: id => safely(() => openNoiseControls(id)),
   onPlace: (id, x, y) => safely(() => placeTree(id, x, y)),
   loadThumbnail: (id, signal) => {
     const {revision} = revisionEntry(id);
@@ -501,7 +536,7 @@ function renderCanvas() {
 function setComparison(id) {
   comparisonId = id === comparisonId ? "" : id;
   renderCanvas();
-  if (selected) revisionRender = renderRevision().catch(showError);
+  if (selected) renderRevision().catch(showError);
 }
 
 function paintComparison() {
@@ -903,25 +938,38 @@ async function placeTree(id, x, y) {
   }
 }
 
-function revisionCommand(action, values = {}, revision = selected) {
-  const path = treePath(tree.id) + "/" + action;
+function revisionCommand(action, values = {}, entry = {tree, revision: selected}) {
+  const {tree: target, revision} = entry;
+  const path = treePath(target.id) + "/" + action;
   const id = startOperation(path, {expected_revision: revision.id, ...values},
-    `${actionNames[action] ?? "Update seed screen"} · ${treeName(tree)} · ${stepLabel(revision)}`,
-    tree.id, {revision: revision.id});
+    `${actionNames[action] ?? "Update seed screen"} · ${treeName(target)} · ${stepLabel(revision)}`,
+    target.id, {revision: revision.id});
   return dispatchOperation(id);
 }
 
-function beginDraft(source) {
+/** @param {string} id @param {"continue" | "fork"} action */
+function checkpointCommand(id, action) {
+  const entry = revisionEntry(id);
+  const capabilities = checkpointActions(entry);
+  if (!(action === "continue" ? capabilities.continuation : capabilities.fork)) return;
+  const values = id === selected?.id ? nextSettings() : {};
+  return revisionCommand(action, values, entry);
+}
+
+function beginDraft(entry) {
   ++viewVersion;
   expandInspector(true);
   if (el("enlarged").open) el("enlarged").close();
-  draft = {previous: selected?.id ?? draft?.previous, source: source && {from_tree: tree.id, from_revision: selected.id}};
+  const source = entry && {from_tree: entry.tree.id, from_revision: entry.revision.id};
+  draft = {previous: selected?.id ?? draft?.previous, source};
   tree = undefined;
   selected = undefined;
   releaseImages();
   writeWorkspaceLink();
-  const settings = source ?? {stack: "default", prompt: "", seed: randomSeed()};
+  const settings = entry?.revision.settings ?? {stack: "default", prompt: "", seed: randomSeed()};
   modelSelect(settings.model ?? "");
+  draft.initialModel = el("model").value;
+  draft.initialSeed = String(settings.seed);
   stackSelect(settings.stack ?? "default");
   el("prompt").value = settings.prompt;
   el("seed").value = String(settings.seed);
@@ -1049,21 +1097,70 @@ function drawRectangle(surface, enabled) {
 drawRectangle(el("placement-preview"), () => !parentAction() && !el("placement-image").hidden);
 drawRectangle(el("enlarged-frame"), () => !parentAction() && !el("enlarged-outline").hidden);
 
+async function presentEnlargement(source, title, alt, draw, isCurrent) {
+  const decoded = new Image();
+  decoded.src = source;
+  await decoded.decode();
+  if (!isCurrent()) return false;
+  const image = el("enlarged-image");
+  image.src = source;
+  image.alt = alt;
+  el("enlarged-title").textContent = title;
+  el("enlarged-frame").classList.toggle("mask-drawing", draw);
+  el("enlarged-outline").hidden = !draw;
+  el("enlarged-mask-help").hidden = !draw;
+  if (!el("enlarged").open) el("enlarged").showModal();
+  return true;
+}
+
+function enlargementGuard() {
+  const request = ++enlargementVersion;
+  const view = viewVersion;
+  return () => request === enlargementVersion && view === viewVersion;
+}
+
 /** @param {"before" | "current"} name */
 async function enlarge(name, draw = false) {
   const source = el(`${name}-image`);
   if (!source.getAttribute("src")) return;
-  const image = el("enlarged-image");
-  image.src = source.src;
-  image.alt = source.alt;
-  const beforeView = viewVersion;
-  await image.decode();
-  if (beforeView !== viewVersion) return;
-  el("enlarged-title").textContent = draw ? "Place noise rectangle" : el(name + "-label").textContent;
-  el("enlarged-frame").classList.toggle("mask-drawing", draw);
-  el("enlarged-outline").hidden = !draw;
-  el("enlarged-mask-help").hidden = !draw;
-  el("enlarged").showModal();
+  await presentEnlargement(source.src,
+    draw ? "Place noise rectangle" : el(name + "-label").textContent,
+    source.alt, draw, enlargementGuard());
+}
+
+async function previewCheckpoint(id) {
+  const entry = revisionEntry(id);
+  if (!checkpointActions(entry).preview) return;
+  const isCurrent = enlargementGuard();
+  const {revision} = entry;
+  const blob = await previewBlob(revision.preview);
+  if (!isCurrent()) return;
+  const url = URL.createObjectURL(blob);
+  let shown = false;
+  try {
+    const label = previewLabel(revision);
+    shown = await presentEnlargement(url, `${stepLabel(revision)} · ${label}`, label, false, isCurrent);
+    if (shown) {
+      if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
+      enlargedPreviewUrl = url;
+    }
+  } finally {
+    if (!shown) URL.revokeObjectURL(url);
+  }
+}
+
+function openNoiseControls(id) {
+  if (!checkpointActions(revisionEntry(id)).noise) return;
+  if (selected?.id !== id) openRevision(id);
+  expandInspector(true);
+  el("noise-inspector").setAttribute("open", "");
+  if (!el("noise-enabled").checked) {
+    el("noise-enabled").checked = true;
+    invalidateNoise();
+  }
+  const button = el("preview-noise");
+  button.scrollIntoView({block: "center", inline: "nearest"});
+  button.focus({preventScroll: true});
 }
 
 function expandInspector(expanded) {
@@ -1073,7 +1170,13 @@ el("toggle-inspector").addEventListener("click", () =>
   expandInspector(el("toggle-inspector").getAttribute("aria-expanded") !== "true"));
 
 el("close-enlarged").addEventListener("click", () => el("enlarged").close());
-el("enlarged").addEventListener("close", () => el("enlarged-image").removeAttribute("src"));
+el("enlarged").addEventListener("close", () => {
+  if (el("enlarged").open) return;
+  ++enlargementVersion;
+  el("enlarged-image").removeAttribute("src");
+  if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
+  enlargedPreviewUrl = undefined;
+});
 el("enlarge-before").addEventListener("click", () => safely(() => enlarge("before")));
 el("enlarge-current").addEventListener("click", () => safely(() => enlarge("current")));
 el("enlarge-placement").addEventListener("click", () => safely(() => enlarge("current", true)));
@@ -1115,15 +1218,15 @@ el("auth-form").addEventListener("submit", event => {
 });
 el("new-tree").addEventListener("click", () => safely(() => beginDraft()));
 el("create").addEventListener("click", () => safely(newTree));
-el("copy-tree").addEventListener("click", () => safely(() => beginDraft(selected.settings)));
+el("copy-tree").addEventListener("click", () => safely(() => beginDraft({tree, revision: selected})));
 el("cancel-draft").addEventListener("click", () => {
   const current = revisionEntry(draft?.previous)?.revision ?? headRevision(selectableTree());
   if (current) openRevision(current.id);
 });
 el("save-setup").addEventListener("click", () => safely(() => revisionCommand("edit", setup())));
-el("continue").addEventListener("click", () => safely(() => revisionCommand("continue")));
-el("apply").addEventListener("click", () => safely(() => revisionCommand("continue", nextSettings())));
-el("fork").addEventListener("click", () => safely(() => revisionCommand("fork", nextSettings())));
+el("continue").addEventListener("click", () => safely(() => checkpointCommand(selected?.id, "continue")));
+el("apply").addEventListener("click", () => safely(() => checkpointCommand(selected?.id, "continue")));
+el("fork").addEventListener("click", () => safely(() => checkpointCommand(selected?.id, "fork")));
 el("restart").addEventListener("click", () => safely(() =>
   revisionCommand(selected.id === tree.head ? "restart" : "fork-restart", conditioning())));
 el("refresh").addEventListener("click", () => safely(() => loadLocation({preserveView: true})));
