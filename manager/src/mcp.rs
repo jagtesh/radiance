@@ -110,7 +110,7 @@ pub async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr) -
                 Err(_) => {
                     return fail(
                         StatusCode::PAYLOAD_TOO_LARGE,
-                        "Upload exceeds 32 MiB or could not be read",
+                        "Upload exceeds 100 MiB or could not be read",
                     )
                 }
             };

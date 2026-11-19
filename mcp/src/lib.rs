@@ -13,8 +13,9 @@ use tokio::sync::{Notify, Semaphore};
 
 pub const PROTOCOL: &str = "2025-11-25";
 pub const SUPPORTED_PROTOCOLS: &[&str] = &[PROTOCOL, "2025-06-18", "2025-03-26"];
-pub const IMAGE_LIMIT: usize = 32 * 1024 * 1024;
-pub const RESPONSE_LIMIT: usize = 128 * 1024 * 1024;
+pub const IMAGE_LIMIT: usize = 100 * 1024 * 1024;
+/* A manager response carries a picture as base64: a third more than the picture, plus its JSON. */
+pub const RESPONSE_LIMIT: usize = 160 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct Model {
@@ -84,7 +85,7 @@ impl Catalog {
                     {"type":"object","properties":{"base64":{"type":"string","minLength":1},"mime_type":{"type":"string","enum":["image/png","image/jpeg","image/webp"]}},"required":["base64","mime_type"],"additionalProperties":false}
                 ]});
                 properties["image"] = json!({"oneOf":[source.clone(),{"type":"array","minItems":1,"items":source}],
-                    "description":"Image source, or ordered list of sources (order is preserved; forms may be mixed). Examples: \"https://example.org/photo.png\", \"data:image/png;base64,<BASE64_BYTES>\", {\"base64\":\"<BASE64_BYTES>\",\"mime_type\":\"image/png\"}, or a returned image reference copied exactly. Replace <BASE64_BYTES> with actual base64, not a filename. Call directly; no upload required for URLs or inline images. URLs are fetched by the server (no credentials forwarded). For files on the caller's machine use upload_image + binary PUT; filesystem paths are not accepted. PNG/JPEG/WebP, max 32 MiB each. Prefer URLs/references over putting large base64 in context. The engine validates image count."});
+                    "description":"Image source, or ordered list of sources (order is preserved; forms may be mixed). Examples: \"https://example.org/photo.png\", \"data:image/png;base64,<BASE64_BYTES>\", {\"base64\":\"<BASE64_BYTES>\",\"mime_type\":\"image/png\"}, or a returned image reference copied exactly. Replace <BASE64_BYTES> with actual base64, not a filename. Call directly; no upload required for URLs or inline images. URLs are fetched by the server (no credentials forwarded). For files on the caller's machine use upload_image + binary PUT; filesystem paths are not accepted. PNG/JPEG/WebP, max 100 MiB each. Prefer URLs/references over putting large base64 in context. The engine validates image count."});
                 if edit {
                     required.push("image");
                 }
@@ -553,7 +554,7 @@ fn random_id() -> Result<String, String> {
 }
 pub fn image_mime(data: &[u8]) -> Result<&'static str, String> {
     if data.is_empty() || data.len() > IMAGE_LIMIT {
-        return Err("Image must contain 1–32 MiB".into());
+        return Err("Image must contain 1–100 MiB".into());
     }
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
         Ok("image/png")
@@ -571,7 +572,7 @@ fn checked_inline(mime: &str, encoded: &str) -> Result<Vec<u8>, String> {
         return Err("Inline image MIME type must be image/png, image/jpeg or image/webp".into());
     }
     if encoded.len() > IMAGE_LIMIT.div_ceil(3) * 4 {
-        return Err("Inline image exceeds 32 MiB".into());
+        return Err("Inline image exceeds 100 MiB".into());
     }
     let data = STANDARD
         .decode(encoded)
@@ -672,7 +673,7 @@ async fn read_source(store: &Path, source: &str) -> Result<Vec<u8>, String> {
             .content_length()
             .is_some_and(|n| n > IMAGE_LIMIT as u64)
         {
-            return Err("Image URL exceeds 32 MiB".into());
+            return Err("Image URL exceeds 100 MiB".into());
         }
         let mut data = Vec::new();
         while let Some(chunk) = response
@@ -681,7 +682,7 @@ async fn read_source(store: &Path, source: &str) -> Result<Vec<u8>, String> {
             .map_err(|_| "Cannot read image URL body")?
         {
             if data.len() + chunk.len() > IMAGE_LIMIT {
-                return Err("Image URL exceeds 32 MiB".into());
+                return Err("Image URL exceeds 100 MiB".into());
             }
             data.extend_from_slice(&chunk);
         }
@@ -1027,7 +1028,7 @@ mod tests {
             assert!(read_source(Path::new("/unused"), &url)
                 .await
                 .unwrap_err()
-                .contains("exceeds 32 MiB"));
+                .contains("exceeds 100 MiB"));
             server.join().unwrap();
         }
     }

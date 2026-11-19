@@ -100,7 +100,7 @@ existing style stacks with the identity adapter replaced by V2.
 
 ### Fetch and payload limits
 
-Images must be PNG, JPEG or WebP, at most 32 MiB each; combined encoded inputs
+Images must be PNG, JPEG or WebP, at most 100 MiB each; combined encoded inputs
 obey `max-body-mib`. HTTP(S) URLs are fetched from the manager's network, including
 reachable LAN services; they must be accessible without a custom Authorization
 header. No manager key, cookies or proxy credentials are forwarded. Credentials
