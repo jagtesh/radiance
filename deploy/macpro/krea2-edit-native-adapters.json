@@ -20,7 +20,6 @@
     "payload_bytes": 268435456,
     "header_bytes": 1048576
   },
-  "lora_profiles_file": "../../lora-profiles/krea2.json",
   "default_lora_profile": "default",
   "identity_edit": {
     "required_lora": {

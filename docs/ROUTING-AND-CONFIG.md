@@ -22,7 +22,7 @@ manager's hot cache, and its next start adopts it.
 | Public IDs besides the models (krea2-<profile> from the LoRA profiles, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/routes.toml` |
 | API keys | `runtime/manager/api-keys` (0600, not in git) |
 | Image models' endpoints and adapters | `deploy/macpro/*-native-adapters.json` (each model's `image-aux-config`) |
-| Krea named/ordered LoRA stacks | `lora-profiles/krea2.json` (`scripts/lora-profile.py`) |
+| Each image model's LoRAs and named stacks | `lora.conf` (`[krea2]`, `[krea2:PROFILE]`; `scripts/lora-profile.py`) |
 | Calibration the memory plans use | `runtime/mem/calib.json` (`mem-calib`) |
 | Each engine's `context_length` for `/v1/models` | `runtime/manager/model-meta.json` (written by the manager) |
 
@@ -46,7 +46,7 @@ prompt, allowed output, cache rounding and lookahead. Transient capacity waits b
 [Waiting and image API contract](API_REFERENCES_AND_WAITING.md) and
 [image envelopes](IMAGE_VRAM_BUDGETS.md) describe the behaviour.
 
-Krea LoRA profiles come from the `lora_profiles_file` its adapters JSON names; ordering and strength
+Krea LoRA profiles come from `lora.conf` (radiance.conf's `lora-conf` for krea2); ordering and strength
 come from that registry. Clients select named `lora_profile` values, not checkpoint paths. Qwen and
 Kroma have no Krea LoRA registry and reject that parameter.
 

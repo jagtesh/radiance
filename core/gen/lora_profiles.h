@@ -1,13 +1,12 @@
-/* gen/lora_profiles.h -- a generator's named LoRA stacks, re-read when their files change.
+/* gen/lora_profiles.h -- a generator's named LoRA stacks and LoRA files, re-read when they change.
  *
- * A Krea-style model takes `lora_profile` by name; the names and stacks come from its auxiliary
- * settings (image-aux-config) and the `lora_profiles_file` they name (lora-profiles/). The
- * engine used to read them once at start, so a new profile needed a restart. A source re-reads them
- * when either file's modification time or size changes (looked at no more than once a second, on a
- * request), checks the new set (every adapter in the LoRA library, the default profile still
- * there) and serves it; a set that does not load or check is logged once and the last good one is
- * kept. radiance manager reads the same files to publish one route per profile
- * (deploy/manager/routes.toml).
+ * A Krea-style model takes `lora_profile` by name. The stacks, and the files the LoRAs they name
+ * are, come from lora.conf (gen/lora_conf.h). The engine used to read them once at start, so a new
+ * profile needed a restart. A source re-reads them when a watched file's modification time or size
+ * changes (looked at no more than once a `look_every`, on a request), checks the new set (every
+ * LoRA there, the default profile kept) and serves it; a set that does not load or check is logged
+ * once and the last good one is kept. radiance manager reads the same file to publish one route per
+ * profile (deploy/manager/routes.toml).
  */
 #pragma once
 #include <chrono>
@@ -24,27 +23,34 @@ namespace rad::gen {
 
 using LoraStacks = std::map<std::string, std::vector<std::pair<std::string, double>>>;
 
+/* What a model serves: its profiles, and the files of the LoRAs lora.conf names. */
+struct LoraSet {
+    LoraStacks stacks;
+    std::map<std::string, std::string> files;
+};
+
 class LoraProfileSource {
 public:
-    /* "" when the stacks can be served, else why not (an adapter the library lacks). */
-    using Check = std::function<std::string(const LoraStacks&)>;
-    LoraProfileSource(std::string aux_config, LoraStacks initial, std::string default_profile, Check check,
+    using Load = std::function<LoraSet()>;
+    /* "" when the set can be served, else why not (a LoRA that is not there). */
+    using Check = std::function<std::string(const LoraSet&)>;
+    /* Loads and checks the first set now: throws std::runtime_error when it cannot be served. */
+    LoraProfileSource(Load load, std::vector<std::string> watch, std::string default_profile, Check check,
                       std::chrono::milliseconds look_every = std::chrono::seconds(1));
-    /* The current stacks: re-read first if the files changed. Never null. */
-    std::shared_ptr<const LoraStacks> current();
+    /* The current set: re-read first if a watched file changed. Never null. */
+    std::shared_ptr<const LoraSet> current();
 
 private:
-    struct Stamp {
-        int64_t aux_ns = -1, aux_size = -1, file_ns = -1, file_size = -1;
-        bool operator==(const Stamp&) const = default;
-    };
-    Stamp stamp() const;
-    std::string aux_, default_;
+    std::vector<std::pair<int64_t, int64_t>> stamp() const;
+    std::string why_not(const LoraSet& s) const;
+    Load load_;
+    std::vector<std::string> watch_;
+    std::string default_;
     Check check_;
     std::chrono::milliseconds look_every_;
     std::mutex mu_;
-    std::shared_ptr<const LoraStacks> stacks_;
-    Stamp seen_;
+    std::shared_ptr<const LoraSet> set_;
+    std::vector<std::pair<int64_t, int64_t>> seen_;
     std::chrono::steady_clock::time_point next_look_{};
 };
 

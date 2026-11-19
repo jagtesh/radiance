@@ -110,9 +110,8 @@ combination is first used: about 10 s for the default stack and 7 s for the Skye
 A Krea worker holds about 22.8 GB of VRAM: the LoRA share is the one delta (about 6.5 GiB for
 the whole stack, whatever it holds) and about 1 GiB of working space. `--lora-delta cache` also
 keeps each combination on disk (6.1 GiB each), which cuts a cold start by about 6 s; it was off
-then and is on now. `scripts/lora-profile.py set PROFILE LORA=MULTIPLIER` changes a multiplier in
-`lora-profiles/krea2.json`, stops krea2 through the manager when it is idle, and renders once
-with the profile.
+then and is on now. `scripts/lora-profile.py set PROFILE LORA=MULTIPLIER` changes a multiplier in `lora.conf`,
+which krea2 re-reads, and renders once with the profile.
 
 For the same seed a delta-weight image has the exact render's composition with small differences
 in fine detail (PSNR 22.7 dB on the 1024×1024 default-stack test): the delta is stored at the

@@ -22,9 +22,6 @@ struct Settings {
 };
 Settings parse_settings(const std::string& json);
 Settings load_settings(const std::string& path);
-/* The LoRA profiles file the auxiliary settings at `path` name (`lora_profiles_file`, resolved
- * against the settings file's directory), or "" when they name none. */
-std::string lora_profiles_file(const std::string& path);
 
 struct Canvas { int32_t width = 0, height = 0; };
 struct Prepared {

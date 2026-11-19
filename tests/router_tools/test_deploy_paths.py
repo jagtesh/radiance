@@ -70,15 +70,14 @@ class DeployPathTests(unittest.TestCase):
         seen = 0
         for section, rows in self.conf.items():
             for key, value in rows:
-                if key != 'image-aux-config':
-                    continue
-                aux = ROOT / value
-                self.assertTrue(aux.is_file(), f'[{section}] {value}')
-                spec = json.loads(aux.read_text())
-                if 'lora_profiles_file' in spec:
-                    profiles = (aux.parent / spec['lora_profiles_file']).resolve()
-                    self.assertTrue(profiles.is_file(), f'[{section}] {profiles}')
-                    self.assertNotIn('llama-swap', str(profiles))
+                if key == 'image-aux-config':
+                    aux = ROOT / value
+                    self.assertTrue(aux.is_file(), f'[{section}] {value}')
+                    self.assertNotIn('lora_profiles_file', json.loads(aux.read_text()), f'{value}: lora.conf has the profiles')
+                elif key == 'lora-conf':
+                    lconf = ROOT / value
+                    self.assertTrue(lconf.is_file(), f'[{section}] {value}')
+                    self.assertNotIn('llama-swap', str(lconf))
                     seen += 1
         self.assertGreaterEqual(seen, 1)
 

@@ -7,6 +7,8 @@
 #include "engine_priv.h"
 #include "mempress/agent.h"
 #include "mempress/exec.h"
+#include "gen/lora_conf.h"
+#include <filesystem>
 #include "gen/lora_profiles.h"
 #include "gen/driver.h"
 #include "gen/audio_driver.h"
@@ -3340,7 +3342,39 @@ int Engine::run_server() {
                 const auto settings=gen::qwen::load_settings(cfg_.image_aux_config);
                 in.lora_profiles=settings.lora_profiles;
                 in.default_lora_profile=settings.default_lora_profile;
-                if (!in.lora_profiles.empty()) {
+                /* The edit mode serves its own default stack (identity_edit.default_lora_profile). */
+                std::string default_profile = settings.default_lora_profile;
+                if (in.name == "krea2-edit" && !settings.identity_default_lora_profile.empty())
+                    default_profile = settings.identity_default_lora_profile;
+                if (!cfg_.lora.conf.empty() && !settings.lora_profiles.empty()) {
+                    RAD_ERR("%s writes lora_profiles and --lora-conf names lora.conf: keep the profiles in one place",
+                            cfg_.image_aux_config.c_str());
+                    return RAD_E_INVAL;
+                }
+                if (!cfg_.lora.conf.empty() && !cfg_.lora.enabled()) {
+                    RAD_ERR("--lora-conf needs LoRA slots: give this model --lora-dir or --max-loras");
+                    return RAD_E_INVAL;
+                }
+                if (!cfg_.lora.conf.empty()) {
+                    /* lora.conf: this model's LoRAs and stacks, re-read when it changes. A stack may
+                     * name only the model's own LoRAs (the parser checks), each file must be there. */
+                    const std::string conf = cfg_.lora.conf, dir = cfg_.lora.dir, served = cfg_.served_model_name;
+                    try {
+                        lora_set_ = std::make_shared<gen::LoraProfileSource>(
+                            [conf, served, dir] { return gen::load_lora_conf(conf, served, dir); },
+                            std::vector<std::string>{ conf }, default_profile,
+                            [](const gen::LoraSet& s) -> std::string {
+                                for (const auto& [name, file] : s.files)
+                                    if (std::error_code ec; !std::filesystem::is_regular_file(file, ec)) return "LoRA " + name + "'s file " + file + " is not there";
+                                return {};
+                            });
+                    } catch (const std::exception& e) {
+                        RAD_ERR("--lora-conf: %s", e.what());
+                        return RAD_E_INVAL;
+                    }
+                    in.lora_source = lora_set_;
+                    in.lora_profiles = lora_set_->current()->stacks;
+                } else if (!in.lora_profiles.empty()) {
                     if (!cfg_.lora.enabled()) { RAD_ERR("Krea LoRA profiles require --lora or --lora-dir"); return RAD_E_INVAL; }
                     const auto available=gen_lora_names();
                     for (const auto& profile:in.lora_profiles) for (const auto& adapter:profile.second)
@@ -3348,19 +3382,6 @@ int Engine::run_server() {
                             RAD_ERR("Krea profile '%s' names unregistered adapter '%s'",profile.first.c_str(),adapter.first.c_str());
                             return RAD_E_NOTFOUND;
                         }
-                    /* Re-read when the profiles file changes, under the same check (the library is
-                     * listed afresh each time, so a LoRA added beside the profile is found). */
-                    in.lora_source = std::make_shared<gen::LoraProfileSource>(
-                        cfg_.image_aux_config, in.lora_profiles, in.default_lora_profile,
-                        [this](const gen::LoraStacks& stacks) -> std::string {
-                            const auto names = gen_lora_names();
-                            for (const auto& [profile, stack] : stacks)
-                                for (const auto& adapter : stack)
-                                    if (std::find(names.begin(), names.end(), adapter.first) == names.end())
-                                        return "profile '" + profile + "' names '" + adapter.first +
-                                               "', which is not in the LoRA library";
-                            return {};
-                        });
                 }
             }
             if (in.external_krea && in.name == "krea2-edit") {

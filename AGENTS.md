@@ -56,8 +56,8 @@ by the same build.
 - Other configuration that a model or the manager needs at launch (adapter/aux JSON,
   the public IDs besides the models in `deploy/manager/routes.toml`, policies)
   lives under `deploy/`, in version control, never inside a build output directory. The
-  generators' LoRA profiles are the exception: `lora-profiles/` at the top (one JSON a model;
-  krea2 re-reads its file when it changes). API keys are in
+  image models' LoRAs and named stacks are the exception: `lora.conf` at the top, in
+  radiance.conf's format (`[MODEL]` its LoRAs, `[MODEL:PROFILE]` a stack; re-read when it changes). API keys are in
   `runtime/manager/api-keys`, never in git.
 - Build the whole tree, always: `flock /tmp/radiance-gpu-experiments.lock nice ninja -C build`,
   never one target (`ninja -C build radiance`, a plugin, the manager alone). A partial build

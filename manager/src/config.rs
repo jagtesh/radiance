@@ -552,13 +552,13 @@ mod tests {
         assert!(bad("[x]\nmodel = \"krea2\"\nset = { a = 1 }\ndefaults = { a = 2 }\n").contains("both"));
         assert!(bad("[\"x-{profile}\"]\nmodel = \"krea2\"\n").contains("for-each"));
         assert!(bad("[x]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\n").contains("{profile}"));
-        assert!(bad("[\"x-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\n").contains("image-aux-config"));
+        assert!(bad("[\"x-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\n").contains("lora-conf"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 
-    /// `for-each = "lora-profile"`: one ID per profile of the model's profiles file (through its
-    /// image-aux-config, as the engine finds it), {profile} replaced, `skip` honoured, and a profile
-    /// whose LoRA file is missing left out with a warning.
+    /// `for-each = "lora-profile"`: one ID per `[MODEL:PROFILE]` of the model's lora.conf (its
+    /// `lora-conf`, as the engine reads it), {profile} replaced, `skip` honoured, and a profile whose
+    /// LoRA file is missing left out with a warning.
     #[test]
     fn config_routes_one_per_lora_profile() {
         let d = std::env::temp_dir().join(format!("rm-conf-prof-{}", std::process::id()));
@@ -568,12 +568,11 @@ mod tests {
         for f in ["a.safetensors", "b.safetensors"] {
             std::fs::write(d.join("loras").join(f), "").unwrap();
         }
-        std::fs::write(d.join("aux/adapters.json"), r#"{"lora_profiles_file": "../profiles.json"}"#).unwrap();
         std::fs::write(
-            d.join("profiles.json"),
-            r#"{"zeta": [{"filename": "a.safetensors", "strength": 1}], "base": [],
-                "alpha": [{"filename": "b.safetensors", "strength": 0.5}],
-                "gone": [{"filename": "missing.safetensors", "strength": 1}]}"#,
+            d.join("aux/lora.conf"),
+            "[krea2]\na = a.safetensors\nb = b.safetensors\ngone = missing.safetensors\n\
+             [krea2:zeta]\na = 1\n[krea2:base]\n[krea2:alpha]\nb = 0.5\n[krea2:gone]\ngone = 1\n\
+             [other]\na = x.safetensors\n[other:p]\na = 1\n",
         )
         .unwrap();
         std::fs::write(
@@ -582,7 +581,7 @@ mod tests {
              name = \"K {profile}\"\ndefaults = { lora_profile = \"{profile}\", nested = { tag = \"{profile}!\" } }\n",
         )
         .unwrap();
-        let text = "[image]\nlora-dir = loras\n[model:krea2]\nuse = image\nimage-aux-config = aux/adapters.json\n\
+        let text = "[image]\nlora-dir = loras\n[model:krea2]\nuse = image\nlora-conf = aux/lora.conf\n\
                     [manager]\nroutes = routes.toml\n";
         let c = load_text(&d.join("radiance.conf"), text).unwrap();
         let ids: Vec<&str> = c.routes.iter().map(|(id, _)| id.as_str()).collect();
@@ -592,6 +591,10 @@ mod tests {
         assert_eq!(c.routes[1].1.params["nested?"], serde_json::json!({"tag": "alpha!"}));
         assert_eq!(c.warnings.len(), 1);
         assert!(c.warnings[0].contains("k-gone left out") && c.warnings[0].contains("missing.safetensors"));
+        // A stack naming a LoRA its model does not have refuses the configuration, as the engine does.
+        std::fs::write(d.join("aux/lora.conf"), "[krea2]\na = a.safetensors\n[krea2:p]\nzzz = 1\n").unwrap();
+        assert!(load_text(&d.join("radiance.conf"), text).unwrap_err().contains("not one of [krea2]'s LoRAs"));
+        std::fs::write(d.join("aux/lora.conf"), "[krea2]\na = a.safetensors\n[krea2:zeta]\na = 1\n[krea2:base]\n").unwrap();
         std::fs::write(d.join("routes.toml"), "[\"k-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\nskip = [\"nope\"]\n")
             .unwrap();
         assert!(load_text(&d.join("radiance.conf"), text).unwrap_err().contains("skip names 'nope'"));

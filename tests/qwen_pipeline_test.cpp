@@ -1,6 +1,7 @@
 #include "rad_test.h"
 #include "gen/qwen_pipeline.h"
 #include "gen/lora_profiles.h"
+#include "gen/lora_conf.h"
 #include "rad_plugin.h"
 #include <cpp-httplib/httplib.h>
 #include <cstring>
@@ -140,122 +141,103 @@ TEST(named_lora_profiles_preserve_defaults_and_explicit_base) {
     rejects([&]{parse_settings(j.dump());});
 }
 
-TEST(lora_profile_files_preserve_existing_stacks_and_validate_before_conversion) {
-    const auto dir = std::filesystem::path(radtest::tmp_path("profile-files"));
-    std::filesystem::create_directories(dir / "aux");
-    std::filesystem::create_directories(dir / "profiles");
-    const auto profile_path = dir / "profiles" / "krea2.json";
-    const auto aux_path = dir / "aux" / "adapters.json";
-    auto write = [](const auto& path, const std::string& text) {
-        std::ofstream file(path, std::ios::binary); file << text;
-    };
-    const json profiles = {
-        {"default", {{{"filename", "OpenKrea2_epoch_10.safetensors"}, {"strength", 1.3}},
-                     {{"filename", "krea2_identity_edit_v2.safetensors"}, {"strength", 1}},
-                     {{"filename", "realism_engine_krea2_v3.1.safetensors"}, {"strength", .8}}}},
-        {"base", json::array()},
-        {"style", {{{"filename", "nested/darkbrush.safetensors"}, {"strength", -.5}}}}
-    };
-    auto j = config();
-    j["lora_profiles_file"] = "../profiles/krea2.json";
-    j["default_lora_profile"] = "default";
-    auto load = [&] { write(aux_path, j.dump()); return load_settings(aux_path.string()); };
-    write(profile_path, profiles.dump());
-    const auto settings = load();
-    CHECK_EQ(settings.default_lora_profile, std::string("default"));
-    CHECK_EQ(settings.lora_profiles.at("default").size(), size_t(3));
-    CHECK_EQ(settings.lora_profiles.at("default")[0].first, std::string("OpenKrea2_epoch_10"));
-    CHECK_EQ(settings.lora_profiles.at("default")[0].second, 1.3);
-    CHECK_EQ(settings.lora_profiles.at("default")[2].first, std::string("realism_engine_krea2_v3.1"));
-    CHECK(settings.lora_profiles.at("base").empty());
-    CHECK_EQ(settings.lora_profiles.at("style")[0].first, std::string("nested/darkbrush"));
-    CHECK_EQ(settings.lora_profiles.at("style")[0].second, -.5);
-    j["lora_profiles_file"] = profile_path.string();
-    CHECK_EQ(load().lora_profiles.size(), size_t(3));
-    j["lora_profiles"] = json::object(); rejects([&] { load(); }); j.erase("lora_profiles");
-    j["default_lora_profile"] = "missing"; rejects([&] { load(); }); j["default_lora_profile"] = "default";
-    j["lora_profiles_file"] = "missing.json"; rejects([&] { load(); }); j["lora_profiles_file"] = profile_path.string();
+/* lora.conf (gen/lora_conf.h): each model's LoRAs as [MODEL] NAME = FILE, its stacks as
+ * [MODEL:PROFILE] LORA = strength naming only its own LoRAs; the adapter settings no longer point at
+ * a profiles file. */
+TEST(lora_conf_reads_a_models_loras_and_stacks_and_refuses_bad_forms) {
+    const auto dir = std::filesystem::path(radtest::tmp_path("lora-conf"));
+    std::filesystem::create_directories(dir / "sub");
+    const auto path = (dir / "lora.conf").string();
+    auto write = [&](const std::string& text) { std::ofstream f(path, std::ios::binary); f << text; };
+    write("# comment\n[krea2]\nopen = OpenKrea2_epoch_10.safetensors   # in lora-dir\n"
+          "local = sub/mine.safetensors\nabs = /x/y.safetensors\n"
+          "[krea2:default]\nopen = 1.3\nlocal = -0.5\n[krea2:base]\n"
+          "[qwen-image]\nopen = other.safetensors\n[qwen-image:style]\nopen = 0.7\n");
+    const auto k = rad::gen::load_lora_conf(path, "krea2", "/loras");
+    CHECK_EQ(k.files.at("open"), std::string("/loras/OpenKrea2_epoch_10.safetensors"));
+    CHECK_EQ(k.files.at("local"), (dir / "sub/mine.safetensors").string());
+    CHECK_EQ(k.files.at("abs"), std::string("/x/y.safetensors"));
+    REQUIRE_EQ(k.stacks.size(), size_t(2));
+    CHECK_EQ(k.stacks.at("default").size(), size_t(2));
+    CHECK_EQ(k.stacks.at("default")[0].first, std::string("open"));   // file order
+    CHECK_EQ(k.stacks.at("default")[1].second, -.5);
+    CHECK(k.stacks.at("base").empty());
+    const auto q = rad::gen::load_lora_conf(path, "qwen-image", "/q");   // the same name, its own file
+    CHECK_EQ(q.files.at("open"), std::string("/q/other.safetensors"));
+    CHECK_EQ(q.stacks.at("style")[0].second, .7);
+    CHECK(rad::gen::load_lora_conf(path, "kroma", "/k").stacks.empty());
+    rejects([&] { rad::gen::load_lora_conf(path, "krea2", ""); });          // a bare name needs a lora-dir
+    rejects([&] { rad::gen::load_lora_conf((dir / "none.conf").string(), "krea2", "/l"); });
+    const std::string head = "[krea2]\na = a.safetensors\nb = b.safetensors\n";
     for (const std::string& text : {
-        std::string("{\"default\":[],\"default\":[]}"),
-        std::string("{\"default\":[{\"filename\":\"a.safetensors\",\"filename\":\"b.safetensors\",\"strength\":1}]}"),
-        std::string(65537, ' '), std::string("{}")}) {
-        write(profile_path, text); rejects([&] { load(); });
+             std::string("[krea2:p]\na = 1\n"),                                     // not one of [krea2]'s
+             head + "[qwen-image:p]\na = 1\n",                                     // another model's
+             head + "[krea2:p]\na = 0\n", head + "[krea2:p]\na = 17\n", head + "[krea2:p]\na = one\n",
+             head + "[krea2:p]\na = 1\na = 2\n", head + "[krea2:p]\n[krea2:p]\n",
+             std::string("[krea2]\na = a.bin\n"), std::string("[krea2]\na = ../a.safetensors\n"),
+             std::string("[krea2\n"), std::string("a = 1\n"), std::string("[kre a2]\n"), std::string("[x:y:z]\n")}) {
+        write(text);
+        rejects([&] { rad::gen::load_lora_conf(path, "krea2", "/l"); });
     }
-    for (const auto& filename : {"/absolute.safetensors", "../escape.safetensors", "nested/../escape.safetensors", "style.bin", ".safetensors"}) {
-        auto invalid = profiles; invalid["default"][0]["filename"] = filename;
-        write(profile_path, invalid.dump()); rejects([&] { load(); });
-    }
-    for (const json& strength : {json(true), json(0), json(17), json("1")}) {
-        auto invalid = profiles; invalid["default"][0]["strength"] = strength;
-        write(profile_path, invalid.dump()); rejects([&] { load(); });
-    }
-    auto invalid = profiles; invalid["default"].push_back(invalid["default"][0]);
-    write(profile_path, invalid.dump()); rejects([&] { load(); });
-    invalid = profiles; invalid["default"] = json::array();
-    for (int i = 0; i < 16; ++i) invalid["default"].push_back({{"filename", std::to_string(i)+".safetensors"}, {"strength", 1}});
-    write(profile_path, invalid.dump()); rejects([&] { load(); });
-    invalid = profiles;
-    for (int i = 0; i < 33; ++i) invalid[std::to_string(i)] = json::array();
-    write(profile_path, invalid.dump()); rejects([&] { load(); });
-    write(profile_path, profiles.dump());
-    j["identity_edit"] = {{"required_lora", {{"name", "krea2_identity_edit_v2"}, {"weight", .5}}}};
-    rejects([&] { load(); });
+    std::string many = "[krea2]\n";
+    for (int i = 0; i < 16; ++i) many += "l" + std::to_string(i) + " = l.safetensors\n";
+    many += "[krea2:p]\n";
+    for (int i = 0; i < 16; ++i) many += "l" + std::to_string(i) + " = 1\n";
+    write(many); rejects([&] { rad::gen::load_lora_conf(path, "krea2", "/l"); });
+    many = head;
+    for (int i = 0; i < 33; ++i) many += "[krea2:p" + std::to_string(i) + "]\n";
+    write(many); rejects([&] { rad::gen::load_lora_conf(path, "krea2", "/l"); });
+    // The adapter settings no longer carry a profiles file.
+    auto j = config();
+    j["lora_profiles_file"] = "../lora-profiles/krea2.json";
+    const auto aux = (dir / "adapters.json").string();
+    { std::ofstream f(aux, std::ios::binary); f << j.dump(); }
+    rejects([&] { load_settings(aux); });
 }
 
-/* A profiles file edited while the engine runs is served without a restart (gen/lora_profiles.h):
- * a new profile appears, one that fails its check or does not parse is refused with the last good
- * set kept, and the default profile must stay. */
+/* lora.conf edited while the engine runs is served without a restart (gen/lora_profiles.h): a new
+ * profile and LoRA appear, a set that fails its check or does not parse is refused with the last
+ * good one kept, and the default profile must stay. */
 TEST(lora_profiles_are_re_read_when_their_file_changes) {
     const auto dir = std::filesystem::path(radtest::tmp_path("profile-live"));
-    std::filesystem::create_directories(dir / "aux");
-    const auto profile_path = dir / "krea2.json";
-    const auto aux_path = dir / "aux" / "adapters.json";
+    std::filesystem::create_directories(dir);
+    const auto path = (dir / "lora.conf").string();
     int gen = 0;
-    auto write = [&](const auto& path, const std::string& text) {
-        { std::ofstream file(path, std::ios::binary); file << text; }
+    auto write = [&](const std::string& text) {
+        { std::ofstream f(path, std::ios::binary); f << text; }
         /* A distinct modification time even within one clock tick. */
         std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now() + std::chrono::seconds(++gen));
     };
-    auto j = config();
-    j["lora_profiles_file"] = "../krea2.json";
-    j["default_lora_profile"] = "default";
-    write(aux_path, j.dump());
-    CHECK_EQ(lora_profiles_file(aux_path.string()), (dir / "aux" / "../krea2.json").string());
-    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}}}).dump());
-    std::string missing;   /* the check refuses a stack naming this adapter */
-    rad::gen::LoraProfileSource src(
-        aux_path.string(), load_settings(aux_path.string()).lora_profiles, "default",
-        [&](const rad::gen::LoraStacks& s) -> std::string {
-            for (const auto& [name, stack] : s)
-                for (const auto& a : stack)
-                    if (a.first == missing) return "no " + missing;
-            return {};
-        },
-        std::chrono::milliseconds(0));
-    CHECK_EQ(src.current()->size(), size_t(1));
-    CHECK(src.current() == src.current());   /* unchanged files: the same set */
-    // A new profile: served.
-    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}},
-                              {"xara", {{{"filename", "x.safetensors"}, {"strength", .8}}}}}).dump());
+    write("[krea2]\na = a.safetensors\n[krea2:default]\na = 1\n");
+    std::string missing;   /* the check refuses a set naming this LoRA */
+    auto load = [&] { return rad::gen::load_lora_conf(path, "krea2", "/loras"); };
+    auto check = [&](const rad::gen::LoraSet& s) -> std::string { return s.files.count(missing) ? "no " + missing : ""; };
+    rad::gen::LoraProfileSource src(load, { path }, "default", check, std::chrono::milliseconds(0));
+    CHECK_EQ(src.current()->stacks.size(), size_t(1));
+    CHECK(src.current() == src.current());   /* unchanged file: the same set */
+    // A new profile and LoRA: served.
+    write("[krea2]\na = a.safetensors\nx = x.safetensors\n[krea2:default]\na = 1\n[krea2:xara]\nx = 0.8\n");
     const auto two = src.current();
-    REQUIRE_EQ(two->size(), size_t(2));
-    CHECK_EQ(two->at("xara")[0].first, std::string("x"));
-    CHECK_EQ(two->at("xara")[0].second, .8);
+    REQUIRE_EQ(two->stacks.size(), size_t(2));
+    CHECK_EQ(two->stacks.at("xara")[0].first, std::string("x"));
+    CHECK_EQ(two->stacks.at("xara")[0].second, .8);
+    CHECK_EQ(two->files.at("x"), std::string("/loras/x.safetensors"));
     // One the check refuses: the last good set stays.
     missing = "y";
-    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}},
-                              {"yara", {{{"filename", "y.safetensors"}, {"strength", 1}}}}}).dump());
+    write("[krea2]\na = a.safetensors\ny = y.safetensors\n[krea2:default]\na = 1\n[krea2:yara]\ny = 1\n");
     CHECK(src.current() == two);
-    // Without the default profile, or not JSON at all: the same.
-    write(profile_path, json({{"xara", {{{"filename", "x.safetensors"}, {"strength", 1}}}}}).dump());
+    // Without the default profile, or malformed: the same.
+    write("[krea2]\nx = x.safetensors\n[krea2:xara]\nx = 1\n");
     CHECK(src.current() == two);
-    write(profile_path, "{ not json");
+    write("[krea2\n");
     CHECK(src.current() == two);
     // Fixed again: served.
-    write(profile_path, json({{"default", {{{"filename", "a.safetensors"}, {"strength", 1}}}},
-                              {"zara", {{{"filename", "z.safetensors"}, {"strength", 1}}}}}).dump());
-    CHECK(src.current()->count("zara") == 1);
-    CHECK(src.current()->count("xara") == 0);
+    write("[krea2]\na = a.safetensors\nz = z.safetensors\n[krea2:default]\na = 1\n[krea2:zara]\nz = 1\n");
+    CHECK(src.current()->stacks.count("zara") == 1);
+    CHECK(src.current()->stacks.count("xara") == 0);
+    // A set that cannot be served at the start is refused there.
+    missing = "a";
+    rejects([&] { rad::gen::LoraProfileSource bad(load, { path }, "default", check); });
 }
 
 TEST(identity_lora_configuration_is_bounded_and_rejects_conflicts) {

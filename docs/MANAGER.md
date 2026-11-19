@@ -211,8 +211,8 @@ defaults = { lora_profile = "{profile}" }
 
 `set` and `defaults` apply to a JSON body as llama-swap's `setParamsByID` did (a `defaults` key is
 its `key?`); for a multipart body (an image edit) scalar fields are applied to the form the same way.
-A route with `for-each = "lora-profile"` reads the profiles the engine reads (the model's
-`image-aux-config` JSON names its `lora_profiles_file`) and substitutes `{profile}` in the ID,
+A route with `for-each = "lora-profile"` reads the profiles the engine reads (the `[MODEL:PROFILE]`
+sections of the `lora.conf` its `lora-conf` names, `core/gen/lora_conf.h`) and substitutes `{profile}` in the ID,
 `name`, `description` and every string in `set` and `defaults`. A profile whose LoRA file is not
 in the model's `lora-dir` is left out with a warning (`--check` prints it, a start or reload logs
 it), since the engine could not serve it; anything else wrong in the file (an unknown key, a model
