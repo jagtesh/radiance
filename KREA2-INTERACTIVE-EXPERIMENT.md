@@ -62,7 +62,7 @@ Provide a noise inspector with seeded Gaussian noise, strength, grain size, and 
 
 ## Phase 2 — Branch canvas
 
-Use each step’s output thumbnail as its node. Lay steps left to right and forks on separate rows. At low zoom, collapse uninterrupted stretches into a thumbnail with a step range and count. Keep fork points visible with immediate-child counts. Support pan, zoom, fit-to-tree, and click-to-focus. Focusing shows the full preview, settings, incoming edit, and controls to fork or compare. A fork restores the selected checkpoint and retains all descendants.
+Use each step’s output thumbnail as its node. Lay steps left to right and forks on separate rows. Start each row expanded. Let the user collapse or expand the selected row, or all rows, independently of zoom. Represent collapsed uninterrupted stretches with a thumbnail, step range, and count. Keep fork points visible with immediate-child counts. Support pan, zoom, fit-to-tree, and click-to-focus. Focusing shows the full preview, settings, incoming edit, and controls to fork or compare. A fork restores the selected checkpoint and retains all descendants.
 
 Give each node an opaque storage ID and a readable address. For example, `R/7a/12b@15` means take child a at step 7, then child b at step 12, and inspect step 15. Assign stable sibling labels in creation order (a through z, then aa onward). A base-50 step digit alone cannot distinguish two forks created at the same step. Explicit step and sibling fields distinguish them and remain legible when a schedule exceeds 50 steps.
 
