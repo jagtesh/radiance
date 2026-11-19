@@ -231,8 +231,9 @@ the whole tree) and the tests. Then:
 - **A manager or unit change:** `ninja -C build install-service && systemctl restart radiance-manager`.
   This restarts every model.
 - **A `radiance.conf` or `deploy/manager/routes.toml` edit:** `systemctl reload radiance-manager`.
-- **A model's own files** (its adapter JSON, its LoRA profiles in `deploy/lora-profiles/`): these
-  are read when the model starts, so restart that one model with
+- **A LoRA profile** (`deploy/lora-profiles/`): nothing to do once the file is saved. The model re-reads
+  it on its next request, and the manager publishes its `krea2-<profile>` route on the next reload.
+- **A model's other files** (its adapter JSON's endpoints): restart that one model with
   `curl -X POST 'localhost:8000/manager/restart?model=NAME'`.
 
 [`deploy/manager/README.md`](deploy/manager/README.md) is the runbook.
