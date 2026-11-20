@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 14
+#define RAD_MANAGER_PROTOCOL_VERSION 15
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -112,7 +112,9 @@
  * image settings, asset_identity, pinned_adapters and a private checkpoint_stage_path.
  * advance also takes the previous checkpoint_b64 and optional seeded spatial noise.
  * On success the worker has synced its opaque continuation before releasing its lane.
- * The JSON boundary carries the cumulative step, baseline schedule length (steps), seed,
+ * Commands with image settings accept opening_steps (2 by default, or 5 or 6) to divide
+ * the first two standard Euler intervals. The JSON boundary carries the cumulative step,
+ * the expanded schedule length (steps), seed,
  * preview_kind (initial_noise, clean_estimate, final or refined_image), preview_content_type
  * (image/png), preview_b64, checkpoint_content_type
  * (application/octet-stream), tensor_digest and timings. noise_preview returns the proposed

@@ -844,8 +844,11 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
         r->experiment = ex;
         r->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
         REQUIRE_EQ(f.drv.prepare_experiment(*r, &why), RAD_OK);
+        const int total = steps + ex->opening_steps - 2;
+        CHECK_EQ(ex->result.steps, total);
+        const int source_step = ex->result.step;
         const bool refining = ex->action == gen::ExperimentAction::Advance &&
-                              ex->result.step >= steps;
+                              source_step >= total;
         auto t = r->ticket;
         REQUIRE_EQ(f.drv.submit(std::move(r), &why), RAD_OK);
         int initialize = 0, sampled = 0;
@@ -870,6 +873,22 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
                     CHECK(g.sigma[0] > 0.0f && g.sigma[0] <= 0.15f);
                     CHECK_EQ(g.sigma_next[0], 0.0f);
                     CHECK(!(g.flags[0] & RAD_GEN_F_PREVIEW));
+                } else if (ex->opening_steps != 2) {
+                    const auto base = gen::schedule(d, {}, steps, int64_t(latent_width) * latent_height);
+                    const float a = base[0], m = base[1], z = base[2];
+                    std::vector<float> expected{a, (2*a + m) / 3, (a + 2*m) / 3, m};
+                    if (ex->opening_steps == 5) expected.push_back((m + z) / 2);
+                    else {
+                        expected.push_back((2*m + z) / 3);
+                        expected.push_back((m + 2*z) / 3);
+                    }
+                    expected.insert(expected.end(), base.begin() + 2, base.end());
+                    const int index = source_step + sampled - 1;
+                    CHECK_EQ(g.sampler[0], int(RAD_GEN_SAMPLER_EULER));
+                    CHECK(std::abs(g.sigma[0] - expected[index]) < 1e-7f);
+                    CHECK(std::abs(g.sigma_next[0] - expected[index + 1]) < 1e-7f);
+                    if (index == 2) CHECK_EQ(g.sigma_next[0], base[1]);
+                    if (index >= ex->opening_steps - 1) CHECK_EQ(g.sigma_next[0], expected[index + 1]);
                 }
                 if (ex->action == gen::ExperimentAction::Advance) {
                     CHECK(!(g.flags[0] & RAD_GEN_F_FIRST));
@@ -912,7 +931,7 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
         CHECK_EQ(t->status(), RAD_OK);
         CHECK_EQ(initialize, ex->action == gen::ExperimentAction::Initial ? 1 : 0);
         const bool initial = ex->action == gen::ExperimentAction::Initial;
-        const int expected_passes = ex->action == gen::ExperimentAction::Reference ? steps : initial ? 0 : 1;
+        const int expected_passes = ex->action == gen::ExperimentAction::Reference ? total : initial ? 0 : 1;
         CHECK_EQ(sampled, expected_passes);
         CHECK_EQ(ex->result.preview.w, initial ? latent_width : width);
         CHECK_EQ(ex->result.preview.h, initial ? latent_height : height);
@@ -923,6 +942,11 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
     const auto initial = boundary(gen::ExperimentAction::Initial, {});
     run_boundary(initial);
     REQUIRE(!initial->result.checkpoint.empty());
+    auto one_step = f.req(64, 64);
+    one_step->steps = 1;
+    one_step->experiment = boundary(gen::ExperimentAction::Initial, {});
+    one_step->experiment->opening_steps = 5;
+    CHECK_EQ(f.drv.prepare_experiment(*one_step, &why), RAD_E_INVAL);
     const auto reference = boundary(gen::ExperimentAction::Reference, {});
     run_boundary(reference);
     REQUIRE_EQ(reference->result.tensor_digests.size(), size_t(baseline_steps));
@@ -971,6 +995,42 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
     CHECK_EQ(continued->result.steps, baseline_steps);
     CHECK(continued->result.preview_kind == gen::PreviewKind::RefinedImage);
     CHECK(continued->result.tensor_digest != refined->result.tensor_digest);
+
+    for (const int opening : {5, 6}) {
+        auto begin = boundary(gen::ExperimentAction::Initial, {});
+        begin->opening_steps = opening;
+        run_boundary(begin);
+        auto full = boundary(gen::ExperimentAction::Reference, {});
+        full->opening_steps = opening;
+        run_boundary(full);
+        REQUIRE_EQ(full->result.tensor_digests.size(), size_t(baseline_steps + opening - 2));
+        auto saved = begin->result.checkpoint;
+        for (const auto& hash : full->result.tensor_digests) {
+            auto next = boundary(gen::ExperimentAction::Advance, saved);
+            next->opening_steps = opening;
+            run_boundary(next);
+            CHECK_EQ(next->result.tensor_digest, hash);
+            saved = next->result.checkpoint;
+            if (next->result.step == 1) {
+                auto p = f.req(64, 64);
+                p->steps = baseline_steps;
+                p->seed = 72;
+                p->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+                p->experiment = boundary(gen::ExperimentAction::NoisePreview, saved, noise);
+                REQUIRE_EQ(f.drv.prepare_experiment(*p, &why), RAD_E_STATE);
+                p->experiment->opening_steps = opening;
+                REQUIRE_EQ(f.drv.prepare_experiment(*p, &why), RAD_OK);
+                REQUIRE(p->experiment->result.noise_sigma.has_value());
+                const auto base = gen::schedule(d, {}, baseline_steps, 16);
+                CHECK(std::abs(*p->experiment->result.noise_sigma - (2*base[0] + base[1]) / 3) < 1e-7f);
+            }
+        }
+        auto refine = boundary(gen::ExperimentAction::Advance, saved);
+        refine->opening_steps = opening;
+        run_boundary(refine);
+        CHECK_EQ(refine->result.step, baseline_steps + opening - 1);
+        CHECK(refine->result.preview_kind == gen::PreviewKind::RefinedImage);
+    }
 
     for (auto [width, height] : {std::pair{2048, 2048}, {1536, 2048}, {2048, 1536},
                                 {1152, 2048}, {2048, 1152}}) {

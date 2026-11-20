@@ -602,19 +602,39 @@ int Driver::prepare_experiment(Request& r, std::string* why) const {
         r.sampler != RAD_GEN_SAMPLER_EULER || r.inpaint || !r.refs.empty() ||
         (r.auxiliary && !r.auxiliary->references.empty()))
         return fail(RAD_E_INVAL, "the experiment requires one unmasked flow Euler generation");
-    const auto sigmas = experiment_schedule(r.mode, r.width, r.height, r.steps);
+    auto sigmas = experiment_schedule(r.mode, r.width, r.height, r.steps);
     if (sigmas.size() < 2)
         return fail(RAD_E_UNSUPPORTED, "this generation mode does not support flow Euler checkpoints");
     const int w = r.width / int(decl_.latent_scale), h = r.height / int(decl_.latent_scale);
     const size_t elements = size_t(w) * h * 64;
     auto& ex = *r.experiment;
+    const float finishing_sigma = sigmas[sigmas.size() - 2];
+    if (ex.opening_steps != 2) {
+        if (ex.opening_steps != 5 && ex.opening_steps != 6)
+            return fail(RAD_E_INVAL, "opening steps must be 2, 5, or 6");
+        if (sigmas.size() < 3)
+            return fail(RAD_E_INVAL, "a slower opening requires at least two standard denoising steps");
+        std::vector<float> expanded;
+        expanded.reserve(sigmas.size() + ex.opening_steps - 2);
+        for (int interval = 0; interval < 2; ++interval) {
+            const int divisions = interval == 0 ? 3 : ex.opening_steps - 3;
+            const double start = sigmas[interval];
+            const double end = sigmas[interval + 1];
+            expanded.push_back(sigmas[interval]);
+            for (int k = 1; k < divisions; ++k)
+                expanded.push_back(float(start + (end - start) * k / divisions));
+        }
+        expanded.insert(expanded.end(), sigmas.begin() + 2, sigmas.end());
+        sigmas = std::move(expanded);
+    }
     ex.result.steps = int(sigmas.size()) - 1;
     r.advance = std::make_shared<ExperimentAdvance>();
     auto& state = *r.advance;
+    state.sigmas = std::move(sigmas);
     state.output.resize(elements);
 
     nlohmann::json identity = {{"generator", model_name_}, {"mode", modes_[size_t(r.mode)].name},
-        {"width", r.width}, {"height", r.height}, {"sigmas", sigmas}, {"cfg", r.cfg},
+        {"width", r.width}, {"height", r.height}, {"sigmas", state.sigmas}, {"cfg", r.cfg},
         {"has_negative", r.has_neg}, {"negative", r.auxiliary ? r.auxiliary->negative : ""},
         {"conditioning_options", r.cond_opts}};
     const std::string initial_signature = identity.dump();
@@ -637,11 +657,11 @@ int Driver::prepare_experiment(Request& r, std::string* why) const {
     if (state.step >= ex.result.steps) {
         // The saved latent is clean. Move it to a low positive sigma on the
         // flow interpolation before a new Euler step back to zero.
-        state.refinement_sigma = std::min(sigmas[sigmas.size() - 2], 0.15f);
+        state.refinement_sigma = std::min(finishing_sigma, 0.15f);
         if (!(state.refinement_sigma > 0))
             return fail(RAD_E_STATE, "the schedule has no positive finishing sigma");
     }
-    const float sigma = state.refinement_sigma > 0 ? state.refinement_sigma : sigmas[size_t(state.step)];
+    const float sigma = state.refinement_sigma > 0 ? state.refinement_sigma : state.sigmas[size_t(state.step)];
     if (state.refinement_sigma > 0 && ex.action == ExperimentAction::Advance &&
         !experiment_refinement_noise(state.input, w, h, r.seed, state.step, sigma))
         return fail(RAD_E_INVAL, "could not generate refinement noise");
@@ -774,13 +794,12 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         return no("a conditioning option (rebalance) this model does not serve");
     if (r->advance) {
         const bool restore = r->experiment && r->experiment->action == ExperimentAction::Advance;
-        const auto sigmas = experiment_schedule(r->mode, r->width, r->height, r->steps);
         auto& advance = *r->advance;
         const size_t elements = size_t(tokens) * 64;
         if (r->n != 1 || r->variations != 1 || r->previews || r->sampler_switch_step ||
             r->sampler != RAD_GEN_SAMPLER_EULER || r->inpaint ||
-            sigmas.size() < 2 || advance.step < 0 ||
-            (advance.refinement_sigma == 0 && size_t(advance.step) >= sigmas.size() - 1) ||
+            advance.sigmas.size() < 2 || advance.step < 0 ||
+            (advance.refinement_sigma == 0 && size_t(advance.step) >= advance.sigmas.size() - 1) ||
             (restore && advance.input.size() != elements))
             return no("this boundary cannot be restored by the Krea2 flow Euler sampler");
         advance.output.resize(elements);
@@ -993,7 +1012,12 @@ int Driver::admit_locked() {
             release_kv_locked(j);
             break;
         }
-        if (qwen_comfy() && r.auxiliary) {
+        const bool refining = r.advance && r.advance->refinement_sigma > 0;
+        if (refining) {
+            j.sigmas = {r.advance->refinement_sigma, 0.0f};
+        } else if (r.advance) {
+            j.sigmas = std::move(r.advance->sigmas);
+        } else if (qwen_comfy() && r.auxiliary) {
             // The production Qwen auxiliary workflows select Euler/simple with
             // ComfyUI's fixed ModelSamplingFlux mu, independently of image size.
             j.sigmas = qwen::comfy_sigmas(r.steps > 0 ? r.steps : 25);
@@ -1004,8 +1028,6 @@ int Driver::admit_locked() {
         } else if (!M.kroma) {
             j.sigmas = schedule(md, M.fixed, r.steps, j.tokens);
         }
-        const bool refining = r.advance && r.advance->refinement_sigma > 0;
-        if (refining) j.sigmas = {r.advance->refinement_sigma, 0.0f};
         const int32_t n_steps = (int32_t)j.sigmas.size() - 1;
         for (int b = 0; b < j.n_branch; ++b) {
             Cond& c = j.cond[b];

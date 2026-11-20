@@ -259,6 +259,11 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
     else if (experiment.action == "reference") experiment.job->action = gen::ExperimentAction::Reference;
     else return error_response(err_bad("action", "expected initial, advance, noise_preview or reference"), req.peer);
     const bool reference = experiment.job->action == gen::ExperimentAction::Reference;
+    if (const auto opening = body.find("opening_steps"); opening != body.end()) {
+        if (!opening->is_number_integer() || (*opening != 2 && *opening != 5 && *opening != 6))
+            return error_response(err_bad("opening_steps", "expected 2, 5, or 6 opening steps"), req.peer);
+        experiment.job->opening_steps = opening->get<int32_t>();
+    }
     if (!body.contains("settings") || !body["settings"].is_object())
         return error_response(err_bad("settings", "expected image generation settings"), req.peer);
     if (!initial && !reference) {
