@@ -15,11 +15,42 @@ function geometry(page) {
   }));
 }
 
+async function checkSnapshotLayout(page) {
+  for (const width of [1440, 720, 390]) {
+    await page.setViewportSize({width, height: 900});
+    const layout = await page.locator("#snapshot").evaluate(snapshot => {
+      const bounds = snapshot.getBoundingClientRect();
+      const inspector = snapshot.closest(".workspace");
+      const fields = Array.from(snapshot.querySelectorAll("dt, dd"))
+        .filter(field => field.getClientRects().length)
+        .map(field => {
+          const text = document.createRange();
+          text.selectNodeContents(field);
+          return {name: field.id || field.textContent, lines: Array.from(text.getClientRects(), line => line.toJSON())};
+        });
+      return {
+        left: bounds.left,
+        right: bounds.right,
+        inspectorClientWidth: inspector.clientWidth,
+        inspectorScrollWidth: inspector.scrollWidth,
+        fields,
+      };
+    });
+    assert.equal(layout.inspectorScrollWidth, layout.inspectorClientWidth,
+      `Inspector should have no horizontal overflow at viewport width ${width}`);
+    for (const {name, lines} of layout.fields) {
+      assert.ok(lines.length > 0, `${name} should have visible text at viewport width ${width}`);
+      assert.ok(lines.every(line => line.left >= layout.left - 1 && line.right <= layout.right + 1),
+        `${name} should wrap within the snapshot at viewport width ${width}`);
+    }
+  }
+}
+
 // Route the actual production modules against an in-memory manager.
 test("independent creation survives a failed request, another selection, and reload", async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
   try {
-    const page = await browser.newPage({hasTouch:true});
+    const page = await browser.newPage({hasTouch:true, viewport:{width:1440, height:900}});
     const errors = [];
     const creates = [];
     const trees = new Map();
@@ -27,6 +58,10 @@ test("independent creation survives a failed request, another selection, and rel
     let releaseCreate;
     let failNext = false;
     const noiseError = "Fixture noise preview failed. " + "long-noise-field-details".repeat(40);
+    const prompt = "A ceramic teapot in warm window light with blue glaze and detailed reflections. " +
+      "unbrokenprompttoken".repeat(10);
+    const model = "krea2" + "longmodelidentifier".repeat(5);
+    const seed = 9007199254740991;
     page.on("pageerror", error => errors.push(error.message));
     await page.route("http://lab.test/**", async route => {
       const path = new URL(route.request().url()).pathname.slice(root.length);
@@ -36,7 +71,7 @@ test("independent creation survives a failed request, another selection, and rel
         const types = {js:"text/javascript", css:"text/css", html:"text/html"};
         return route.fulfill({body:await readFile(new URL(file, assetDir)), contentType:types[file.split(".").pop()]});
       }
-      if (path === "/options") return route.fulfill({json:{models:[{id:"krea2", name:"Krea 2", profiles:[], adapters:[]}]}});
+      if (path === "/options") return route.fulfill({json:{models:[{id:model, name:"Krea 2", profiles:[], adapters:[]}]}});
       if (path.endsWith("/preview.png")) return route.fulfill({body:png, contentType:"image/png"});
       if (path.endsWith("/noise-preview")) return route.fulfill({status:503,json:{error:{message:noiseError}}});
       if (path === "/workspaces" || path === "/workspaces/" + workspace.id) return route.fulfill({json:workspace});
@@ -60,12 +95,24 @@ test("independent creation survives a failed request, another selection, and rel
       return route.fulfill({status:404,json:{error:{message:"Unexpected fixture path "+path}}});
     });
     await page.goto("http://lab.test"+root+"/ui");
-    await page.locator("#prompt").fill("ceramic teapot");
+    await page.locator("#prompt").fill(prompt);
+    await page.locator("#seed").fill(String(seed));
     await page.locator("#create").click();
     await page.waitForFunction(() => location.hash.endsWith("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1"));
     assert.equal(creates[0].size, undefined);
+    await page.locator("#snapshot").waitFor();
+    const promptField = page.locator("#prompt");
+    assert.equal(await page.getByText("Prompt used", {exact:true}).count(), 0);
+    assert.equal(await promptField.getAttribute("placeholder"), prompt);
+    assert.equal(await promptField.getAttribute("title"), "Original prompt: " + prompt);
+    assert.equal(await page.locator("#used-seed").textContent(), String(seed));
+    assert.ok((await page.locator("#used-setup").textContent()).includes(model));
+    await checkSnapshotLayout(page);
+    await page.setViewportSize({width:1440, height:900});
     await page.locator("#new-tree").click();
-    assert.equal(await page.locator("#prompt").inputValue(), "");
+    assert.equal(await promptField.inputValue(), "");
+    assert.equal(await promptField.getAttribute("placeholder") || "", "");
+    assert.equal(await promptField.getAttribute("title") || "", "");
     await page.locator("#prompt").fill("independent glass teapot");
     const resolution = page.getByLabel("Resolution", {exact:true});
     await resolution.selectOption("custom");
