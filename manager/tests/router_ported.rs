@@ -461,6 +461,35 @@ fn check_refuses_a_configuration_a_worker_cannot_resolve() {
 fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     const API: &str = "/v1/experiments";
     let setup = Setup::new("experiment");
+    let binary_sha256 = |path: &Path| {
+        let bytes = std::fs::read(path).unwrap();
+        ring::digest::digest(&ring::digest::SHA256, &bytes).as_ref().iter()
+            .map(|byte| format!("{byte:02x}")).collect::<String>()
+    };
+    let manager_sha256 = binary_sha256(&setup.manager);
+    let engine_sha256 = binary_sha256(setup.worker_binary.as_deref().unwrap());
+    let check_provenance = |manager: &Mgr, revision: &Value| {
+        let provenance = &revision["provenance"];
+        let generated_at = provenance["generated_at"].as_str().unwrap();
+        assert_eq!(generated_at.len(), 24, "{generated_at}");
+        assert_eq!(&generated_at[10..11], "T");
+        assert!(generated_at.ends_with('Z'), "{generated_at}");
+        assert_eq!(provenance["manager_sha256"], manager_sha256);
+        assert_eq!(provenance["engine_sha256"], engine_sha256);
+        for artifact in ["preview", "thumbnail"] {
+            let response = manager.get(revision[artifact].as_str().unwrap());
+            assert_eq!(response.status, 200);
+            let decoder = png::Decoder::new(std::io::Cursor::new(response.body));
+            let reader = decoder.read_info().unwrap();
+            let chunks = &reader.info().uncompressed_latin1_text;
+            for key in ["generated_at", "manager_sha256", "engine_sha256"] {
+                let keyword = format!("radiance.{key}");
+                let mut matches = chunks.iter().filter(|chunk| chunk.keyword == keyword);
+                assert_eq!(matches.next().unwrap().text, provenance[key].as_str().unwrap());
+                assert!(matches.next().is_none());
+            }
+        }
+    };
     std::fs::write(setup.dir.join("routes.toml"), "").unwrap();
     for path in ["home/architectures", "home/kernels", "home/quantizers", "adapters"] {
         std::fs::create_dir_all(setup.dir.join(path)).unwrap();
@@ -501,6 +530,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(request(manager.port, "GET", preview, &[], b"").status, 401);
     assert_eq!(request(manager.port, "GET", thumbnail, &[], b"").status, 401);
     assert_eq!(manager.get(preview).headers["content-type"], "image/png");
+    check_provenance(&manager, &initial["revisions"][0]);
     assert_eq!(manager.post(API, create.clone()).json()["head"], initial["head"]);
 
     // The qualification route must validate its dedicated store before every read or write.
@@ -916,6 +946,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(refined_step["settings"]["adapters"][0]["weight"], 1.0);
     assert_eq!(refined_step["noise"], noise);
     assert_eq!(refined["command_revision"], refined_step["id"]);
+    check_provenance(&manager, refined_step);
     let replay_count = request_count(&manager);
     assert_eq!(replay_count - before_count, 7);
     assert_eq!(manager.post(&continuation, refine).json()["command_revision"], refined_step["id"]);
@@ -954,6 +985,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(revisions[6]["settings"]["seed"], 203);
     assert_eq!(revisions[6]["settings"]["adapters"][0]["weight"], 1.0);
     assert_eq!(revisions[6]["noise"]["seed"], 80);
+    check_provenance(&manager, &revisions[6]);
     assert_eq!(std::fs::read(&tree_manifest).unwrap(), before_rebuild);
 
     let mut mismatched: Value = serde_json::from_slice(&before_rebuild).unwrap();
