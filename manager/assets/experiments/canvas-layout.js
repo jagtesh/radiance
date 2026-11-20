@@ -4,6 +4,7 @@ export const CARD_WIDTH = 144;
 export const CARD_HEIGHT = 150;
 export const COLUMN_PITCH = 190;
 export const ROW_PITCH = 178;
+const TREE_GAP = 72;
 
 /** @typedef {{id: string, parentId: string|null, step: number, address: string, action?: string, independent?: boolean, treeId?: string, rootTitle?: string, incomingEdit?: import("./edge-notes.js").EdgeNote, pending?: boolean, failure?: string}} CanvasNode */
 /** @typedef {{id: string, x: number, y: number}} Placement */
@@ -12,90 +13,106 @@ export const ROW_PITCH = 178;
 /** @typedef {{id: string, item: PositionedNode, first: PositionedNode, count: number, x: number, collapsed: boolean, operation?: CanvasNode}} CanvasCard */
 
 /**
- * History arrives in creation order, with parents first. Allocate each fork its
- * own row when first encountered, so future descendants never move old cards.
+ * Pack whole trees in the order of their requested vertical positions. The
+ * input order breaks ties and supplies default positions for unplaced trees.
+ * @param {ReadonlyMap<string, {width: number, height: number}>} sizes
+ * @param {Placement[]} [placements]
+ */
+export function positionTreeBands(sizes, placements = []) {
+  const placementByTree = new Map(placements.map(placement => [placement.id, placement]));
+  let defaultY = 0;
+  const bands = [...sizes].map(([id, size]) => {
+    const placement = placementByTree.get(id);
+    const x = placement && Number.isFinite(placement.x) ? placement.x : 0;
+    const y = placement && Number.isFinite(placement.y) ? placement.y : defaultY;
+    defaultY = Math.max(defaultY, y + size.height + TREE_GAP);
+    return {id, x, y, ...size};
+  });
+  bands.sort((a, b) => a.y - b.y);
+
+  /** @type {Map<string, Rect>} */
+  const trees = new Map();
+  let nextY = -Infinity;
+  for (const {id, x, y: requestedY, width, height} of bands) {
+    const y = Math.max(requestedY, nextY);
+    trees.set(id, {x, y, width, height});
+    nextY = y + height + TREE_GAP;
+  }
+  return {trees, nextPlacement: {x: 0, y: Math.max(0, nextY)}};
+}
+
+/**
+ * History arrives in creation order, with parents first. Allocate branch rows
+ * as the history is read, then visit each branch and its descendants together.
  * @param {CanvasNode[]} nodes
  * @param {string} defaultTree
  * @param {Placement[]} [placements]
- * @param {{byId: Map<string, PositionedNode>, trees: Map<string, Rect>}} [previous]
  */
-export function layoutNodes(nodes, defaultTree, placements = [], previous) {
-  const byId = new Map(/** @type {[string, PositionedNode][]} */ ([]));
-  const groups = new Map(/** @type {[string, {items: PositionedNode[], rows: number, width: number} ][]} */ ([]));
-  const placementByTree = new Map(placements.map(placement => [placement.id, placement]));
+export function layoutNodes(nodes, defaultTree, placements = []) {
+  /** @type {Map<string, PositionedNode>} */
+  const byId = new Map();
+  /** @type {Map<string, {rootRows: string[], width: number}>} */
+  const groups = new Map();
+  /** @type {Map<string, string[]>} */
+  const childRows = new Map();
+  const continuedParents = new Set();
+
   for (const node of nodes) {
     const treeId = node.treeId ?? defaultTree;
     let group = groups.get(treeId);
     if (!group) {
-      group = {items: [], rows: 0, width: 0};
+      group = {rootRows: [], width: 0};
       groups.set(treeId, group);
     }
     const source = node.parentId ? byId.get(node.parentId) : undefined;
     const parent = !node.independent && source?.treeId === treeId ? source : undefined;
-    const continuesRow = parent && node.action !== "fork" &&
-      !parent.children.some(id => byId.get(id)?.row === parent.row);
-    const row = continuesRow ? parent.row : group.rows++;
+    const continuesRow = parent && node.action !== "fork" && !continuedParents.has(parent.node.id);
+    if (continuesRow) {
+      continuedParents.add(parent.node.id);
+    } else {
+      const siblings = parent ? /** @type {string[]} */ (childRows.get(parent.rowId)) : group.rootRows;
+      siblings.push(node.id);
+      childRows.set(node.id, []);
+    }
     const x = parent ? parent.x + Math.max(1, node.step - parent.node.step) * COLUMN_PITCH : 0;
     const item = {
-      node, treeId, row, rowId: continuesRow ? parent.rowId : node.id, x, y: row * ROW_PITCH,
+      node, treeId, row: 0, rowId: continuesRow ? parent.rowId : node.id, x, y: 0,
       rootId: parent?.rootId ?? node.id,
       parentId: parent?.node.id ?? null,
       children: /** @type {string[]} */ ([]),
     };
     parent?.children.push(node.id);
-    group.items.push(item);
     group.width = Math.max(group.width, x + CARD_WIDTH);
     byId.set(node.id, item);
   }
 
-  const trees = new Map(/** @type {[string, Rect][]} */ ([]));
-  let nextY = 0;
+  /** @type {Map<string, number>} */
+  const rowById = new Map();
+  /** @type {Map<string, {width: number, height: number}>} */
+  const sizes = new Map();
   for (const [id, group] of groups) {
-    const {x, y} = placementByTree.get(id) ?? previous?.trees.get(id) ?? {x: 0, y: nextY};
-    const height = (group.rows - 1) * ROW_PITCH + CARD_HEIGHT;
-    trees.set(id, {x, y, width: group.width, height: CARD_HEIGHT});
-    nextY = Math.max(nextY, y + height + 72);
-  }
-
-  // Reserve every independent root lane before assigning any new branches.
-  // Reuse branch lanes when a history grows, even if another tree appends first.
-  const occupied = [...trees.values()].map(tree => tree.y);
-  const rowsByTree = new Map([...trees].map(([id, tree]) => [id, new Map([[0, tree.y]])]));
-  for (const item of previous?.byId.values() ?? []) {
-    const tree = trees.get(item.treeId);
-    const rows = rowsByTree.get(item.treeId);
-    const current = byId.get(item.node.id);
-    if (!tree || !rows || !current || current.row !== item.row || rows.has(item.row) ||
-        previous?.trees.get(item.treeId)?.y !== tree.y ||
-        occupied.some(y => Math.abs(y - item.y) < CARD_HEIGHT)) continue;
-    rows.set(item.row, item.y);
-    occupied.push(item.y);
-  }
-
-  nextY = 0;
-  for (const [id, group] of groups) {
-    const tree = /** @type {Rect} */ (trees.get(id));
-    const rows = /** @type {Map<number, number>} */ (rowsByTree.get(id));
-    for (const item of group.items) {
-      let y = rows.get(item.row);
-      if (y === undefined) {
-        let candidateY = tree.y + item.row * ROW_PITCH;
-        let collision = occupied.find(existing => Math.abs(existing - candidateY) < CARD_HEIGHT);
-        while (collision !== undefined) {
-          candidateY = collision + ROW_PITCH;
-          collision = occupied.find(existing => Math.abs(existing - candidateY) < CARD_HEIGHT);
-        }
-        y = candidateY;
-        rows.set(item.row, y);
-        occupied.push(y);
+    // An explicit stack supports deep fork histories without call-stack limits.
+    const remaining = group.rootRows.slice().reverse();
+    let row = 0;
+    while (remaining.length) {
+      const rowId = /** @type {string} */ (remaining.pop());
+      rowById.set(rowId, row++);
+      const children = /** @type {string[]} */ (childRows.get(rowId));
+      for (let index = children.length - 1; index >= 0; index--) {
+        remaining.push(children[index]);
       }
-      item.x += tree.x;
-      item.y = y;
-      tree.height = Math.max(tree.height, y - tree.y + CARD_HEIGHT);
     }
-    nextY = Math.max(nextY, tree.y + tree.height + 72);
+    sizes.set(id, {width: group.width, height: (row - 1) * ROW_PITCH + CARD_HEIGHT});
   }
-  return {byId, trees, nextPlacement: {x: 0, y: nextY}};
+
+  const {trees, nextPlacement} = positionTreeBands(sizes, placements);
+  for (const item of byId.values()) {
+    const tree = /** @type {Rect} */ (trees.get(item.treeId));
+    item.row = /** @type {number} */ (rowById.get(item.rowId));
+    item.x += tree.x;
+    item.y = tree.y + item.row * ROW_PITCH;
+  }
+  return {byId, trees, sizes, nextPlacement};
 }
 
 /** @param {PositionedNode} item @param {Map<string, PositionedNode>} byId */
