@@ -355,6 +355,24 @@ struct Input {
     rebuild: bool,
 }
 
+fn validate_size(size: &str) -> Result<(), Failure> {
+    let positive_dimension = |value: &str| {
+        !value.is_empty()
+            && value.bytes().all(|byte| byte.is_ascii_digit())
+            && value.parse::<i32>().is_ok_and(|pixels| pixels > 0)
+    };
+    // The worker enforces each model's grid and latent token budget.
+    if size == "auto"
+        || size
+            .split_once('x')
+            .is_some_and(|(width, height)| positive_dimension(width) && positive_dimension(height))
+    {
+        Ok(())
+    } else {
+        Err(Failure::invalid("size must be WxH or auto"))
+    }
+}
+
 impl Input {
     fn settings(self, old: Option<&Settings>, locked: bool) -> Result<(Settings, bool), Failure> {
         let model = self
@@ -376,6 +394,9 @@ impl Input {
             .stack
             .or_else(|| old.map(|s| s.stack.clone()))
             .unwrap_or(json!("default"));
+        if let Some(size) = &self.size {
+            validate_size(size)?;
+        }
         let size = self.size.or_else(|| old.and_then(|s| s.size.clone()));
         let steps = self.steps.or_else(|| old.and_then(|s| s.steps));
         if steps == Some(0) {
@@ -1580,7 +1601,7 @@ pub(crate) async fn handle(
 
 #[cfg(test)]
 mod tests {
-    use super::sibling_label;
+    use super::*;
 
     #[test]
     fn branch_sibling_labels_extend_in_creation_order() {
@@ -1590,5 +1611,44 @@ mod tests {
         assert_eq!(sibling_label(52), "az");
         assert_eq!(sibling_label(53), "ba");
         assert_eq!(sibling_label(703), "aaa");
+    }
+
+    #[test]
+    fn resolution_is_inherited_and_locked_for_continuation() {
+        let input = |size: Option<&str>| Input {
+            model: Some("krea2".into()),
+            prompt: Some("An image".into()),
+            seed: Some(1),
+            size: size.map(str::to_owned),
+            ..Input::default()
+        };
+        let (default, _) = input(None).settings(None, false).unwrap();
+        assert!(default.worker().get("size").is_none());
+        assert!(default.public()["size"].is_null());
+
+        for size in ["2048x2048", "1536x2048", "2048x1536"] {
+            let (created, _) = input(Some(size)).settings(None, false).unwrap();
+            assert_eq!(created.public()["size"], size);
+            let resumed: Settings =
+                serde_json::from_value(serde_json::to_value(created).unwrap()).unwrap();
+            let (continued, _) = input(None).settings(Some(&resumed), true).unwrap();
+            assert_eq!(continued.worker()["size"], size);
+            assert!(matches!(
+                input(Some("auto")).settings(Some(&resumed), true),
+                Err(Failure(StatusCode::CONFLICT, _, _))
+            ));
+            let (copied, _) = input(Some("auto")).settings(Some(&resumed), false).unwrap();
+            assert_eq!(copied.worker()["size"], "auto");
+        }
+    }
+
+    #[test]
+    fn resolution_rejects_invalid_dimension_strings() {
+        for size in ["", "0x2048", "2048x-1", "2048X2048", "1x2x3", "2147483648x1"] {
+            assert!(matches!(
+                validate_size(size),
+                Err(Failure(StatusCode::BAD_REQUEST, _, _))
+            ));
+        }
     }
 }
