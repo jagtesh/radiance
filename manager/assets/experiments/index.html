@@ -65,6 +65,7 @@
         <dl id="snapshot" class="snapshot" hidden>
           <div class="compact"><dt>Seed used</dt><dd id="used-seed"></dd></div>
           <div class="compact"><dt>Canvas resolution</dt><dd id="used-resolution"></dd></div>
+          <div id="opening-pace-summary" class="compact"><dt>Opening pace</dt><dd id="used-opening-pace"></dd></div>
           <div><dt>Model and LoRA</dt><dd id="used-setup"></dd></div>
           <div><dt>Incoming action</dt><dd id="used-action"></dd></div>
           <div id="noise-summary" hidden><dt>Noise intervention</dt><dd id="used-noise"></dd></div>
@@ -123,6 +124,15 @@
             <p id="resolution-help" class="help">Each side must be 16–2048 pixels, in multiples of 16.</p>
           </div>
           <p id="final-resolution" class="help" aria-live="polite">The canvas sets the generation size. Krea2 doubles each side of the final image.</p>
+        </div>
+        <div id="opening-pace-setting" hidden>
+          <label for="opening-pace">Opening pace</label>
+          <select id="opening-pace" aria-describedby="opening-pace-help">
+            <option value="2">Standard · 2 steps</option>
+            <option value="5">Slower · 5 steps</option>
+            <option value="6">Slower · 6 steps</option>
+          </select>
+          <p id="opening-pace-help" class="help">Use 5 or 6 steps over the same opening span for more pauses to edit or fork. The later denoising intervals stay the same.</p>
         </div>
         <fieldset id="inputs">
           <legend class="sr-only">Prompt and seed</legend>
