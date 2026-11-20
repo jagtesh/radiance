@@ -684,18 +684,16 @@ export function createBranchCanvas(host, options) {
       button.append(image, label, detail);
       button.addEventListener("click", event => {
         const current = display.forNode.get(card.id);
-        if (!current) return;
+        if (!current || event.detail > 1) return;
+        const id = current.item.node.id;
         if (current.collapsed) {
           setCollapsedRows([current.first.rowId], false, current.first.node.id);
         } else if (event.shiftKey) {
-          if (capabilities(current.item.node.id).compare) options.onCompare(current.item.node.id);
+          if (capabilities(id).compare) options.onCompare(id);
         } else {
-          options.onFocus(current.item.node.id);
+          options.onFocus(id);
+          if (capabilities(id).preview) options.onEnlarge?.(id);
         }
-      });
-      button.addEventListener("dblclick", () => {
-        const current = display.forNode.get(card.id);
-        if (current && !current.collapsed && capabilities(current.item.node.id).preview) options.onEnlarge?.(current.item.node.id);
       });
       let move = null;
       if (!origin.parentId && origin.row === 0 && options.onPlace && !origin.node.pending && !origin.node.failure) {
