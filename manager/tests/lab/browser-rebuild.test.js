@@ -8,7 +8,7 @@ const base = "http://lab-rebuild.test" + root;
 const assets = new URL("../../assets/experiments/", import.meta.url);
 const types = {js: "text/javascript", css: "text/css", html: "text/html"};
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOI8/YAAAH8APJ9MQ0ZAAAAAElFTkSuQmCC", "base64");
-const failure = "pinned asset changed: /opt/radiance/build/bin/radiance";
+const buildWarning = {code: "build_changed", message: "The engine build changed since this checkpoint was generated."};
 const settings = {model: "krea2", stack: "base", adapters: [], prompt: "Red teapot", seed: 42};
 
 function tree(id, prompt, seed, lastStep) {
@@ -38,6 +38,7 @@ const provenance = {
   engine_sha256: "a0".repeat(32),
 };
 advanced.revisions.at(-1).provenance = provenance;
+advanced.revisions.at(-1).warnings = [buildWarning];
 
 async function fixture(run, {continuation, savedLegacy = false} = {}) {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
@@ -70,6 +71,10 @@ async function fixture(run, {continuation, savedLegacy = false} = {}) {
       }
       if (route.request().method() === "POST") {
         commands.push({path, body: route.request().postDataJSON()});
+        if (path === "/original/noise-preview") {
+          const preview = png.toString("base64");
+          return route.fulfill({json: {preview_b64: preview, mask_b64: preview, warnings: [buildWarning]}});
+        }
         if (path === "/original/continue" && continuation) {
           const result = continuation(commands.length);
           if (result.saved) existing = advanced;
@@ -85,29 +90,37 @@ async function fixture(run, {continuation, savedLegacy = false} = {}) {
   }
 }
 
-test("a saved checkpoint retry uses the original request and refines the same tree", async () => {
+test("a build warning allows a noise proposal and refinement on the same tree", async () => {
   await fixture(async (page, commands) => {
     await page.goto(base + "/ui#workspace/studio/" + original.head);
     await page.locator("#prompt").fill(prompt);
     await page.locator("#seed").fill(String(seed));
-    await page.getByRole("button", {name: "Apply & refine", exact: true}).click();
+    await page.locator("#noise-inspector summary").click();
+    await page.locator("#noise-enabled").check();
+    await page.getByRole("button", {name: "Preview noise", exact: true}).click();
+    await page.locator("#noise-previews").waitFor();
+    const proposalWarning = page.locator("#proposal-warning");
+    await proposalWarning.waitFor();
+    assert.equal(await proposalWarning.textContent(), buildWarning.message);
+    const refine = page.getByRole("button", {name: "Apply & refine", exact: true});
     const operations = page.locator("#operations");
-    const retry = operations.getByRole("button", {name: /^Retry/});
-    await retry.waitFor();
-    assert.match(await operations.textContent(), /pinned asset changed/);
-    await page.reload();
-    await retry.waitFor();
-    assert.equal(commands.length, 1);
-    await retry.click();
+    await operations.waitFor({state: "hidden"});
+    assert.equal(await refine.isEnabled(), true);
+    await refine.click();
     await page.waitForURL(base + "/ui#workspace/studio/" + advanced.head);
     await operations.waitFor({state: "hidden"});
+    await proposalWarning.waitFor({state: "hidden"});
     assert.equal(await page.locator("#prompt").inputValue(), prompt);
     assert.equal(await page.locator("#seed").inputValue(), String(seed));
     assert.equal(commands.length, 2);
-    assert.equal(commands[0].body.expected_revision, original.head);
-    assert.deepEqual(commands[1], commands[0]);
+    assert.deepEqual(commands.map(command => command.path), ["/original/noise-preview", "/original/continue"]);
+    assert.equal(commands[1].body.expected_revision, original.head);
+    assert.deepEqual(commands[1].body.noise, commands[0].body.noise);
+    await page.reload();
     const details = page.locator("#generation-details");
-    await details.getByText("Generation details", {exact: true}).click();
+    await details.getByText("Build changed", {exact: false}).first().click();
+    assert.equal(await details.locator("#build-warning").textContent(), buildWarning.message);
+    assert.equal(await details.locator("#build-warning").isVisible(), true);
     assert.equal(await details.locator("time").getAttribute("datetime"), provenance.generated_at);
     assert.equal(await details.locator("time").textContent(), provenance.generated_at);
     assert.equal(await details.locator("#manager-sha256").textContent(), provenance.manager_sha256);
@@ -119,9 +132,8 @@ test("a saved checkpoint retry uses the original request and refines the same tr
     await page.locator("#close-enlarged").click();
     await details.getByText("Generation details are unavailable for this checkpoint.").waitFor();
     assert.equal(await details.locator("#generation-provenance").isVisible(), false);
-  }, {continuation: number => number === 1
-    ? {response: {status: 409, json: {error: {type: "experiment_pins_changed", message: failure}}}}
-    : {saved: true, response: {json: {...advanced, command_revision: advanced.head}}}});
+    assert.equal(await details.locator("#build-warning-label").isVisible(), false);
+  }, {continuation: () => ({saved: true, response: {json: {...advanced, command_revision: advanced.head}}})});
 });
 
 for (const savedLegacy of [false, true]) {
