@@ -131,6 +131,23 @@ arena level can hold. The arena's full size does not change for any model.
   at 1536×1536 (1.28). The weights are 631 MiB. Decoding the tail in row bands would bring this
   back near the denoising figure at about 2.5 times the decode time; it is not done.
 
+### Which decoders are banded
+
+A banded decoder runs its tail (everything after the mid-block's attention) on a strip of rows
+at a time, so its largest activations are strip-sized instead of picture-sized.
+
+| Decoder | Models | Banded here? |
+| --- | --- | --- |
+| Wan 2.1 upscale2x, arch/krea2 | `krea2`, `krea2-edit`, `kroma`, `kroma-031` | No. Whole picture in one go. It fits inside the arena the denoising step already needs, so banding would save nothing. |
+| Qwen Image 2.1 residual VAE, arch/qwenimage21 | `qwen-image`, `qwen-edit` | No. Whole picture in one go, which is why a request commits more arena than its denoising (3.16 GiB against 1.28 GiB at 1536×1536). This is the one banding would help; left as it is by decision on 2026-11-20. |
+| Qwen Image 2.1 VAE encoder (reference pictures) | `qwen-edit` | No. Whole picture; its mid-block attention reads every pixel. |
+| RRDBNet 4× tail, arch/esrgan | `esrgan-4x`, `realesrgan-x4plus`, `ultrasharp-4x` | Yes. 256-pixel tiles, and the 4× tail in strips of 32 tile rows. |
+
+Both VAE plugins do contain a row-band split (`Vae::band_from`, arch/common/rad_vae2d.h), but
+it only divides the tail between tensor-parallel ranks, each rank still holding its own band
+at once. The image models run on one rank (`tp = 1`), so it is never taken, and arch/krea2
+refuses it for the upscaling head. A sequential band loop on one rank does not exist yet.
+
 Kroma enhancement keeps the Mac's decoder (it pastes onto its source there). The identity
 edit's references still go to the Mac's VAE encoder: arch/krea2 has no encoder.
 `image-decode = remote` (the default) is the rollback for each model.
