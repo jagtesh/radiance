@@ -282,20 +282,19 @@ pub(crate) fn verify(manager: &Manager, pins: &Value) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn resolve_rebuild(
+pub(crate) fn resolve_compatible(
     manager: &Manager,
     model: &str,
     adapters: Value,
     previous: &Value,
 ) -> Result<Value, String> {
     let current = resolve(manager, model, &json!({"adapters": adapters}))?;
-    verify_rebuild_pins(manager, model, previous, &current)?;
+    verify_recipe_pins(manager, model, previous, &current)?;
     Ok(current)
 }
 
-// A tree may span engine generations after verified replay. The model, auxiliary
-// configuration, engine options and ordered adapters still have to match.
-pub(crate) fn verify_rebuild_pins(
+// A checkpoint can span engine builds if its recipe pins still match.
+pub(crate) fn verify_recipe_pins(
     manager: &Manager,
     model: &str,
     previous: &Value,
@@ -326,4 +325,28 @@ pub(crate) fn verify_rebuild_pins(
         }
     }
     Ok(())
+}
+
+
+// Legacy revisions lack executable digests, so use their file identity for the
+// engine too. The recipe pins have already been compared separately.
+pub(crate) fn build_files_changed(
+    manager: &Manager,
+    previous: &Value,
+    current: &Value,
+    has_provenance: bool,
+) -> bool {
+    let Ok(engine) = std::path::absolute(&manager.binary) else {
+        return previous["files"] != current["files"];
+    };
+    let files = |pins: &Value| {
+        pins["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|file| !has_provenance || file["path"] != json!(engine))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    files(previous) != files(current)
 }
