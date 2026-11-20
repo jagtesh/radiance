@@ -384,6 +384,7 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             let request: Value = serde_json::from_slice(&body).unwrap_or_default();
             let settings = &request["settings"];
             let opening_steps = request.get("opening_steps").map_or(Some(2), Value::as_u64);
+            let checkpoint_adapters = request.get("checkpoint_adapters").unwrap_or(&request["pinned_adapters"]);
             if !xff.is_empty() || request["schema_version"] != EXPERIMENT_SCHEMA
                 || settings["model"] != st.served || !request["asset_identity"].is_string()
                 || !matches!(opening_steps, Some(2 | 5 | 6)) {
@@ -433,6 +434,7 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                 }
                 Some(action) if checkpoint.as_ref().is_some_and(|checkpoint| {
                     checkpoint["asset_identity"] == request["asset_identity"]
+                        && checkpoint["adapters"] == *checkpoint_adapters
                         && checkpoint["opening_steps"].as_u64().unwrap_or(2) == opening_steps
                 }) => {
                     let current = checkpoint.as_ref().unwrap()["step"].as_u64().unwrap();
@@ -471,7 +473,7 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             if settings["prompt"] != "fixture bad artifact" {
                 write!(checkpoint, "{}", json!({
                     "step":step, "asset_identity":request["asset_identity"], "settings":settings,
-                    "opening_steps":opening_steps,
+                    "opening_steps":opening_steps, "adapters":checkpoint_adapters,
                 })).unwrap();
             }
             checkpoint.sync_all().unwrap();
