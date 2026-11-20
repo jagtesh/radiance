@@ -849,19 +849,89 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(restarted_a["parent"], a["id"]);
     assert_eq!(restarted_a["address"], format!("{path}/1a/2b@0"));
     assert_eq!(restarted_a["settings"]["seed"], 103);
-    let head = historical_restart["head"].as_str().unwrap();
-
-    // Rebuilding the engine invalidates existing pins. Explicit recovery replays the
-    // selected branch, keeps its original adapters, and refines under current pins.
+    // A compatible engine change replays the selected branch in place.
     manager.stop();
     std::fs::write(setup.dir.join("home/architectures/krea2.so"), b"rebuilt plugin").unwrap();
     let mut manager = setup.start();
     let selected = after_schedule["head"].as_str().unwrap();
-    let refine = json!({"expected_revision":selected, "idempotency_key":"stale-refine",
+    let continuation = format!("{tree}/continue");
+    let refine = json!({"expected_revision":selected, "idempotency_key":"refine-after-build",
                        "prompt":"refine the glaze","seed":203,"noise":noise});
-    let stale_refinement = manager.post(&format!("{tree}/continue"), refine);
-    assert_eq!(stale_refinement.status, 409, "{}", stale_refinement.json());
-    assert_eq!(stale_refinement.json()["error"]["type"], "experiment_pins_changed");
+    let before_replay = std::fs::read(&tree_manifest).unwrap();
+    let workspace_before_replay = manager.get(&board).json();
+    let checkpoint_url = after_schedule["revisions"].as_array().unwrap().last().unwrap()
+        ["artifacts"]["checkpoint"]["url"].as_str().unwrap();
+    let original_checkpoint = manager.get(checkpoint_url);
+    assert_eq!(original_checkpoint.status, 200);
+
+    let mut mismatch: Value = serde_json::from_slice(&before_replay).unwrap();
+    let saved = mismatch["revisions"].as_array_mut().unwrap().iter_mut()
+        .find(|revision| revision["id"] == selected).unwrap();
+    saved["tensor_digest"] = json!("fnv1a64:ffffffffffffffff");
+    let mismatch = serde_json::to_vec(&mismatch).unwrap();
+    std::fs::write(&tree_manifest, &mismatch).unwrap();
+    let rejected = manager.post(&continuation, refine.clone());
+    assert_eq!(rejected.status, 409, "{}", rejected.json());
+    assert!(rejected.json()["error"]["message"].as_str().unwrap().contains("did not reproduce"));
+    assert_eq!(std::fs::read(&tree_manifest).unwrap(), mismatch);
+    assert_eq!(manager.get(&board).json(), workspace_before_replay);
+    std::fs::write(&tree_manifest, &before_replay).unwrap();
+
+    let failed = manager.post(&continuation, json!({"expected_revision":selected,
+        "idempotency_key":"refinement-bad-artifact","prompt":"fixture bad artifact"}));
+    assert_eq!(failed.status, 502, "{}", failed.json());
+    assert_eq!(std::fs::read(&tree_manifest).unwrap(), before_replay);
+    assert_eq!(manager.get(&board).json(), workspace_before_replay);
+
+    let request_count = |manager: &Mgr| {
+        manager.get("/upstream/krea2/fake/state").json()["requests"].as_u64().unwrap()
+    };
+    let before_count = request_count(&manager);
+    let refined = manager.post(&continuation, refine.clone());
+    assert_eq!(refined.status, 200, "{}", refined.json());
+    let refined = refined.json();
+    assert_eq!(refined["id"], id);
+    assert_eq!(manager.get(&board).json(), workspace_before_replay);
+    let before_revisions = historical_restart["revisions"].as_array().unwrap();
+    let revisions = refined["revisions"].as_array().unwrap();
+    assert_eq!(revisions.len(), before_revisions.len() + 1);
+    for (before, after) in before_revisions.iter().zip(revisions) {
+        let mut expected = before.clone();
+        if before["id"] == selected {
+            expected["child_count"] = json!(before["child_count"].as_u64().unwrap() + 1);
+        }
+        assert_eq!(after, &expected);
+    }
+    let original_manifest: Value = serde_json::from_slice(&before_replay).unwrap();
+    let refined_manifest: Value = serde_json::from_slice(&std::fs::read(&tree_manifest).unwrap()).unwrap();
+    assert_eq!(refined_manifest["revisions"].as_array().unwrap()[..before_revisions.len()],
+        original_manifest["revisions"].as_array().unwrap()[..]);
+    assert_eq!(manager.get(checkpoint_url).body, original_checkpoint.body);
+    let refined_step = revisions.last().unwrap();
+    assert_eq!(refined_step["parent"], selected);
+    assert_eq!(refined_step["address"], format!("{path}/1b@6"));
+    assert_eq!(refined_step["preview_kind"], "refined_image");
+    assert_eq!(refined_step["settings"]["prompt"], "refine the glaze");
+    assert_eq!(refined_step["settings"]["seed"], 203);
+    assert_eq!(refined_step["settings"]["adapters"][0]["weight"], 1.0);
+    assert_eq!(refined_step["noise"], noise);
+    assert_eq!(refined["command_revision"], refined_step["id"]);
+    let replay_count = request_count(&manager);
+    assert_eq!(replay_count - before_count, 7);
+    assert_eq!(manager.post(&continuation, refine).json()["command_revision"], refined_step["id"]);
+    assert_eq!(request_count(&manager), replay_count);
+
+    let next = manager.post(&continuation, json!({"expected_revision":refined_step["id"],
+        "idempotency_key":"continue-after-replay"}));
+    assert_eq!(next.status, 200, "{}", next.json());
+    let next = next.json();
+    let next_step = next["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(next_step["parent"], refined_step["id"]);
+    assert_eq!(next_step["address"], format!("{path}/1b@7"));
+    assert_eq!(request_count(&manager), replay_count + 1);
+    assert_eq!(manager.get(&board).json(), workspace_before_replay);
+
+    // The explicit API still creates a separate tree when requested.
     let before_rebuild = std::fs::read(&tree_manifest).unwrap();
     let rebuild = json!({"from_tree":id,"from_revision":selected,"rebuild":true,
                         "idempotency_key":"rebuild-refinement","prompt":"refine the glaze",
@@ -908,10 +978,10 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_ne!(stale_load.status, 200);
     assert!(stale_load.json()["error"]["message"].as_str().unwrap().contains("model.rad"));
     let stale_weights = manager.post(&format!("{tree}/continue"),
-        json!({"expected_revision":selected,"idempotency_key":"stale-weights"}));
+        json!({"expected_revision":next["head"],"idempotency_key":"stale-weights"}));
     assert_eq!(stale_weights.status, 409);
     assert_eq!(stale_weights.json()["error"]["type"], "conflict_error");
-    assert_eq!(manager.get(&tree).json()["head"], head);
+    assert_eq!(manager.get(&tree).json()["head"], next["head"]);
     manager.stop();
     let reopened = setup.start();
     let replacement_weights = reopened.post(&entries,
@@ -919,7 +989,11 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
                "idempotency_key":"rebuild-replacement-weights"}));
     assert_eq!(replacement_weights.status, 409);
     assert!(replacement_weights.json()["error"]["message"].as_str().unwrap().contains("pinned model changed"));
-    assert_eq!(reopened.get(&tree).json()["revisions"], historical_restart["revisions"]);
+    let replacement_continue = reopened.post(&continuation,
+        json!({"expected_revision":next["head"],"idempotency_key":"continue-replacement-weights"}));
+    assert_eq!(replacement_continue.status, 409, "{}", replacement_continue.json());
+    assert!(replacement_continue.json()["error"]["message"].as_str().unwrap().contains("pinned model changed"));
+    assert_eq!(reopened.get(&tree).json()["revisions"], next["revisions"]);
     assert_eq!(reopened.get(older["artifacts"]["checkpoint"]["url"].as_str().unwrap()).status, 200);
     assert_eq!(reopened.get(thumbnail).body, thumbnail_response.body);
 }
