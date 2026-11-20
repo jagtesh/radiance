@@ -9,6 +9,7 @@ const assets = new URL("../../assets/experiments/", import.meta.url);
 const types = {js: "text/javascript", css: "text/css", html: "text/html"};
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOI8/YAAAH8APJ9MQ0ZAAAAAElFTkSuQmCC", "base64");
 const buildWarning = {code: "build_changed", message: "The engine build changed since this checkpoint was generated."};
+const optionsWarning = {code: "engine_options_changed", message: "The engine options have changed."};
 const settings = {model: "krea2", stack: "base", adapters: [], prompt: "Red teapot", seed: 42};
 
 function tree(id, prompt, seed, lastStep) {
@@ -38,7 +39,7 @@ const provenance = {
   engine_sha256: "a0".repeat(32),
 };
 advanced.revisions.at(-1).provenance = provenance;
-advanced.revisions.at(-1).warnings = [buildWarning];
+advanced.revisions.at(-1).warnings = [buildWarning, optionsWarning];
 
 async function fixture(run, {continuation, savedLegacy = false} = {}) {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
@@ -73,7 +74,7 @@ async function fixture(run, {continuation, savedLegacy = false} = {}) {
         commands.push({path, body: route.request().postDataJSON()});
         if (path === "/original/noise-preview") {
           const preview = png.toString("base64");
-          return route.fulfill({json: {preview_b64: preview, mask_b64: preview, warnings: [buildWarning]}});
+          return route.fulfill({json: {preview_b64: preview, mask_b64: preview, warnings: [optionsWarning]}});
         }
         if (path === "/original/continue" && continuation) {
           const result = continuation(commands.length);
@@ -101,7 +102,7 @@ test("a build warning allows a noise proposal and refinement on the same tree", 
     await page.locator("#noise-previews").waitFor();
     const proposalWarning = page.locator("#proposal-warning");
     await proposalWarning.waitFor();
-    assert.equal(await proposalWarning.textContent(), buildWarning.message);
+    assert.equal(await proposalWarning.textContent(), optionsWarning.message);
     const refine = page.getByRole("button", {name: "Apply & refine", exact: true});
     const operations = page.locator("#operations");
     await operations.waitFor({state: "hidden"});
@@ -118,8 +119,8 @@ test("a build warning allows a noise proposal and refinement on the same tree", 
     assert.deepEqual(commands[1].body.noise, commands[0].body.noise);
     await page.reload();
     const details = page.locator("#generation-details");
-    await details.getByText("Build changed", {exact: false}).first().click();
-    assert.equal(await details.locator("#build-warning").textContent(), buildWarning.message);
+    await details.getByText("Warning", {exact: false}).first().click();
+    assert.equal(await details.locator("#build-warning").textContent(), buildWarning.message + " " + optionsWarning.message);
     assert.equal(await details.locator("#build-warning").isVisible(), true);
     assert.equal(await details.locator("time").getAttribute("datetime"), provenance.generated_at);
     assert.equal(await details.locator("time").textContent(), provenance.generated_at);
