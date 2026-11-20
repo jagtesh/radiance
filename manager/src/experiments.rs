@@ -26,9 +26,13 @@ use std::{
 };
 use tokio::sync::Mutex;
 
+mod png_metadata;
+mod provenance;
 mod rebuild;
 mod thumbnails;
 mod workspaces;
+
+use provenance::GenerationProvenance;
 
 const ROOT: &str = "/v1/experiments";
 const TEST_STORE_ROUTE: &str = "/test-store";
@@ -166,6 +170,8 @@ struct Revision {
     command: Option<Receipt>,
     #[serde(default)]
     timings: Option<Measurements>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    provenance: Option<GenerationProvenance>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -262,6 +268,7 @@ impl Tree {
             "thumbnail": format!("{ROOT}/{}/artifacts/{}/thumbnail.png", self.id, revision.id),
             "preview_kind": revision.preview_kind, "checkpoint_digest": revision.checkpoint_digest,
             "tensor_digest": revision.tensor_digest,
+            "provenance": revision.provenance,
             "artifacts": {
                 "preview": {"media_type":"image/png",
                             "url":format!("{ROOT}/{}/artifacts/{}/preview.png", self.id, revision.id)},
@@ -843,6 +850,7 @@ fn validate_boundary(boundary: &Boundary, settings: &Settings) -> Result<&'stati
 }
 
 async fn publish(
+    engine_binary: PathBuf,
     root: PathBuf,
     mut tree: Tree,
     parent: Option<String>,
@@ -855,7 +863,14 @@ async fn publish(
     let expected_kind = validate_boundary(&boundary, &settings)?;
     let revision = random_id()?;
     tokio::task::spawn_blocking(move || {
-        let preview = decode_png(&boundary.preview_b64)?;
+        let mut preview = decode_png(&boundary.preview_b64)?;
+        let provenance = GenerationProvenance::capture(&engine_binary, &settings.assets)?;
+        png_metadata::insert(
+            &mut preview,
+            &provenance.generated_at,
+            &provenance.manager_sha256,
+            &provenance.engine_sha256,
+        )?;
         let tree_dir = root.join(&tree.id);
         dir(&tree_dir).map_err(Failure::storage)?;
         let (checkpoint_bytes, digest) = stage.digest()?;
@@ -882,6 +897,7 @@ async fn publish(
             noise: boundary.noise,
             command: receipt,
             timings: Some(timings),
+            provenance: Some(provenance),
         });
         save_tree(&tree_dir, &tree)?;
         Ok(tree)
@@ -1018,6 +1034,7 @@ async fn create(
         revisions: Vec::new(),
     };
     publish(
+        manager.binary.clone(),
         root,
         tree,
         None,
@@ -1198,6 +1215,7 @@ async fn mutate(
         ));
     }
     publish(
+        manager.binary.clone(),
         root,
         tree,
         Some(selected),
@@ -1358,7 +1376,8 @@ async fn artifact(root: &Path, id: &str, revision: &str, artifact: &str) -> Resu
         .ok_or_else(|| Failure::missing("no such revision"))?;
     let folder = root.join(id).join(revision);
     if artifact == "thumbnail.png" {
-        return Ok(content(thumbnails::get(folder).await?, mime));
+        let png = thumbnails::get(folder, record.provenance.clone()).await?;
+        return Ok(content(png, mime));
     }
     let path = folder.join(artifact);
     let bytes = tokio::fs::read(path).await.map_err(Failure::storage)?;

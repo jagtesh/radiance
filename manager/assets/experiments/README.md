@@ -39,7 +39,7 @@ Open **Workspaces** in the top toolbar. Once you open a workspace, its name appe
 6. For a local intervention, hover over a checkpoint and choose **Add noise…**. Choose **Feathered rectangle** and drag over the teapot in the placement preview. Select **Preview noise** to see the field and mask, then advance or fork. On a phone, collapse the inspector to give the canvas more room.
 7. After the final denoising step, select **Refine** to save another generation. You can change the prompt or seed, or apply noise, before refining again. For a checkpoint saved with an earlier engine, advancing or refining can replay the saved branch and verify it against the recorded tensor digest. A successful operation adds a revision to the same tree. If the replay cannot verify the checkpoint, the lab shows the error and keeps the saved revisions.
 
-Open **Generation details** in the inspector to see the selected checkpoint’s UTC generation time and its manager and engine SHA-256 checksums. Earlier checkpoints may have no recorded generation details.
+Open **Generation details** in the inspector to see the selected checkpoint’s UTC generation time and its manager and engine SHA-256 checksums. Downloaded preview and thumbnail PNGs carry the same values in the text fields `radiance.generated_at`, `radiance.manager_sha256`, and `radiance.engine_sha256`. Earlier checkpoints may have no recorded generation details.
 
 For one-click sign-in, append `#connect=<percent-encoded-key>` to the lab URL. Encode the key with `encodeURIComponent`. The lab removes the fragment before making API requests and keeps the key for this browser tab. Keep the sign-in link private and use the resulting tree URL when bookmarking.
 
