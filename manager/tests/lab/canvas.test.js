@@ -250,6 +250,9 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     await previewAction.waitFor();
     await previewAction.tap();
     assert.deepEqual(await page.evaluate(() => window.interactions.at(-1)), ["enlarge", "first0"]);
+    await page.evaluate(() => { window.interactions.length = 0; });
+    await selectedCard.tap();
+    assert.deepEqual(await page.evaluate(() => window.interactions), [["enlarge", "first0"]]);
 
     const initialZoom = await zoom.textContent();
     await page.getByRole("button", {name: "Zoom in"}).click();

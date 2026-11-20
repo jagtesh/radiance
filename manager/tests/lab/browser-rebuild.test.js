@@ -115,6 +115,8 @@ test("a saved checkpoint retry uses the original request and refines the same tr
     const parent = page.locator('.branch-card[data-node-id="original-8"]');
     assert.equal(await parent.count(), 1);
     await parent.click();
+    await page.locator("#enlarged[open]").waitFor();
+    await page.locator("#close-enlarged").click();
     await details.getByText("Generation details are unavailable for this checkpoint.").waitFor();
     assert.equal(await details.locator("#generation-provenance").isVisible(), false);
   }, {continuation: number => number === 1

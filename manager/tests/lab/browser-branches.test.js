@@ -34,11 +34,14 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     const workspace = {id: "workspace", trees: [{id: "one", x: 0, y: 0}, {id: "two", x: 0, y: 420}]};
     const source = revision("one", "source", "R@0", 0, null, "ceramic teapot", "create");
     const first = revision("one", "first", "R@1", 1, "source", "ceramic teapot", "advance");
+    const firstFork = revision("one", "first-fork", "R/1a@2", 2, "first", "porcelain teapot", "fork");
+    const laterFork = revision("one", "later-fork", "R/1b@2", 2, "first", "marble teapot", "fork");
+    const nestedFork = revision("one", "nested-fork", "R/1a/2a@3", 3, firstFork.id, "glazed teapot", "fork");
     const second = {...revision("two", "second", "R@0", 0, null, "paper sculpture", "create"), total_steps: 1};
     const fork = revision("one", "forked", "R/0b@1", 1, "source", "glass teapot", "fork");
     const final = {...revision("two", "paper-done", "R@1", 1, "second", "paper sculpture", "continue"),
       total_steps: 1, preview_kind: "final"};
-    const one = {id: "one", head: first.id, locked: true, revisions: [source, first]};
+    const one = {id: "one", head: first.id, locked: true, revisions: [source, first, firstFork, laterFork, nestedFork]};
     const two = {id: "two", head: second.id, locked: false, revisions: [second]};
     const copied = revision("copy", "copied", "R@0", 0, null, "paper sculpture", "create");
     const copy = {id: "copy", head: copied.id, locked: false, revisions: [copied]};
@@ -91,6 +94,11 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     const sourceCard = page.getByRole("button", {name: /^R@0 ·.*ceramic teapot/});
     const firstCard = page.locator('.branch-card[data-node-id="first"]');
     const secondCard = page.getByRole("button", {name: /^R@0 ·.*paper sculpture/});
+    const viewer = page.locator("#enlarged");
+    const title = page.locator("#enlarged-title");
+    const previousImage = viewer.getByRole("button", {name: "Previous image"});
+    const nextImage = viewer.getByRole("button", {name: "Next image"});
+    const expectPreview = address => viewer.getByRole("heading", {name: `${address} ·`}).waitFor();
     await page.locator("#prompt").fill("glass teapot");
     await page.locator("#noise-inspector summary").click();
     await page.locator("#noise-enabled").check();
@@ -105,12 +113,35 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     }
     await sourceCard.click();
     await assertUnsavedInspector();
-    await sourceCard.dblclick();
     await page.locator("#enlarged[open]").waitFor();
-    assert.match(await page.locator("#enlarged-title").textContent(), /^R@0/);
-    await page.locator("#close-enlarged").click();
+    await expectPreview("R@0");
+    assert.equal(await previousImage.getAttribute("aria-disabled"), "true");
+    await nextImage.click();
+    await expectPreview("R@1");
+    await page.keyboard.press("ArrowRight");
+    await expectPreview("R/1a@2");
+    await page.keyboard.press("ArrowRight");
+    await expectPreview("R/1a/2a@3");
+    assert.equal(await nextImage.getAttribute("aria-disabled"), "true");
+    await page.keyboard.press("ArrowRight");
+    await expectPreview("R/1a/2a@3");
+    await page.keyboard.press("ArrowLeft");
+    await expectPreview("R/1a@2");
+    await previousImage.click();
+    await expectPreview("R@1");
+    await page.keyboard.press("ArrowLeft");
+    await expectPreview("R@0");
+    await page.locator("#enlarged-frame").click();
+    assert.equal(await viewer.isVisible(), true);
+    await page.mouse.click(5, 5);
+    await viewer.waitFor({state: "hidden"});
     await assertUnsavedInspector();
     await page.locator("#noise-enabled").uncheck();
+
+    await firstCard.click({modifiers: ["Shift"]});
+    assert.equal(await page.locator("#comparison").inputValue(), "first");
+    assert.equal(await viewer.isVisible(), false);
+    await page.locator("#compare-current").click();
 
     await firstCard.hover();
     await tray.getByRole("button", {name: "Preview", exact: true}).click();
@@ -137,6 +168,7 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
 
     await sourceCard.hover();
     assert.equal(await tray.getByRole("button", {name: "Fork & advance", exact: true}).count(), 0);
+    await page.getByRole("button", {name: "Fit all", exact: true}).click();
     await secondCard.hover();
     await tray.getByRole("button", {name: "Add noise…", exact: true}).click();
     assert.equal(await page.locator("#preview-noise").evaluate(button => document.activeElement === button), true);
@@ -153,6 +185,10 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     await page.locator("#placement").selectOption("rectangle");
     await page.locator("#enlarge-placement").click();
     await page.locator("#enlarged[open]").waitFor();
+    assert.equal(await previousImage.isVisible(), false);
+    assert.equal(await nextImage.isVisible(), false);
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await title.textContent(), "Place noise rectangle");
     const box = await page.locator("#enlarged-frame").boundingBox();
     await page.mouse.move(box.x + box.width / 4, box.y + box.height / 4);
     await page.mouse.down();
@@ -167,7 +203,24 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     await page.getByRole("button", {name: /^R\/0b@1 ·/}).waitFor();
     assert.match(page.url(), /\/second$/);
     assert.match(await page.locator("#used-prompt").textContent(), /paper sculpture/);
-    await page.getByRole("button", {name: /^R\/0b@1 ·/}).click();
+    await sourceCard.click();
+    await expectPreview("R@0");
+    await nextImage.click();
+    await expectPreview("R@1");
+    await page.keyboard.press("Escape");
+    await viewer.waitFor({state: "hidden"});
+    const forkCard = page.getByRole("button", {name: /^R\/0b@1 ·/});
+    await forkCard.locator(".branch-thumbnail").click();
+    await expectPreview("R/0b@1");
+    assert.equal(await forkCard.getAttribute("aria-current"), "true");
+    assert.match(page.url(), /\/forked$/);
+    await page.keyboard.press("ArrowLeft");
+    await expectPreview("R@0");
+    assert.equal(await forkCard.getAttribute("aria-current"), "true");
+    assert.match(page.url(), /\/forked$/);
+    await page.keyboard.press("ArrowRight");
+    await expectPreview("R/0b@1");
+    await page.locator("#close-enlarged").click();
     assert.match(await page.locator("#used-prompt").textContent(), /glass teapot/);
     assert.match(await page.locator("#used-action").textContent(), /Fork.*R@0.*prompt/);
     await page.getByRole("button", {name: "Fit all", exact: true}).click();
@@ -180,7 +233,6 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     await page.keyboard.press("Escape");
     await note.waitFor({state: "hidden"});
     assert.match(page.url(), /\/forked$/);
-    const forkCard = page.getByRole("button", {name: /^R\/0b@1 ·/});
     await page.locator("#prompt").fill("unsaved blue glass teapot");
     await forkCard.hover();
     await tray.getByRole("button", {name: "Apply & continue", exact: true}).waitFor();
