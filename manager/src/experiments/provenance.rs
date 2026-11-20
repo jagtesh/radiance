@@ -1,84 +1,106 @@
-//! Identity of the executables that produced a published Lab checkpoint.
-use super::{assets, hex, Failure};
+//! Best-effort identity of the executables that produced a Lab checkpoint.
+use super::hex;
 use ring::digest;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
-    fs::File,
+    fs::{File, Metadata},
     io::Read,
-    path::Path,
-    sync::Mutex,
+    os::unix::fs::MetadataExt,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct GenerationProvenance {
     pub(super) generated_at: String,
-    pub(super) manager_sha256: String,
-    pub(super) engine_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) manager_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) engine_sha256: Option<String>,
 }
 
-// Only the two executable identities for this process are kept. Several requests
-// can publish at once; each executable is streamed once per file identity.
-type HashCache = Mutex<Option<(Value, String)>>;
+#[derive(Clone, PartialEq, Eq)]
+struct Identity {
+    device: u64,
+    inode: u64,
+    size: u64,
+    mtime: i64,
+    mtime_nsec: i64,
+    ctime: i64,
+    ctime_nsec: i64,
+}
+
+impl From<Metadata> for Identity {
+    fn from(m: Metadata) -> Self {
+        Self {
+            device: m.dev(),
+            inode: m.ino(),
+            size: m.len(),
+            mtime: m.mtime(),
+            mtime_nsec: m.mtime_nsec(),
+            ctime: m.ctime(),
+            ctime_nsec: m.ctime_nsec(),
+        }
+    }
+}
+
+// Hold the executable open for the particular worker that receives the request.
+// An atomic rebuild or an idle worker restart can occur before the reply is published.
+#[derive(Clone)]
+pub(crate) struct WorkerExecutable {
+    file: Arc<File>,
+    identity: Identity,
+}
+
+impl WorkerExecutable {
+    pub(crate) fn open(pid: u32) -> Option<Self> {
+        let file = File::open(format!("/proc/{pid}/exe")).ok()?;
+        let identity = file.metadata().ok()?.into();
+        Some(Self { file: Arc::new(file), identity })
+    }
+}
+
+// Hash each executable once per observed file identity.
+type HashCache = Mutex<Option<(Identity, String)>>;
 static MANAGER_HASH: HashCache = Mutex::new(None);
 static ENGINE_HASH: HashCache = Mutex::new(None);
 
-fn binary_digest(path: &Path, pins: Option<&Value>, cache: &HashCache) -> Result<String, Failure> {
-    let path = std::path::absolute(path).map_err(Failure::storage)?;
-    let mut file = File::open(&path).map_err(Failure::storage)?;
-    let identity = assets::file_identity(&path, &file.metadata().map_err(Failure::storage)?);
-    if let Some(pins) = pins {
-        if !pins["files"]
-            .as_array()
-            .is_some_and(|files| files.contains(&identity))
-        {
-            return Err(Failure::conflict(
-                "engine binary changed before recording the checkpoint",
-            ));
-        }
-    }
-    let mut cached = cache
-        .lock()
-        .map_err(|_| Failure::storage("binary checksum lock poisoned"))?;
+fn binary_digest(mut file: &File, identity: Identity, cache: &HashCache) -> Option<String> {
+    let mut cached = cache.lock().ok()?;
     if let Some((key, hash)) = cached.as_ref() {
         if key == &identity {
-            return Ok(hash.clone());
+            return Some(hash.clone());
         }
     }
     let mut digest = digest::Context::new(&digest::SHA256);
     let mut buffer = [0u8; 64 * 1024];
     loop {
-        let count = file.read(&mut buffer).map_err(Failure::storage)?;
+        let count = file.read(&mut buffer).ok()?;
         if count == 0 {
             break;
         }
         digest.update(&buffer[..count]);
     }
-    if assets::file_identity(&path, &file.metadata().map_err(Failure::storage)?) != identity {
-        return Err(Failure::conflict(
-            "executable changed while recording its checksum",
-        ));
+    if Identity::from(file.metadata().ok()?) != identity {
+        return None;
     }
     let hash = hex(digest.finish().as_ref());
     *cached = Some((identity, hash.clone()));
-    Ok(hash)
+    Some(hash)
 }
 
-fn utc_timestamp(now: SystemTime) -> Result<String, Failure> {
-    let elapsed = now.duration_since(UNIX_EPOCH).map_err(Failure::storage)?;
-    let seconds: libc::time_t = elapsed.as_secs().try_into().map_err(Failure::storage)?;
+fn utc_timestamp(now: SystemTime) -> Option<String> {
+    let elapsed = now.duration_since(UNIX_EPOCH).ok()?;
+    let seconds: libc::time_t = elapsed.as_secs().try_into().ok()?;
     let mut utc = std::mem::MaybeUninit::uninit();
     // gmtime_r fills the caller's struct tm on success; it uses no shared buffer.
     let utc = unsafe {
         if libc::gmtime_r(&seconds, utc.as_mut_ptr()).is_null() {
-            return Err(Failure::storage(
-                "could not format checkpoint UTC timestamp",
-            ));
+            return None;
         }
         utc.assume_init()
     };
-    Ok(format!(
+    Some(format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
         utc.tm_year + 1900,
         utc.tm_mon + 1,
@@ -91,11 +113,14 @@ fn utc_timestamp(now: SystemTime) -> Result<String, Failure> {
 }
 
 impl GenerationProvenance {
-    pub(super) fn capture(engine: &Path, pins: &Value) -> Result<Self, Failure> {
-        Ok(Self {
+    pub(super) fn capture(engine: Option<&WorkerExecutable>) -> Option<Self> {
+        let manager_sha256 = File::open("/proc/self/exe").ok().and_then(|file| {
+            binary_digest(&file, file.metadata().ok()?.into(), &MANAGER_HASH)
+        });
+        Some(Self {
             generated_at: utc_timestamp(SystemTime::now())?,
-            manager_sha256: binary_digest(Path::new("/proc/self/exe"), None, &MANAGER_HASH)?,
-            engine_sha256: binary_digest(engine, Some(pins), &ENGINE_HASH)?,
+            manager_sha256,
+            engine_sha256: engine.and_then(|exe| binary_digest(&exe.file, exe.identity.clone(), &ENGINE_HASH)),
         })
     }
 }

@@ -552,6 +552,11 @@ pub(crate) async fn proxy(
         .header("connection", "close")
         .body(Full::new(body))
         .unwrap();
+    let experiment_executable = if path_and_query == crate::protocol::ROUTE_IMAGE_EXPERIMENT {
+        lease.pid.and_then(crate::experiments::provenance::WorkerExecutable::open)
+    } else {
+        None
+    };
     let resp = tokio::select! {
         r = tx.send_request(req) => r,
         _ = gone.wait() => {
@@ -573,6 +578,9 @@ pub(crate) async fn proxy(
     let (rparts, rbody) = resp.into_parts();
     let mut out = Response::new(Guarded { body: rbody, _lease: lease, _conn: conn }.boxed_unsync());
     *out.status_mut() = rparts.status;
+    if let Some(executable) = experiment_executable {
+        out.extensions_mut().insert(executable);
+    }
     for (k, v) in rparts.headers.iter() {
         if !["connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade"].contains(&k.as_str()) {
             out.headers_mut().append(k, v.clone());

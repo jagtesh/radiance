@@ -1,31 +1,27 @@
 //! Embed generation provenance without decoding or re-encoding the preview.
 
-use super::Failure;
+use super::GenerationProvenance;
 use png::text_metadata::{EncodableTextChunk, TEXtChunk};
 
 // A validated PNG starts with an eight-byte signature and a 25-byte IHDR chunk.
 const AFTER_IHDR: usize = 8 + 12 + 13;
 
-pub(super) fn insert(
-    png: &mut Vec<u8>,
-    generated_at: &str,
-    manager_sha256: &str,
-    engine_sha256: &str,
-) -> Result<(), Failure> {
+pub(super) fn insert(png: &mut Vec<u8>, provenance: &GenerationProvenance) {
     let mut metadata = Vec::new();
     for (key, value) in [
-        ("radiance.generated_at", generated_at),
-        ("radiance.manager_sha256", manager_sha256),
-        ("radiance.engine_sha256", engine_sha256),
+        ("radiance.generated_at", Some(provenance.generated_at.as_str())),
+        ("radiance.manager_sha256", provenance.manager_sha256.as_deref()),
+        ("radiance.engine_sha256", provenance.engine_sha256.as_deref()),
     ] {
-        TEXtChunk::new(key, value)
-            .encode(&mut metadata)
-            .map_err(Failure::storage)?;
+        if let Some(value) = value {
+            if TEXtChunk::new(key, value).encode(&mut metadata).is_err() {
+                return;
+            }
+        }
     }
 
     // Insert before IDAT so metadata is available as soon as readers parse the header.
     png.splice(AFTER_IHDR..AFTER_IHDR, metadata);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -46,7 +42,11 @@ mod tests {
         let timestamp = "2026-11-20T12:02:03Z";
         let manager = "a".repeat(64);
         let engine = "b".repeat(64);
-        insert(&mut tagged, timestamp, &manager, &engine).unwrap();
+        insert(&mut tagged, &GenerationProvenance {
+            generated_at: timestamp.to_owned(),
+            manager_sha256: Some(manager.clone()),
+            engine_sha256: Some(engine.clone()),
+        });
 
         let extra = tagged.len() - original.len();
         assert_eq!(tagged[..AFTER_IHDR], original[..AFTER_IHDR]);

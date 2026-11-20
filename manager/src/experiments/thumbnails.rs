@@ -80,12 +80,7 @@ fn generate(
     let png = read_limited(input, MAX_PREVIEW_BYTES)?;
     let mut thumbnail = resize(&png)?;
     if let Some(provenance) = provenance {
-        png_metadata::insert(
-            &mut thumbnail,
-            &provenance.generated_at,
-            &provenance.manager_sha256,
-            &provenance.engine_sha256,
-        )?;
+        png_metadata::insert(&mut thumbnail, provenance);
     }
     let thumbnail = validate_size(thumbnail, MAX_THUMBNAIL_BYTES)?;
     let temp = folder.join(format!(".thumbnail-{}", random_id()?));

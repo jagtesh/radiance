@@ -27,7 +27,7 @@ use std::{
 use tokio::sync::Mutex;
 
 mod png_metadata;
-mod provenance;
+pub(crate) mod provenance;
 mod rebuild;
 mod thumbnails;
 mod workspaces;
@@ -116,11 +116,6 @@ struct Settings {
     )]
     opening_steps: u32,
     assets: Value,
-    // Separate the checkpoint's signature from the assets used at this step.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    checkpoint_asset_identity: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    checkpoint_adapters: Option<Value>,
 }
 
 fn standard_opening_steps() -> u32 {
@@ -132,15 +127,6 @@ fn is_standard_opening_steps(steps: &u32) -> bool {
 }
 
 impl Settings {
-    fn checkpoint_asset_identity(&self) -> Result<String, Failure> {
-        match &self.checkpoint_asset_identity {
-            Some(identity) => Ok(identity.clone()),
-            None => Ok(sha256(
-                &serde_json::to_vec(&self.assets).map_err(Failure::storage)?,
-            )),
-        }
-    }
-
     fn adapters(&self) -> Value {
         Value::Array(
             self.assets["adapters"]
@@ -169,7 +155,7 @@ impl Settings {
 
     fn worker(&self) -> Value {
         let mut result = json!({
-            "model":self.assets["model"], "prompt":self.prompt, "seed":self.seed,
+            "model":self.model, "prompt":self.prompt, "seed":self.seed,
             "loras":self.adapters()
         });
         if let Some(size) = &self.size {
@@ -210,47 +196,23 @@ struct GenerationWarning {
     message: String,
 }
 
-struct SavedBuild {
-    build_files_changed: bool,
-    engine_options_or_assets_changed: bool,
-    provenance: Option<GenerationProvenance>,
-}
-
-impl SavedBuild {
-    fn compare(manager: &Manager, selected: &Revision, current: &Value) -> Self {
-        let previous = &selected.settings.assets;
-        let (build_files_changed, model_assets_changed) =
-            assets::pin_files_changed(manager, previous, current, selected.provenance.is_some());
-        Self {
-            build_files_changed,
-            engine_options_or_assets_changed: model_assets_changed
-                || previous["configuration"] != current["configuration"]
-                || previous["adapters"] != current["adapters"],
-            provenance: selected.provenance.clone(),
-        }
+fn build_warnings(
+    previous: Option<&GenerationProvenance>,
+    current: Option<&GenerationProvenance>,
+) -> Vec<GenerationWarning> {
+    let changed = |old: &Option<String>, new: &Option<String>| {
+        old.as_ref().zip(new.as_ref()).is_some_and(|(old, new)| old != new)
+    };
+    if previous.zip(current).is_some_and(|(old, new)| {
+        changed(&old.manager_sha256, &new.manager_sha256)
+            || changed(&old.engine_sha256, &new.engine_sha256)
+    }) {
+        return vec![GenerationWarning {
+            code: "build_changed".into(),
+            message: "The Radiance build differs from the one that generated the selected revision. Results may differ.".into(),
+        }];
     }
-
-    fn warnings(&self, current: &GenerationProvenance) -> Vec<GenerationWarning> {
-        let mut warnings = Vec::new();
-        if self.build_files_changed
-            || self.provenance.as_ref().is_some_and(|previous| {
-                previous.manager_sha256 != current.manager_sha256
-                    || previous.engine_sha256 != current.engine_sha256
-            })
-        {
-            warnings.push(GenerationWarning {
-                code: "build_changed".into(),
-                message: "The Radiance build differs from the one that generated the selected revision. Results may differ.".into(),
-            });
-        }
-        if self.engine_options_or_assets_changed {
-            warnings.push(GenerationWarning {
-                code: "engine_options_changed".into(),
-                message: "Engine options or asset files differ from the selected revision. Results may differ.".into(),
-            });
-        }
-        warnings
-    }
+    Vec::new()
 }
 
 #[derive(Deserialize, Serialize)]
@@ -514,9 +476,7 @@ impl Input {
                 size,
                 steps,
                 opening_steps,
-                assets: old.map(|s| s.assets.clone()).unwrap_or_default(),
-                checkpoint_asset_identity: None,
-                checkpoint_adapters: None,
+                assets: old.map(|s| json!({"adapters":s.adapters()})).unwrap_or_default(),
             },
             repin,
         ))
@@ -826,6 +786,8 @@ struct Boundary {
     lane_ms: Option<f64>,
     checkpoint_write_ms: Option<f64>,
     #[serde(skip)]
+    engine: Option<provenance::WorkerExecutable>,
+    #[serde(skip)]
     round_trip_ms: f64,
     #[serde(skip)]
     checkpoint_read_ms: Option<f64>,
@@ -855,43 +817,6 @@ fn decode_png(encoded: &str) -> Result<Vec<u8>, Failure> {
     Err(invalid())
 }
 
-fn refresh_saved_build(
-    manager: &Manager,
-    selected: &Revision,
-    settings: &mut Settings,
-    resume: bool,
-) -> Result<SavedBuild, Failure> {
-    let previous = &selected.settings;
-    if assets::verify(manager, &previous.assets).is_err() {
-        settings.assets = assets::resolve_compatible(
-            manager,
-            &settings.model,
-            previous.adapters(),
-            &previous.assets,
-        )
-        .map_err(Failure::conflict)?;
-    }
-    settings.checkpoint_asset_identity = if resume {
-        if settings.assets == previous.assets {
-            previous.checkpoint_asset_identity.clone()
-        } else {
-            Some(previous.checkpoint_asset_identity()?)
-        }
-    } else {
-        None
-    };
-    settings.checkpoint_adapters = if resume {
-        let checkpoint_adapters = previous
-            .checkpoint_adapters
-            .as_ref()
-            .unwrap_or(&previous.assets["adapters"]);
-        (checkpoint_adapters != &settings.assets["adapters"]).then(|| checkpoint_adapters.clone())
-    } else {
-        None
-    };
-    Ok(SavedBuild::compare(manager, selected, &settings.assets))
-}
-
 async fn worker_job(
     manager: Arc<Manager>,
     peer: SocketAddr,
@@ -901,9 +826,6 @@ async fn worker_job(
     noise: Option<Value>,
     stage: Option<&StagedCheckpoint>,
 ) -> Result<Boundary, Failure> {
-    let model = settings.assets["model"]
-        .as_str()
-        .ok_or_else(|| Failure::storage("experiment assets have no worker model"))?;
     let (parts, _) = Request::post(crate::protocol::ROUTE_IMAGE_EXPERIMENT)
         .header("content-type", "application/json")
         .body(())
@@ -911,18 +833,13 @@ async fn worker_job(
         .into_parts();
     let mut request = json!({
         "action":action, "schema_version":crate::protocol::EXPERIMENT_SCHEMA,
-        "settings":settings.worker(),
-        "pinned_adapters":settings.assets["adapters"],
-        "asset_identity":settings.checkpoint_asset_identity()?
+        "settings":settings.worker()
     });
     if !is_standard_opening_steps(&settings.opening_steps) {
         request["opening_steps"] = json!(settings.opening_steps);
     }
     if let Some(checkpoint) = checkpoint {
         request["checkpoint_b64"] = json!(checkpoint);
-        if let Some(adapters) = &settings.checkpoint_adapters {
-            request["checkpoint_adapters"] = adapters.clone();
-        }
     }
     if let Some(stage) = stage {
         request["checkpoint_stage_path"] = json!(stage.path());
@@ -935,7 +852,7 @@ async fn worker_job(
     let started = Instant::now();
     let response = server::proxy(
         manager,
-        model,
+        &settings.model,
         true,
         parts,
         crate::protocol::ROUTE_IMAGE_EXPERIMENT.into(),
@@ -945,6 +862,7 @@ async fn worker_job(
     )
     .await;
     let status = response.status();
+    let engine = response.extensions().get::<provenance::WorkerExecutable>().cloned();
     let body = Limited::new(response.into_body(), MAX_WORKER_REPLY)
         .collect()
         .await
@@ -961,6 +879,7 @@ async fn worker_job(
     let round_trip_ms = elapsed_ms(started);
     let mut boundary: Boundary = serde_json::from_slice(&body).map_err(Failure::worker)?;
     boundary.round_trip_ms = round_trip_ms;
+    boundary.engine = engine;
     if boundary.schema_version != crate::protocol::EXPERIMENT_SCHEMA
         || boundary.preview_content_type != "image/png"
         || boundary.steps == 0
@@ -995,7 +914,6 @@ fn validate_boundary(boundary: &Boundary, settings: &Settings) -> Result<&'stati
 }
 
 async fn publish(
-    engine_binary: PathBuf,
     root: PathBuf,
     mut tree: Tree,
     parent: Option<String>,
@@ -1004,20 +922,17 @@ async fn publish(
     receipt: Option<Receipt>,
     boundary: Boundary,
     stage: StagedCheckpoint,
-    saved_build: Option<SavedBuild>,
+    previous: Option<GenerationProvenance>,
 ) -> Result<Tree, Failure> {
     let expected_kind = validate_boundary(&boundary, &settings)?;
     let revision = random_id()?;
     tokio::task::spawn_blocking(move || {
         let mut preview = decode_png(&boundary.preview_b64)?;
-        let provenance = GenerationProvenance::capture(&engine_binary, &settings.assets)?;
-        let warnings = saved_build.map_or_else(Vec::new, |build| build.warnings(&provenance));
-        png_metadata::insert(
-            &mut preview,
-            &provenance.generated_at,
-            &provenance.manager_sha256,
-            &provenance.engine_sha256,
-        )?;
+        let provenance = GenerationProvenance::capture(boundary.engine.as_ref());
+        let warnings = build_warnings(previous.as_ref(), provenance.as_ref());
+        if let Some(provenance) = &provenance {
+            png_metadata::insert(&mut preview, provenance);
+        }
         let tree_dir = root.join(&tree.id);
         dir(&tree_dir).map_err(Failure::storage)?;
         let (checkpoint_bytes, digest) = stage.digest()?;
@@ -1044,7 +959,7 @@ async fn publish(
             noise: boundary.noise,
             command: receipt,
             timings: Some(timings),
-            provenance: Some(provenance),
+            provenance,
             warnings,
         });
         save_tree(&tree_dir, &tree)?;
@@ -1154,12 +1069,14 @@ async fn create(
         )
         .await;
     }
-    let (mut settings, _) = input.settings(old.map(|r| &r.settings), false)?;
-    settings.assets =
-        assets::resolve(&manager, &settings.model, &settings.stack).map_err(Failure::invalid)?;
-    let saved_build = old
+    let (mut settings, new_recipe) = input.settings(old.map(|r| &r.settings), false)?;
+    if new_recipe {
+        settings.assets = assets::resolve(&manager, &settings.model, &settings.stack)
+            .map_err(Failure::invalid)?;
+    }
+    let previous = old
         .filter(|revision| settings.matches_recipe(&revision.settings))
-        .map(|revision| SavedBuild::compare(&manager, revision, &settings.assets));
+        .and_then(|revision| revision.provenance.clone());
     let stage = StagedCheckpoint::new(&root)?;
     let boundary = worker_job(
         manager.clone(),
@@ -1171,7 +1088,6 @@ async fn create(
         Some(&stage),
     )
     .await?;
-    assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     if boundary.step != 0 {
         return Err(Failure::worker("initial job did not return step zero"));
     }
@@ -1184,7 +1100,6 @@ async fn create(
         revisions: Vec::new(),
     };
     publish(
-        manager.binary.clone(),
         root,
         tree,
         None,
@@ -1193,7 +1108,7 @@ async fn create(
         Some(receipt),
         boundary,
         stage,
-        saved_build,
+        previous,
     )
     .await
 }
@@ -1312,12 +1227,12 @@ async fn mutate(
             "regenerate the step-zero preview before advancing with a different seed",
         ));
     }
-    let saved_build = if repin {
+    let previous = if repin {
         settings.assets = assets::resolve(&manager, &settings.model, &settings.stack)
             .map_err(Failure::invalid)?;
         None
     } else {
-        Some(refresh_saved_build(&manager, current, &mut settings, advance)?)
+        current.provenance.clone()
     };
     let expected_step = if advance {
         current
@@ -1341,10 +1256,7 @@ async fn mutate(
         tree.locked = true;
         tree.pinned_revision = Some(selected.clone());
         // The first ordinary advance freezes the seed screen at acceptance.
-        // A different build commits the lock only if it consumes the checkpoint.
-        if settings.assets == current.settings.assets {
-            save_tree(&tree_dir, &tree)?;
-        }
+        save_tree(&tree_dir, &tree)?;
     }
     let stage = StagedCheckpoint::new(&root)?;
     let mut boundary = worker_job(
@@ -1357,7 +1269,6 @@ async fn mutate(
         Some(&stage),
     )
     .await?;
-    assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     boundary.checkpoint_read_ms = read_ms;
     if boundary.step != expected_step || ((advance || tree.locked) && boundary.steps != total) {
         return Err(Failure::worker(
@@ -1365,7 +1276,6 @@ async fn mutate(
         ));
     }
     publish(
-        manager.binary.clone(),
         root,
         tree,
         Some(selected),
@@ -1374,7 +1284,7 @@ async fn mutate(
         Some(receipt),
         boundary,
         stage,
-        saved_build,
+        previous,
     )
     .await
 }
@@ -1414,27 +1324,28 @@ async fn noise_preview(
     let noise = input
         .noise
         .ok_or_else(|| Failure::invalid("noise settings are required"))?;
-    let mut settings = rev.settings.clone();
-    let build = refresh_saved_build(&manager, rev, &mut settings, true)?;
     let checkpoint = read_checkpoint(&root.join(id), rev).await?;
     let result = worker_job(
         manager.clone(),
         peer,
-        &settings,
+        &rev.settings,
         "noise_preview",
         Some(checkpoint),
         Some(noise),
         None,
     )
     .await?;
-    assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     if result.step != rev.step || result.steps != rev.total_steps {
         return Err(Failure::worker(
             "worker returned noise for the wrong boundary",
         ));
     }
-    let provenance = GenerationProvenance::capture(&manager.binary, &settings.assets)?;
-    let warnings = build.warnings(&provenance);
+    let previous = rev.provenance.clone();
+    let engine = result.engine;
+    let warnings = tokio::task::spawn_blocking(move || {
+        let provenance = GenerationProvenance::capture(engine.as_ref());
+        build_warnings(previous.as_ref(), provenance.as_ref())
+    }).await.unwrap_or_default();
     let mask = result
         .mask_b64
         .ok_or_else(|| Failure::worker("worker returned no noise mask"))?;
@@ -1483,7 +1394,6 @@ async fn reference(
         .iter()
         .find(|r| r.id == selected)
         .ok_or_else(|| Failure::missing("no such reference revision"))?;
-    assets::verify(&manager, &revision.settings.assets).map_err(Failure::conflict)?;
     let result = worker_job(
         manager.clone(),
         peer,
@@ -1494,7 +1404,6 @@ async fn reference(
         None,
     )
     .await?;
-    assets::verify(&manager, &revision.settings.assets).map_err(Failure::conflict)?;
     let digests = result
         .tensor_digests
         .ok_or_else(|| Failure::worker("worker returned no reference digests"))?;
