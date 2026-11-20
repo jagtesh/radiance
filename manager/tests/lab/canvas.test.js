@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {chromium} from "playwright-core";
 
-import {displayCards, isForkPoint, layoutNodes, subtreeRows} from "../../assets/experiments/canvas-layout.js";
+import {CARD_HEIGHT, ROW_PITCH, displayCards, isForkPoint, layoutNodes, subtreeRows} from "../../assets/experiments/canvas-layout.js";
 
 function chain(count, treeId = "first") {
   return Array.from({length: count}, (_, step) => ({
@@ -13,7 +13,7 @@ function chain(count, treeId = "first") {
   }));
 }
 
-test("fork append preserves positions and a collapsed root hides all descendant rows", () => {
+test("fork append preserves the main row and a collapsed root hides all descendant rows", () => {
   const initial = chain(500);
   const before = layoutNodes(initial, "workspace");
   const branches = [
@@ -87,20 +87,42 @@ test("collapsed rows keep the last completed step while a command is pending or 
   }
 });
 
-test("forks added after an independent tree preserve its lanes", () => {
-  const first = chain(2);
+test("late forks and continuations keep their tree together across updates and reloads", () => {
+  const first = chain(3);
   const second = chain(2, "second");
-  const placements = [{id: "first", x: 0, y: 0}, {id: "second", x: 0, y: 222}];
-  const secondaryFork = {...second[1], id: "secondary-fork", action: "fork"};
-  const earlierLayout = layoutNodes([...first, ...second, secondaryFork], "workspace", placements);
-  const primaryFork = {...first[1], id: "primary-fork", action: "fork"};
-  const layout = layoutNodes([...first, primaryFork, ...second, secondaryFork], "workspace", placements, earlierLayout);
+  const third = chain(1, "third");
+  // Existing workspaces may have saved only enough space for the original root rows.
+  const placements = [{id: "first", x: 60, y: 0}, {id: "second", x: 20, y: 222}, {id: "third", x: 0, y: 2100}];
+  const initial = [...first, ...second, ...third];
+  const before = layoutNodes(initial, "workspace", placements);
+  const fork = {...first[1], id: "fork", address: "R/0b@1", action: "fork"};
+  const sibling = {...first[2], id: "sibling", address: "R/1b@2", action: "fork"};
+  const nested = {...first[2], id: "nested", parentId: fork.id, address: "R/0b/1b@2", action: "fork"};
+  const continuation = {...first[2], id: "continued", parentId: fork.id, address: "R/0b@2", action: "continue"};
+  const secondFork = {...second[1], id: "second-fork", address: "R/0b@1", action: "fork"};
+  const nodes = [...initial, fork, sibling, secondFork, nested, continuation];
+  const layout = layoutNodes(nodes, "workspace", placements, before);
+  const reloaded = layoutNodes(nodes, "workspace", placements);
+  assert.deepEqual(layout, reloaded);
 
-  for (const item of earlierLayout.byId.values()) {
-    assert.equal(layout.byId.get(item.node.id).y, item.y);
-  }
-  const forkY = layout.byId.get(primaryFork.id).y;
-  assert.ok(forkY >= layout.trees.get("second").y + layout.trees.get("second").height);
+  const rowOrigins = ["first0", "fork", "nested", "sibling"].map(id => layout.byId.get(id));
+  assert.deepEqual(rowOrigins.map(item => item.y), [0, ROW_PITCH, 2 * ROW_PITCH, 3 * ROW_PITCH]);
+  assert.equal(layout.byId.get("first2").y, rowOrigins[0].y);
+  assert.equal(layout.byId.get("continued").y, rowOrigins[1].y);
+  assert.ok(layout.byId.get("continued").x > rowOrigins[1].x);
+  assert.equal(layout.byId.get("continued").rowId, fork.id);
+  assert.deepEqual(layout.byId.get(fork.id).children, ["nested", "continued"]);
+
+  const firstBounds = layout.trees.get("first");
+  const secondBounds = layout.trees.get("second");
+  const thirdBounds = layout.trees.get("third");
+  assert.equal(firstBounds.height, 3 * ROW_PITCH + CARD_HEIGHT);
+  assert.ok(secondBounds.y >= firstBounds.y + firstBounds.height);
+  assert.equal(secondBounds.x, 20);
+  assert.equal(layout.byId.get("second-fork").y, secondBounds.y + ROW_PITCH);
+  assert.ok(thirdBounds.y >= secondBounds.y + secondBounds.height);
+  assert.equal(thirdBounds.y, before.trees.get("third").y);
+  assert.ok(layout.nextPlacement.y >= thirdBounds.y + thirdBounds.height);
 });
 
 test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoom, focus and movement", async () => {
@@ -141,7 +163,7 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
         onEnlarge(id) { window.interactions.push(["enlarge", id]); },
         onPlace(id, x, y) {
           window.interactions.push(["place", id, x, y]);
-          settings.placements = [{id, x, y}];
+          settings.placements = [...settings.placements.filter(placement => placement.id !== id), {id, x, y}];
           canvas.update({...settings});
         },
         loadThumbnail(id, signal) {
@@ -175,6 +197,13 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     async function reveal(id) {
       await page.evaluate(id => window.canvasFixture.canvas.reveal(id), id);
       await afterPaint();
+    }
+    async function cardPosition(id) {
+      await reveal(id);
+      return page.locator(`.branch-card[data-node-id="${id}"]`).evaluate(card => {
+        const {m41, m42} = new DOMMatrix(card.style.transform);
+        return [m41, m42];
+      });
     }
     async function zoomToDetails() {
       for (let i = 0; i < 35 && Number.parseFloat(await zoom.textContent()) < 60; i++) {
@@ -231,7 +260,12 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     await page.waitForFunction(() => document.querySelector('.branch-card[aria-current=true] img')?.naturalWidth > 0);
     await page.locator('.branch-card[aria-current=true]').dblclick();
     assert.deepEqual(await page.evaluate(() => window.interactions.at(-1)), ["enlarge", "first0"]);
-    const rootMove = page.getByRole("button", {name: "Move tree with the arrow keys or drag"}).first();
+    const movingNodes = ["first0", "first1", "fork", "fork10", "nested"];
+    const positionsBeforeDrag = [];
+    for (const id of movingNodes) positionsBeforeDrag.push(await cardPosition(id));
+    const secondBeforeDrag = await cardPosition("second0");
+    await reveal("first0");
+    const rootMove = page.locator('.branch-move[data-tree-move="first"]');
     const moveBox = await rootMove.boundingBox();
     await page.mouse.move(moveBox.x + moveBox.width / 2, moveBox.y + moveBox.height / 2);
     await page.mouse.down();
@@ -240,6 +274,16 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     const movement = await page.evaluate(() => window.interactions.at(-1));
     assert.deepEqual(movement.slice(0, 2), ["place", "first"]);
     assert.ok(movement[2] > 0 && movement[3] > 0);
+    for (const [index, id] of movingNodes.entries()) {
+      const position = await cardPosition(id);
+      for (const [axis, coordinate] of position.entries()) {
+        assert.ok(Math.abs(coordinate - positionsBeforeDrag[index][axis] - movement[axis + 2]) < 0.01);
+      }
+    }
+    const secondAfterDrag = await cardPosition("second0");
+    assert.equal(secondAfterDrag[0], secondBeforeDrag[0]);
+    assert.ok(secondAfterDrag[1] >= (await cardPosition("nested"))[1] + CARD_HEIGHT);
+    await reveal("first0");
 
     const box = await viewport.boundingBox();
     const world = page.locator(".branch-world");
