@@ -198,12 +198,15 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
       await page.evaluate(id => window.canvasFixture.canvas.reveal(id), id);
       await afterPaint();
     }
-    async function cardPosition(id) {
-      await reveal(id);
+    function mountedCardPosition(id) {
       return page.locator(`.branch-card[data-node-id="${id}"]`).evaluate(card => {
         const {m41, m42} = new DOMMatrix(card.style.transform);
         return [m41, m42];
       });
+    }
+    async function cardPosition(id) {
+      await reveal(id);
+      return mountedCardPosition(id);
     }
     async function zoomToDetails() {
       for (let i = 0; i < 35 && Number.parseFloat(await zoom.textContent()) < 60; i++) {
@@ -417,6 +420,48 @@ test("canvas virtualizes 500 expanded steps and handles manual row collapse, zoo
     await fitTree.click();
     await afterPaint();
     assert.equal(await stacks.count(), 0);
+
+    const compactNodes = [...chain(2), {...branch[0], parentId: "first0", step: 1, address: "R/0b@1"}, ...chain(1, "second")];
+    await page.evaluate(nodes => {
+      const {canvas, settings} = window.canvasFixture;
+      settings.treeId = "drag-preview";
+      settings.nodes = nodes;
+      settings.placements = [{id: "first", x: 0, y: 0}, {id: "second", x: 0, y: 250}];
+      canvas.update({...settings});
+    }, compactNodes);
+    await fitAll.click();
+    await afterPaint();
+    const treeRoots = () => Promise.all([mountedCardPosition("first0"), mountedCardPosition("second0")]);
+    const beforeCrossing = await treeRoots();
+    assert.ok(beforeCrossing[1][1] >= beforeCrossing[0][1] + ROW_PITCH + CARD_HEIGHT);
+    const scale = await world.evaluate(el => new DOMMatrix(el.style.transform).a);
+    const pointerTravel = (beforeCrossing[1][1] + 25 - beforeCrossing[0][1]) * scale;
+    async function crossSecondTree() {
+      const handle = await rootMove.boundingBox();
+      const x = handle.x + handle.width / 2;
+      const y = handle.y + handle.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + pointerTravel, {steps: 4});
+      await afterPaint();
+      const preview = await treeRoots();
+      assert.ok(preview[0][1] >= preview[1][1] + CARD_HEIGHT);
+      assert.ok(preview[1][1] < beforeCrossing[1][1]);
+      assert.deepEqual(await page.evaluate(() => window.interactions), []);
+      return preview;
+    }
+    await crossSecondTree();
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await afterPaint();
+    assert.deepEqual(await treeRoots(), beforeCrossing);
+    assert.deepEqual(await page.evaluate(() => window.interactions), []);
+
+    const preview = await crossSecondTree();
+    await page.mouse.up();
+    await afterPaint();
+    assert.deepEqual(await treeRoots(), preview);
+    assert.deepEqual(await page.evaluate(() => window.interactions.map(event => event.slice(0, 2))), [["place", "first"]]);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
