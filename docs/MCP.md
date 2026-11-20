@@ -25,7 +25,7 @@ configured `mcp-public-url`; Host and forwarded headers cannot grant access.
 The normal MCP initialize/tools-list handshake supplies everything needed to call
 a tool. No information, capabilities or workflow tool must be called first.
 
-- `generate_image(prompt, image?, model?, seed?, steps?, resolution?, lora_profile?, request_id?)`
+- `generate_image(prompt, image?, model?, seed?, steps?, resolution?, stages?, lora_profile?, request_id?)`
 - `edit_image(prompt, image, model?, seed?, steps?, resolution?, lora_profile?, request_id?)`
 - `upload_image()`
 - `get_generation(generation_id)`
@@ -174,6 +174,12 @@ host API socket is unavailable; their MCP-specific volume data was removed.
 Both image tools accept `variations` (total images, 1–4, including the original) and
 `branch_at_percent` (greater than 0 and less than 100, default 50 only when variations > 1).
 For example, add `"variations": 4, "branch_at_percent": 75` to a normal generation or edit call.
+
+`generate_image` takes `stages` for Krea text to image (no image input, no variations): the
+opening denoising steps run on smaller canvases and the rest at `resolution`
+(docs/IMAGE_STAGES.md). Each stage is `{"scale": 0.25, "steps": 2}` or
+`{"size": "512x512", "steps": 2}`. Omit it for the model's default (krea2 stages 2048x2048 on
+its own); `"stages": []` asks for unstaged generation, every step at the full size.
 The same fields are custom extensions on Radiance's OpenAI-compatible
 `/v1/images/generations` and `/v1/images/edits` routes; they are not standard OpenAI parameters.
 
