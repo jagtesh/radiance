@@ -107,6 +107,7 @@ pub(super) async fn run(
         let (settings, boundary, stage) =
             replay_boundary(manager.clone(), peer, root, revision, &pins, checkpoint).await?;
         tree = publish(
+            manager.binary.clone(),
             draft.0.clone(),
             tree,
             parent,
@@ -145,6 +146,7 @@ pub(super) async fn run(
     tree.locked = true;
     tree.pinned_revision = Some(tree.revisions[0].id.clone());
     let tree = publish(
+        manager.binary.clone(),
         draft.0.clone(),
         tree,
         Some(parent),

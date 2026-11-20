@@ -119,10 +119,12 @@ fn file_id(path: &Path) -> Result<Value, String> {
     if !m.is_file() {
         return Err(format!("{} is not a regular file", path.display()));
     }
-    Ok(
-        json!({"path":path, "device":m.dev(), "inode":m.ino(), "size":m.len(),
-        "ctime_s":m.ctime(), "ctime_ns":m.ctime_nsec()}),
-    )
+    Ok(file_identity(&path, &m))
+}
+
+pub(crate) fn file_identity(path: &Path, m: &fs::Metadata) -> Value {
+    json!({"path":path, "device":m.dev(), "inode":m.ino(), "size":m.len(),
+        "ctime_s":m.ctime(), "ctime_ns":m.ctime_nsec()})
 }
 
 fn build_files(manager: &Manager, cfg: &Config, model: &str) -> Result<Vec<Value>, String> {
