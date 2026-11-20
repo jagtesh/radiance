@@ -30,6 +30,13 @@ struct Experiment {
     ExperimentBoundary result;
 };
 
+struct ExperimentCheckpointShape {
+    int32_t width, height, steps;
+};
+
+/* Read the geometry and expanded step count for a continuation's omitted settings. */
+std::optional<ExperimentCheckpointShape> experiment_checkpoint_shape(const std::vector<uint8_t>& bytes);
+
 /* Engine implementations own checkpoint encodings, geometry, sampler state and rendering.
  * The caller owns persistence and may submit the opaque checkpoint to a compatible worker. */
 }  // namespace rad::gen
