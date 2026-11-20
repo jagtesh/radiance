@@ -918,11 +918,11 @@ async fn worker_job(
     if !is_standard_opening_steps(&settings.opening_steps) {
         request["opening_steps"] = json!(settings.opening_steps);
     }
-    if let Some(adapters) = &settings.checkpoint_adapters {
-        request["checkpoint_adapters"] = adapters.clone();
-    }
     if let Some(checkpoint) = checkpoint {
         request["checkpoint_b64"] = json!(checkpoint);
+        if let Some(adapters) = &settings.checkpoint_adapters {
+            request["checkpoint_adapters"] = adapters.clone();
+        }
     }
     if let Some(stage) = stage {
         request["checkpoint_stage_path"] = json!(stage.path());
