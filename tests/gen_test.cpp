@@ -738,10 +738,11 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
             return {w*16, h*16, std::vector<uint8_t>(size_t(w*h*256*4), 127)};
         }
     };
-    GenFixture f; f.build(128);
+    GenFixture f; f.build(32768);
     auto& d = f.prog.generator;
     d.layout = RAD_GEN_LAYOUT_JOINT_STEP; d.cond_rows = 16; d.rope_hw_scale = 1.0;
     d.latent_channels = 64; d.pixel_channels = 3; d.max_refs = 0;
+    d.max_tokens = 16384; d.size_multiple = 16; d.max_lanes = 1;
     f.prog.kv_groups.resize(1);
     f.prog.buffers.resize(1);
     for (auto spec : {std::pair{"te.taps",2560}, {"vdec.lat2",64}, {"lat_state",64}, {"lat_preview",64}}) {
@@ -820,11 +821,7 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
 
     // Drive the same host scheduler with a deterministic stand-in for the backend's ops.
     // Seed-only initialization and the reference's FIRST flag receive the same tensor.
-    constexpr int32_t baseline_steps = 8;
-    const size_t elements = 16 * 64;
-    std::vector<uint16_t> seeded(elements), device_state;
-    for (size_t i = 0; i < elements; ++i)
-        seeded[i] = rad_f32_to_bf16(float(i % 64) / 64.0f - 0.5f);
+    enum { baseline_steps = 8 };
     auto boundary = [&](gen::ExperimentAction action, const std::vector<uint8_t>& checkpoint,
                         std::optional<gen::ExperimentNoise> noise = {}) {
         auto experiment = std::make_shared<gen::Experiment>();
@@ -834,15 +831,21 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
         experiment->noise = noise;
         return experiment;
     };
-    auto run_boundary = [&](const std::shared_ptr<gen::Experiment>& ex) {
-        auto r = f.req(64, 64);
-        r->steps = baseline_steps;
+    auto run_boundary = [&](const std::shared_ptr<gen::Experiment>& ex,
+                            int width = 64, int height = 64, int steps = baseline_steps) {
+        const int latent_width = width / 16, latent_height = height / 16;
+        const size_t elements = size_t(latent_width) * latent_height * 64;
+        std::vector<uint16_t> seeded(elements), device_state;
+        for (size_t i = 0; i < elements; ++i)
+            seeded[i] = rad_f32_to_bf16(float(i % 64) / 64.0f - 0.5f);
+        auto r = f.req(width, height);
+        r->steps = steps;
         r->seed = 72;
         r->experiment = ex;
         r->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
         REQUIRE_EQ(f.drv.prepare_experiment(*r, &why), RAD_OK);
         const bool refining = ex->action == gen::ExperimentAction::Advance &&
-                              ex->result.step >= baseline_steps;
+                              ex->result.step >= steps;
         auto t = r->ticket;
         REQUIRE_EQ(f.drv.submit(std::move(r), &why), RAD_OK);
         int initialize = 0, sampled = 0;
@@ -876,12 +879,16 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
                     const auto* host = static_cast<const uint16_t*>(upload.host);
                     device_state.assign(host, host + elements);
                     if (ex->noise && !refining) {
-                        bool changed = false;
+                        bool changed = false, kept = true;
                         for (size_t i = 0; i < elements; ++i) {
-                            if ((i / 64) % 4 >= 2) CHECK_EQ(host[i], seeded[i]);
-                            else changed |= host[i] != seeded[i];
+                            if ((i / 64) % latent_width >= size_t(latent_width / 2)) {
+                                kept &= host[i] == seeded[i];
+                            } else {
+                                changed |= host[i] != seeded[i];
+                            }
                         }
                         CHECK(changed);
+                        CHECK(kept);
                     }
                 }
                 REQUIRE_EQ(device_state.size(), elements);
@@ -904,9 +911,11 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
         REQUIRE(t->finished());
         CHECK_EQ(t->status(), RAD_OK);
         CHECK_EQ(initialize, ex->action == gen::ExperimentAction::Initial ? 1 : 0);
-        const int steps = ex->action == gen::ExperimentAction::Reference ? baseline_steps :
-                          ex->action == gen::ExperimentAction::Advance ? 1 : 0;
-        CHECK_EQ(sampled, steps);
+        const bool initial = ex->action == gen::ExperimentAction::Initial;
+        const int expected_passes = ex->action == gen::ExperimentAction::Reference ? steps : initial ? 0 : 1;
+        CHECK_EQ(sampled, expected_passes);
+        CHECK_EQ(ex->result.preview.w, initial ? latent_width : width);
+        CHECK_EQ(ex->result.preview.h, initial ? latent_height : height);
         f.drv.maintenance();
         CHECK_EQ(f.drv.running(), int64_t(0));
     };
@@ -962,6 +971,24 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
     CHECK_EQ(continued->result.steps, baseline_steps);
     CHECK(continued->result.preview_kind == gen::PreviewKind::RefinedImage);
     CHECK(continued->result.tensor_digest != refined->result.tensor_digest);
+
+    for (auto [width, height] : {std::pair{2048, 2048}, {1536, 2048}, {2048, 1536},
+                                {1152, 2048}, {2048, 1152}}) {
+        const auto seed = boundary(gen::ExperimentAction::Initial, {});
+        run_boundary(seed, width, height, 2);
+        const auto step = boundary(gen::ExperimentAction::Advance, seed->result.checkpoint, noise);
+        run_boundary(step, width, height, 2);
+        CHECK_EQ(step->result.step, 1);
+        CHECK(step->result.preview_kind == gen::PreviewKind::CleanEstimate);
+        const auto final = boundary(gen::ExperimentAction::Advance, step->result.checkpoint);
+        run_boundary(final, width, height, 2);
+        CHECK_EQ(final->result.step, 2);
+        CHECK(final->result.preview_kind == gen::PreviewKind::FinalImage);
+        const auto refinement = boundary(gen::ExperimentAction::Advance, final->result.checkpoint, noise);
+        run_boundary(refinement, width, height, 2);
+        CHECK_EQ(refinement->result.step, 3);
+        CHECK(refinement->result.preview_kind == gen::PreviewKind::RefinedImage);
+    }
 }
 
 TEST(cancelled_external_preparation_keeps_ownership_until_the_http_operation_settles) {
