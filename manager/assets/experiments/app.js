@@ -452,6 +452,13 @@ function selectableTree() {
   return (tree && trees.get(tree.id)) ?? [...trees.values()].at(-1);
 }
 
+function loadPrompt(original) {
+  const field = el("prompt");
+  field.value = original;
+  field.placeholder = original;
+  field.title = original ? `Original prompt: ${original}` : "";
+}
+
 function openRevision(id, writeLink = true) {
   const entry = revisionEntry(id);
   if (!entry) return;
@@ -465,7 +472,7 @@ function openRevision(id, writeLink = true) {
   const settings = selected.settings;
   modelSelect(settings.model);
   stackSelect(settings.stack ?? "default");
-  el("prompt").value = settings.prompt;
+  loadPrompt(settings.prompt);
   el("seed").value = String(settings.seed);
   el("noise-seed").value = String(settings.seed);
   el("noise-enabled").checked = false;
@@ -673,7 +680,6 @@ async function renderRevision() {
   el("manager-sha256").textContent = provenance?.manager_sha256 ?? "Unavailable";
   el("engine-sha256").textContent = provenance?.engine_sha256 ?? "Unavailable";
   el("revision-actions").hidden = false;
-  el("used-prompt").textContent = selected.settings.prompt;
   el("used-seed").textContent = selected.settings.seed;
   el("used-resolution").textContent = resolutionLabel(selected.settings.size) || "Model default";
   const adapters = selected.settings.adapters?.map(adapter => `${adapter.name} × ${adapter.weight}`).join(" · ");
@@ -1305,7 +1311,7 @@ function beginDraft(entry) {
   writeWorkspaceLink();
   modelSelect(settings.model ?? "");
   stackSelect(settings.stack ?? "default");
-  el("prompt").value = settings.prompt;
+  loadPrompt(settings.prompt);
   el("seed").value = String(settings.seed);
   el("noise-enabled").checked = false;
   invalidateNoise();
