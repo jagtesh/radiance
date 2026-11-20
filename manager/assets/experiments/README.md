@@ -29,6 +29,12 @@
 
 Open **Workspaces** in the top toolbar. Once you open a workspace, its name appears on that button. Choose a saved workspace to return to its canvas, or choose **+ New workspace**, enter a name, and select **Create workspace** for an empty canvas. Long lists scroll inside the picker and can be filtered by name. **+ New tree** starts an independent tree in the current workspace. You can rename the current workspace in the same picker. A workspace bookmark opens its canvas and selected checkpoint.
 
+## Choose a tree’s resolution
+
+Select **+ New tree**, choose a **Resolution**, enter your prompt, and select **Create tree**. Choose **Model default**, a preset, or **Custom…** to set each side in 16-pixel increments up to 2048. The 2K presets include square, portrait, landscape, tall, and wide canvases.
+
+Krea2 doubles each canvas dimension for the final image. Choose **1024 × 1024** for a **2048 × 2048** final PNG, or **2048 × 1152** for a **4096 × 2304** widescreen PNG. The initial noise preview is smaller. To try another size with the same prompt and seed, select **Copy settings to new tree** and change **Resolution** before creating the copy.
+
 ## Compare ceramic and glass
 
 1. From a browser on the LAN, open the lab homepage. In the **API access** dialog, enter your key in **Radiance API key** and select **Connect**. To reopen the dialog, select the key icon (**API access**) at the top right. The key stays in the current browser tab. [Open the lab homepage](http://192.168.2.191:8000/v1/experiments/ui)
