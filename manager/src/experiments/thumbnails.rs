@@ -1,6 +1,6 @@
 //! Lazily derive small, immutable thumbnails from saved preview PNGs.
 
-use super::{random_id, sync_dir, write_new, Failure};
+use super::{png_metadata, random_id, sync_dir, write_new, Failure, GenerationProvenance};
 use bytes::Bytes;
 use std::{
     fs::{self, File},
@@ -14,11 +14,19 @@ const MAX_PREVIEW_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PREVIEW_PIXELS: u64 = 16 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
 const CACHE_NAME: &str = "thumbnail-192-v1.png";
+const PROVENANCE_CACHE_NAME: &str = "thumbnail-192-v2.png";
 
 static JOBS: Semaphore = Semaphore::const_new(2);
 
-pub(super) async fn get(folder: PathBuf) -> Result<Bytes, Failure> {
-    let cache = folder.join(CACHE_NAME);
+pub(super) async fn get(
+    folder: PathBuf,
+    provenance: Option<GenerationProvenance>,
+) -> Result<Bytes, Failure> {
+    let cache = folder.join(if provenance.is_some() {
+        PROVENANCE_CACHE_NAME
+    } else {
+        CACHE_NAME
+    });
     match tokio::fs::File::open(&cache).await {
         Ok(file) => {
             let mut bytes = Vec::new();
@@ -35,7 +43,7 @@ pub(super) async fn get(folder: PathBuf) -> Result<Bytes, Failure> {
     let permit = JOBS.acquire().await.map_err(Failure::storage)?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        generate(&folder, &cache).map(Bytes::from)
+        generate(&folder, &cache, provenance.as_ref()).map(Bytes::from)
     })
     .await
     .map_err(Failure::storage)?
@@ -56,7 +64,11 @@ fn read_limited(file: File, limit: usize) -> Result<Vec<u8>, Failure> {
     validate_size(bytes, limit)
 }
 
-fn generate(folder: &Path, cache: &Path) -> Result<Vec<u8>, Failure> {
+fn generate(
+    folder: &Path,
+    cache: &Path,
+    provenance: Option<&GenerationProvenance>,
+) -> Result<Vec<u8>, Failure> {
     // Another request may have filled the cache while this one waited for a job slot.
     match File::open(cache) {
         Ok(file) => return read_limited(file, MAX_THUMBNAIL_BYTES),
@@ -66,7 +78,16 @@ fn generate(folder: &Path, cache: &Path) -> Result<Vec<u8>, Failure> {
 
     let input = File::open(folder.join("preview.png")).map_err(Failure::storage)?;
     let png = read_limited(input, MAX_PREVIEW_BYTES)?;
-    let thumbnail = resize(&png)?;
+    let mut thumbnail = resize(&png)?;
+    if let Some(provenance) = provenance {
+        png_metadata::insert(
+            &mut thumbnail,
+            &provenance.generated_at,
+            &provenance.manager_sha256,
+            &provenance.engine_sha256,
+        )?;
+    }
+    let thumbnail = validate_size(thumbnail, MAX_THUMBNAIL_BYTES)?;
     let temp = folder.join(format!(".thumbnail-{}", random_id()?));
     let result = write_new(&temp, &thumbnail).and_then(|_| fs::hard_link(&temp, cache));
     let _ = fs::remove_file(temp);
@@ -134,7 +155,7 @@ fn resize(input: &[u8]) -> Result<Vec<u8>, Failure> {
             writer.finish()
         })
         .map_err(Failure::storage)?;
-    validate_size(output, MAX_THUMBNAIL_BYTES)
+    Ok(output)
 }
 
 fn box_average(
