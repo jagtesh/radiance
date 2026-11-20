@@ -63,7 +63,9 @@ let imageUrls = [];
 let renderGeneration = 0;
 let renderController;
 let enlargementVersion = 0;
+let enlargementController;
 let enlargedPreviewUrl;
+let enlargedHistory;
 const operations = loadOperations(sessionStorage);
 const running = new Set();
 const queued = new Set();
@@ -404,7 +406,7 @@ function openRevision(id, writeLink = true) {
   if (!entry) return;
   ++viewVersion;
   expandInspector(true);
-  if (el("enlarged").open) el("enlarged").close();
+  closeEnlargement();
   draft = undefined;
   tree = entry.tree;
   selected = entry.revision;
@@ -1237,7 +1239,7 @@ function checkpointCommand(id, action) {
 function beginDraft(entry) {
   ++viewVersion;
   expandInspector(true);
-  if (el("enlarged").open) el("enlarged").close();
+  closeEnlargement();
   const source = entry && {from_tree: entry.tree.id, from_revision: entry.revision.id};
   const settings = entry?.revision.settings ?? {stack: "default", prompt: "", seed: randomSeed()};
   draft = {previous: selected?.id ?? draft?.previous, source,
@@ -1397,34 +1399,107 @@ function enlargementGuard() {
   return () => request === enlargementVersion && view === viewVersion;
 }
 
-/** @param {"before" | "current"} name */
-async function enlarge(name, draw = false) {
-  const source = el(`${name}-image`);
+async function enlargePlacement() {
+  const source = el("current-image");
   if (!source.getAttribute("src")) return;
-  await presentEnlargement(source.src,
-    draw ? "Place noise rectangle" : el(name + "-label").textContent,
-    source.alt, draw, enlargementGuard());
+  enlargementController?.abort();
+  enlargedHistory = undefined;
+  paintEnlargementNavigation();
+  await presentEnlargement(source.src, "Place noise rectangle", source.alt, true, enlargementGuard());
+}
+
+function checkpointHistory({tree: target, revision}) {
+  const byId = new Map();
+  const children = new Map();
+  for (const item of target.revisions) {
+    byId.set(item.id, item);
+    if (!item.parent || item.action === "restart" || item.action === "fork-restart") continue;
+    const siblings = children.get(item.parent) ?? [];
+    siblings.push(item);
+    children.set(item.parent, siblings);
+  }
+  const ancestors = [];
+  for (let item = revision; item; item = byId.get(item.parent)) {
+    if (item.preview) ancestors.push(item);
+    if (item.action === "restart" || item.action === "fork-restart") break;
+  }
+  const items = ancestors.reverse();
+  const index = items.length - 1;
+  for (let item = revision; item;) {
+    const candidates = children.get(item.id) ?? [];
+    item = candidates.find(child => child.action !== "fork") ?? candidates[0];
+    if (item?.preview) items.push(item);
+  }
+  return {items, index, requested: index};
+}
+
+function paintEnlargementNavigation() {
+  const history = enlargedHistory;
+  const prev = el("enlarged-prev");
+  const next = el("enlarged-next");
+  prev.hidden = next.hidden = !history || history.items.length < 2;
+  prev.setAttribute("aria-disabled", String(!history || history.requested === 0));
+  next.setAttribute("aria-disabled", String(!history || history.requested === history.items.length - 1));
+}
+
+async function showEnlargedCheckpoint(history, index) {
+  enlargementController?.abort();
+  const controller = new AbortController();
+  enlargementController = controller;
+  const isCurrent = enlargementGuard();
+  history.requested = index;
+  if (enlargedHistory === history) paintEnlargementNavigation();
+  const revision = history.items[index];
+  let url;
+  let shown = false;
+  try {
+    const blob = await previewBlob(revision.preview, controller.signal);
+    if (!isCurrent()) return;
+    url = URL.createObjectURL(blob);
+    const label = previewLabel(revision);
+    shown = await presentEnlargement(url, `${stepLabel(revision)} · ${label}`,
+      `${label} at step ${revision.step}`, false, isCurrent);
+    if (shown) {
+      if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
+      enlargedPreviewUrl = url;
+      history.index = index;
+      enlargedHistory = history;
+      paintEnlargementNavigation();
+    }
+  } catch (error) {
+    if (!isCurrent()) return;
+    history.requested = history.index;
+    paintEnlargementNavigation();
+    throw error;
+  } finally {
+    if (!shown && url) URL.revokeObjectURL(url);
+    if (enlargementController === controller) enlargementController = undefined;
+  }
 }
 
 async function previewCheckpoint(id) {
   const entry = revisionEntry(id);
-  if (!checkpointActions(entry).preview) return;
-  const isCurrent = enlargementGuard();
-  const {revision} = entry;
-  const blob = await previewBlob(revision.preview);
-  if (!isCurrent()) return;
-  const url = URL.createObjectURL(blob);
-  let shown = false;
-  try {
-    const label = previewLabel(revision);
-    shown = await presentEnlargement(url, `${stepLabel(revision)} · ${label}`, label, false, isCurrent);
-    if (shown) {
-      if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
-      enlargedPreviewUrl = url;
-    }
-  } finally {
-    if (!shown) URL.revokeObjectURL(url);
-  }
+  if (!entry?.revision.preview) return;
+  const history = checkpointHistory(entry);
+  await showEnlargedCheckpoint(history, history.index);
+}
+
+function moveEnlargement(delta) {
+  const history = enlargedHistory;
+  if (!history || !el("enlarged").open) return;
+  const index = history.requested + delta;
+  if (index >= 0 && index < history.items.length) return showEnlargedCheckpoint(history, index);
+}
+
+function closeEnlargement() {
+  ++enlargementVersion;
+  enlargementController?.abort();
+  enlargedHistory = undefined;
+  el("enlarged").close();
+  el("enlarged-image").removeAttribute("src");
+  if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
+  enlargedPreviewUrl = undefined;
+  paintEnlargementNavigation();
 }
 
 function openNoiseControls(id) {
@@ -1447,17 +1522,39 @@ function expandInspector(expanded) {
 el("toggle-inspector").addEventListener("click", () =>
   expandInspector(el("toggle-inspector").getAttribute("aria-expanded") !== "true"));
 
-el("close-enlarged").addEventListener("click", () => el("enlarged").close());
-el("enlarged").addEventListener("close", () => {
-  if (el("enlarged").open) return;
-  ++enlargementVersion;
-  el("enlarged-image").removeAttribute("src");
-  if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
-  enlargedPreviewUrl = undefined;
+el("close-enlarged").addEventListener("click", closeEnlargement);
+el("enlarged-prev").addEventListener("click", () => safely(() => moveEnlargement(-1)));
+el("enlarged-next").addEventListener("click", () => safely(() => moveEnlargement(1)));
+const enlargedDialog = el("enlarged");
+enlargedDialog.addEventListener("cancel", event => {
+  event.preventDefault();
+  closeEnlargement();
 });
-el("enlarge-before").addEventListener("click", () => safely(() => enlarge("before")));
-el("enlarge-current").addEventListener("click", () => safely(() => enlarge("current")));
-el("enlarge-placement").addEventListener("click", () => safely(() => enlarge("current", true)));
+enlargedDialog.addEventListener("keydown", event => {
+  if (!enlargedHistory || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  safely(() => moveEnlargement(event.key === "ArrowLeft" ? -1 : 1));
+});
+/** @param {MouseEvent} event */
+function enlargedBackdrop(event) {
+  if (event.target !== enlargedDialog) return false;
+  const bounds = enlargedDialog.getBoundingClientRect();
+  return event.clientX < bounds.left || event.clientX >= bounds.right ||
+    event.clientY < bounds.top || event.clientY >= bounds.bottom;
+}
+let backdropPress = false;
+enlargedDialog.addEventListener("pointerdown", event => { backdropPress = enlargedBackdrop(event); });
+enlargedDialog.addEventListener("click", event => {
+  if (backdropPress && enlargedBackdrop(event)) closeEnlargement();
+  backdropPress = false;
+});
+el("enlarge-before").addEventListener("click", () => safely(() => {
+  const pinned = comparisonId === selected?.id ? undefined : revisionEntry(comparisonId);
+  return previewCheckpoint(pinned?.revision.id ?? selected?.parent);
+}));
+el("enlarge-current").addEventListener("click", () => safely(() => previewCheckpoint(selected?.id)));
+el("enlarge-placement").addEventListener("click", () => safely(enlargePlacement));
 
 el("comparison").addEventListener("change", () => setComparison(el("comparison").value));
 el("compare-current").addEventListener("click", () => setComparison(selected.id));

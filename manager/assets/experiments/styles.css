@@ -182,8 +182,20 @@ body:has(#workspace-picker:popover-open) #workspaces {
 .image-button { width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .image-button:focus-visible { outline-offset: -4px; }
 #enlarged { width: fit-content; max-width: calc(100% - 2rem); }
-#enlarged-frame { position: relative; width: fit-content; }
+#enlarged-frame { position: relative; width: fit-content; max-width: 100%; }
 #enlarged-image { display: block; height: auto; width: auto; max-width: min(88vw, 75rem); max-height: 74vh; }
+#enlarged-frame:has(.enlarged-nav:not([hidden])) { min-width: 7rem; }
+#enlarged-frame:has(.enlarged-nav:not([hidden])) #enlarged-image { margin-inline: auto; }
+.enlarged-nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%;
+  background: #16191de0; border: 1px solid #fff8; color: #fff;
+  font-size: 1.75rem; line-height: 1;
+}
+.enlarged-nav:hover:not([aria-disabled="true"]) { background: #30353b; }
+.enlarged-nav[aria-disabled="true"] { opacity: .45; cursor: default; }
+#enlarged-prev { left: .5rem; }
+#enlarged-next { right: .5rem; }
 #enlarged-frame.mask-drawing { cursor: crosshair; touch-action: none; }
 #enlarged-image { pointer-events: none; }
 #enlarged-outline { position: absolute; pointer-events: none; border: 2px solid var(--accent); box-shadow: 0 0 0 1px #000; }

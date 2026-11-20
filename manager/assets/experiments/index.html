@@ -199,13 +199,15 @@
       </div>
     </form>
   </div>
-  <dialog id="enlarged">
+  <dialog id="enlarged" aria-labelledby="enlarged-title">
     <div class="panel-heading">
-      <h2 id="enlarged-title">Preview</h2>
-      <button type="button" id="close-enlarged" class="quiet">Close</button>
+      <h2 id="enlarged-title" aria-live="polite">Preview</h2>
+      <button type="button" id="close-enlarged" class="quiet" autofocus>Close</button>
     </div>
     <div id="enlarged-frame">
       <img id="enlarged-image" alt="">
+      <button type="button" id="enlarged-prev" class="enlarged-nav" aria-label="Previous image" hidden>‹</button>
+      <button type="button" id="enlarged-next" class="enlarged-nav" aria-label="Next image" hidden>›</button>
       <div id="enlarged-outline" hidden aria-hidden="true"></div>
     </div>
     <p class="help" id="enlarged-mask-help" hidden>Drag on the image to place the noise rectangle.</p>
