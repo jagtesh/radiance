@@ -939,6 +939,18 @@ int Engine::read_metadata() {
         keys.emplace_back(meta_.kv_key[i]); values.emplace_back(meta_.kv_val[i]);
     }
     keys.emplace_back("pipeline.external_auxiliary"); values.emplace_back("1");
+    if (cfg_.image_decode_local) {
+        /* The decoder is the container's: without its weights the plugin's declare would fail on
+         * the first one it maps, so say what is missing here. */
+        if (std::strcmp(meta_.arch_id, "krea2") || !file_ || !file_->find("vae.decoder.conv_out.weight")) {
+            RAD_ERR("--image-decode local: %s carries no VAE decoder (krea2 containers gain one with "
+                    "scripts/add-vae-decoder.py)", cfg_.model.c_str());
+            return RAD_E_INVAL;
+        }
+        for (size_t i = 0; i < keys.size(); ++i)
+            if (keys[i] == "pipeline.local_vae") { keys.erase(keys.begin() + i); values.erase(values.begin() + i); break; }
+        keys.emplace_back("pipeline.local_vae"); values.emplace_back("1");
+    }
     meta_kv_k_ = std::move(keys); meta_kv_v_ = std::move(values);
     meta_kv_kp_.clear(); meta_kv_vp_.clear();
     for (auto& key : meta_kv_k_) meta_kv_kp_.push_back(key.c_str());

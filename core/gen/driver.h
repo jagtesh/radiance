@@ -140,6 +140,15 @@ private:
         int32_t split_step = 0;
         std::vector<uint16_t> branch_clean, branch_initial;
         bool branch_upload = false;
+        /* Staged resolution: the canvases still ahead (the last is the request's own), the step
+         * each begins at, and the boundary's clean estimate and resized continuation. `tokens`,
+         * `h_lat` and `w_lat` are the stage in flight; `peak_tokens` the largest, for admission. */
+        struct Stage { int32_t h_lat = 0, w_lat = 0, from = 0; };
+        std::vector<Stage> stages;
+        size_t   stage = 0;              /* stages[stage] is the next canvas */
+        int64_t  peak_tokens = 0;
+        std::vector<uint16_t> stage_clean, stage_initial;
+        bool stage_upload = false;
     };
     struct Lane {
         bool     busy = false;      /* held by request job_id */
@@ -205,6 +214,12 @@ private:
     int64_t entry_rows(const Job& j, int branch) const {
         return j.tokens + (joint() ? j.cond[branch].lay.rows + j.krea_reference.rows.size() / 64 : 0);
     }
+    /* The same at the job's largest stage: what admission and the arena level must cover. */
+    int64_t peak_entry_rows(const Job& j, int branch) const {
+        return entry_rows(j, branch) - j.tokens + j.peak_tokens;
+    }
+    void set_stage_geometry(Job& j, int32_t h_lat, int32_t w_lat) const;
+    void enter_next_stage(Job& j, const Lane& ln);
 
     /* The rows of the largest pass `j` needs: a denoising step of one of its images, every
      * branch (exact once its conditioning is laid out, else bounded by cond_rows and its
@@ -242,6 +257,13 @@ private:
     Region                reg_[R_N];
     void*                 img_host_ = nullptr;
     int64_t               img_bytes_ = 0;
+    /* --image-decode local: a Krea text-to-image picture is decoded by the plugin into its
+     * image_out at `local_decode_scale_` times the request's sides (0: the external VAE). */
+    int32_t               local_decode_scale_ = 0;
+    bool decodes_locally(const Job& j) const {
+        const Mode& M = mode_of(j);
+        return local_decode_scale_ > 0 && M.krea && !M.edit && !M.kroma;
+    }
     int64_t               dec_bytes_ = 0;
     std::vector<Readback> rb_;
     std::vector<Upload> uploads_;

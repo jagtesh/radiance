@@ -128,6 +128,11 @@ struct Request {
     /* Krea generation only: Euler steps before this boundary, DPM++ 2M after; 0 disables. */
     int32_t  sampler_switch_step = 0;
     int32_t  n = 1;
+    /* Staged resolution (Krea text to image, flow Euler): the opening steps run on smaller
+     * canvases, in order, and the rest at width x height. At each boundary the clean estimate
+     * is resized and re-noised (latent_stage.h). Empty: every step at the full size. */
+    struct Stage { int32_t width = 0, height = 0, steps = 0; };
+    std::vector<Stage> stages;
     // Serial related variants share the first rounded percentage of denoising steps.
     int32_t  variations = 1;
     float    branch_at_percent = 50.0f;

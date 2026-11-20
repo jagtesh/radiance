@@ -504,7 +504,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
         "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler", "sampler_switch_step", "variations", "branch_at_percent",
-        "rebalance", "mode", "reference_position",
+        "rebalance", "mode", "reference_position", "stages",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
         bool known = false;
@@ -1020,6 +1020,49 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
     g->sampler_switch_step = r.sampler_switch_step;
     g->variations = r.variations;
     g->branch_at_percent = r.branch_at_percent;
+    /* Staged resolution: [{"scale": 0.25, "steps": 5}, ...] or {"size": "512x512", "steps": 5}; the
+     * opening steps run on those canvases and the remaining ones at the request's size. */
+    if (const auto stages = body.find("stages"); stages != body.end() && !stages->is_null()) {
+        const auto bad = [&](const char* why) { return error_response(err_bad("stages", why), req.peer); };
+        if (experiment || !stages->is_array() || stages->size() > 16)
+            return bad("expected an array of at most 16 stages, outside an experiment");
+        for (const auto& st : *stages) {
+            if (!st.is_object() || !st.contains("steps") || !st["steps"].is_number_integer())
+                return bad("each stage needs an integer `steps`");
+            gen::Request::Stage out;
+            const int64_t steps = st["steps"].get<int64_t>();
+            if (steps < 1 || steps > 200) return bad("a stage's steps must be 1..200");
+            out.steps = int32_t(steps);
+            if (st.contains("size") && st["size"].is_string()) {
+                int w = 0, h = 0;
+                char tail = 0;
+                if (std::sscanf(st["size"].get_ref<const std::string&>().c_str(), "%dx%d%c", &w, &h, &tail) != 2)
+                    return bad("a stage's size is WIDTHxHEIGHT");
+                out.width = w;
+                out.height = h;
+            } else if (st.contains("scale") && st["scale"].is_number()) {
+                const double scale = st["scale"].get<double>();
+                if (!std::isfinite(scale) || scale <= 0 || scale > 1) return bad("a stage's scale must be in (0, 1]");
+                /* To the 16-pixel token grid, and never below one 256-pixel side. */
+                const auto side = [&](int32_t full) {
+                    return std::min<int32_t>(full, std::max<int32_t>(256, int32_t(std::lround(full * scale / 16.0)) * 16));
+                };
+                out.width = side(r.w);
+                out.height = side(r.h);
+            } else {
+                return bad("each stage needs a `scale` or a `size`");
+            }
+            g->stages.push_back(out);
+        }
+    } else if (!experiment && !edit && !info.default_stages.empty() && info.external_krea &&
+               int64_t(r.w) * r.h >= info.stages_min_pixels && r.n == 1 && r.variations == 1 &&
+               !r.has_mask && r.images.empty() && !r.sampler_switch_step && r.sampler == RAD_GEN_SAMPLER_EULER &&
+               info.mode != "identity_edit" && info.mode != "enhance") {
+        /* The deployment's default plan (--image-gen-stages), for the requests staging serves. */
+        const int n_steps = int(r.steps > 0 ? r.steps : info.default_steps);
+        for (const auto& p : gen::plan_stages(info.default_stages, r.w, r.h, n_steps, int(info.size_multiple)))
+            g->stages.push_back({p.width, p.height, p.steps});
+    }
     g->seed = r.seed;
     g->previews = r.previews;
     g->cond_opts = r.rebalance;

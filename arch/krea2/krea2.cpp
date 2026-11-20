@@ -182,6 +182,12 @@ struct Model {
     /* The modes served, in declaration order; identity_edit, kroma_enhance and generate say
      * whether each is among them (its ops are declared). */
     bool  turbo = false, external_aux = false, identity_edit = false, kroma_enhance = false;
+    /* --image-decode local: the conditioning stays external and text to image decodes here, with
+     * the decoder the container carries (`pipeline.local_vae`). `dec_up` 2 is a decoder whose
+     * head writes 12 channels, a 2 x 2 pixel shuffle of RGB at twice the size
+     * (`vae.decode_upscale`, the Wan 2.1 upscale2x finetune). */
+    bool  local_vae = false;
+    int   dec_up = 1;
     bool  generate = false, multi = false;
     std::vector<int> modes;
     bool  comfy_source = false;
@@ -1089,7 +1095,11 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     v.scope = "vdec";
     v.down = false;
     v.first_group = kGrpVaeDec;
-    v.base_px = (int64_t)kMaxImageTokens * 4;
+    /* The decoder's images are sized for the largest picture a pass of this declare's rows can
+     * hold: a sizing declare for a smaller arena level (RadBuildCtx::shape_probe) has fewer rows,
+     * so the level a small picture commits carries a small decoder, not the 2048 x 2048 one. */
+    const int64_t DT = std::min<int64_t>(kMaxImageTokens, m.gd.max_tok);
+    v.base_px = DT * 4;
     v.form = VAE_CONV_CAUSAL;
     const int64_t base = rad_meta_geti(meta, "vae.base_dim", 96);
     const int64_t zd = rad_meta_geti(meta, "vae.z_dim", 16);
@@ -1120,7 +1130,7 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     m.b_dl  = decl_b(b, nm.f("vdec.lat"), RAD_BF16, { NT, 4 * zd });
     m.b_dl2 = decl_b(b, nm.f("vdec.lat2"), RAD_BF16, { NT, 4 * zd },
                      m.external_aux ? RAD_BUF_PERSIST : 0);
-    m.b_decin = decl_b(b, nm.f("vdec.in"), RAD_BF16, { 4 * NT, zd });
+    m.b_decin = decl_b(b, nm.f("vdec.in"), RAD_BF16, { 4 * DT, zd });
     m.b_cu4 = decl_b(b, nm.f("vdec.cu"), RAD_I32, { 2 });
     m.op_dinv = rw(b, RAD_OP(b, "chan_affine",
                              RAD_PARAMS(RAD_RANGE("M", 1, NT), RAD_INT("n", 4 * zd),
@@ -1136,18 +1146,19 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                         RAD_STR("dtype", "bf16")),
                              RAD_NOWEIGHTS),
                    { m.b_dl }, { m.b_dl2 });
-    if (m.external_aux) {
+    if (m.external_aux && !m.local_vae) {
         const int64_t px = (int64_t)kMaxImageTokens * 256;
         m.b_img = decl_b(b, nm.f("image_out"), RAD_U8, { px * 3 }, RAD_BUF_PERSIST);
         return m.op_dinv && m.op_dadd && m.b_img ? RAD_OK : RAD_E_INVAL;
     }
+    const int up = m.dec_up;
     m.op_dzero = rw(b, RAD_OP(b, "fill",
-                              RAD_PARAMS(RAD_RANGE("M", 1, 4 * NT), RAD_INT("n", zd),
+                              RAD_PARAMS(RAD_RANGE("M", 1, 4 * DT), RAD_INT("n", zd),
                                          RAD_STR("dtype", "bf16"), RAD_F64("value", 0.0)),
                               RAD_NOWEIGHTS),
                     {}, { m.b_decin });
     m.op_unpack = rw(b, RAD_OP(b, "d2s_add",
-                               RAD_PARAMS(RAD_RANGE("M", 1, 4 * NT), RAD_INT("cin", 4 * zd),
+                               RAD_PARAMS(RAD_RANGE("M", 1, 4 * DT), RAD_INT("cin", 4 * zd),
                                           RAD_INT("cout", zd), RAD_INT("ft", 1),
                                           RAD_STR("dtype", "bf16")),
                                RAD_NOWEIGHTS),
@@ -1184,13 +1195,21 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
         }
     }
     x = v.norm(x, true, "vae.decoder.norm_out", 4);
-    m.dec_out = v.conv(x, 3, 3, 1, 1, "same", "vae.decoder.conv_out");
+    m.dec_out = v.conv(x, 3 * up * up, 3, 1, 1, "same", "vae.decoder.conv_out");
     if (!m.dec_out.buf) return RAD_E_INVAL;
     RAD_ARCH_TRY(v.attn_reads(m.b_cu4));
-    const int64_t px = (int64_t)kMaxImageTokens * 256;
+    const int64_t px = (int64_t)kMaxImageTokens * 256 * up * up;
     m.b_img = decl_b(b, nm.f("image_out"), RAD_U8, { px * 3 }, RAD_BUF_PERSIST);
+    /* An upscaling head's 12 channels are RGB at twice the size, pixel-shuffled: channel
+     * 4 o + 2 i + j of pixel (r, c) is colour o of pixel (2r + i, 2c + j). They leave as 12 bytes a
+     * pixel and the driver deals them out on the host, which it walks anyway to hand the picture
+     * on: nothing of the doubled size is held on the card. */
+    if (up == 2 && m.gt.world > 1) {
+        fprintf(stderr, "radiance: krea2: the upscaling decoder runs on one rank\n");
+        return RAD_E_UNSUPPORTED;
+    }
     m.op_rgb = rw(b, RAD_OP(b, "to_rgba8",
-                            RAD_PARAMS(RAD_RANGE("M", 1, px), RAD_INT("n", 3),
+                            RAD_PARAMS(RAD_RANGE("M", 1, DT * 256), RAD_INT("n", 3 * up * up),
                                        RAD_STR("dtype", "bf16")),
                             RAD_NOWEIGHTS),
                   { m.dec_out.buf }, { m.b_img });
@@ -1205,6 +1224,7 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
      * unpacked latent, two rows a token row, eight pixels a latent row. */
     const int world = m.gt.world;
     if (world > 1) {
+        const int64_t px = (int64_t)kMaxImageTokens * 256;
         const int64_t H0 = 4 * (int64_t)kMaxImageTokens;
         const int64_t bpx = (H0 / world + H0 / (2 * v.halo) + 1) * 64;
         m.b_rgbf = decl_b(b, nm.f("vdec.bands"), RAD_BF16, { world * bpx, 3 });
@@ -1235,6 +1255,12 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     m = Model{};
     m.nm = Names(ctx->scope);
     m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
+    m.local_vae = m.external_aux && rad_meta_geti(meta, "pipeline.local_vae", 0) != 0;
+    m.dec_up = (int)rad_meta_geti(meta, "vae.decode_upscale", 1);
+    if (m.dec_up != 1 && m.dec_up != 2) {
+        fprintf(stderr, "radiance: krea2: vae.decode_upscale is 1 or 2\n");
+        return RAD_E_INVAL;
+    }
     m.comfy_source = rad_meta_geti(meta, "transformer.comfy_source", 0) != 0;
     RAD_ARCH_TRY(check_format(meta));
     RAD_ARCH_TRY(geom_from(m.gt, meta, ctx, "bf16", RAD_BF16));
@@ -1661,7 +1687,9 @@ static void step_decode(RadCtx* c, const RadBatch* batch, const Model& m, int mo
     RAD_ISSUE_N(c, m.op_dinv, n, brow_slice(src, (int64_t)G->dec_lane * kMaxImageTokens, n, C),
                 brows(m.b_dl, n));
     RAD_ISSUE_N(c, m.op_dadd, n, brows(m.b_dl, n), brows(m.b_dl2, n));
-    if (m.external_aux) return; // The driver reads denormalized packed rows for the HTTP VAE.
+    /* The driver reads the denormalised packed rows for the HTTP VAE, unless text to image
+     * decodes here (--image-decode local). */
+    if (m.external_aux && (!m.local_vae || mode != kModeGenerate)) return;
     const int64_t zd = C / 4, H0 = 2 * H, W0 = 2 * W;
     RAD_ISSUE_N(c, m.op_dzero, H0 * W0, brows(m.b_decin, H0 * W0));
     RAD_ISSUE_N(c, m.op_unpack, H0 * W0,
@@ -1674,8 +1702,9 @@ static void step_decode(RadCtx* c, const RadBatch* batch, const Model& m, int mo
     const int64_t band = (H0 + world - 1) / world, halo = m.dec.halo;
     if (!m.op_bands || band + 2 * halo >= H0) {
         m.dec.issue(c, H0, W0, cu, nullptr);
-        RAD_ISSUE_N(c, m.op_rgb, npx, RAD_P_T2(rad_buf_ptr(c, m.dec_out.buf), RAD_BF16, npx, 3),
-                    RAD_P_T2(rad_buf_ptr(c, m.b_img), RAD_U8, npx, 3));
+        const int64_t ch = 3 * m.dec_up * m.dec_up;
+        RAD_ISSUE_N(c, m.op_rgb, npx, RAD_P_T2(rad_buf_ptr(c, m.dec_out.buf), RAD_BF16, npx, ch),
+                    RAD_P_T2(rad_buf_ptr(c, m.b_img), RAD_U8, npx, ch));
         return;
     }
     m.dec.issue(c, H0, W0, cu, nullptr, 0, (size_t)m.dec.band_from);
