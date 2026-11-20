@@ -460,7 +460,10 @@ fn check_refuses_a_configuration_a_worker_cannot_resolve() {
 #[test]
 fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     const API: &str = "/v1/experiments";
-    let setup = Setup::new("experiment");
+    let mut setup = Setup::new("experiment");
+    let worker_path = setup.dir.join("radiance");
+    std::fs::copy(setup.worker_binary.as_ref().unwrap(), &worker_path).unwrap();
+    setup.worker_binary = Some(worker_path.clone());
     let binary_sha256 = |path: &Path| {
         let bytes = std::fs::read(path).unwrap();
         ring::digest::digest(&ring::digest::SHA256, &bytes).as_ref().iter()
@@ -879,7 +882,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(restarted_a["parent"], a["id"]);
     assert_eq!(restarted_a["address"], format!("{path}/1a/2b@0"));
     assert_eq!(restarted_a["settings"]["seed"], 103);
-    // A compatible engine change replays the selected branch in place.
+    // Plugin drift permits use of the saved checkpoint without replay.
     manager.stop();
     std::fs::write(setup.dir.join("home/architectures/krea2.so"), b"rebuilt plugin").unwrap();
     let mut manager = setup.start();
@@ -887,42 +890,56 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     let continuation = format!("{tree}/continue");
     let refine = json!({"expected_revision":selected, "idempotency_key":"refine-after-build",
                        "prompt":"refine the glaze","seed":203,"noise":noise});
-    let before_replay = std::fs::read(&tree_manifest).unwrap();
-    let workspace_before_replay = manager.get(&board).json();
+    let workspace_before_build = manager.get(&board).json();
     let checkpoint_url = after_schedule["revisions"].as_array().unwrap().last().unwrap()
         ["artifacts"]["checkpoint"]["url"].as_str().unwrap();
     let original_checkpoint = manager.get(checkpoint_url);
     assert_eq!(original_checkpoint.status, 200);
-
-    let mut mismatch: Value = serde_json::from_slice(&before_replay).unwrap();
-    let saved = mismatch["revisions"].as_array_mut().unwrap().iter_mut()
-        .find(|revision| revision["id"] == selected).unwrap();
-    saved["tensor_digest"] = json!("fnv1a64:ffffffffffffffff");
-    let mismatch = serde_json::to_vec(&mismatch).unwrap();
-    std::fs::write(&tree_manifest, &mismatch).unwrap();
-    let rejected = manager.post(&continuation, refine.clone());
-    assert_eq!(rejected.status, 409, "{}", rejected.json());
-    assert!(rejected.json()["error"]["message"].as_str().unwrap().contains("did not reproduce"));
-    assert_eq!(std::fs::read(&tree_manifest).unwrap(), mismatch);
-    assert_eq!(manager.get(&board).json(), workspace_before_replay);
-    std::fs::write(&tree_manifest, &before_replay).unwrap();
-
-    let failed = manager.post(&continuation, json!({"expected_revision":selected,
-        "idempotency_key":"refinement-bad-artifact","prompt":"fixture bad artifact"}));
-    assert_eq!(failed.status, 502, "{}", failed.json());
-    assert_eq!(std::fs::read(&tree_manifest).unwrap(), before_replay);
-    assert_eq!(manager.get(&board).json(), workspace_before_replay);
+    let checkpoint_path = tree_manifest.parent().unwrap().join(selected).join("checkpoint.bin");
 
     let request_count = |manager: &Mgr| {
         manager.get("/upstream/krea2/fake/state").json()["requests"].as_u64().unwrap()
     };
+    let request = json!({"expected_revision":selected,"noise":noise});
+    let preview = manager.post(&format!("{tree}/noise-preview"), request);
+    assert_eq!(preview.status, 200, "{}", preview.json());
+    assert_eq!(preview.json()["step"], 5);
+    assert_eq!(preview.json()["warnings"][0]["code"], "build_changed");
+    assert_eq!(request_count(&manager), 1);
+
+    let original_manifest: Value = serde_json::from_slice(&std::fs::read(&tree_manifest).unwrap()).unwrap();
+    let original_revisions = original_manifest["revisions"].as_array().unwrap();
+    let selected_index = original_revisions.iter().position(|revision| revision["id"] == selected).unwrap();
+    let mut legacy = original_manifest.clone();
+    let saved = legacy["revisions"][selected_index].as_object_mut().unwrap();
+    saved.remove("tensor_digest");
+    saved.remove("provenance");
+    saved.remove("warnings");
+    let legacy_manifest = serde_json::to_vec(&legacy).unwrap();
+    std::fs::write(&tree_manifest, &legacy_manifest).unwrap();
+    let before_resume = manager.get(&tree).json();
+
+    std::fs::write(&checkpoint_path, b"interrupted checkpoint").unwrap();
+    let corrupt = manager.post(&continuation, refine.clone());
+    assert_eq!(corrupt.status, 500, "{}", corrupt.json());
+    assert_eq!(corrupt.json()["error"]["revision"], selected);
+    assert_eq!(request_count(&manager), 1);
+    assert_eq!(std::fs::read(&tree_manifest).unwrap(), legacy_manifest);
+    std::fs::write(&checkpoint_path, &original_checkpoint.body).unwrap();
+
+    let failed = manager.post(&continuation, json!({"expected_revision":selected,
+        "idempotency_key":"refinement-bad-artifact","prompt":"fixture bad artifact"}));
+    assert_eq!(failed.status, 502, "{}", failed.json());
+    assert_eq!(std::fs::read(&tree_manifest).unwrap(), legacy_manifest);
+    assert_eq!(manager.get(&board).json(), workspace_before_build);
+
     let before_count = request_count(&manager);
     let refined = manager.post(&continuation, refine.clone());
     assert_eq!(refined.status, 200, "{}", refined.json());
     let refined = refined.json();
     assert_eq!(refined["id"], id);
-    assert_eq!(manager.get(&board).json(), workspace_before_replay);
-    let before_revisions = historical_restart["revisions"].as_array().unwrap();
+    assert_eq!(manager.get(&board).json(), workspace_before_build);
+    let before_revisions = before_resume["revisions"].as_array().unwrap();
     let revisions = refined["revisions"].as_array().unwrap();
     assert_eq!(revisions.len(), before_revisions.len() + 1);
     for (before, after) in before_revisions.iter().zip(revisions) {
@@ -932,10 +949,10 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
         }
         assert_eq!(after, &expected);
     }
-    let original_manifest: Value = serde_json::from_slice(&before_replay).unwrap();
-    let refined_manifest: Value = serde_json::from_slice(&std::fs::read(&tree_manifest).unwrap()).unwrap();
+    let mut refined_manifest: Value = serde_json::from_slice(&std::fs::read(&tree_manifest).unwrap()).unwrap();
+    legacy["revisions"][selected_index]["tensor_digest"] = Value::Null;
     assert_eq!(refined_manifest["revisions"].as_array().unwrap()[..before_revisions.len()],
-        original_manifest["revisions"].as_array().unwrap()[..]);
+        legacy["revisions"].as_array().unwrap()[..]);
     assert_eq!(manager.get(checkpoint_url).body, original_checkpoint.body);
     let refined_step = revisions.last().unwrap();
     assert_eq!(refined_step["parent"], selected);
@@ -947,20 +964,48 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(refined_step["noise"], noise);
     assert_eq!(refined["command_revision"], refined_step["id"]);
     check_provenance(&manager, refined_step);
-    let replay_count = request_count(&manager);
-    assert_eq!(replay_count - before_count, 7);
-    assert_eq!(manager.post(&continuation, refine).json()["command_revision"], refined_step["id"]);
-    assert_eq!(request_count(&manager), replay_count);
+    assert_eq!(refined_step["warnings"][0]["code"], "build_changed");
+    assert!(refined_step["warnings"][0]["message"].as_str().is_some());
+    let resume_count = request_count(&manager);
+    assert_eq!(resume_count, before_count + 1);
+    let retry = manager.post(&continuation, refine).json();
+    assert_eq!(retry["command_revision"], refined_step["id"]);
+    assert_eq!(retry["revisions"], refined["revisions"]);
+    assert_eq!(request_count(&manager), resume_count);
+
+    // Restore the fixture's original digest for the explicit rebuild checks below.
+    refined_manifest["revisions"][selected_index] = original_revisions[selected_index].clone();
+    std::fs::write(&tree_manifest, serde_json::to_vec(&refined_manifest).unwrap()).unwrap();
 
     let next = manager.post(&continuation, json!({"expected_revision":refined_step["id"],
-        "idempotency_key":"continue-after-replay"}));
+        "idempotency_key":"continue-with-current-build"}));
     assert_eq!(next.status, 200, "{}", next.json());
     let next = next.json();
     let next_step = next["revisions"].as_array().unwrap().last().unwrap();
     assert_eq!(next_step["parent"], refined_step["id"]);
     assert_eq!(next_step["address"], format!("{path}/1b@7"));
-    assert_eq!(request_count(&manager), replay_count + 1);
-    assert_eq!(manager.get(&board).json(), workspace_before_replay);
+    assert_eq!(next_step["warnings"], json!([]));
+    assert_eq!(request_count(&manager), resume_count + 1);
+    assert_eq!(manager.get(&board).json(), workspace_before_build);
+
+    // Replacing only the executable also permits a continuation with the saved checkpoint.
+    manager.stop();
+    std::fs::OpenOptions::new().append(true).open(&worker_path).unwrap()
+        .write_all(b"rebuilt worker").unwrap();
+    let rebuilt_engine_sha256 = binary_sha256(&worker_path);
+    assert_ne!(rebuilt_engine_sha256, engine_sha256);
+    let mut manager = setup.start();
+    let executable_resume = manager.post(&continuation, json!({"expected_revision":next_step["id"],
+        "idempotency_key":"continue-after-executable"}));
+    assert_eq!(executable_resume.status, 200, "{}", executable_resume.json());
+    let next = executable_resume.json();
+    let current = next["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(current["parent"], next_step["id"]);
+    assert_eq!(current["address"], format!("{path}/1b@8"));
+    assert_eq!(current["warnings"][0]["code"], "build_changed");
+    assert_eq!(current["provenance"]["engine_sha256"], rebuilt_engine_sha256);
+    assert_eq!(request_count(&manager), 1);
+    assert_eq!(manager.get(&board).json(), workspace_before_build);
 
     // The explicit API still creates a separate tree when requested.
     let before_rebuild = std::fs::read(&tree_manifest).unwrap();
@@ -985,7 +1030,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(revisions[6]["settings"]["seed"], 203);
     assert_eq!(revisions[6]["settings"]["adapters"][0]["weight"], 1.0);
     assert_eq!(revisions[6]["noise"]["seed"], 80);
-    check_provenance(&manager, &revisions[6]);
+    assert_eq!(revisions[6]["provenance"]["engine_sha256"], rebuilt_engine_sha256);
     assert_eq!(std::fs::read(&tree_manifest).unwrap(), before_rebuild);
 
     let mut mismatched: Value = serde_json::from_slice(&before_rebuild).unwrap();
