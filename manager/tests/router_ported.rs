@@ -528,6 +528,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     let id = initial["id"].as_str().unwrap();
     let tree = format!("{API}/{id}");
     assert_eq!(initial["revisions"][0]["settings"]["adapters"][0]["weight"], 1.0);
+    assert_eq!(initial["revisions"][0]["settings"]["opening_steps"], 2);
     let preview = initial["revisions"][0]["preview"].as_str().unwrap();
     let thumbnail = initial["revisions"][0]["thumbnail"].as_str().unwrap();
     assert_eq!(request(manager.port, "GET", preview, &[], b"").status, 401);
@@ -730,6 +731,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     let tree_manifest = setup.dir.join("experiments").join(id).join("tree.json");
     let mut legacy: Value = serde_json::from_slice(&std::fs::read(&tree_manifest).unwrap()).unwrap();
     legacy.as_object_mut().unwrap().remove("pinned_revision");
+    assert!(legacy["revisions"][0]["settings"].get("opening_steps").is_none());
     std::fs::write(&tree_manifest, serde_json::to_vec(&legacy).unwrap()).unwrap();
     let mut manager = setup.start();
     assert_eq!(manager.get(&tree).json()["head"], step["head"]);
@@ -754,6 +756,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(resumed.status, 200, "{}", resumed.json());
     let resumed = resumed.json();
     assert_eq!(resumed["revisions"][4]["settings"]["adapters"][0]["weight"], 1.0);
+    assert_eq!(resumed["revisions"][4]["settings"]["opening_steps"], 2);
     assert_eq!(resumed["revisions"][4]["noise"]["seed"], 80);
     let restart = format!("{tree}/restart");
     assert_eq!(manager.post(&restart, json!({"expected_revision":resumed["head"],
@@ -1059,6 +1062,80 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(restarted["settings"]["seed"], 204);
     assert_eq!(restarted["warnings"][0]["code"], "build_changed");
     assert_eq!(request_count(&manager), before_restart_count + 1);
+
+    // A new Lab schedule can be selected at step zero and is inherited by all
+    // commands that continue the recipe.
+    let opening_tree = manager.post(API, json!({
+        "model":"krea2", "prompt":"ceramic teapot", "seed":100, "steps":3,
+        "opening_steps":5, "idempotency_key":"five-opening-steps",
+    }));
+    assert_eq!(opening_tree.status, 200, "{}", opening_tree.json());
+    let opening_tree = opening_tree.json();
+    let opening_id = opening_tree["id"].as_str().unwrap();
+    let opening_path = format!("{API}/{opening_id}");
+    assert_eq!(opening_tree["revisions"][0]["total_steps"], 6);
+    assert_eq!(opening_tree["revisions"][0]["settings"]["opening_steps"], 5);
+    let advance_path = format!("{opening_path}/advance");
+    let changed = manager.post(&advance_path, json!({
+        "expected_revision":opening_tree["head"], "opening_steps":6,
+        "idempotency_key":"cannot-change-opening-during-advance",
+    }));
+    assert_eq!(changed.status, 409, "{}", changed.json());
+    let edited = manager.post(&format!("{opening_path}/edit"), json!({
+        "expected_revision":opening_tree["head"], "opening_steps":6,
+        "idempotency_key":"six-opening-steps",
+    }));
+    assert_eq!(edited.status, 200, "{}", edited.json());
+    let edited = edited.json();
+    assert_eq!(edited["revisions"][1]["total_steps"], 7);
+    let opening_advance = manager.post(&advance_path, json!({
+        "expected_revision":edited["head"], "idempotency_key":"opening-first-advance",
+    }));
+    assert_eq!(opening_advance.status, 200, "{}", opening_advance.json());
+    let opening_advance = opening_advance.json();
+    assert_eq!(opening_advance["revisions"][2]["settings"]["opening_steps"], 6);
+    assert_eq!(opening_advance["revisions"][2]["total_steps"], 7);
+    let reference = manager.post(&format!("{opening_path}/reference"),
+        json!({"expected_revision":edited["head"]}));
+    assert_eq!(reference.status, 200, "{}", reference.json());
+    assert_eq!(reference.json()["steps"], 7);
+    let restart_path = format!("{opening_path}/fork-restart");
+    let wrong_history = manager.post(&restart_path, json!({
+        "expected_revision":opening_tree["head"], "idempotency_key":"unmatched-history",
+    }));
+    assert_eq!(wrong_history.status, 409, "{}", wrong_history.json());
+    let wrong_restart = manager.post(&restart_path, json!({
+        "expected_revision":edited["head"], "opening_steps":5,
+        "idempotency_key":"unmatched-restart",
+    }));
+    assert_eq!(wrong_restart.status, 409, "{}", wrong_restart.json());
+    let opening_restart = manager.post(&restart_path, json!({
+        "expected_revision":edited["head"], "idempotency_key":"same-opening-restart",
+    }));
+    assert_eq!(opening_restart.status, 200, "{}", opening_restart.json());
+    assert_eq!(opening_restart.json()["revisions"][3]["total_steps"], 7);
+    let opening_rebuild = manager.post(API, json!({
+        "from_tree":opening_id, "from_revision":opening_advance["head"], "rebuild":true,
+        "idempotency_key":"rebuild-six-opening-steps",
+    }));
+    assert_eq!(opening_rebuild.status, 200, "{}", opening_rebuild.json());
+    assert_eq!(opening_rebuild.json()["revisions"][2]["settings"]["opening_steps"], 6);
+    for (override_steps, total) in [(None, 7), (Some(5), 6), (Some(2), 3)] {
+        let mut copy = json!({
+            "from_tree":opening_id, "from_revision":opening_advance["head"],
+            "idempotency_key":format!("copy-opening-steps-{total}"),
+        });
+        if let Some(steps) = override_steps {
+            copy["opening_steps"] = json!(steps);
+        }
+        let result = manager.post(API, copy);
+        assert_eq!(result.status, 200, "{}", result.json());
+        assert_eq!(result.json()["revisions"][0]["total_steps"], total);
+    }
+    let invalid = manager.post(API, json!({
+        "from_tree":opening_id, "opening_steps":4, "idempotency_key":"unsupported-opening",
+    }));
+    assert_eq!(invalid.status, 400, "{}", invalid.json());
 
     // Even a new tree cannot claim that an already resident worker loaded a replacement model.
     std::fs::write(setup.dir.join("model.rad"), b"replacement weights").unwrap();

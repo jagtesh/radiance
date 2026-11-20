@@ -110,11 +110,24 @@ struct Settings {
     seed: u64,
     size: Option<String>,
     steps: Option<u32>,
+    #[serde(
+        default = "standard_opening_steps",
+        skip_serializing_if = "is_standard_opening_steps"
+    )]
+    opening_steps: u32,
     assets: Value,
     // The worker includes this token in checkpoint signatures. Preserve it
     // across compatible build changes while recording the new asset pins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     checkpoint_asset_identity: Option<String>,
+}
+
+fn standard_opening_steps() -> u32 {
+    2
+}
+
+fn is_standard_opening_steps(steps: &u32) -> bool {
+    *steps == standard_opening_steps()
 }
 
 impl Settings {
@@ -140,7 +153,8 @@ impl Settings {
 
     fn public(&self) -> Value {
         json!({"model":self.model, "stack":self.stack, "prompt":self.prompt, "seed":self.seed,
-               "size":self.size, "steps":self.steps, "adapters":self.adapters()})
+               "size":self.size, "steps":self.steps, "opening_steps":self.opening_steps,
+               "adapters":self.adapters()})
     }
 
     fn matches_recipe(&self, manager: &Manager, other: &Self) -> bool {
@@ -148,6 +162,7 @@ impl Settings {
             && self.stack == other.stack
             && self.size == other.size
             && self.steps == other.steps
+            && self.opening_steps == other.opening_steps
             && assets::verify_recipe_pins(manager, &self.model, &self.assets, &other.assets)
                 .is_ok()
     }
@@ -405,6 +420,7 @@ struct Input {
     seed: Option<u64>,
     size: Option<String>,
     steps: Option<u32>,
+    opening_steps: Option<u32>,
     noise: Option<Value>,
     from_tree: Option<String>,
     from_revision: Option<String>,
@@ -459,13 +475,24 @@ impl Input {
         if steps == Some(0) {
             return Err(Failure::invalid("steps must be positive"));
         }
+        let opening_steps = self
+            .opening_steps
+            .or_else(|| old.map(|s| s.opening_steps))
+            .unwrap_or_else(standard_opening_steps);
+        if !matches!(opening_steps, 2 | 5 | 6) {
+            return Err(Failure::invalid("opening_steps must be 2, 5, or 6"));
+        }
         let repin = old.is_none_or(|s| model != s.model || stack != s.stack);
         if locked && repin {
             return Err(Failure::conflict(
                 "this tree has a pinned model and LoRA stack",
             ));
         }
-        if locked && old.is_some_and(|s| size != s.size || steps != s.steps) {
+        if locked
+            && old.is_some_and(|s| {
+                size != s.size || steps != s.steps || opening_steps != s.opening_steps
+            })
+        {
             return Err(Failure::conflict(
                 "this tree has a fixed image size and schedule",
             ));
@@ -478,6 +505,7 @@ impl Input {
                 seed,
                 size,
                 steps,
+                opening_steps,
                 assets: old.map(|s| s.assets.clone()).unwrap_or_default(),
                 checkpoint_asset_identity: None,
             },
@@ -869,6 +897,9 @@ async fn worker_job(
         "pinned_adapters":settings.assets["adapters"],
         "asset_identity":settings.checkpoint_asset_identity()?
     });
+    if !is_standard_opening_steps(&settings.opening_steps) {
+        request["opening_steps"] = json!(settings.opening_steps);
+    }
     if let Some(checkpoint) = checkpoint {
         request["checkpoint_b64"] = json!(checkpoint);
     }
@@ -1248,7 +1279,8 @@ async fn mutate(
     if advance
         && (repin
             || settings.size != current.settings.size
-            || settings.steps != current.settings.steps)
+            || settings.steps != current.settings.steps
+            || settings.opening_steps != current.settings.opening_steps)
     {
         return Err(Failure::conflict(
             "edit the seed screen before advancing with a different model, stack, size or schedule",
@@ -1306,7 +1338,7 @@ async fn mutate(
     .await?;
     assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     boundary.checkpoint_read_ms = read_ms;
-    if boundary.step != expected_step || (advance && boundary.steps != total) {
+    if boundary.step != expected_step || ((advance || tree.locked) && boundary.steps != total) {
         return Err(Failure::worker(
             "worker returned an unexpected step or schedule length",
         ));
@@ -1339,6 +1371,7 @@ async fn noise_preview(
         || input.seed.is_some()
         || input.size.is_some()
         || input.steps.is_some()
+        || input.opening_steps.is_some()
         || input.from_tree.is_some()
         || input.from_revision.is_some()
         || input.rebuild
@@ -1410,6 +1443,7 @@ async fn reference(
         || input.seed.is_some()
         || input.size.is_some()
         || input.steps.is_some()
+        || input.opening_steps.is_some()
         || input.from_tree.is_some()
         || input.from_revision.is_some()
         || input.noise.is_some()

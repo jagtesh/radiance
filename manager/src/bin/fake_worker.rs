@@ -383,14 +383,17 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
         ROUTE_IMAGE_EXPERIMENT => {
             let request: Value = serde_json::from_slice(&body).unwrap_or_default();
             let settings = &request["settings"];
+            let opening_steps = request.get("opening_steps").map_or(Some(2), Value::as_u64);
             if !xff.is_empty() || request["schema_version"] != EXPERIMENT_SCHEMA
-                || settings["model"] != st.served || !request["asset_identity"].is_string() {
+                || settings["model"] != st.served || !request["asset_identity"].is_string()
+                || !matches!(opening_steps, Some(2 | 5 | 6)) {
                 let mut response = full(json!({"error":"invalid experiment worker request"}));
                 *response.status_mut() = hyper::StatusCode::BAD_REQUEST;
                 return response;
             }
             st.requests.fetch_add(1, Ordering::SeqCst);
-            let steps = settings["steps"].as_u64().unwrap_or(3);
+            let opening_steps = opening_steps.unwrap();
+            let steps = settings["steps"].as_u64().unwrap_or(3) + opening_steps - 2;
             let checkpoint = request["checkpoint_b64"].as_str().and_then(|value| STANDARD.decode(value).ok())
                 .and_then(|value| serde_json::from_slice::<Value>(&value).ok());
             let png = if settings["prompt"] == "fixture truncated preview" {
@@ -428,7 +431,10 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                         .map(|step| format!("fnv1a64:{step:016x}")).collect::<Vec<_>>());
                     return full(boundary);
                 }
-                Some(action) if checkpoint.as_ref().is_some_and(|checkpoint| checkpoint["asset_identity"] == request["asset_identity"]) => {
+                Some(action) if checkpoint.as_ref().is_some_and(|checkpoint| {
+                    checkpoint["asset_identity"] == request["asset_identity"]
+                        && checkpoint["opening_steps"].as_u64().unwrap_or(2) == opening_steps
+                }) => {
                     let current = checkpoint.as_ref().unwrap()["step"].as_u64().unwrap();
                     if action == "noise_preview" {
                         boundary["step"] = json!(current);
@@ -465,6 +471,7 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             if settings["prompt"] != "fixture bad artifact" {
                 write!(checkpoint, "{}", json!({
                     "step":step, "asset_identity":request["asset_identity"], "settings":settings,
+                    "opening_steps":opening_steps,
                 })).unwrap();
             }
             checkpoint.sync_all().unwrap();
