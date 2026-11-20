@@ -106,6 +106,7 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     await page.locator("#placement").selectOption("rectangle");
     async function assertUnsavedInspector() {
       assert.equal(await page.locator("#prompt").inputValue(), "glass teapot");
+      assert.equal(await page.locator("#prompt").getAttribute("title"), "Original prompt: ceramic teapot");
       assert.equal(await page.locator("#noise-enabled").isChecked(), true);
       assert.equal(await page.locator("#noise-seed").inputValue(), "81");
       assert.equal(await page.locator("#placement").inputValue(), "rectangle");
@@ -177,7 +178,7 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     assert.equal(continueRequests.length, 0);
     await page.locator("#compare-prompt").waitFor();
     assert.match(await page.locator("#compare-prompt").textContent(), /ceramic teapot/);
-    assert.match(await page.locator("#used-prompt").textContent(), /paper sculpture/);
+    assert.equal(await page.locator("#prompt").getAttribute("placeholder"), "paper sculpture");
     await page.locator("#enlarge-before").click();
     await page.locator("#enlarged[open]").waitFor();
     await page.locator("#close-enlarged").click();
@@ -202,7 +203,7 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     forkGate.resolve();
     await page.getByRole("button", {name: /^R\/0b@1 ·/}).waitFor();
     assert.match(page.url(), /\/second$/);
-    assert.match(await page.locator("#used-prompt").textContent(), /paper sculpture/);
+    assert.equal(await page.locator("#prompt").getAttribute("placeholder"), "paper sculpture");
     await sourceCard.click();
     await expectPreview("R@0");
     await nextImage.click();
@@ -221,7 +222,7 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     await page.keyboard.press("ArrowRight");
     await expectPreview("R/0b@1");
     await page.locator("#close-enlarged").click();
-    assert.match(await page.locator("#used-prompt").textContent(), /glass teapot/);
+    assert.equal(await page.locator("#prompt").getAttribute("placeholder"), "glass teapot");
     assert.match(await page.locator("#used-action").textContent(), /Fork.*R@0.*prompt/);
     await page.getByRole("button", {name: "Fit all", exact: true}).click();
     const edit = page.getByRole("button", {name: "View edit at R/0b@1", exact: true});
@@ -250,6 +251,7 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     assert.equal(continueRequests[0].noise, undefined);
     assert.match(page.url(), /\/forked$/);
     assert.equal(await page.locator("#prompt").inputValue(), "unsaved blue glass teapot");
+    assert.equal(await page.locator("#prompt").getAttribute("title"), "Original prompt: glass teapot");
 
     await finalCard.hover();
     await tray.getByRole("button", {name: "Preview", exact: true}).waitFor();
