@@ -1157,9 +1157,118 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert!(replacement_weights.json()["error"]["message"].as_str().unwrap().contains("pinned model changed"));
     let replacement_continue = reopened.post(&continuation,
         json!({"expected_revision":next["head"],"idempotency_key":"continue-replacement-weights"}));
-    assert_eq!(replacement_continue.status, 409, "{}", replacement_continue.json());
-    assert!(replacement_continue.json()["error"]["message"].as_str().unwrap().contains("pinned model changed"));
-    assert_eq!(reopened.get(&tree).json()["revisions"], next["revisions"]);
+    assert_eq!(replacement_continue.status, 200, "{}", replacement_continue.json());
+    let resumed = replacement_continue.json();
+    let resumed_step = resumed["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(resumed_step["parent"], next["head"]);
+    assert_eq!(resumed_step["warnings"][0]["code"], "engine_options_changed");
+    assert_eq!(reopened.get(&tree).json()["revisions"], resumed["revisions"]);
     assert_eq!(reopened.get(older["artifacts"]["checkpoint"]["url"].as_str().unwrap()).status, 200);
     assert_eq!(reopened.get(thumbnail).body, thumbnail_response.body);
+}
+
+#[test]
+fn experiment_continues_after_engine_options_and_asset_changes() {
+    const API: &str = "/v1/experiments";
+    let setup = Setup::new("experiment-engine-options");
+    std::fs::write(setup.dir.join("routes.toml"), "").unwrap();
+    for path in ["home/architectures", "home/kernels", "home/quantizers", "adapters"] {
+        std::fs::create_dir_all(setup.dir.join(path)).unwrap();
+    }
+    let adapter = setup.dir.join("adapters/test.safetensors");
+    for path in ["home/architectures/krea2.so", "model.rad", "adapters/test.safetensors"] {
+        std::fs::write(setup.dir.join(path), b"fake fixture").unwrap();
+    }
+    std::fs::write(setup.dir.join("aux.json"), r#"{"default_lora_profile":"demo"}"#).unwrap();
+    std::fs::write(setup.dir.join("lora.conf"),
+        "[krea2]\nfixture = test.safetensors\n[krea2:demo]\nfixture = 1.0\n").unwrap();
+    let configure = |decode, model| setup.write_conf(&format!(
+        "[model:krea2]\nuse = image\nmodel = {model}\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\nimage-decode = {decode}\n"),
+        "radiance-home = home\nexperiment-store = experiments\n");
+    let worker_requests = |manager: &Mgr| {
+        manager.get("/upstream/krea2/fake/state").json()["requests"].as_u64().unwrap()
+    };
+
+    configure("remote", "model.rad");
+    let mut manager = setup.start();
+    let created = manager.post(API, json!({"model":"krea2","stack":"demo","seed":53,
+        "prompt":"ceramic teapot","idempotency_key":"create"}));
+    assert_eq!(created.status, 200, "{}", created.json());
+    let created = created.json();
+    let id = created["id"].as_str().unwrap();
+    let tree = format!("{API}/{id}");
+    let advance = manager.post(&format!("{tree}/advance"),
+        json!({"expected_revision":created["head"],"idempotency_key":"first-advance"}));
+    assert_eq!(advance.status, 200, "{}", advance.json());
+    let before = advance.json();
+    assert_eq!(before["locked"], true);
+    let saved_step = before["revisions"].as_array().unwrap().last().unwrap();
+    let checkpoint_url = saved_step["artifacts"]["checkpoint"]["url"].as_str().unwrap();
+    let checkpoint = manager.get(checkpoint_url);
+    assert_eq!(checkpoint.status, 200);
+
+    manager.stop();
+    std::fs::remove_file(setup.dir.join("model.rad")).unwrap();
+    std::fs::write(setup.dir.join("model-vae.rad"), b"fixture with decoder").unwrap();
+    std::fs::write(&adapter, b"replacement adapter").unwrap();
+    configure("local", "model-vae.rad");
+    let manager = setup.start();
+    assert!(manager.running().is_empty());
+    let continuation = format!("{tree}/continue");
+    let resume = json!({"expected_revision":saved_step["id"],"idempotency_key":"options-resume"});
+    let continued = manager.post(&continuation, resume.clone());
+    assert_eq!(continued.status, 200, "{}", continued.json());
+    let continued = continued.json();
+    assert_eq!(continued["id"], id);
+    let resumed = continued["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(resumed["parent"], saved_step["id"]);
+    assert_eq!(resumed["step"], saved_step["step"].as_u64().unwrap() + 1);
+    assert_eq!(resumed["settings"], saved_step["settings"]);
+    let manifest: Value = serde_json::from_slice(
+        &std::fs::read(setup.dir.join("experiments").join(id).join("tree.json")).unwrap(),
+    ).unwrap();
+    let revisions = manifest["revisions"].as_array().unwrap();
+    let previous_assets = &revisions[revisions.len() - 2]["settings"]["assets"];
+    let current_settings = &revisions.last().unwrap()["settings"];
+    assert_ne!(current_settings["assets"]["configuration"], previous_assets["configuration"]);
+    assert_ne!(current_settings["assets"]["adapters"], previous_assets["adapters"]);
+    assert_eq!(current_settings["checkpoint_adapters"], previous_assets["adapters"]);
+    assert!(current_settings["assets"]["files"].as_array().unwrap().iter().any(|file| {
+        file["path"].as_str().unwrap().ends_with("/model-vae.rad")
+    }));
+    let warnings = resumed["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0]["code"], "engine_options_changed");
+    assert!(!warnings[0]["message"].as_str().unwrap().is_empty());
+    assert_eq!(worker_requests(&manager), 1);
+
+    let replayed = manager.post(&continuation, resume.clone());
+    assert_eq!(replayed.status, 200, "{}", replayed.json());
+    assert_eq!(replayed.json()["command_revision"], resumed["id"]);
+    assert_eq!(replayed.json()["revisions"], continued["revisions"]);
+    assert_eq!(worker_requests(&manager), 1);
+    assert_eq!(manager.get(checkpoint_url).body, checkpoint.body);
+
+    let next = manager.post(&continuation,
+        json!({"expected_revision":resumed["id"],"idempotency_key":"after-options-resume"}));
+    assert_eq!(next.status, 200, "{}", next.json());
+    let next = next.json();
+    let next_step = next["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(next_step["parent"], resumed["id"]);
+    assert_eq!(next_step["step"], resumed["step"].as_u64().unwrap() + 1);
+    assert_eq!(next_step["warnings"], json!([]));
+    assert_eq!(worker_requests(&manager), 2);
+
+    std::fs::remove_file(&adapter).unwrap();
+    let rejected = manager.post(&continuation,
+        json!({"expected_revision":next_step["id"],"idempotency_key":"missing-adapter"}));
+    assert_eq!(rejected.status, 409, "{}", rejected.json());
+    assert!(rejected.json()["error"]["message"].as_str().unwrap().contains("test.safetensors"));
+    assert_eq!(worker_requests(&manager), 2);
+    let unchanged = manager.get(&tree).json();
+    assert_eq!(unchanged["revisions"], next["revisions"]);
+    let replayed = manager.post(&continuation, resume);
+    assert_eq!(replayed.status, 200, "{}", replayed.json());
+    assert_eq!(replayed.json()["command_revision"], resumed["id"]);
+    assert_eq!(worker_requests(&manager), 2);
 }
