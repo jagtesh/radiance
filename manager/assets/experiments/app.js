@@ -4,8 +4,9 @@ import {loadOperations, operationId, randomSeed, readLink, saveOperations, works
 const root = "/v1/experiments";
 const tokenKey = "radiance-experiment-token";
 const lastWorkspaceKey = "radiance-experiment-last-workspace";
+const standardOpeningSteps = 2;
 /**
- * @typedef {"model" | "stack" | "resolution" | "comparison" | "placement"} SelectId
+ * @typedef {"model" | "stack" | "resolution" | "opening-pace" | "comparison" | "placement"} SelectId
  * @typedef {"seed" | "token" | "noise-seed" | "noise-enabled" | "strength" | "grain" |
  *   "feather" | "mask-x" | "mask-y" | "mask-w" | "mask-h" | "resolution-width" | "resolution-height" |
  *   "new-workspace-name" | "rename-workspace" | "workspace-filter"} InputId
@@ -307,7 +308,7 @@ function conditioning() {
 function setup() {
   const model = el("model").value;
   if (!model) throw new Error("Choose a generation model.");
-  return {...conditioning(), model, stack: readStack()};
+  return {...conditioning(), model, stack: readStack(), opening_steps: Number(el("opening-pace").value)};
 }
 
 function hasChanges() {
@@ -315,7 +316,8 @@ function hasChanges() {
   try {
     const saved = selected.settings;
     const edits = canEditSetup() ? setup() : conditioning();
-    return Object.entries(edits).some(([key, value]) => JSON.stringify(value) !== JSON.stringify(saved[key] ?? "default"));
+    return Object.entries(edits).some(([key, value]) => JSON.stringify(value) !==
+      JSON.stringify(saved[key] ?? (key === "opening_steps" ? standardOpeningSteps : "default")));
   } catch {
     return true;
   }
@@ -329,7 +331,7 @@ function canEditSetup() {
 function hasDraftChanges() {
   return Boolean(draft && (el("prompt").value.trim() || el("seed").value !== draft.initialSeed ||
     el("model").value !== (draft.initialModel || models[0]?.id || "") || el("stack").value !== "default" ||
-    resolutionChoice() !== draft.initialResolution));
+    resolutionChoice() !== draft.initialResolution || el("opening-pace").value !== draft.initialOpeningPace));
 }
 
 function parentAction(entry = selected && {tree, revision: selected}) {
@@ -346,7 +348,9 @@ function checkpointActions(entry) {
   // The manager verifies the pinned asset identities. Match the public settings
   // here so older incompatible seed screens do not offer unusable commands.
   const compatible = target.locked
-    ? ["model", "stack", "adapters", "size", "steps"].every(key =>
+    ? (head.settings.opening_steps ?? standardOpeningSteps) ===
+      (revision.settings.opening_steps ?? standardOpeningSteps) &&
+      ["model", "stack", "adapters", "size", "steps"].every(key =>
       JSON.stringify(head.settings[key]) === JSON.stringify(revision.settings[key]))
     : revision.id === target.head;
   const canBranch = compatible;
@@ -385,11 +389,14 @@ function updateControls() {
   el("model").disabled = !models.length;
   el("stack").disabled = !models.length;
   el("resolution-setting").hidden = !draft;
-  const resolutionDisabled = !models.length || Boolean(draft?.submitted);
-  el("resolution").disabled = resolutionDisabled;
+  el("opening-pace-setting").hidden = !canEditSetup();
+  el("opening-pace-summary").hidden = canEditSetup();
+  const draftOptionsDisabled = !models.length || Boolean(draft?.submitted);
+  el("opening-pace").disabled = draftOptionsDisabled || inFlight;
+  el("resolution").disabled = draftOptionsDisabled;
   el("custom-resolution").hidden = el("resolution").value !== "custom";
-  el("resolution-width").disabled = resolutionDisabled;
-  el("resolution-height").disabled = resolutionDisabled;
+  el("resolution-width").disabled = draftOptionsDisabled;
+  el("resolution-height").disabled = draftOptionsDisabled;
   if (draft) {
     const [width, height] = resolutionChoice().split("x").map(Number);
     const finalSize = [width, height].every(validCanvasSide) ? ` Final image ${width * 2} × ${height * 2}.` : "";
@@ -470,6 +477,7 @@ function openRevision(id, writeLink = true) {
   selected = entry.revision;
   if (writeLink) writeWorkspaceLink();
   const settings = selected.settings;
+  el("opening-pace").value = String(settings.opening_steps ?? standardOpeningSteps);
   modelSelect(settings.model);
   stackSelect(settings.stack ?? "default");
   loadPrompt(settings.prompt);
@@ -553,6 +561,8 @@ const canvas = createBranchCanvas(el("branch-canvas"), {
 function incomingEdit(revision, parent) {
   const changes = parent ? ["prompt", "seed", "model", "stack"].filter(key =>
     JSON.stringify(parent.settings[key]) !== JSON.stringify(revision.settings[key])) : [];
+  if (parent && (parent.settings.opening_steps ?? standardOpeningSteps) !==
+      (revision.settings.opening_steps ?? standardOpeningSteps)) changes.push("opening pace");
   if (revision.noise) changes.push("noise");
   return changes;
 }
@@ -566,7 +576,8 @@ function edgeEdit(revision, parent) {
     previousPrompt: changes.includes("prompt") ? parent.settings.prompt : undefined,
     changes: changes.filter(key => key !== "prompt").map(key =>
       key === "seed" ? "Seed " + revision.settings.seed :
-      key === "noise" ? "Added noise" : key === "stack" ? "LoRA stack changed" : "Model changed"),
+      key === "noise" ? "Added noise" : key === "stack" ? "LoRA stack changed" :
+      key === "opening pace" ? "Opening pace changed" : "Model changed"),
   };
 }
 
@@ -683,6 +694,9 @@ async function renderRevision() {
   el("revision-actions").hidden = false;
   el("used-seed").textContent = selected.settings.seed;
   el("used-resolution").textContent = resolutionLabel(selected.settings.size) || "Model default";
+  const openingSteps = selected.settings.opening_steps ?? standardOpeningSteps;
+  el("used-opening-pace").textContent = openingSteps === standardOpeningSteps
+    ? "Standard · 2 steps" : `Slower · ${openingSteps} steps`;
   const adapters = selected.settings.adapters?.map(adapter => `${adapter.name} × ${adapter.weight}`).join(" · ");
   el("used-setup").textContent = [selected.settings.model, adapters || "No LoRA adapters",
     tree.locked ? "Locked" : "Editable"].join(" · ");
@@ -1303,8 +1317,9 @@ function beginDraft(entry) {
   const source = entry && {from_tree: entry.tree.id, from_revision: entry.revision.id};
   const settings = entry?.revision.settings ?? {stack: "default", prompt: "", seed: randomSeed()};
   selectResolution(settings.size);
+  el("opening-pace").value = String(settings.opening_steps ?? standardOpeningSteps);
   draft = {previous: selected?.id ?? draft?.previous, source,
-    initialResolution: resolutionChoice(),
+    initialResolution: resolutionChoice(), initialOpeningPace: el("opening-pace").value,
     initialModel: settings.model || models[0]?.id || "", initialSeed: String(settings.seed)};
   tree = undefined;
   selected = undefined;
@@ -1650,6 +1665,7 @@ for (const id of ["prompt", "seed", "resolution-width", "resolution-height"]) {
   el(id).addEventListener("input", updateControls);
 }
 el("resolution").addEventListener("change", updateControls);
+el("opening-pace").addEventListener("change", updateControls);
 for (const id of ["noise-enabled", "noise-seed", "strength", "grain", "placement", "feather", ...maskDimensions]) {
   el(id).addEventListener("input", invalidateNoise);
 }
