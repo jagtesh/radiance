@@ -65,6 +65,7 @@
         <dl id="snapshot" class="snapshot" hidden>
           <div><dt>Prompt used</dt><dd id="used-prompt"></dd></div>
           <div><dt>Seed used</dt><dd id="used-seed"></dd></div>
+          <div><dt>Canvas resolution</dt><dd id="used-resolution"></dd></div>
           <div><dt>Model and LoRA</dt><dd id="used-setup"></dd></div>
           <div><dt>Incoming action</dt><dd id="used-action"></dd></div>
           <div id="noise-summary" hidden><dt>Noise intervention</dt><dd id="used-noise"></dd></div>
@@ -100,6 +101,29 @@
           </div>
         </fieldset>
         <p id="resolved" class="help"></p>
+        <div id="resolution-setting" hidden>
+          <label for="resolution">Resolution</label>
+          <select id="resolution" aria-describedby="final-resolution">
+            <option value="">Model default</option>
+            <option value="1024x1024">Square · 1024 × 1024</option>
+            <optgroup label="2K presets">
+              <option value="2048x2048">Square · 2048 × 2048</option>
+              <option value="1536x2048">Portrait · 1536 × 2048</option>
+              <option value="2048x1536">Landscape · 2048 × 1536</option>
+              <option value="1152x2048">Tall · 1152 × 2048</option>
+              <option value="2048x1152">Wide · 2048 × 1152</option>
+            </optgroup>
+            <option value="custom">Custom…</option>
+          </select>
+          <div id="custom-resolution" hidden>
+            <div class="resolution-dimensions">
+              <label for="resolution-width">Width <input id="resolution-width" type="number" inputmode="numeric" min="16" max="2048" step="16" aria-describedby="resolution-help"></label>
+              <label for="resolution-height">Height <input id="resolution-height" type="number" inputmode="numeric" min="16" max="2048" step="16" aria-describedby="resolution-help"></label>
+            </div>
+            <p id="resolution-help" class="help">Each side must be 16–2048 pixels, in multiples of 16.</p>
+          </div>
+          <p id="final-resolution" class="help" aria-live="polite">The canvas sets the generation size. Krea2 doubles each side of the final image.</p>
+        </div>
         <fieldset id="inputs">
           <legend class="sr-only">Prompt and seed</legend>
           <label for="prompt">Prompt</label>
