@@ -302,9 +302,11 @@ static const Flag g_flags[] = {
       "                              arena with them, are sized for it; larger requests are refused" },
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
-    { "--image-decode", "WHERE",        "remote | local: where a Krea text-to-image picture is decoded. remote\n"
-      "                              (default) is --image-aux-config's VAE service; local is this engine,\n"
-      "                              with the decoder the container carries (scripts/add-vae-decoder.py)" },
+    { "--image-decode", "WHERE",        "remote | local: where an image model with external auxiliaries runs its\n"
+      "                              VAE. remote (default) is --image-aux-config's VAE service; local is\n"
+      "                              this engine, with the VAE the container carries\n"
+      "                              (scripts/add-vae-decoder.py): Krea and Kroma text to image, Qwen Image\n"
+      "                              generation and, with its encoder, reference pictures" },
     { "--image-gen-stages", "SPEC",     "staged resolution for large images: SCALE:PERCENT[,...] opens on a canvas\n"
       "                              of SCALE times each side for PERCENT of the steps, then the full size\n"
       "                              (0.25:62 on 8 steps: five at a quarter side, three full). Krea text to\n"

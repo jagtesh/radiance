@@ -327,7 +327,8 @@ Prepared AuxiliaryPipeline::prepare(const std::string& prompt, const std::string
         in.images.push_back(prepare_reference(r, c, i == 0 && canvas.has_value()));
         if (i == 0) out.canvas = c;
     }
-    for (const auto& image : in.images) {
+    if (encode_locally_) out.reference_images = in.images;
+    else for (const auto& image : in.images) {
         cancelled(cancel);
         auto latent = vae_->encode(image, cancel);
         cancelled(cancel);
@@ -397,6 +398,12 @@ ConditioningRows conditioning_rows(const Prepared& in, const char* branch, int64
     for (const auto& ref : in.reference_latents) {
         const auto canvas = latent_canvas(ref);
         grids.emplace_back(canvas.height / 16,canvas.width / 16);
+    }
+    /* Pictures the engine encodes itself: the same grids, from the prepared pixels [1,H,W,3]. */
+    for (const auto& image : in.reference_images) {
+        if (image.shape.size() != 4 || image.shape[1] % 16 || image.shape[2] % 16)
+            bad("prepared reference picture is not on the latent grid");
+        grids.emplace_back(int32_t(image.shape[1] / 16), int32_t(image.shape[2] / 16));
     }
     std::string why;
     if (build_embedded_layout(out.count, slots, grids, max_rows, &out.layout, &why) < 0) bad(why);

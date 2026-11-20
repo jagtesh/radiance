@@ -1,4 +1,4 @@
-# Staged resolution and local decode for large Krea 2 pictures
+# Staged resolution for large Krea 2 pictures, and the local VAE
 
 Measured 2026-11-20 on this machine (one Radeon AI PRO R9700, 32 GB), `krea2` with no LoRA,
 8 steps, one engine started by hand with the manager stopped. Pictures and per-run JSON are in
@@ -21,7 +21,9 @@ once it is repeated over several boundaries.
 
 ## Using it
 
-- A request: `"stages": [{"scale": 0.25, "steps": 1}, {"size": "1024x1024", "steps": 2}]`. The
+- A request: `"stages": [{"scale": 0.25, "steps": 1}, {"size": "1024x1024", "steps": 2}]`
+  beside the OpenAI `size` (the MCP `generate_image` tool takes the same `stages` beside its
+  `resolution`). The
   listed steps run on those canvases in order, the rest at the request's size. `"stages": []`
   turns a default plan off for that request.
 - A model: `image-gen-stages = SCALE:PERCENT[,...]` in its `[model:NAME]` section, applied to
@@ -80,35 +82,58 @@ Findings:
 - The starting size (512, 768 or 1024) changes the composition the seed gives, not the quality:
   all three were clean. 512 is the cheapest, so the default starts there.
 
-## Local decode
+## Local VAE
 
-`image-decode = local` in a Krea model's section decodes text-to-image pictures on the card
-instead of at the image-aux-config's VAE service. The container must carry the decoder:
+`image-decode = local` in an image model's section runs its VAE on the card instead of at the
+image-aux-config's VAE service. The text encoders stay on the Mac. The container must carry the
+VAE:
 
 ```sh
 scripts/add-vae-decoder.py models/krea2/krea2-edit-vae.rad \
     --vae models/vae-upscale2x/Wan2.1_VAE_upscale2x_imageonly_real_v1.safetensors
+scripts/add-vae-decoder.py models/qwen-image-2.1/qwen21-quark.rad \
+    --vae models/vae-qwen21/qwen_image_2.1_vae_bf16.safetensors --encoder
 ```
 
 appends it in place (`build/bin/rad-add`; stop the worker first, `<file>.pre-append` keeps the
-old header). `krea2` uses a copy of `krea2-edit.rad` with the Wan 2.1 upscale2x decoder, the same
-weights the Mac serves (sha256 `2413554b…`), so pictures still come back at twice the request's
-size. The same seed decoded both ways differs by JPEG noise only (45 dB PSNR).
+old header). Both VAE files are the ones the Mac serves, by checksum (`2413554b…` and
+`bb21f747…`), so pictures are the same: the same seed decoded both ways differs by rounding
+only.
 
-| Size (picture out) | Mac decode | Local decode |
+| Model | What runs locally | Local against remote, same seed |
 | --- | --- | --- |
-| 1024 (2048²) | about 2 s | 0.12 s |
-| 2048 (4096²) | about 9 s | 0.64 s |
+| `krea2` text to image | decode (2× upscaling head) | 45 dB after JPEG |
+| `krea2-edit` (identity edit) | decode; references still encoded at the Mac | 51 dB on the 16-pixel grid |
+| `kroma`, `kroma-031` | decode | same decoder and path as `krea2` |
+| `qwen-image` | decode | 52–54 dB |
+| `qwen-edit` | decode and reference encode | 47–48 dB |
 
-Memory: the decoder's weights are 48 MiB. Its activations live in the image arena, which a
-decode and a denoising step never use at the same time, and its buffers are declared for the
-largest picture each arena level can hold. Every level's transients are unchanged (1.56 GiB at
-the smallest, 3.87 GiB at 2048×2048); the fixed region grows from 4.27 to 4.31 GiB. The 2× head's
-12 channels leave the card as bytes and are dealt out to pixels on the host, so nothing of the
-doubled size is held in VRAM.
+An identity edit whose canvas is not on the 16-pixel grid is decoded with its padded half-token
+and cropped; the Mac cropped the latent first. The last 16 output pixels at the bottom and
+right differ (29–34 dB there), without visible artifacts.
 
-Identity edits, Kroma enhancement and every other model still decode at the Mac.
-`image-decode = remote` (the default) and the old `model =` line are the rollback.
+| Decode | Mac | Local |
+| --- | --- | --- |
+| krea2 / kroma 1024 (2048² out) | about 2 s | 0.12 s |
+| krea2 / kroma 2048 (4096² out) | about 9 s | 0.64 s |
+| qwen-image 1024 | 4.5 s | 0.27 s |
+| qwen-image 1536 | 9.8 s | 0.62 s |
+
+Memory. The VAE's activations live in the image arena, which a decode and a denoising step
+never use at the same time, and the VAE's buffers are declared for the largest picture each
+arena level can hold. The arena's full size does not change for any model.
+
+- Krea 2 and Kroma: no level's transients grow (1.56 GiB at the smallest, 3.87 GiB at
+  2048×2048). The weights are 48 MiB. The 2× head's 12 channels leave the card as bytes and are
+  dealt out to pixels on the host, so nothing of the doubled size is held in VRAM.
+- Qwen Image: its VAE is wide (144 channels at full size), and a request now commits more than
+  its denoising needs: 0.36 GiB at 512×512 (0.16 before), 1.41 GiB at 1024×1024 (0.59), 3.16 GiB
+  at 1536×1536 (1.28). The weights are 631 MiB. Decoding the tail in row bands would bring this
+  back near the denoising figure at about 2.5 times the decode time; it is not done.
+
+Kroma enhancement keeps the Mac's decoder (it pastes onto its source there). The identity
+edit's references still go to the Mac's VAE encoder: arch/krea2 has no encoder.
+`image-decode = remote` (the default) is the rollback for each model.
 
 ## Whole request, 2048×2048, warm
 
