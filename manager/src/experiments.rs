@@ -116,10 +116,11 @@ struct Settings {
     )]
     opening_steps: u32,
     assets: Value,
-    // The worker includes this token in checkpoint signatures. Preserve it
-    // across compatible build changes while recording the new asset pins.
+    // Separate the checkpoint's signature from the assets used at this step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     checkpoint_asset_identity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    checkpoint_adapters: Option<Value>,
 }
 
 fn standard_opening_steps() -> u32 {
@@ -157,14 +158,13 @@ impl Settings {
                "adapters":self.adapters()})
     }
 
-    fn matches_recipe(&self, manager: &Manager, other: &Self) -> bool {
+    fn matches_recipe(&self, other: &Self) -> bool {
         self.model == other.model
             && self.stack == other.stack
             && self.size == other.size
             && self.steps == other.steps
             && self.opening_steps == other.opening_steps
-            && assets::verify_recipe_pins(manager, &self.model, &self.assets, &other.assets)
-                .is_ok()
+            && self.adapters() == other.adapters()
     }
 
     fn worker(&self) -> Value {
@@ -211,37 +211,45 @@ struct GenerationWarning {
 }
 
 struct SavedBuild {
-    files_changed: bool,
+    build_files_changed: bool,
+    engine_options_or_assets_changed: bool,
     provenance: Option<GenerationProvenance>,
 }
 
 impl SavedBuild {
     fn compare(manager: &Manager, selected: &Revision, current: &Value) -> Self {
+        let previous = &selected.settings.assets;
+        let (build_files_changed, model_assets_changed) =
+            assets::pin_files_changed(manager, previous, current, selected.provenance.is_some());
         Self {
-            files_changed: assets::build_files_changed(
-                manager,
-                &selected.settings.assets,
-                current,
-                selected.provenance.is_some(),
-            ),
+            build_files_changed,
+            engine_options_or_assets_changed: model_assets_changed
+                || previous["configuration"] != current["configuration"]
+                || previous["adapters"] != current["adapters"],
             provenance: selected.provenance.clone(),
         }
     }
 
     fn warnings(&self, current: &GenerationProvenance) -> Vec<GenerationWarning> {
-        if self.files_changed
+        let mut warnings = Vec::new();
+        if self.build_files_changed
             || self.provenance.as_ref().is_some_and(|previous| {
                 previous.manager_sha256 != current.manager_sha256
                     || previous.engine_sha256 != current.engine_sha256
             })
         {
-            vec![GenerationWarning {
+            warnings.push(GenerationWarning {
                 code: "build_changed".into(),
                 message: "The Radiance build differs from the one that generated the selected revision. Results may differ.".into(),
-            }]
-        } else {
-            Vec::new()
+            });
         }
+        if self.engine_options_or_assets_changed {
+            warnings.push(GenerationWarning {
+                code: "engine_options_changed".into(),
+                message: "Engine options or asset files differ from the selected revision. Results may differ.".into(),
+            });
+        }
+        warnings
     }
 }
 
@@ -508,6 +516,7 @@ impl Input {
                 opening_steps,
                 assets: old.map(|s| s.assets.clone()).unwrap_or_default(),
                 checkpoint_asset_identity: None,
+                checkpoint_adapters: None,
             },
             repin,
         ))
@@ -871,6 +880,15 @@ fn refresh_saved_build(
     } else {
         None
     };
+    settings.checkpoint_adapters = if resume {
+        let checkpoint_adapters = previous
+            .checkpoint_adapters
+            .as_ref()
+            .unwrap_or(&previous.assets["adapters"]);
+        (checkpoint_adapters != &settings.assets["adapters"]).then(|| checkpoint_adapters.clone())
+    } else {
+        None
+    };
     Ok(SavedBuild::compare(manager, selected, &settings.assets))
 }
 
@@ -899,6 +917,9 @@ async fn worker_job(
     });
     if !is_standard_opening_steps(&settings.opening_steps) {
         request["opening_steps"] = json!(settings.opening_steps);
+    }
+    if let Some(adapters) = &settings.checkpoint_adapters {
+        request["checkpoint_adapters"] = adapters.clone();
     }
     if let Some(checkpoint) = checkpoint {
         request["checkpoint_b64"] = json!(checkpoint);
@@ -1137,7 +1158,7 @@ async fn create(
     settings.assets =
         assets::resolve(&manager, &settings.model, &settings.stack).map_err(Failure::invalid)?;
     let saved_build = old
-        .filter(|revision| settings.matches_recipe(&manager, &revision.settings))
+        .filter(|revision| settings.matches_recipe(&revision.settings))
         .map(|revision| SavedBuild::compare(&manager, revision, &settings.assets));
     let stage = StagedCheckpoint::new(&root)?;
     let boundary = worker_job(
@@ -1253,7 +1274,7 @@ async fn mutate(
         return Err(Failure::conflict("this branch already has a continuation"));
     }
     if let Some(pinned) = tree.pinned() {
-        if !current.settings.matches_recipe(&manager, &pinned.settings) {
+        if !current.settings.matches_recipe(&pinned.settings) {
             return Err(Failure::conflict(
                 "the selected checkpoint predates the pinned model, LoRA stack, size or schedule",
             ));

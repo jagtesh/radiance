@@ -1,5 +1,5 @@
-//! Resolve editable names once. Continuations carry ordered weights and exact local file
-//! identities. Editing a profile never reinterprets a published revision.
+//! A continuation keeps its ordered LoRA selection and checks the file identities of
+//! the assets passed to the worker. Profile edits never change a saved selection.
 use crate::config::{resolve_path, Config};
 use crate::manager::Manager;
 use crate::routes_file::{lora_catalog, LoraCatalog};
@@ -289,25 +289,20 @@ pub(crate) fn resolve_compatible(
     previous: &Value,
 ) -> Result<Value, String> {
     let current = resolve(manager, model, &json!({"adapters": adapters}))?;
-    verify_recipe_pins(manager, model, previous, &current)?;
+    if previous["model"] != current["model"] {
+        return Err("the pinned model changed".into());
+    }
     Ok(current)
 }
 
-// A checkpoint can span engine builds if its recipe pins still match.
-pub(crate) fn verify_recipe_pins(
+pub(crate) fn verify_rebuild_assets(
     manager: &Manager,
     model: &str,
     previous: &Value,
     current: &Value,
 ) -> Result<(), String> {
-    if previous == current {
-        return Ok(());
-    }
-    if previous["model"] != current["model"]
-        || previous["configuration"] != current["configuration"]
-        || previous["adapters"] != current["adapters"]
-    {
-        return Err("the pinned engine options or adapters changed".into());
+    if previous["adapters"] != current["adapters"] {
+        return Err("the pinned LoRA adapter files changed".into());
     }
     let cfg = manager.cfg();
     for key in ["model", "image-aux-config"] {
@@ -327,26 +322,37 @@ pub(crate) fn verify_recipe_pins(
     Ok(())
 }
 
-
-// Legacy revisions lack executable digests, so use their file identity for the
-// engine too. The recipe pins have already been compared separately.
-pub(crate) fn build_files_changed(
+pub(crate) fn pin_files_changed(
     manager: &Manager,
     previous: &Value,
     current: &Value,
     has_provenance: bool,
-) -> bool {
-    let Ok(engine) = std::path::absolute(&manager.binary) else {
-        return previous["files"] != current["files"];
-    };
+) -> (bool, bool) {
+    let engine = std::path::absolute(&manager.binary).ok();
+    let home = std::path::absolute(&manager.radiance_home).ok();
     let files = |pins: &Value| {
-        pins["files"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|file| !has_provenance || file["path"] != json!(engine))
-            .cloned()
-            .collect::<Vec<_>>()
+        let mut build = Vec::new();
+        let mut recipe = Vec::new();
+        for file in pins["files"].as_array().into_iter().flatten() {
+            let path = file["path"].as_str().map(Path::new);
+            if path.is_some() && path == engine.as_deref() {
+                // Newer records compare the executable digest, not its inode.
+                if !has_provenance {
+                    build.push(file.clone());
+                }
+            } else if path.zip(home.as_ref()).is_some_and(|(path, home)| {
+                path == home.join("architectures/krea2.so")
+                    || path.parent() == Some(&home.join("kernels"))
+                    || path.parent() == Some(&home.join("quantizers"))
+            }) {
+                build.push(file.clone());
+            } else {
+                recipe.push(file.clone());
+            }
+        }
+        (build, recipe)
     };
-    files(previous) != files(current)
+    let (old_build, old_recipe) = files(previous);
+    let (new_build, new_recipe) = files(current);
+    (old_build != new_build, old_recipe != new_recipe)
 }
