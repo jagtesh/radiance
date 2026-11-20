@@ -40,8 +40,6 @@ pub struct Inner {
     pub pid: Option<u32>,
     pub port: u16,
     pub started: Option<Instant>,
-    /// Files opened at worker startup must still identify that load when an experiment pins them.
-    pub launched_at: Option<std::time::SystemTime>,
     pub ready_s: Option<f64>,
     pub in_flight: usize,
     pub held: usize,
@@ -598,7 +596,6 @@ impl Manager {
                     pid: None,
                     port: 0,
                     started: None,
-                    launched_at: None,
                     ready_s: None,
                     in_flight: 0,
                     last_done: None,
@@ -1408,7 +1405,6 @@ impl Manager {
         // What this process is: the options it is started with and the binary as it is now.
         let vram_prefix = Self::vram_prefix_of(&w.name, &resolved.fingerprint, self.binary_mtime());
         let (tx, rx) = oneshot::channel();
-        let launched_at = std::time::SystemTime::now();
         let sent = self.spawner.lock().unwrap().send(SpawnReq { cmd, reply: tx });
         let child = match (sent, rx.await) {
             (Ok(()), Ok(Ok(c))) => c,
@@ -1423,7 +1419,6 @@ impl Manager {
             i.pid = Some(pid);
             i.port = port;
             i.started = Some(Instant::now());
-            i.launched_at = Some(launched_at);
             i.ready_s = None;
             i.save.clear();
             i.control = ours;

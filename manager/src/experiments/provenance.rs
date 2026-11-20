@@ -56,7 +56,10 @@ impl WorkerExecutable {
     pub(crate) fn open(pid: u32) -> Option<Self> {
         let file = File::open(format!("/proc/{pid}/exe")).ok()?;
         let identity = file.metadata().ok()?.into();
-        Some(Self { file: Arc::new(file), identity })
+        Some(Self {
+            file: Arc::new(file),
+            identity,
+        })
     }
 }
 
@@ -114,13 +117,14 @@ fn utc_timestamp(now: SystemTime) -> Option<String> {
 
 impl GenerationProvenance {
     pub(super) fn capture(engine: Option<&WorkerExecutable>) -> Option<Self> {
-        let manager_sha256 = File::open("/proc/self/exe").ok().and_then(|file| {
-            binary_digest(&file, file.metadata().ok()?.into(), &MANAGER_HASH)
-        });
+        let manager_sha256 = File::open("/proc/self/exe")
+            .ok()
+            .and_then(|file| binary_digest(&file, file.metadata().ok()?.into(), &MANAGER_HASH));
         Some(Self {
             generated_at: utc_timestamp(SystemTime::now())?,
             manager_sha256,
-            engine_sha256: engine.and_then(|exe| binary_digest(&exe.file, exe.identity.clone(), &ENGINE_HASH)),
+            engine_sha256: engine
+                .and_then(|exe| binary_digest(&exe.file, exe.identity.clone(), &ENGINE_HASH)),
         })
     }
 }
