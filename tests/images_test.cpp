@@ -116,6 +116,13 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
     REQUIRE(initial.contains("checkpoint_b64"));
     CHECK_EQ(initial["step"].get<int>(), 0);
     CHECK_EQ(image.got.size(), size_t(1));
+    CHECK_EQ(image.got.back()->experiment->opening_steps, 2);
+    for (const json& value : {json(3), json(5.0), json("5"), json(nullptr), json(UINT64_MAX)}) {
+        command["opening_steps"] = value;
+        CHECK_EQ(run(400)["error"]["param"], "opening_steps");
+    }
+    CHECK_EQ(image.got.size(), size_t(1));
+    command["opening_steps"] = 6;
     command["action"] = "advance";
     command["checkpoint_b64"] = initial["checkpoint_b64"];
     command["asset_identity"] = "build-a";
@@ -124,6 +131,7 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
     CHECK_EQ(step["step"].get<int>(), 1);
     CHECK_EQ(step["preview_kind"].get<std::string>(), std::string("clean_estimate"));
     REQUIRE(image.got.size() == 2);
+    CHECK_EQ(image.got.back()->experiment->opening_steps, 6);
     CHECK_EQ(image.got.back()->experiment->checkpoint.front(), uint8_t(0));
 
     command["checkpoint_b64"] = step["checkpoint_b64"];

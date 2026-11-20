@@ -106,6 +106,7 @@ struct ExperimentAdvance {
     float refinement_sigma = 0;
     uint64_t initial_seed = 0;
     std::string signature;
+    std::vector<float> sigmas;
     std::vector<uint16_t> input;
     std::vector<uint16_t> output;
 };
