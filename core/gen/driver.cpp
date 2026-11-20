@@ -574,35 +574,57 @@ std::vector<uint8_t> encode_checkpoint(const ExperimentCheckpoint& cp, const std
     return bytes;
 }
 
-bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
-                        int32_t width, int32_t height, int32_t steps, ExperimentCheckpoint& cp) {
+struct ExperimentCheckpointHeader {
+    ExperimentCheckpointShape shape;
+    int32_t step = 0;
+    uint64_t seed = 0;
+    size_t tensor_offset = 0;
+};
+
+std::optional<ExperimentCheckpointHeader> read_checkpoint_header(const std::vector<uint8_t>& bytes) {
     constexpr size_t header = 24;
     if (bytes.size() < header || !std::equal(kCheckpointMagic.begin(), kCheckpointMagic.end(), bytes.begin()))
-        return false;
+        return std::nullopt;
     const uint64_t step = read_le(bytes.data() + 8, 4);
     const uint64_t seed = read_le(bytes.data() + 12, 8);
-    const uint64_t signature_size = read_le(bytes.data() + 20, 4);
+    const size_t signature_size = read_le(bytes.data() + 20, 4);
     if (step >= uint64_t(std::numeric_limits<int32_t>::max()) || seed > ((1ull << 53) - 1) ||
-        bytes.size() != header + signature_size + 2 * elements)
-        return false;
+        signature_size > bytes.size() - header)
+        return std::nullopt;
+    const size_t tensor_offset = header + signature_size;
     const auto metadata = nlohmann::json::parse(bytes.begin() + header,
-                                                bytes.begin() + header + signature_size, nullptr, false);
-    if (!metadata.is_object() || !metadata.contains("width") || metadata["width"] != width ||
-        !metadata.contains("height") || metadata["height"] != height)
-        return false;
-    if (const auto saved_steps = metadata.find("steps"); saved_steps != metadata.end()) {
-        if (!saved_steps->is_number_integer() || *saved_steps != steps) return false;
-    } else {
+                                                bytes.begin() + tensor_offset, nullptr, false);
+    if (!metadata.is_object()) return std::nullopt;
+    auto positive_int = [&](const char* key) -> int32_t {
+        const auto value = metadata.find(key);
+        if (value == metadata.end() || !value->is_number_integer() || *value <= 0 ||
+            *value > std::numeric_limits<int32_t>::max()) return 0;
+        return value->get<int32_t>();
+    };
+    const int32_t width = positive_int("width"), height = positive_int("height");
+    int32_t steps = positive_int("steps");
+    if (!metadata.contains("steps")) {
         // Older checkpoints included the entire schedule and deployment metadata.
         const auto sigmas = metadata.find("sigmas");
-        if (sigmas == metadata.end() || !sigmas->is_array() || sigmas->size() != size_t(steps) + 1)
-            return false;
+        if (sigmas != metadata.end() && sigmas->is_array() && sigmas->size() > 1 &&
+            sigmas->size() <= size_t(std::numeric_limits<int32_t>::max()))
+            steps = int32_t(sigmas->size() - 1);
     }
-    cp.step = int32_t(step);
-    cp.initial_seed = seed;
+    if (width == 0 || height == 0 || steps == 0) return std::nullopt;
+    return ExperimentCheckpointHeader{{width, height, steps}, int32_t(step), seed, tensor_offset};
+}
+
+bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
+                        int32_t width, int32_t height, int32_t steps, ExperimentCheckpoint& cp) {
+    const auto saved = read_checkpoint_header(bytes);
+    if (!saved || saved->shape.width != width || saved->shape.height != height ||
+        saved->shape.steps != steps || bytes.size() - saved->tensor_offset != 2 * elements)
+        return false;
+    cp.step = saved->step;
+    cp.initial_seed = saved->seed;
     cp.latent.resize(elements);
     for (size_t i = 0; i < elements; ++i) {
-        const auto v = uint16_t(read_le(bytes.data() + header + signature_size + 2 * i, 2));
+        const auto v = uint16_t(read_le(bytes.data() + saved->tensor_offset + 2 * i, 2));
         if ((v & 0x7f80u) == 0x7f80u) return false;
         cp.latent[i] = v;
     }
@@ -625,6 +647,11 @@ Image experiment_grid_image(int w, int h, const std::vector<float>& field,
 }
 
 }  // namespace
+
+std::optional<ExperimentCheckpointShape> experiment_checkpoint_shape(const std::vector<uint8_t>& bytes) {
+    const auto header = read_checkpoint_header(bytes);
+    return header ? std::optional{header->shape} : std::nullopt;
+}
 
 bool Driver::supports_experiment(int mode) const {
     if (mode < 0 || size_t(mode) >= modes_.size()) return false;

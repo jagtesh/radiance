@@ -73,7 +73,8 @@ TEST(worker_experiments_restore_a_boundary_with_current_loras) {
         bool supports_experiment(int) const override { return true; }
         int prepare_experiment(gen::Request& r, std::string* why) const override {
             auto& job = *r.experiment;
-            if (job.action != gen::ExperimentAction::Initial && job.checkpoint.size() != 2) {
+            if (job.action != gen::ExperimentAction::Initial && job.checkpoint.size() != 2 &&
+                !gen::experiment_checkpoint_shape(job.checkpoint)) {
                 *why = "invalid test checkpoint";
                 return RAD_E_STATE;
             }
@@ -83,7 +84,7 @@ TEST(worker_experiments_restore_a_boundary_with_current_loras) {
             auto& job = *r->experiment;
             auto& result = job.result;
             result.steps = 2;
-            result.step = job.checkpoint.empty() ? 0 : job.checkpoint.front() + 1;
+            result.step = job.checkpoint.empty() ? 0 : 1 + job.checkpoint[job.checkpoint.size() == 2 ? 0 : 8];
             result.preview_kind = result.step == 0 ? gen::PreviewKind::InitialNoise :
                                   result.step == 1 ? gen::PreviewKind::CleanEstimate : gen::PreviewKind::FinalImage;
             result.checkpoint = {uint8_t(result.step), 0};
@@ -159,6 +160,32 @@ TEST(worker_experiments_restore_a_boundary_with_current_loras) {
     CHECK_EQ(acquired_loras[0].second, 0.6);
     CHECK_EQ(acquired_loras[1].first, std::string("detail"));
     CHECK_EQ(acquired_loras[1].second, 0.25);
+
+    // With omitted size and steps, a continuation uses the saved canvas and base step count.
+    const std::string metadata = R"({"width":64,"height":80,"steps":10})";
+    std::vector<uint8_t> saved(24, 0);
+    const std::string magic = "RADEXP01";
+    std::copy(magic.begin(), magic.end(), saved.begin());
+    saved[8] = 1;
+    saved[20] = uint8_t(metadata.size());
+    saved.insert(saved.end(), metadata.begin(), metadata.end());
+    command["checkpoint_b64"] = base64_encode(saved.data(), saved.size());
+    command["settings"].erase("loras");
+    image.inf.default_width = 256;
+    image.inf.default_height = 256;
+    image.inf.default_steps = 15;
+    run(200);
+    CHECK_EQ(image.got.back()->width, 64);
+    CHECK_EQ(image.got.back()->height, 80);
+    CHECK_EQ(image.got.back()->steps, 6);
+
+    // A fixed schedule continues to own its step count.
+    image.inf.fixed_schedule = true;
+    image.inf.fixed_steps = 6;
+    run(200);
+    CHECK_EQ(image.got.back()->width, 64);
+    CHECK_EQ(image.got.back()->height, 80);
+    CHECK_EQ(image.got.back()->steps, 0);
 }
 
 /* A PNG of w x h with every pixel `rgba`. */

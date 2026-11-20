@@ -477,6 +477,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
         }
     }
     const ImageGenInfo& info = *sel;
+    const auto checkpoint_shape = experiment && !experiment->job->checkpoint.empty()
+        ? gen::experiment_checkpoint_shape(experiment->job->checkpoint) : std::nullopt;
     const bool identity_edit = info.external_krea && info.name == "krea2-edit";
     const bool kroma_enhance = info.external_krea && info.name == "kroma-enhance";
     const bool krea_source = identity_edit || kroma_enhance;
@@ -675,7 +677,15 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
                                   req.peer);
         steps = 0;
     } else if (steps == 0) {
-        if (r.quality == "low") steps = std::max<int64_t>(1, info.default_steps / 2);
+        if (checkpoint_shape) {
+            const int base_steps = checkpoint_shape->steps - (experiment->job->opening_steps - 2);
+            if (base_steps < 1 || base_steps > 200) {
+                ApiError e = err_bad("checkpoint_b64", "invalid saved denoising step count");
+                e.status = 409;
+                return error_response(e, req.peer);
+            }
+            steps = base_steps;
+        } else if (r.quality == "low") steps = std::max<int64_t>(1, info.default_steps / 2);
         else if (r.quality == "medium") steps = std::max<int64_t>(1, info.default_steps * 3 / 4);
     }
     r.steps = (int32_t)steps;
@@ -903,6 +913,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             return error_response(err_bad("size", "expected \"WxH\" or \"auto\""), req.peer);
         r.w = a;
         r.h = b;
+    } else if (checkpoint_shape) {
+        r.w = checkpoint_shape->width;
+        r.h = checkpoint_shape->height;
     } else if (identity_edit) {
         r.w = (int32_t)info.default_width;
         r.h = (int32_t)info.default_height;
