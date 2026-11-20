@@ -1261,8 +1261,9 @@ struct Config {
     int64_t image_gen_max_pixels = 0;
     int64_t image_gen_max_refs = 0;
     std::string image_aux_config; // Explicit native HTTP image auxiliary configuration.
-    /* Where a Krea text-to-image picture is decoded: false the image-aux-config's VAE service, true
-     * this engine, with the decoder the container carries (scripts/add-vae-decoder.py). */
+    /* Where an image model with external auxiliaries runs its VAE: false the image-aux-config's
+     * VAE service, true this engine, with the VAE the container carries
+     * (scripts/add-vae-decoder.py). */
     bool image_decode_local = false;
     /* Staged resolution by default (gen/stage_spec.h): a request of at least
      * `image_gen_stages_min_pixels` that names no stages opens on these smaller canvases. */

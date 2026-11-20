@@ -1687,9 +1687,9 @@ static void step_decode(RadCtx* c, const RadBatch* batch, const Model& m, int mo
     RAD_ISSUE_N(c, m.op_dinv, n, brow_slice(src, (int64_t)G->dec_lane * kMaxImageTokens, n, C),
                 brows(m.b_dl, n));
     RAD_ISSUE_N(c, m.op_dadd, n, brows(m.b_dl, n), brows(m.b_dl2, n));
-    /* The driver reads the denormalised packed rows for the HTTP VAE, unless text to image
-     * decodes here (--image-decode local). */
-    if (m.external_aux && (!m.local_vae || mode != kModeGenerate)) return;
+    /* The driver reads the denormalised packed rows for the HTTP VAE, unless the picture is
+     * decoded here (--image-decode local). */
+    if (m.external_aux && !m.local_vae) return;
     const int64_t zd = C / 4, H0 = 2 * H, W0 = 2 * W;
     RAD_ISSUE_N(c, m.op_dzero, H0 * W0, brows(m.b_decin, H0 * W0));
     RAD_ISSUE_N(c, m.op_unpack, H0 * W0,
@@ -1697,7 +1697,9 @@ static void step_decode(RadCtx* c, const RadBatch* batch, const Model& m, int mo
                 RAD_P_T2(rad_buf_ptr(c, m.b_decin), RAD_BF16, H0, W0 * zd));
     RAD_ISSUE_N(c, m.op_cu4, 2, praw(batch->cu_seqlens + 1, RAD_I32, 1), brows(m.b_cu4, 2));
     const RadOperand cu = brows(m.b_cu4, 2);
-    const int64_t npx = (int64_t)G->dec_height * G->dec_width;
+    /* The decoder makes whole tokens: an edit's canvas that is not on the 16-pixel grid comes out
+     * padded, and the driver crops it. */
+    const int64_t npx = (H * 16) * (W * 16);
     const int world = m.gt.world, rank = m.gt.rank;
     const int64_t band = (H0 + world - 1) / world, halo = m.dec.halo;
     if (!m.op_bands || band + 2 * halo >= H0) {

@@ -1,9 +1,10 @@
 /* rad-add -- append weights to an existing .rad container, in place.
  *
- *   rad-add <model.rad> --add weights.safetensors [--layer N] [--set KEY=VALUE]...
+ *   rad-add <model.rad> --add weights.safetensors [--layer N] [--add ... [--layer N]]...
+ *           [--set KEY=VALUE]...
  *
- * Every tensor of the safetensors file becomes a weight of the container under its own name, in
- * the file's dtype (bf16 or f32) and shape, in movement group `--layer`. The container's own
+ * Every tensor of each safetensors file becomes a weight of the container under its own name, in
+ * the file's dtype (bf16 or f32) and shape, in the movement group of the `--layer` after it. The container's own
  * weights stay where they are (RadWriter::begin_append); its metadata, vocab section and profile
  * are carried over, and `--set` adds or replaces string metadata. `<model.rad>.pre-append` keeps
  * the old header to go back.
@@ -20,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -27,19 +29,24 @@ using namespace rad;
 
 static int usage() {
     std::fprintf(stderr, "usage: rad-add <model.rad> --add weights.safetensors [--layer N] "
-                         "[--set KEY=VALUE]...\n");
+                         "[--add ... [--layer N]]... [--set KEY=VALUE]...\n");
     return 2;
 }
 
 int main(int argc, char** argv) {
-    std::string model, add;
-    int layer = -1;
+    std::string model;
+    struct Part { std::string path; int layer = -1; };
+    std::vector<Part> parts;
     std::map<std::string, std::string> set;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto need = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
-        if (a == "--add") { const char* v = need(); if (!v) return usage(); add = v; }
-        else if (a == "--layer") { const char* v = need(); if (!v) return usage(); layer = std::atoi(v); }
+        if (a == "--add") { const char* v = need(); if (!v) return usage(); parts.push_back({v, -1}); }
+        else if (a == "--layer") {
+            const char* v = need();
+            if (!v || parts.empty()) return usage();
+            parts.back().layer = std::atoi(v);
+        }
         else if (a == "--set") {
             const char* v = need();
             const char* eq = v ? std::strchr(v, '=') : nullptr;
@@ -50,13 +57,17 @@ int main(int argc, char** argv) {
         else if (model.empty()) model = a;
         else return usage();
     }
-    if (model.empty() || add.empty()) return usage();
+    if (model.empty() || parts.empty()) return usage();
 
     RadFile old;
     if (old.open(model.c_str()) < 0) return 1;
-    SafeTensorsFile st;
-    if (st.open(add) < 0) return 1;
-    for (const StTensor& t : st.tensors()) {
+    std::vector<std::unique_ptr<SafeTensorsFile>> files;
+    for (const Part& part : parts) {
+        files.push_back(std::make_unique<SafeTensorsFile>());
+        if (files.back()->open(part.path) < 0) return 1;
+    }
+    for (const auto& st : files)
+    for (const StTensor& t : st->tensors()) {
         if (t.dtype != RAD_BF16 && t.dtype != RAD_F32) {
             std::fprintf(stderr, "rad-add: %s is %s; bf16 or f32 only\n", t.name.c_str(), t.dtype_str.c_str());
             return 1;
@@ -125,8 +136,11 @@ int main(int argc, char** argv) {
         if (w.set_vocab_section(blob.data(), (int64_t)blob.size()) < 0) { w.abort(); return 1; }
     }
 
-    int64_t bytes = 0;
-    for (const StTensor& t : st.tensors()) {
+    int64_t bytes = 0, count = 0;
+    for (size_t f = 0; f < files.size(); ++f)
+    for (const StTensor& t : files[f]->tensors()) {
+        const int layer = parts[f].layer;
+        ++count;
         RadWriter::Weight ww;
         ww.name = t.name;
         ww.enc = rad_enc_plain(t.dtype);
@@ -144,7 +158,7 @@ int main(int argc, char** argv) {
         bytes += (int64_t)t.bytes;
     }
     if (w.finish() < 0) return 1;
-    std::printf("rad-add: %s gained %zu weights, %.1f MiB\n", model.c_str(), st.tensors().size(),
+    std::printf("rad-add: %s gained %lld weights, %.1f MiB\n", model.c_str(), (long long)count,
                 (double)bytes / (1 << 20));
     return 0;
 }

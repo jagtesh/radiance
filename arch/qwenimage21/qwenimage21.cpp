@@ -131,6 +131,10 @@ struct Model {
     int64_t ref_area = kRefArea;
     int64_t max_ref_rows = 0;  /* every reference picture's latent tokens together */
     bool  media = false, external_aux = false, external_comfy_noise = false;
+    /* --image-decode local: the conditioning stays external, and the VAE is this plugin's, read
+     * from the container (`pipeline.local_vae`): the decoder, and the encoder for reference
+     * pictures when the container carries one (`pipeline.local_vae_encoder`). */
+    bool  local_dec = false, local_enc = false;
     bool  fused_mlp = false;
     VisionTower vit{};
     rad_kvgroup kv = 0;
@@ -427,8 +431,12 @@ static int declare_encoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     v.scope = "venc";
     v.down = true;
     v.first_group = kGrpVaeEnc;
-    /* The largest picture the encoder reads: a repainted one at the largest output size. */
-    v.base_px = (int64_t)kMaxImageTokens * 256;
+    /* The largest picture the encoder reads: a repainted one at the largest output size, or with
+     * external conditioning a reference at the largest canvas the deployment admits.
+     * A sizing declare for a smaller arena level has fewer rows, and a reference's latent tokens
+     * are conditioning rows of the pass, so the level's encoder is no larger than its rows. */
+    v.base_px = m.external_aux ? std::min<int64_t>(m.max_img, m.gd.max_tok) * 256
+                               : (int64_t)kMaxImageTokens * 256;
     const int64_t base = rad_meta_geti(meta, "vae.base_dim", 96);
     const std::vector<double> mult = meta_list(meta, "vae.dim_mult");
     const std::vector<double> td = meta_list(meta, "vae.temperal_downsample");
@@ -498,7 +506,9 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     v.scope = "vdec";
     v.down = false;
     v.first_group = kGrpVaeDec;
-    v.base_px = m.max_img;
+    /* With external conditioning the decoder is sized for the largest picture a pass of this
+     * declare's rows holds: a smaller arena level (a sizing declare) carries a smaller decoder. */
+    v.base_px = m.external_aux ? std::min<int64_t>(m.max_img, m.gd.max_tok) : m.max_img;
     const int64_t base = rad_meta_geti(meta, "vae.decoder_base_dim", 144);
     const std::vector<double> mult = meta_list(meta, "vae.dim_mult");
     const std::vector<double> td = meta_list(meta, "vae.temperal_downsample");
@@ -545,7 +555,7 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     m.b_img = decl_b(b, nm.f("image_out"), RAD_U8, { (int64_t)m.max_img * 256 * cout },
                      RAD_BUF_PERSIST);
     m.op_rgba = rw(b, RAD_OP(b, "to_rgba8",
-                             RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)m.max_img * 256),
+                             RAD_PARAMS(RAD_RANGE("M", 1, v.base_px * 256),
                                         RAD_INT("n", cout), RAD_STR("dtype", "bf16")),
                              RAD_NOWEIGHTS),
                    { m.dec_out.buf }, { m.b_img });
@@ -840,6 +850,8 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     Model& m = sizing ? *sizing : g_model[ctx->rank];
     m = Model{};
     m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
+    m.local_dec = m.external_aux && rad_meta_geti(meta, "pipeline.local_vae", 0) != 0;
+    m.local_enc = m.local_dec && rad_meta_geti(meta, "pipeline.local_vae_encoder", 0) != 0;
     // The deployment bounds size the buffers as well as HTTP admission. Keep external
     // auxiliary inference to one lane; its preparation state belongs to one image.
     m.max_img = image_tokens(ctx->gen_max_pixels);
@@ -966,7 +978,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         }
     }
     RAD_ARCH_TRY(declare_te(b, meta, m));
-    if (!m.external_aux) RAD_ARCH_TRY(declare_encoder(b, meta, m));
+    if (!m.external_aux || m.local_enc) RAD_ARCH_TRY(declare_encoder(b, meta, m));
     else {
         m.op_enc_aff = rw(b, RAD_OP(b, "chan_affine",
             RAD_PARAMS(RAD_RANGE("M", 1, m.max_ref_rows), RAD_INT("n", C),
@@ -976,7 +988,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         if (!m.op_enc_aff) return RAD_E_INVAL;
     }
     RAD_ARCH_TRY(declare_dit(b, meta, m));
-    if (!m.external_aux) RAD_ARCH_TRY(declare_decoder(b, meta, m));
+    if (!m.external_aux || m.local_dec) RAD_ARCH_TRY(declare_decoder(b, meta, m));
     else {
         m.b_decin = decl_b(b, nm.f("vdec.lat"), RAD_BF16, { (int64_t)m.max_img, C });
         m.op_dec_aff = rw(b, RAD_OP(b, "chan_affine",
@@ -1266,7 +1278,7 @@ static void step(RadCtx* c, const RadBatch* batch) {
         for (int64_t i = 0; i < G->n_px; ++i) {
             const int32_t off = G->px_h[3 * i], ph = G->px_h[3 * i + 1], pw = G->px_h[3 * i + 2];
             const int64_t n = (int64_t)(ph / 16) * (pw / 16);
-            if (m.external_aux) {
+            if (m.external_aux && !m.local_enc) {
                 RAD_ISSUE_N(c, m.op_enc_aff, n, brow_slice(m.b_reflat, lat_row, n, C),
                             brow_slice(m.b_reflat, lat_row, n, C));
                 lat_row += n;
@@ -1338,7 +1350,8 @@ static void step(RadCtx* c, const RadBatch* batch) {
         const rad_buf src = G->dec_preview ? m.b_prev : m.b_state;
         RAD_ISSUE_N(c, m.op_dec_aff, n, brow_slice(src, (int64_t)G->dec_lane * m.max_img, n, C),
                     brows(m.b_decin, n));
-        if (m.external_aux) return; // The driver reads raw VAE-space rows for HTTP /vae.
+        /* The driver reads raw VAE-space rows for HTTP /vae, unless the decoder is here. */
+        if (m.external_aux && !m.local_dec) return;
         const RadOperand cu = praw(batch->cu_seqlens, RAD_I32, 2);
         const int64_t npx = (int64_t)G->dec_height * G->dec_width, ch = m.dec_out.ch;
         const int world = m.gt.world, rank = m.gt.rank;

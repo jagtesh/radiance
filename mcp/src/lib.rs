@@ -91,6 +91,13 @@ impl Catalog {
                 }
             }
             if !edit {
+                properties["stages"] = json!({"type":"array","maxItems":16,
+                    "items":{"type":"object","properties":{
+                        "scale":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"Canvas as a fraction of each side of the final resolution."},
+                        "size":{"type":"string","pattern":"^[1-9][0-9]*x[1-9][0-9]*$","description":"Canvas as WIDTHxHEIGHT, no larger than the final resolution."},
+                        "steps":{"type":"integer","minimum":1,"description":"Denoising steps on this canvas."}},
+                        "required":["steps"],"additionalProperties":false},
+                    "description":"Staged resolution for text-to-image on Krea models (no image input, no variations): the opening denoising steps run on smaller canvases, in order, and the remaining steps at the final resolution, which is much faster for large images. Omit to keep the model's default (krea2 stages 2048x2048 automatically). Pass [] for unstaged generation: every step at the full resolution, slower, and a different image for the same seed. Each stage gives steps and either scale or size; canvases must not shrink and at least one step must remain at full size. Example for 8 steps: [{\"scale\":0.25,\"steps\":2},{\"scale\":0.5,\"steps\":2}]."});
                 properties["model"]["description"] = json!(format!("Exact served ID. If image is omitted, default is {}; if image is supplied, default is {} and model must support image input.", self.default_image, self.default_edit));
                 properties["model"]
                     .as_object_mut()
@@ -130,6 +137,7 @@ impl Catalog {
             "variations",
             "branch_at_percent",
             "resolution",
+            "stages",
             "lora_profile",
             "request_id",
             "image",
@@ -197,6 +205,35 @@ impl Catalog {
                 return Err("dimensions must be positive".into());
             }
             body["size"] = json!(format!("{w}x{h}"));
+        }
+        if let Some(stages) = a.get("stages") {
+            let list = stages.as_array().filter(|l| l.len() <= 16).ok_or("stages must be an array of at most 16 stages")?;
+            if edit {
+                return Err("stages apply to text-to-image generation without image input".into());
+            }
+            if !list.is_empty() && a.get("variations").and_then(Value::as_u64).unwrap_or(1) > 1 {
+                return Err("stages cannot be combined with variations".into());
+            }
+            for stage in list {
+                let o = stage.as_object().ok_or("each stage must be an object")?;
+                if o.keys().any(|k| !matches!(k.as_str(), "scale" | "size" | "steps")) {
+                    return Err("a stage takes scale or size, and steps".into());
+                }
+                if o.get("steps").and_then(Value::as_u64).is_none_or(|n| n == 0) {
+                    return Err("each stage needs a positive integer steps".into());
+                }
+                let scale = o.get("scale").map(|v| v.as_f64().is_some_and(|x| x > 0.0 && x <= 1.0));
+                let size = o.get("size").map(|v| {
+                    v.as_str().and_then(|r| r.split_once('x')).is_some_and(|(w, h)| {
+                        w.parse::<u32>().is_ok_and(|w| w > 0) && h.parse::<u32>().is_ok_and(|h| h > 0)
+                    })
+                });
+                match (scale, size) {
+                    (Some(true), None) | (None, Some(true)) => {}
+                    _ => return Err("each stage needs either scale in (0, 1] or size as WIDTHxHEIGHT".into()),
+                }
+            }
+            body["stages"] = stages.clone();
         }
         if let Some(profile) = a.get("lora_profile") {
             if profile.as_str().is_none_or(|s| s.is_empty()) {
@@ -1060,9 +1097,26 @@ mod tests {
             json!({"prompt":"cat","variations":2,"branch_at_percent":100}),
             json!({"prompt":"cat","resolution":"100x0"}),
             json!({"prompt":"cat","lora_profile":null}),
+            json!({"prompt":"cat","stages":"off"}),
+            json!({"prompt":"cat","stages":[{"scale":0.5}]}),
+            json!({"prompt":"cat","stages":[{"scale":0.5,"steps":0}]}),
+            json!({"prompt":"cat","stages":[{"scale":1.5,"steps":2}]}),
+            json!({"prompt":"cat","stages":[{"scale":0.5,"size":"512x512","steps":2}]}),
+            json!({"prompt":"cat","stages":[{"size":"512","steps":2}]}),
+            json!({"prompt":"cat","stages":[{"steps":2}]}),
+            json!({"prompt":"cat","stages":[{"scale":0.5,"steps":2,"filter":"bicubic"}]}),
+            json!({"prompt":"cat","variations":2,"stages":[{"scale":0.5,"steps":2}]}),
         ] {
             assert!(c.prepare(false, &bad).is_err());
         }
+        // Stages pass through as given; an empty list asks for unstaged generation.
+        let staged = json!([{"scale":0.25,"steps":2},{"size":"1024x1024","steps":2}]);
+        let body = c.prepare(false, &json!({"prompt":"cat","resolution":"2048x2048","stages":staged})).unwrap();
+        assert_eq!(body["stages"], staged);
+        let body = c.prepare(false, &json!({"prompt":"cat","stages":[]})).unwrap();
+        assert_eq!(body["stages"], json!([]));
+        assert!(c.prepare(false, &json!({"prompt":"cat"})).unwrap().get("stages").is_none());
+        assert!(c.prepare(true, &json!({"prompt":"cat","image":"https://example.org/a.png","stages":[]})).is_err());
         assert_eq!(
             initialize(&json!({"protocolVersion":"2025-06-18"}))["protocolVersion"],
             "2025-06-18"

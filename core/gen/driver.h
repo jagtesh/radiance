@@ -257,12 +257,13 @@ private:
     Region                reg_[R_N];
     void*                 img_host_ = nullptr;
     int64_t               img_bytes_ = 0;
-    /* --image-decode local: a Krea text-to-image picture is decoded by the plugin into its
-     * image_out at `local_decode_scale_` times the request's sides (0: the external VAE). */
+    /* --image-decode local: the picture is decoded by the plugin into its image_out at
+     * `local_decode_scale_` times the request's sides (0: the external VAE). Kroma enhancement
+     * keeps the external decoder, which pastes onto its source. */
     int32_t               local_decode_scale_ = 0;
     bool decodes_locally(const Job& j) const {
         const Mode& M = mode_of(j);
-        return local_decode_scale_ > 0 && M.krea && !M.edit && !M.kroma;
+        return local_decode_scale_ > 0 && !M.kroma && (M.krea || M.edit || auxiliary_);
     }
     int64_t               dec_bytes_ = 0;
     std::vector<Readback> rb_;

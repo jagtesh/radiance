@@ -942,14 +942,18 @@ int Engine::read_metadata() {
     if (cfg_.image_decode_local) {
         /* The decoder is the container's: without its weights the plugin's declare would fail on
          * the first one it maps, so say what is missing here. */
-        if (std::strcmp(meta_.arch_id, "krea2") || !file_ || !file_->find("vae.decoder.conv_out.weight")) {
-            RAD_ERR("--image-decode local: %s carries no VAE decoder (krea2 containers gain one with "
+        if (!file_ || !file_->find("vae.decoder.conv_out.weight")) {
+            RAD_ERR("--image-decode local: %s carries no VAE decoder (a container gains one with "
                     "scripts/add-vae-decoder.py)", cfg_.model.c_str());
             return RAD_E_INVAL;
         }
-        for (size_t i = 0; i < keys.size(); ++i)
-            if (keys[i] == "pipeline.local_vae") { keys.erase(keys.begin() + i); values.erase(values.begin() + i); break; }
+        /* The encoder too, where the container has it: Qwen Image's reference pictures. */
+        const bool encoder = file_->find("vae.encoder.conv_out.weight") != nullptr;
+        for (const char* key : { "pipeline.local_vae", "pipeline.local_vae_encoder" })
+            for (size_t i = 0; i < keys.size(); ++i)
+                if (keys[i] == key) { keys.erase(keys.begin() + i); values.erase(values.begin() + i); break; }
         keys.emplace_back("pipeline.local_vae"); values.emplace_back("1");
+        keys.emplace_back("pipeline.local_vae_encoder"); values.emplace_back(encoder ? "1" : "0");
     }
     meta_kv_k_ = std::move(keys); meta_kv_v_ = std::move(values);
     meta_kv_kp_.clear(); meta_kv_vp_.clear();

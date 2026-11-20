@@ -285,6 +285,15 @@ int Driver::enable_auxiliary(const Program& p, std::unique_ptr<qwen::AuxiliaryPi
     external_ref_rows_ = p.buffers[external_refs_].decl.shape[0];
     external_decoded_.resize(size_t(decl_.max_tokens) * 64);
     auxiliary_ = std::move(pipeline);
+    /* The plugin's own VAE beside the external conditioning (--image-decode local): its decoder
+     * makes the picture, and its encoder, when declared, reads the reference pictures. */
+    bool own_dec = false, own_enc = false;
+    for (size_t i = 1; i < p.buffers.size(); ++i) {
+        own_dec = own_dec || p.buffers[i].name == "vdec.t0";
+        own_enc = own_enc || p.buffers[i].name == "venc.t0";
+    }
+    if (own_dec) local_decode_scale_ = 1;
+    auxiliary_->encode_locally(own_dec && own_enc);
     return RAD_OK;
 }
 
@@ -342,7 +351,7 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
     }
     /* The plugin's own decoder (its first image buffer) beside the external pipeline: text to
      * image decodes on the card, at the scale image_out was declared for. */
-    if (!needs_refs && !needs_preview && decl_.image_out && decl_.image_out < p.buffers.size()) {
+    if (!needs_preview && decl_.image_out && decl_.image_out < p.buffers.size()) {
         bool own = false;
         for (size_t i = 1; i < p.buffers.size(); ++i) own = own || p.buffers[i].name == "vdec.t0";
         const int64_t px = decl_.max_tokens * decl_.latent_scale * decl_.latent_scale * decl_.pixel_channels;
@@ -476,6 +485,23 @@ int Driver::prepare_external(Job& j) {
         if (r.has_neg) {
             j.external[1] = qwen::conditioning_rows(prepared,"negative",max_rows_);
             if (j.external[1].count > max_tok_) throw std::invalid_argument("external negative text exceeds the pass bound");
+        }
+        for (const auto& t : prepared.reference_images) {
+            /* RGB F32 [1,H,W,3] in [0,1] to the encoder's bf16 RGBA in [-1,1], opaque. */
+            if (t.dtype != "F32" || t.shape.size() != 4 || t.shape[3] != 3 || decl_.pixel_channels != 4)
+                throw std::invalid_argument("prepared reference picture is not RGB F32");
+            Pixels p;
+            p.h = int32_t(t.shape[1]); p.w = int32_t(t.shape[2]);
+            const size_t n = size_t(p.w) * p.h;
+            if (t.data.size() != n * 3 * 4) throw std::invalid_argument("prepared reference picture is short");
+            p.bf16.resize(n * 4);
+            const float* rgb = reinterpret_cast<const float*>(t.data.data());
+            const uint16_t one = rad_f32_to_bf16(1.0f);
+            for (size_t i = 0; i < n; ++i) {
+                for (int k = 0; k < 3; ++k) p.bf16[4 * i + k] = rad_f32_to_bf16(rgb[3 * i + k] * 2.0f - 1.0f);
+                p.bf16[4 * i + 3] = one;
+            }
+            r.refs.push_back(std::move(p));
         }
         for (const auto& t : prepared.reference_latents) {
             auto rows = qwen::vae_rows_bf16(t);
@@ -1499,9 +1525,14 @@ const RadBatch* Driver::build_cond(Job& j, int branch, int step) {
     uint16_t* px = hptr<uint16_t>(R_PX);
     std::vector<int32_t> pxh;
     int64_t at = 0;
+    bool staged = false;
     for (const Pixels& p : r.refs) {
-        if (!r.auxiliary)
+        /* An external pipeline's references arrive as latents and carry no pixels, unless the
+         * engine's own encoder reads them (AuxiliaryPipeline::encode_locally). */
+        if (!p.bf16.empty()) {
             std::memcpy(px + at * ch, p.bf16.data(), (size_t)((int64_t)p.w * p.h * ch) * 2);
+            staged = true;
+        }
         pxh.insert(pxh.end(), { (int32_t)at, p.h, p.w });
         at += (int64_t)p.w * p.h;
     }
@@ -1514,7 +1545,7 @@ const RadBatch* Driver::build_cond(Job& j, int branch, int step) {
         std::memcpy(hptr<float>(R_MASK), r.inp_mask.data(), r.inp_mask.size() * 4);
         reg_[R_MASK].used = (int64_t)r.inp_mask.size() * 4;
     }
-    reg_[R_PX].used = r.auxiliary ? 0 : at * ch * 2;
+    reg_[R_PX].used = staged || inp ? at * ch * 2 : 0;
     /* Each picture's latent tokens as a cu pair, after the segments' arrays. */
     const int64_t npx = (int64_t)pxh.size() / 3;
     int32_t* pxcu = hptr<int32_t>(R_SEG) + 4 * nsg + 1;
@@ -1935,7 +1966,10 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
         G.dec_preview = preview ? 1 : 0;
     }
     dec_bytes_ = (int64_t)j->req->width * j->req->height * decl_.pixel_channels;
-    if (decodes_locally(*j)) dec_bytes_ *= int64_t(local_decode_scale_) * local_decode_scale_;
+    if (decodes_locally(*j))
+        /* Whole tokens: an edit's canvas off the latent grid is decoded padded and cropped. */
+        dec_bytes_ = int64_t(j->w_lat) * j->h_lat * decl_.latent_scale * decl_.latent_scale *
+                     decl_.pixel_channels * local_decode_scale_ * local_decode_scale_;
     rb_.assign(1, Readback{ decl_.image_out, dec_bytes_, img_host_ });
     if (decodes_locally(*j)) {
         /* The plugin's picture, as read above. */
@@ -2012,30 +2046,33 @@ int Driver::done() {
             /* The plugin's RGB picture, handed on as the external decoders hand theirs: the same
              * path then brings a twice-sized preview to the requested size. */
             mm::FrameRGBA frame;
-            frame.w = j->req->width * local_decode_scale_;
-            frame.h = j->req->height * local_decode_scale_;
-            const size_t n = size_t(frame.w) * frame.h;
-            frame.rgba.resize(n * 4);
-            const uint8_t* rgb = static_cast<const uint8_t*>(img_host_);
-            if (local_decode_scale_ == 2) {
+            const size_t W = size_t(j->req->width), H = size_t(j->req->height);
+            const size_t PW = size_t(j->w_lat) * size_t(decl_.latent_scale);   /* the decoded, padded width */
+            frame.w = int32_t(W) * local_decode_scale_;
+            frame.h = int32_t(H) * local_decode_scale_;
+            frame.rgba.resize(size_t(frame.w) * frame.h * 4);
+            const uint8_t* src = static_cast<const uint8_t*>(img_host_);
+            if (decl_.pixel_channels == 4) {
+                for (size_t r = 0; r < H; ++r)
+                    std::memcpy(&frame.rgba[r * W * 4], src + r * PW * 4, W * 4);
+            } else if (local_decode_scale_ == 2) {
                 /* The upscaling head's 12 bytes a pixel, dealt out: byte 4 o + 2 i + j of pixel
                  * (r, c) is colour o of pixel (2r + i, 2c + j). */
-                const size_t W = size_t(j->req->width), H = size_t(j->req->height);
                 for (size_t r = 0; r < H; ++r)
                     for (size_t c = 0; c < W; ++c) {
-                        const uint8_t* px = rgb + (r * W + c) * 12;
+                        const uint8_t* px = src + (r * PW + c) * 12;
                         for (size_t k = 0; k < 4; ++k) {
                             uint8_t* out = &frame.rgba[((2 * r + k / 2) * 2 * W + 2 * c + k % 2) * 4];
                             out[0] = px[k]; out[1] = px[4 + k]; out[2] = px[8 + k]; out[3] = 255;
                         }
                     }
             } else {
-                for (size_t i = 0; i < n; ++i) {
-                    frame.rgba[4 * i] = rgb[3 * i];
-                    frame.rgba[4 * i + 1] = rgb[3 * i + 1];
-                    frame.rgba[4 * i + 2] = rgb[3 * i + 2];
-                    frame.rgba[4 * i + 3] = 255;
-                }
+                for (size_t r = 0; r < H; ++r)
+                    for (size_t c = 0; c < W; ++c) {
+                        const uint8_t* px = src + (r * PW + c) * 3;
+                        uint8_t* out = &frame.rgba[(r * W + c) * 4];
+                        out[0] = px[0]; out[1] = px[1]; out[2] = px[2]; out[3] = 255;
+                    }
             }
             std::promise<mm::FrameRGBA> ready;
             ready.set_value(std::move(frame));

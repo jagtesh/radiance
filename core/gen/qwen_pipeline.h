@@ -27,6 +27,9 @@ struct Canvas { int32_t width = 0, height = 0; };
 struct Prepared {
     Message conditioning;
     std::vector<Tensor> reference_latents; // raw VAE BCHW, input order, not model-normalized
+    // With the engine's own VAE encoder (encode_locally) the latents are not made here: the
+    // prepared pictures, RGB F32 [1,H,W,3] in [0,1], go to the conditioning pass instead.
+    std::vector<Tensor> reference_images;
     Tensor initial_latent;               // F32 BCHW zeros; noise belongs to the sampler
     Canvas canvas;
 };
@@ -61,7 +64,11 @@ public:
                      bool encode_negative, const std::atomic<bool>& cancel);
     // The sampler supplies raw VAE-space latents (normalization already undone).
     mm::FrameRGBA decode(const Tensor&, const std::atomic<bool>& cancel);
+    /* The engine encodes reference pictures itself (--image-decode local with an encoder in the
+     * container): prepare() hands the prepared pictures back and leaves the VAE service alone. */
+    void encode_locally(bool on) { encode_locally_ = on; }
 private:
+    bool encode_locally_ = false;
     Settings settings_;
     std::unique_ptr<ConditioningAdapter> conditioning_;
     std::unique_ptr<VaeAdapter> vae_;

@@ -494,6 +494,13 @@ In progress
   yet), non-square sizes and LoRA stacks compared by eye, and the user's own look at
   results/staged-resolution/ (499 MB, not in git). Krea2 Lab trees made before the model line
   changed pin the old container.
+- [x] Local VAE for the other image models and `stages` in the MCP tool (2026-11-20, late).
+  kroma, kroma-031, qwen-image (decode and, for qwen-edit, reference encode) and the krea2
+  identity edit's decode run on the card; the Qwen 2.1 VAE and the upscale2x decoder were appended
+  to the containers in place (`*.pre-append` beside each). Decode 0.1-0.6 s against 2-10 s at the
+  Mac, pictures equal by PSNR. Open: Qwen's local VAE commits more arena per request than its
+  denoising (3.16 GiB against 1.28 GiB at 1536x1536; banded decode would fix it); the identity
+  edit's reference encode and Kroma enhancement still use the Mac's VAE.
 - [x] GPU upscalers (2026-11-19), live since 17:50: esrgan-4x, realesrgan-x4plus, ultrasharp-4x on
   /v1/images/edits (one picture up to 1 MP, 4x out; 512 -> 2048 in 1.34 s warm, ~400 MiB VRAM each).
   Commits da68e931, 2702a010, 3cfd8ecb, 92261df7. Going live needed a manager restart: the running
