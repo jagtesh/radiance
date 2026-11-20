@@ -162,7 +162,7 @@ TEST(worker_experiments_restore_a_boundary_with_current_loras) {
     CHECK_EQ(acquired_loras[1].second, 0.25);
 
     // With omitted size and steps, a continuation uses the saved canvas and base step count.
-    const std::string metadata = R"({"width":64,"height":80,"steps":10})";
+    const std::string metadata = R"({"width":64,"height":128,"steps":10})";
     std::vector<uint8_t> saved(24, 0);
     const std::string magic = "RADEXP01";
     std::copy(magic.begin(), magic.end(), saved.begin());
@@ -176,7 +176,7 @@ TEST(worker_experiments_restore_a_boundary_with_current_loras) {
     image.inf.default_steps = 15;
     run(200);
     CHECK_EQ(image.got.back()->width, 64);
-    CHECK_EQ(image.got.back()->height, 80);
+    CHECK_EQ(image.got.back()->height, 128);
     CHECK_EQ(image.got.back()->steps, 6);
 
     // A fixed schedule continues to own its step count.
@@ -184,7 +184,7 @@ TEST(worker_experiments_restore_a_boundary_with_current_loras) {
     image.inf.fixed_steps = 6;
     run(200);
     CHECK_EQ(image.got.back()->width, 64);
-    CHECK_EQ(image.got.back()->height, 80);
+    CHECK_EQ(image.got.back()->height, 128);
     CHECK_EQ(image.got.back()->steps, 0);
 }
 
