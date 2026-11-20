@@ -533,7 +533,7 @@ function renderCanvas() {
       nodes.push({
         id: "pending-" + id, parentId: entry.revision.id, step, treeId: entry.tree.id,
         address: `Step ${step}`, action, pending: true, failure: failures.get(id),
-        independent: false, rootTitle: undefined, incomingEdit: undefined,
+        independent: action.endsWith("restart"), rootTitle: undefined, incomingEdit: undefined,
       });
     } else if (workspace && operation.path === workspacePath(workspace.id) + "/trees") {
       const temporaryId = "pending-" + id;
