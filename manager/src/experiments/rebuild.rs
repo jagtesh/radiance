@@ -10,7 +10,6 @@ impl Drop for DraftDirectory {
 }
 
 fn trajectory<'a>(
-    manager: &Manager,
     tree: &'a Tree,
     selected: &'a Revision,
 ) -> Result<Vec<&'a Revision>, Failure> {
@@ -18,7 +17,7 @@ fn trajectory<'a>(
     let mut current = selected;
     loop {
         if current.total_steps != selected.total_steps
-            || !current.settings.matches_recipe(manager, &selected.settings)
+            || !current.settings.matches_recipe(&selected.settings)
             || current
                 .tensor_digest
                 .as_deref()
@@ -58,7 +57,7 @@ pub(super) async fn run(
         .iter()
         .find(|revision| revision.id == source.revision)
         .ok_or_else(|| Failure::missing("no such source revision"))?;
-    let history = trajectory(&manager, &old, selected)?;
+    let history = trajectory(&old, selected)?;
     let noise = input.noise.take();
     let (mut requested, _) = input.settings(Some(&selected.settings), true)?;
     if selected.step == 0 && requested.seed != selected.settings.seed {
@@ -77,7 +76,15 @@ pub(super) async fn run(
         &selected.settings.assets,
     )
     .map_err(Failure::conflict)?;
+    assets::verify_rebuild_assets(
+        &manager,
+        &requested.model,
+        &selected.settings.assets,
+        &requested.assets,
+    )
+    .map_err(Failure::conflict)?;
     let pins = requested.assets.clone();
+    let saved_build = SavedBuild::compare(&manager, selected, &pins);
 
     let staging = root.join(format!(".rebuild-{}", random_id()?));
     fs::DirBuilder::new()
@@ -156,7 +163,7 @@ pub(super) async fn run(
         Some(receipt),
         boundary,
         stage,
-        None,
+        Some(saved_build),
     )
     .await?;
     fs::rename(&tree_dir, root.join(&tree.id)).map_err(Failure::storage)?;
@@ -175,6 +182,7 @@ async fn replay_boundary(
     let mut settings = revision.settings.clone();
     settings.assets = pins.clone();
     settings.checkpoint_asset_identity = None;
+    settings.checkpoint_adapters = None;
     let stage = StagedCheckpoint::new(root)?;
     let boundary = worker_job(
         manager.clone(),
