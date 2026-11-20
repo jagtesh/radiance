@@ -9,7 +9,7 @@
    ctest --test-dir build -L '^fast$' -j4 --output-on-failure
    ```
 
-2. Once the tests pass, check for active requests. Wait until the running workers show zero in flight and zero waiting. Then restart the manager service to load its new experiment routes and matching worker protocol. The restart briefly interrupts service while the workers save and exit.
+2. The Radiance manager serves the Lab homepage and its API. To start the Lab when the manager is stopped, run `sudo systemctl start radiance-manager`. To load a new build when it is already running, check for active requests and wait until workers show zero in flight and zero waiting. Then restart the manager. The restart briefly interrupts service while the workers save and exit.
 
    ```sh
    python3 scripts/radiance-capacity.py --brief
@@ -23,7 +23,7 @@
    curl -fsS -o /dev/null -w 'Lab HTTP %{http_code} (%{content_type})\n' http://192.0.2.191:8000/v1/experiments/ui
    ```
 
-   Expect `200 (text/html; charset=utf-8)`. If this URL shows a JSON authentication error before any page appears, check that the manager service has restarted into the new build.
+   Expect `200 (text/html; charset=utf-8)`. Open or refresh the [Lab homepage](http://192.0.2.191:8000/v1/experiments/ui) in your browser.
 
 ## Switch workspaces
 
