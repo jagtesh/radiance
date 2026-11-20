@@ -13,9 +13,9 @@ route activation and real conditioning through the public router are pending.
 Krea 2 and Kroma decode with the Wan 2.1 VAE upscale2x (`2413554b...`, a decoder-only finetune in
 the Qwen-Image VAE's 16-channel latent space; its encoder is the same) since 2026-11-19: the
 Qwen-Image VAE's decoder (`a70580f0...`) lays a fixed dot screen of about 2.5 pixels over every
-picture, the Wan 2.1 one too. The new decoder answers at twice the size (latent x 16): a finished
-picture is returned at that size, while previews, experiment pictures, masked repaints and Kroma
-enhancement are brought to the requested size with the Lanczos resize. To go back, put
+picture, the Wan 2.1 one too. The new decoder answers at twice the size (latent x 16). Finished
+pictures, including final and refined Krea2 experiment images, keep that size. Clean-estimate
+previews, masked repaints and Kroma enhancement use the requested size after a Lanczos resize. To go back, put
 `a70580f0...` in the models' `*-native-adapters.json` again. Qwen Image 2.1 keeps its own 64-channel VAE.
 
 See the [VAE transport receipt](../../results/native-image-migration-20261110/public-vae-native-http.md)
