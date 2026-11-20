@@ -70,7 +70,7 @@ pub(super) async fn run(
         .step
         .checked_add(1)
         .ok_or_else(|| Failure::conflict("step count overflow"))?;
-    requested.assets = assets::resolve_rebuild(
+    requested.assets = assets::resolve_compatible(
         &manager,
         &requested.model,
         requested.adapters(),
@@ -121,6 +121,7 @@ pub(super) async fn run(
             None,
             boundary,
             stage,
+            None,
         )
         .await?;
     }
@@ -155,6 +156,7 @@ pub(super) async fn run(
         Some(receipt),
         boundary,
         stage,
+        None,
     )
     .await?;
     fs::rename(&tree_dir, root.join(&tree.id)).map_err(Failure::storage)?;
@@ -172,6 +174,7 @@ async fn replay_boundary(
 ) -> Result<(Settings, Boundary, StagedCheckpoint), Failure> {
     let mut settings = revision.settings.clone();
     settings.assets = pins.clone();
+    settings.checkpoint_asset_identity = None;
     let stage = StagedCheckpoint::new(root)?;
     let boundary = worker_job(
         manager.clone(),
@@ -198,41 +201,4 @@ async fn replay_boundary(
         )));
     }
     Ok((settings, boundary, stage))
-}
-
-pub(super) async fn checkpoint(
-    manager: Arc<Manager>,
-    peer: SocketAddr,
-    root: &Path,
-    tree: &Tree,
-    selected: &Revision,
-    settings: &mut Settings,
-) -> Result<(String, bool), Failure> {
-    if assets::verify(&manager, &settings.assets).is_ok() {
-        return Ok((
-            read_checkpoint(&root.join(&tree.id), selected).await?,
-            false,
-        ));
-    }
-    let pins = assets::resolve_rebuild(
-        &manager,
-        &settings.model,
-        settings.adapters(),
-        &settings.assets,
-    )
-    .map_err(Failure::conflict)?;
-    let mut checkpoint = None;
-    for revision in trajectory(&manager, tree, selected)? {
-        let (recipe, boundary, stage) =
-            replay_boundary(manager.clone(), peer, root, revision, &pins, checkpoint).await?;
-        validate_boundary(&boundary, &recipe)?;
-        checkpoint = Some(
-            tokio::task::spawn_blocking(move || stage.encode())
-                .await
-                .map_err(Failure::storage)??,
-        );
-    }
-    let checkpoint = checkpoint.ok_or_else(|| Failure::conflict("missing replay checkpoint"))?;
-    settings.assets = pins;
-    Ok((checkpoint, true))
 }
