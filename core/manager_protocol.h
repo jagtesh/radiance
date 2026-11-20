@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 16
+#define RAD_MANAGER_PROTOCOL_VERSION 17
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -109,10 +109,9 @@
 /* ---- worker routes the manager calls itself */
 /* Direct loopback POST. JSON always carries schema_version and action.
  * capabilities lists supported {mode,sampler} pairs. initial and advance take resolved
- * image settings, asset_identity, pinned_adapters and a private checkpoint_stage_path.
- * advance also takes the previous checkpoint_b64 and optional seeded spatial noise.
- * advance and noise_preview may carry checkpoint_adapters for the checkpoint signature.
- * They match pinned_adapters by ordered name and weight. Advance loads pinned_adapters.
+ * image settings and a private checkpoint_stage_path. The worker resolves settings.loras
+ * through its regular adapter loader for sampling. Advance also takes the previous
+ * checkpoint_b64 and optional seeded spatial noise.
  * On success the worker has synced its opaque continuation before releasing its lane.
  * Commands with image settings accept opening_steps (2 by default, or 5 or 6) to divide
  * the first two standard Euler intervals. The JSON boundary carries the cumulative step,

@@ -211,8 +211,6 @@ struct ServerOptions {
      * left out; `gen_lora_names` is GET /v1/loras. Unset without adapters. */
     std::function<int(const std::vector<std::pair<std::string, double>>&, int32_t*,
                       std::shared_ptr<void>*, std::string*, std::string*)> gen_lora_acquire;
-    std::function<int(const json&, int32_t*, std::shared_ptr<void>*, std::string*, std::string*)>
-        gen_pinned_lora_acquire;
     std::function<std::vector<std::string>()>                                gen_lora_names;
 
     std::string api_key;

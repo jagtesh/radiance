@@ -575,19 +575,29 @@ std::vector<uint8_t> encode_checkpoint(const ExperimentCheckpoint& cp, const std
 }
 
 bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
-                        const std::string& signature, const std::string& initial_signature,
-                        ExperimentCheckpoint& cp) {
+                        int32_t width, int32_t height, int32_t steps, ExperimentCheckpoint& cp) {
     constexpr size_t header = 24;
     if (bytes.size() < header || !std::equal(kCheckpointMagic.begin(), kCheckpointMagic.end(), bytes.begin()))
         return false;
     const uint64_t step = read_le(bytes.data() + 8, 4);
     const uint64_t seed = read_le(bytes.data() + 12, 8);
-    const std::string& expected = step == 0 ? initial_signature : signature;
     const uint64_t signature_size = read_le(bytes.data() + 20, 4);
     if (step >= uint64_t(std::numeric_limits<int32_t>::max()) || seed > ((1ull << 53) - 1) ||
-        signature_size != expected.size() || bytes.size() != header + signature_size + 2 * elements ||
-        std::memcmp(expected.data(), bytes.data() + header, expected.size()) != 0)
+        bytes.size() != header + signature_size + 2 * elements)
         return false;
+    const auto metadata = nlohmann::json::parse(bytes.begin() + header,
+                                                bytes.begin() + header + signature_size, nullptr, false);
+    if (!metadata.is_object() || !metadata.contains("width") || metadata["width"] != width ||
+        !metadata.contains("height") || metadata["height"] != height)
+        return false;
+    if (const auto saved_steps = metadata.find("steps"); saved_steps != metadata.end()) {
+        if (!saved_steps->is_number_integer() || *saved_steps != steps) return false;
+    } else {
+        // Older checkpoints included the entire schedule and deployment metadata.
+        const auto sigmas = metadata.find("sigmas");
+        if (sigmas == metadata.end() || !sigmas->is_array() || sigmas->size() != size_t(steps) + 1)
+            return false;
+    }
     cp.step = int32_t(step);
     cp.initial_seed = seed;
     cp.latent.resize(elements);
@@ -672,21 +682,15 @@ int Driver::prepare_experiment(Request& r, std::string* why) const {
     state.sigmas = std::move(sigmas);
     state.output.resize(elements);
 
-    nlohmann::json identity = {{"generator", model_name_}, {"mode", modes_[size_t(r.mode)].name},
-        {"width", r.width}, {"height", r.height}, {"sigmas", state.sigmas}, {"cfg", r.cfg},
-        {"has_negative", r.has_neg}, {"negative", r.auxiliary ? r.auxiliary->negative : ""},
-        {"conditioning_options", r.cond_opts}};
-    const std::string initial_signature = identity.dump();
+    state.signature = nlohmann::json{{"width", r.width}, {"height", r.height},
+                                     {"steps", ex.result.steps}}.dump();
     if (ex.action == ExperimentAction::Initial || ex.action == ExperimentAction::Reference) {
-        state.signature = initial_signature;
         state.initial_seed = r.seed;
         return RAD_OK;
     }
-    identity["assets"] = ex.asset_identity;
-    state.signature = identity.dump();
     ExperimentCheckpoint checkpoint;
-    if (!restore_checkpoint(ex.checkpoint, elements, state.signature, initial_signature, checkpoint))
-        return fail(RAD_E_STATE, "checkpoint is incompatible with the selected model, schedule, or pinned assets");
+    if (!restore_checkpoint(ex.checkpoint, elements, r.width, r.height, ex.result.steps, checkpoint))
+        return fail(RAD_E_STATE, "invalid checkpoint or incompatible canvas or schedule length");
     if (checkpoint.step == 0 && checkpoint.initial_seed != r.seed)
         return fail(RAD_E_INVAL, "refresh the initial noise before advancing with a different seed");
     state.step = checkpoint.step;
