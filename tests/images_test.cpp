@@ -101,9 +101,17 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
             return RAD_OK;
         }
     } image;
+    json acquired_pins;
+    int acquisitions = 0;
     Fixture fixture(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
         d.images = &image;
         o.image_model = true;
+        o.gen_pinned_lora_acquire = [&](const json& pins, int32_t*, std::shared_ptr<void>*,
+                                       std::string*, std::string*) {
+            acquired_pins = pins;
+            ++acquisitions;
+            return RAD_OK;
+        };
     }});
     json command = {{"action", "initial"}, {"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA},
                     {"settings", {{"prompt", "ceramic teapot"}, {"seed", 7}}}};
@@ -140,6 +148,29 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
     CHECK_EQ(image.got.size(), size_t(2));
 
     command["asset_identity"] = "build-a";
+    auto pin = [](const char* name, uint64_t inode) -> json {
+        return {{"name", name}, {"weight", 0.6}, {"file", {{"path", "/adapter.safetensors"},
+                 {"device", 1}, {"inode", inode}, {"size", 512}, {"ctime_s", 1}, {"ctime_ns", 0}}}};
+    };
+    const json saved = json::array({pin("style", 123), pin("detail", 124)});
+    const json current = json::array({pin("style", 125), pin("detail", 124)});
+    command["checkpoint_adapters"] = saved;
+    command["pinned_adapters"] = current;
+    for (const auto& invalid : {json(nullptr), json::array({saved[0]}),
+                                json::array({saved[1], saved[0]}),
+                                json::array({saved[0], saved[0]})}) {
+        command["checkpoint_adapters"] = invalid;
+        CHECK_EQ(run(400)["error"]["param"], "checkpoint_adapters");
+    }
+    command["checkpoint_adapters"] = saved;
+    command["checkpoint_adapters"][0]["weight"] = 0.5;
+    CHECK_EQ(run(400)["error"]["param"], "checkpoint_adapters");
+    command["checkpoint_adapters"] = saved;
+    command["checkpoint_adapters"][0]["file"].erase("inode");
+    CHECK_EQ(run(400)["error"]["param"], "checkpoint_adapters");
+    CHECK_EQ(acquisitions, 0);
+
+    command["checkpoint_adapters"] = saved;
     command["settings"]["prompt"] = "glass teapot";
     command["settings"]["seed"] = 9;
     const json final = run(200);
@@ -149,6 +180,9 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
     REQUIRE(image.got.size() == 3);
     CHECK_EQ(image.got.back()->experiment->checkpoint.front(), uint8_t(1));
     CHECK_EQ(image.got.back()->seed, uint64_t(9));
+    CHECK_EQ(json::parse(image.got.back()->experiment->asset_identity), json::array({"build-a", saved}));
+    CHECK_EQ(acquisitions, 1);
+    CHECK_EQ(acquired_pins, current);
 }
 
 /* A PNG of w x h with every pixel `rgba`. */

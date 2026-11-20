@@ -47,6 +47,7 @@
 #include <cstring>
 #include <ctime>
 #include <random>
+#include <set>
 
 namespace rad {
 namespace server {
@@ -171,6 +172,40 @@ std::vector<uint8_t> on_white(const std::vector<uint8_t>& rgba, int32_t w, int32
 
 constexpr size_t kExperimentBodyBytes = 8u << 20;
 constexpr uint64_t kMaxExperimentSeed = (1ull << 53) - 1;
+
+bool valid_experiment_pin(const json& pin) {
+    if (!pin.is_object()) return false;
+    const auto name = pin.find("name"), weight = pin.find("weight"), file = pin.find("file");
+    if (name == pin.end() || !name->is_string() || name->get_ref<const std::string&>().empty() ||
+        weight == pin.end() || !weight->is_number() || file == pin.end() || !file->is_object())
+        return false;
+    const double strength = weight->get<double>();
+    if (!std::isfinite(strength) || strength == 0 || std::abs(strength) > 16) return false;
+    const auto path = file->find("path");
+    if (path == file->end() || !path->is_string() || !path->get_ref<const std::string&>().starts_with('/'))
+        return false;
+    for (const char* key : {"device", "inode", "size", "ctime_s", "ctime_ns"}) {
+        const auto field = file->find(key);
+        if (field == file->end() || !field->is_number_integer()) return false;
+    }
+    return true;
+}
+
+bool same_experiment_recipe(const json& checkpoint, const json& pinned) {
+    if (!checkpoint.is_array() || checkpoint.size() != pinned.size() || checkpoint.size() > 16)
+        return false;
+    std::set<std::string> names;
+    for (size_t i = 0; i < checkpoint.size(); ++i) {
+        const auto& before = checkpoint[i];
+        const auto& current = pinned[i];
+        if (!valid_experiment_pin(before) || !valid_experiment_pin(current) ||
+            before["name"] != current["name"] || before["weight"] != current["weight"] ||
+            !names.insert(before["name"].get<std::string>()).second)
+            return false;
+    }
+    return true;
+}
+
 bool parse_experiment_noise(const json& j, gen::ExperimentNoise& out) {
     if (!j.is_object()) return false;
     const auto seed = j.find("seed"), strength = j.find("strength"), grain = j.find("grain");
@@ -279,6 +314,11 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
         if (!p->is_array()) return error_response(err_bad("pinned_adapters", "expected an array"), req.peer);
         experiment.pinned = *p;
     }
+    const auto checkpoint_adapters = body.find("checkpoint_adapters");
+    if (checkpoint_adapters != body.end() &&
+        (initial || reference || !same_experiment_recipe(*checkpoint_adapters, experiment.pinned)))
+        return error_response(err_bad("checkpoint_adapters",
+            "expected checkpoint file identities for the same ordered adapter names and weights"), req.peer);
     if (const auto stage = body.find("checkpoint_stage_path"); stage != body.end()) {
         if ((!initial && experiment.job->action != gen::ExperimentAction::Advance) || !stage->is_string())
             return error_response(err_bad("checkpoint_stage_path", "expected a checkpoint staging path for this action"), req.peer);
@@ -297,8 +337,12 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
     if (experiment.action == "noise_preview" && !experiment.job->noise)
         return error_response(err_bad("noise", "noise preview requires noise settings"), req.peer);
 
+    // Continue writing the checkpoint's original signature. The denoising step
+    // acquires the current pins independently through the normal adapter loader.
+    const json& signature_adapters =
+        checkpoint_adapters == body.end() ? experiment.pinned : *checkpoint_adapters;
     experiment.job->asset_identity =
-        json_dump(json::array({experiment.asset_identity, experiment.pinned}));
+        json_dump(json::array({experiment.asset_identity, signature_adapters}));
     HttpRequest settings = req;
     settings.body = json_dump(body["settings"]);
     return handle_images(settings, false, &experiment);
