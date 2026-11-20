@@ -461,6 +461,9 @@ fn check_refuses_a_configuration_a_worker_cannot_resolve() {
 fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     const API: &str = "/v1/experiments";
     let mut setup = Setup::new("experiment");
+    let manager_path = setup.dir.join("radiance-manager");
+    std::fs::copy(&setup.manager, &manager_path).unwrap();
+    setup.manager = manager_path.clone();
     let worker_path = setup.dir.join("radiance");
     std::fs::copy(setup.worker_binary.as_ref().unwrap(), &worker_path).unwrap();
     setup.worker_binary = Some(worker_path.clone());
@@ -907,7 +910,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     let preview = manager.post(&format!("{tree}/noise-preview"), request);
     assert_eq!(preview.status, 200, "{}", preview.json());
     assert_eq!(preview.json()["step"], 5);
-    assert_eq!(preview.json()["warnings"][0]["code"], "build_changed");
+    assert_eq!(preview.json()["warnings"], json!([]));
     assert_eq!(request_count(&manager), 1);
 
     let original_manifest: Value = serde_json::from_slice(&std::fs::read(&tree_manifest).unwrap()).unwrap();
@@ -928,6 +931,18 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(corrupt.json()["error"]["revision"], selected);
     assert_eq!(request_count(&manager), 1);
     assert_eq!(std::fs::read(&tree_manifest).unwrap(), legacy_manifest);
+
+    // Even with a matching storage digest, the worker must reject a malformed checkpoint.
+    let mut malformed = legacy.clone();
+    malformed["revisions"][selected_index]["checkpoint_digest"] = json!(binary_sha256(&checkpoint_path));
+    let malformed_manifest = serde_json::to_vec(&malformed).unwrap();
+    std::fs::write(&tree_manifest, &malformed_manifest).unwrap();
+    let corrupt = manager.post(&continuation, refine.clone());
+    assert_eq!(corrupt.status, 400, "{}", corrupt.json());
+    assert_eq!(corrupt.json()["error"]["message"], "invalid test checkpoint");
+    assert_eq!(request_count(&manager), 2);
+    assert_eq!(std::fs::read(&tree_manifest).unwrap(), malformed_manifest);
+    std::fs::write(&tree_manifest, &legacy_manifest).unwrap();
     std::fs::write(&checkpoint_path, &original_checkpoint.body).unwrap();
 
     let failed = manager.post(&continuation, json!({"expected_revision":selected,
@@ -967,8 +982,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     assert_eq!(refined_step["noise"], noise);
     assert_eq!(refined["command_revision"], refined_step["id"]);
     check_provenance(&manager, refined_step);
-    assert_eq!(refined_step["warnings"][0]["code"], "build_changed");
-    assert!(refined_step["warnings"][0]["message"].as_str().is_some());
+    assert_eq!(refined_step["warnings"], json!([]));
     let resume_count = request_count(&manager);
     assert_eq!(resume_count, before_count + 1);
     let retry = manager.post(&continuation, refine).json();
@@ -997,7 +1011,7 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
         .write_all(b"rebuilt worker").unwrap();
     let rebuilt_engine_sha256 = binary_sha256(&worker_path);
     assert_ne!(rebuilt_engine_sha256, engine_sha256);
-    let mut manager = setup.start();
+    let manager = setup.start();
     let executable_resume = manager.post(&continuation, json!({"expected_revision":next_step["id"],
         "idempotency_key":"continue-after-executable"}));
     assert_eq!(executable_resume.status, 200, "{}", executable_resume.json());
@@ -1137,34 +1151,35 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     }));
     assert_eq!(invalid.status, 400, "{}", invalid.json());
 
-    // Even a new tree cannot claim that an already resident worker loaded a replacement model.
+    // Simulate relinking both installed binaries while their processes are resident.
+    let resident_pid = manager.get("/upstream/krea2/fake/state").json()["pid"].clone();
+    for (path, running_digest) in [(&worker_path, &rebuilt_engine_sha256), (&manager_path, &manager_sha256)] {
+        let replacement = path.with_extension("new");
+        std::fs::copy(path, &replacement).unwrap();
+        std::fs::OpenOptions::new().append(true).open(&replacement).unwrap()
+            .write_all(b"newly installed executable").unwrap();
+        std::fs::rename(&replacement, path).unwrap();
+        assert_ne!(&binary_sha256(path), running_digest);
+    }
     std::fs::write(setup.dir.join("model.rad"), b"replacement weights").unwrap();
-    let stale_load = manager.post(API, json!({"model":"krea2", "stack":"base",
+    let before_replacement = request_count(&manager);
+    let new_tree = manager.post(API, json!({"model":"krea2", "stack":"base",
         "seed":42, "prompt":"ceramic teapot", "idempotency_key":"new-after-replacement"}));
-    assert_ne!(stale_load.status, 200);
-    assert!(stale_load.json()["error"]["message"].as_str().unwrap().contains("model.rad"));
-    let stale_weights = manager.post(&format!("{tree}/continue"),
-        json!({"expected_revision":next["head"],"idempotency_key":"stale-weights"}));
-    assert_eq!(stale_weights.status, 409);
-    assert_eq!(stale_weights.json()["error"]["type"], "conflict_error");
-    assert_eq!(manager.get(&tree).json()["head"], next["head"]);
-    manager.stop();
-    let reopened = setup.start();
-    let replacement_weights = reopened.post(&entries,
-        json!({"from_tree":id,"from_revision":selected,"rebuild":true,
-               "idempotency_key":"rebuild-replacement-weights"}));
-    assert_eq!(replacement_weights.status, 409);
-    assert!(replacement_weights.json()["error"]["message"].as_str().unwrap().contains("pinned model changed"));
-    let replacement_continue = reopened.post(&continuation,
-        json!({"expected_revision":next["head"],"idempotency_key":"continue-replacement-weights"}));
-    assert_eq!(replacement_continue.status, 200, "{}", replacement_continue.json());
-    let resumed = replacement_continue.json();
+    assert_eq!(new_tree.status, 200, "{}", new_tree.json());
+    let continued = manager.post(&continuation,
+        json!({"expected_revision":next["head"],"idempotency_key":"continue-resident-worker"}));
+    assert_eq!(continued.status, 200, "{}", continued.json());
+    assert_eq!(request_count(&manager), before_replacement + 2);
+    assert_eq!(manager.get("/upstream/krea2/fake/state").json()["pid"], resident_pid);
+    let resumed = continued.json();
     let resumed_step = resumed["revisions"].as_array().unwrap().last().unwrap();
     assert_eq!(resumed_step["parent"], next["head"]);
-    assert_eq!(resumed_step["warnings"][0]["code"], "engine_options_changed");
-    assert_eq!(reopened.get(&tree).json()["revisions"], resumed["revisions"]);
-    assert_eq!(reopened.get(older["artifacts"]["checkpoint"]["url"].as_str().unwrap()).status, 200);
-    assert_eq!(reopened.get(thumbnail).body, thumbnail_response.body);
+    assert_eq!(resumed_step["step"], 1);
+    assert_eq!(resumed_step["warnings"], json!([]));
+    assert_eq!(resumed_step["provenance"]["manager_sha256"], manager_sha256);
+    assert_eq!(resumed_step["provenance"]["engine_sha256"], rebuilt_engine_sha256);
+    assert_eq!(manager.get(older["artifacts"]["checkpoint"]["url"].as_str().unwrap()).status, 200);
+    assert_eq!(manager.get(thumbnail).body, thumbnail_response.body);
 }
 
 #[test]
@@ -1208,6 +1223,19 @@ fn experiment_continues_after_engine_options_and_asset_changes() {
     assert_eq!(checkpoint.status, 200);
 
     manager.stop();
+    let manifest_path = setup.dir.join("experiments").join(id).join("tree.json");
+    let mut manifest: Value = serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+    let revision = manifest["revisions"].as_array_mut().unwrap().last_mut().unwrap();
+    let recipe = &mut revision["settings"];
+    recipe["assets"] = json!({
+        "adapters": [{"name":"fixture", "weight":1.0, "file":{"path":"/obsolete-adapter"}}],
+        "files": [{"path":"/obsolete-model"}],
+        "configuration": {"model":"obsolete-model"},
+        "build": ["obsolete-build"],
+    });
+    recipe["checkpoint_asset_identity"] = json!("obsolete identity");
+    recipe["checkpoint_adapters"] = json!([{"name":"fixture","weight":1.0}]);
+    std::fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
     std::fs::remove_file(setup.dir.join("model.rad")).unwrap();
     std::fs::write(setup.dir.join("model-vae.rad"), b"fixture with decoder").unwrap();
     std::fs::write(&adapter, b"replacement adapter").unwrap();
@@ -1224,22 +1252,11 @@ fn experiment_continues_after_engine_options_and_asset_changes() {
     assert_eq!(resumed["parent"], saved_step["id"]);
     assert_eq!(resumed["step"], saved_step["step"].as_u64().unwrap() + 1);
     assert_eq!(resumed["settings"], saved_step["settings"]);
-    let manifest: Value = serde_json::from_slice(
-        &std::fs::read(setup.dir.join("experiments").join(id).join("tree.json")).unwrap(),
-    ).unwrap();
-    let revisions = manifest["revisions"].as_array().unwrap();
-    let previous_assets = &revisions[revisions.len() - 2]["settings"]["assets"];
-    let current_settings = &revisions.last().unwrap()["settings"];
-    assert_ne!(current_settings["assets"]["configuration"], previous_assets["configuration"]);
-    assert_ne!(current_settings["assets"]["adapters"], previous_assets["adapters"]);
-    assert_eq!(current_settings["checkpoint_adapters"], previous_assets["adapters"]);
-    assert!(current_settings["assets"]["files"].as_array().unwrap().iter().any(|file| {
-        file["path"].as_str().unwrap().ends_with("/model-vae.rad")
-    }));
-    let warnings = resumed["warnings"].as_array().unwrap();
-    assert_eq!(warnings.len(), 1);
-    assert_eq!(warnings[0]["code"], "engine_options_changed");
-    assert!(!warnings[0]["message"].as_str().unwrap().is_empty());
+    assert_eq!(resumed["warnings"], json!([]));
+    let resumed_checkpoint = manager.get(resumed["artifacts"]["checkpoint"]["url"].as_str().unwrap());
+    assert_eq!(resumed_checkpoint.status, 200);
+    assert_eq!(resumed_checkpoint.json()["settings"]["loras"],
+        json!([{"name":"fixture","weight":1.0}]));
     assert_eq!(worker_requests(&manager), 1);
 
     let replayed = manager.post(&continuation, resume.clone());
@@ -1260,15 +1277,34 @@ fn experiment_continues_after_engine_options_and_asset_changes() {
     assert_eq!(worker_requests(&manager), 2);
 
     std::fs::remove_file(&adapter).unwrap();
-    let rejected = manager.post(&continuation,
-        json!({"expected_revision":next_step["id"],"idempotency_key":"missing-adapter"}));
-    assert_eq!(rejected.status, 409, "{}", rejected.json());
-    assert!(rejected.json()["error"]["message"].as_str().unwrap().contains("test.safetensors"));
-    assert_eq!(worker_requests(&manager), 2);
-    let unchanged = manager.get(&tree).json();
-    assert_eq!(unchanged["revisions"], next["revisions"]);
+    configure("remote", "unavailable-file.rad");
+
+    let preview = manager.post(&format!("{tree}/noise-preview"),
+        json!({"expected_revision":next_step["id"],"noise":{"seed":53,"strength":0.5,"grain":1}}));
+    assert_eq!(preview.status, 200, "{}", preview.json());
+    assert_eq!(preview.json()["step"], next_step["step"]);
+    assert_eq!(worker_requests(&manager), 3);
+
+    let reference = manager.post(&format!("{tree}/reference"), json!({"expected_revision":next_step["id"]}));
+    assert_eq!(reference.status, 200, "{}", reference.json());
+    assert_eq!(reference.json()["steps"], next_step["total_steps"]);
+    assert_eq!(worker_requests(&manager), 4);
+
+    let continued = manager.post(&continuation,
+        json!({"expected_revision":next_step["id"],"idempotency_key":"continue-resident",
+               "prompt":"fixture no tensor digest"}));
+    assert_eq!(continued.status, 200, "{}", continued.json());
+    assert_eq!(worker_requests(&manager), 5);
+    let continued = continued.json();
+    let latest = continued["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(latest["parent"], next_step["id"]);
+    assert_eq!(latest["step"], next_step["step"].as_u64().unwrap() + 1);
+    assert_eq!(latest["settings"]["adapters"], next_step["settings"]["adapters"]);
+    assert_eq!(latest["settings"]["prompt"], "fixture no tensor digest");
+    assert!(latest["tensor_digest"].is_null());
+
     let replayed = manager.post(&continuation, resume);
     assert_eq!(replayed.status, 200, "{}", replayed.json());
     assert_eq!(replayed.json()["command_revision"], resumed["id"]);
-    assert_eq!(worker_requests(&manager), 2);
+    assert_eq!(worker_requests(&manager), 5);
 }

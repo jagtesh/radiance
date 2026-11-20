@@ -384,9 +384,8 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             let request: Value = serde_json::from_slice(&body).unwrap_or_default();
             let settings = &request["settings"];
             let opening_steps = request.get("opening_steps").map_or(Some(2), Value::as_u64);
-            let checkpoint_adapters = request.get("checkpoint_adapters").unwrap_or(&request["pinned_adapters"]);
             if !xff.is_empty() || request["schema_version"] != EXPERIMENT_SCHEMA
-                || settings["model"] != st.served || !request["asset_identity"].is_string()
+                || settings["model"] != st.served
                 || !matches!(opening_steps, Some(2 | 5 | 6)) {
                 let mut response = full(json!({"error":"invalid experiment worker request"}));
                 *response.status_mut() = hyper::StatusCode::BAD_REQUEST;
@@ -395,8 +394,11 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             st.requests.fetch_add(1, Ordering::SeqCst);
             let opening_steps = opening_steps.unwrap();
             let steps = settings["steps"].as_u64().unwrap_or(3) + opening_steps - 2;
-            let checkpoint = request["checkpoint_b64"].as_str().and_then(|value| STANDARD.decode(value).ok())
-                .and_then(|value| serde_json::from_slice::<Value>(&value).ok());
+            let checkpoint_step = request["checkpoint_b64"].as_str()
+                .and_then(|value| STANDARD.decode(value).ok())
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .filter(|checkpoint| checkpoint["opening_steps"].as_u64().unwrap_or(2) == opening_steps)
+                .and_then(|checkpoint| checkpoint["step"].as_u64());
             let png = if settings["prompt"] == "fixture truncated preview" {
                 "iVBORw0KGgoAAAANSUhEUg=="
             } else {
@@ -407,8 +409,8 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                 "preview_content_type": "image/png", "preview_b64": png,
                 "checkpoint_content_type": "application/octet-stream",
             });
-            let step = match request["action"].as_str() {
-                Some("initial") => {
+            let step = match (request["action"].as_str(), checkpoint_step) {
+                (Some("initial"), _) => {
                     if settings["prompt"] == "fixture wait for release" {
                         let stage = std::path::Path::new(request["checkpoint_stage_path"].as_str().unwrap());
                         let release = stage.parent().unwrap().parent().unwrap().join(".test-release");
@@ -425,25 +427,20 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                     }
                     0
                 }
-                Some("reference") => {
+                (Some("reference"), _) => {
                     boundary["step"] = json!(steps);
                     boundary["preview_kind"] = json!("final");
                     boundary["tensor_digests"] = json!((1..=steps)
                         .map(|step| format!("fnv1a64:{step:016x}")).collect::<Vec<_>>());
                     return full(boundary);
                 }
-                Some(action) if checkpoint.as_ref().is_some_and(|checkpoint| {
-                    checkpoint["asset_identity"] == request["asset_identity"]
-                        && checkpoint["adapters"] == *checkpoint_adapters
-                        && checkpoint["opening_steps"].as_u64().unwrap_or(2) == opening_steps
-                }) => {
-                    let current = checkpoint.as_ref().unwrap()["step"].as_u64().unwrap();
-                    if action == "noise_preview" {
-                        boundary["step"] = json!(current);
-                        boundary["noise"] = request["noise"].clone();
-                        boundary["mask_b64"] = json!(png);
-                        return full(boundary);
-                    }
+                (Some("noise_preview"), Some(current)) => {
+                    boundary["step"] = json!(current);
+                    boundary["noise"] = request["noise"].clone();
+                    boundary["mask_b64"] = json!(png);
+                    return full(boundary);
+                }
+                (Some("advance"), Some(current)) => {
                     tokio::time::sleep(Duration::from_millis(75)).await;
                     current + 1
                 }
@@ -454,7 +451,9 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                 }
             };
             boundary["step"] = json!(step);
-            boundary["tensor_digest"] = json!(format!("fnv1a64:{step:016x}"));
+            if settings["prompt"] != "fixture no tensor digest" {
+                boundary["tensor_digest"] = json!(format!("fnv1a64:{step:016x}"));
+            }
             if step > 0 {
                 boundary["lane_ms"] = json!(75.0);
             }
@@ -472,8 +471,7 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                 .open(stage).unwrap();
             if settings["prompt"] != "fixture bad artifact" {
                 write!(checkpoint, "{}", json!({
-                    "step":step, "asset_identity":request["asset_identity"], "settings":settings,
-                    "opening_steps":opening_steps, "adapters":checkpoint_adapters,
+                    "step":step, "settings":settings, "opening_steps":opening_steps,
                 })).unwrap();
             }
             checkpoint.sync_all().unwrap();
