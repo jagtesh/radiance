@@ -345,8 +345,7 @@ function checkpointActions(entry) {
   if (!entry) return {};
   const {tree: target, revision} = entry;
   const head = headRevision(target);
-  // The manager verifies the pinned asset identities. Match the public settings
-  // here so older incompatible seed screens do not offer unusable commands.
+  // A seed screen saved before setup was finalized can use a different recipe.
   const compatible = target.locked
     ? (head.settings.opening_steps ?? standardOpeningSteps) ===
       (revision.settings.opening_steps ?? standardOpeningSteps) &&
