@@ -35,6 +35,12 @@ Select **+ New tree**, choose a **Resolution**, enter your prompt, and select **
 
 Krea2 doubles each canvas dimension for the final image. Choose **1024 × 1024** for a **2048 × 2048** final PNG, or **2048 × 1152** for a **4096 × 2304** widescreen PNG. The initial noise preview is smaller. To try another size with the same prompt and seed, select **Copy settings to new tree** and change **Resolution** before creating the copy.
 
+## Slow down the first two denoising steps
+
+To give yourself more time to steer the composition, choose **Opening pace → Slower · 6 steps** when creating a tree. The first six advances cover the noise range that normally takes two. Each advance saves an editable checkpoint. For example, at step 2, change the prompt and select **Fork & advance** to try a different composition alongside the original branch.
+
+On the default eight-step schedule, the five-step opening gives you 11 advances in total, and the six-step opening gives you 12. Later intervals keep their usual spacing. Each extra advance runs the model again, so the finished picture can differ even with the same seed. You can change the pace on the initial seed checkpoint before advancing. For a tree already underway, use **Copy settings to new tree** to try another pace from the same prompt and seed.
+
 ## Compare ceramic and glass
 
 1. From a browser on the LAN, open the lab homepage. In the **API access** dialog, enter your key in **Radiance API key** and select **Connect**. To reopen the dialog, select the key icon (**API access**) at the top right. The key stays in the current browser tab. [Open the lab homepage](http://192.168.2.191:8000/v1/experiments/ui)
