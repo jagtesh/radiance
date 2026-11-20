@@ -5,9 +5,10 @@ const root = "/v1/experiments";
 const tokenKey = "radiance-experiment-token";
 const lastWorkspaceKey = "radiance-experiment-last-workspace";
 /**
- * @typedef {"model" | "stack" | "comparison" | "placement"} SelectId
+ * @typedef {"model" | "stack" | "resolution" | "comparison" | "placement"} SelectId
  * @typedef {"seed" | "token" | "noise-seed" | "noise-enabled" | "strength" | "grain" |
- *   "feather" | "mask-x" | "mask-y" | "mask-w" | "mask-h" | "new-workspace-name" | "rename-workspace" | "workspace-filter"} InputId
+ *   "feather" | "mask-x" | "mask-y" | "mask-w" | "mask-h" | "resolution-width" | "resolution-height" |
+ *   "new-workspace-name" | "rename-workspace" | "workspace-filter"} InputId
  * @typedef {"create" | "refresh" | "save-setup" | "copy-tree" | "continue" | "apply" |
  *   "restart" | "fork" | "enlarge-placement" | "preview-noise"} ButtonId
  */
@@ -171,6 +172,41 @@ function stackSelect(value = null) {
   updateResolved();
 }
 
+function resolutionLabel(size) {
+  return typeof size === "string" && /^\d+x\d+$/.test(size) ? size.replace("x", " × ") : "";
+}
+
+function selectResolution(size) {
+  const select = el("resolution");
+  const [width = "", height = ""] = resolutionLabel(size) ? size.split("x") : [];
+  select.value = "";
+  if (width && height) {
+    select.value = [...select.options].some(entry => entry.value === size) ? size : "custom";
+  }
+  el("resolution-width").value = width;
+  el("resolution-height").value = height;
+}
+
+function resolutionChoice() {
+  const size = el("resolution").value;
+  if (size !== "custom") return size;
+  return `${el("resolution-width").value}x${el("resolution-height").value}`;
+}
+
+function validCanvasSide(side) {
+  return side >= 16 && side <= 2048 && side % 16 === 0;
+}
+
+function readResolution() {
+  if (el("resolution").value !== "custom") return resolutionChoice();
+  const width = el("resolution-width").valueAsNumber;
+  const height = el("resolution-height").valueAsNumber;
+  if (![width, height].every(validCanvasSide)) {
+    throw new Error("Enter a width and height from 16 to 2048 pixels in multiples of 16.");
+  }
+  return `${width}x${height}`;
+}
+
 function addAdapter(adapter) {
   const choices = modelInfo()?.adapters ?? [];
   const row = document.createElement("div");
@@ -292,7 +328,8 @@ function canEditSetup() {
 
 function hasDraftChanges() {
   return Boolean(draft && (el("prompt").value.trim() || el("seed").value !== draft.initialSeed ||
-    el("model").value !== (draft.initialModel || models[0]?.id || "") || el("stack").value !== "default"));
+    el("model").value !== (draft.initialModel || models[0]?.id || "") || el("stack").value !== "default" ||
+    resolutionChoice() !== draft.initialResolution));
 }
 
 function parentAction(entry = selected && {tree, revision: selected}) {
@@ -347,6 +384,20 @@ function updateControls() {
   el("setup").disabled = !canEditSetup() || inFlight;
   el("model").disabled = !models.length;
   el("stack").disabled = !models.length;
+  el("resolution-setting").hidden = !draft;
+  const resolutionDisabled = !models.length || Boolean(draft?.submitted);
+  el("resolution").disabled = resolutionDisabled;
+  el("custom-resolution").hidden = el("resolution").value !== "custom";
+  el("resolution-width").disabled = resolutionDisabled;
+  el("resolution-height").disabled = resolutionDisabled;
+  if (draft) {
+    const [width, height] = resolutionChoice().split("x").map(Number);
+    const finalSize = [width, height].every(validCanvasSide) ? ` Final image ${width * 2} × ${height * 2}.` : "";
+    const resolutionHelp = finalSize
+      ? `Generation canvas.${finalSize}`
+      : "The canvas sets the generation size. Krea2 doubles each side of the final image.";
+    notice("final-resolution", resolutionHelp);
+  }
   el("inputs").disabled = (!draft && !hasRevision) || inFlight;
   el("suggest-glass").hidden = !/\bceramic\b/i.test(el("prompt").value) ||
     !/\bteapot\b/i.test(el("prompt").value);
@@ -624,6 +675,7 @@ async function renderRevision() {
   el("revision-actions").hidden = false;
   el("used-prompt").textContent = selected.settings.prompt;
   el("used-seed").textContent = selected.settings.seed;
+  el("used-resolution").textContent = resolutionLabel(selected.settings.size) || "Model default";
   const adapters = selected.settings.adapters?.map(adapter => `${adapter.name} × ${adapter.weight}`).join(" · ");
   el("used-setup").textContent = [selected.settings.model, adapters || "No LoRA adapters",
     tree.locked ? "Locked" : "Editable"].join(" · ");
@@ -1173,7 +1225,8 @@ function operationIsStale(operation, value) {
 async function newTree() {
   const current = draft;
   if (!current || current.submitted) return;
-  const body = {...current.source, ...setup()};
+  const size = readResolution();
+  const body = {...current.source, ...setup(), ...(size || current.source ? {size: size || "auto"} : {})};
   current.submitted = "opening";
   updateControls();
   try {
@@ -1242,7 +1295,9 @@ function beginDraft(entry) {
   closeEnlargement();
   const source = entry && {from_tree: entry.tree.id, from_revision: entry.revision.id};
   const settings = entry?.revision.settings ?? {stack: "default", prompt: "", seed: randomSeed()};
+  selectResolution(settings.size);
   draft = {previous: selected?.id ?? draft?.previous, source,
+    initialResolution: resolutionChoice(),
     initialModel: settings.model || models[0]?.id || "", initialSeed: String(settings.seed)};
   tree = undefined;
   selected = undefined;
@@ -1574,7 +1629,10 @@ el("add-adapter").addEventListener("click", () => {
   addAdapter().focus();
   updateResolved();
 });
-for (const id of ["prompt", "seed"]) el(id).addEventListener("input", updateControls);
+for (const id of ["prompt", "seed", "resolution-width", "resolution-height"]) {
+  el(id).addEventListener("input", updateControls);
+}
+el("resolution").addEventListener("change", updateControls);
 for (const id of ["noise-enabled", "noise-seed", "strength", "grain", "placement", "feather", ...maskDimensions]) {
   el(id).addEventListener("input", invalidateNoise);
 }
