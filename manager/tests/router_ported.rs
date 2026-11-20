@@ -1048,6 +1048,18 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
         !entry.unwrap().file_name().to_string_lossy().starts_with(".rebuild-")));
     std::fs::write(&tree_manifest, before_rebuild).unwrap();
 
+    let before_restart_count = request_count(&manager);
+    let restart_after_build = manager.post(&format!("{tree}/fork-restart"),
+        json!({"expected_revision":selected,"idempotency_key":"restart-after-build","seed":204}));
+    assert_eq!(restart_after_build.status, 200, "{}", restart_after_build.json());
+    let next = restart_after_build.json();
+    let restarted = next["revisions"].as_array().unwrap().last().unwrap();
+    assert_eq!(restarted["parent"], selected);
+    assert_eq!(restarted["step"], 0);
+    assert_eq!(restarted["settings"]["seed"], 204);
+    assert_eq!(restarted["warnings"][0]["code"], "build_changed");
+    assert_eq!(request_count(&manager), before_restart_count + 1);
+
     // Even a new tree cannot claim that an already resident worker loaded a replacement model.
     std::fs::write(setup.dir.join("model.rad"), b"replacement weights").unwrap();
     let stale_load = manager.post(API, json!({"model":"krea2", "stack":"base",
