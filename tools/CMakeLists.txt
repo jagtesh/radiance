@@ -38,6 +38,7 @@ function(rad_add_tool name src)
 endfunction()
 
 rad_add_tool(rad-info     rad_info.cpp)
+rad_add_tool(rad-add      rad_add.cpp)
 
 # rad-membench: Stage 0 of the memory pressure manager (docs/MEMORY_PRESSURE.md §13). Talks to HIP
 # directly, like vmemprobe.cpp, so it needs no rad_core and no plugins.
@@ -91,7 +92,7 @@ set_target_properties(rad-gbnf-check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE
 
 # rad-schemas matters most in an installed prefix: it needs only the four exports every kernel
 # plugin has, so it can debug an out-of-tree plugin the engine cannot load.
-install(TARGETS rad-info rad-convert rad-kbench rad-tune rad-schemas rad-tokcheck
+install(TARGETS rad-info rad-add rad-convert rad-kbench rad-tune rad-schemas rad-tokcheck
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 # rad-chatparse: the reply parser's acceptance run against a checkpoint's real tokenizer and chat

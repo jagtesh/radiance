@@ -9,6 +9,8 @@ using namespace sched_fake;
 #include "gen/driver.h"
 #include "gen/experiment.h"
 #include "gen/gen.h"
+#include "gen/latent_stage.h"
+#include "gen/stage_spec.h"
 #include "rad_plugin.h"
 
 #include <cmath>
@@ -710,6 +712,193 @@ TEST(native_krea_dual_sampler_preserves_sigmas_and_resets_history_at_handoff) {
     }
     CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
     CHECK_EQ(cond,2); CHECK_EQ(denoise,8); CHECK_EQ(decode,1); CHECK_EQ(images,1);
+}
+
+TEST(stage_resize_keeps_flat_fields_and_stage_continue_lands_on_the_flow_interpolation) {
+    const int h = 3, w = 5, nh = 12, nw = 20;
+    std::vector<uint16_t> rows(size_t(h) * w * 64);
+    for (size_t i = 0; i < rows.size(); ++i) rows[i] = rad_f32_to_bf16(float(i % 64 / 4) * 0.125f);   // flat per channel
+    const auto flat = gen::stage_resize(rows.data(), h, w, nh, nw);
+    REQUIRE_EQ(flat.size(), size_t(nh) * nw * 64);
+    for (size_t i = 0; i < flat.size(); ++i) CHECK(std::fabs(flat[i] - float(i % 64 / 4) * 0.125f) < 1e-5f);
+    // The same grid is returned as it was; a smaller target is refused.
+    const auto same = gen::stage_resize(rows.data(), h, w, h, w);
+    REQUIRE_EQ(same.size(), rows.size());
+    for (size_t i = 0; i < same.size(); ++i) CHECK(std::fabs(same[i] - rad_bf16_to_f32(rows[i])) < 1e-6f);
+    CHECK(gen::stage_resize(rows.data(), h, w, h - 1, w).empty());
+    // A horizontal ramp in channel 0 stays monotone and inside its range.
+    std::vector<uint16_t> ramp(size_t(h) * w * 64, 0);
+    for (int y = 0; y < 2 * h; ++y)
+        for (int x = 0; x < 2 * w; ++x)
+            ramp[(size_t(y / 2) * w + x / 2) * 64 + (y % 2) * 2 + x % 2] = rad_f32_to_bf16(float(x));
+    const auto wide = gen::stage_resize(ramp.data(), h, w, nh, nw);
+    float last = -1;
+    for (int x = 0; x < 2 * nw; ++x) {
+        const float v = wide[(size_t(0) * nw + x / 2) * 64 + x % 2];
+        CHECK(v >= last - 1e-4f); CHECK(v >= -0.2f); CHECK(v <= 2 * w - 0.8f);
+        last = v;
+    }
+    // Re-noised: mean (1 - sigma) x0, variance sigma^2, and reproducible from the seed.
+    std::vector<uint16_t> half(size_t(8) * 8 * 64, rad_f32_to_bf16(0.5f));
+    const float sigma = 0.6f;
+    const auto a = gen::stage_continue(half.data(), 8, 8, 32, 32, sigma, 7);
+    const auto b = gen::stage_continue(half.data(), 8, 8, 32, 32, sigma, 7);
+    const auto c = gen::stage_continue(half.data(), 8, 8, 32, 32, sigma, 8);
+    REQUIRE_EQ(a.size(), size_t(32) * 32 * 64);
+    CHECK(a == b); CHECK(a != c);
+    double sum = 0, squares = 0;
+    for (uint16_t v : a) { const double f = rad_bf16_to_f32(v); sum += f; squares += f * f; }
+    const double mean = sum / a.size(), var = squares / a.size() - mean * mean;
+    CHECK(std::fabs(mean - (1 - sigma) * 0.5) < 0.01);
+    CHECK(std::fabs(var - sigma * sigma) < 0.01);
+}
+
+TEST(default_stage_plans_follow_cumulative_shares_at_any_step_count) {
+    std::vector<gen::StageDefault> spec;
+    REQUIRE(gen::parse_stage_spec("0.25:12.5,0.375:12.5,0.5:12.5,0.75:12.5", &spec));
+    REQUIRE_EQ(spec.size(), size_t(4));
+    auto plan = gen::plan_stages(spec, 2048, 2048, 8, 16);
+    REQUIRE_EQ(plan.size(), size_t(4));
+    const int sides[] = {512, 768, 1024, 1536};
+    for (size_t i = 0; i < 4; ++i) {
+        CHECK_EQ(plan[i].width, sides[i]); CHECK_EQ(plan[i].height, sides[i]); CHECK_EQ(plan[i].steps, 1);
+    }
+    // Twelve steps: the boundaries land at 2, 3, 5 and 6, so half the steps stay at the full size.
+    plan = gen::plan_stages(spec, 2048, 2048, 12, 16);
+    REQUIRE_EQ(plan.size(), size_t(4));
+    CHECK_EQ(plan[0].steps + plan[1].steps + plan[2].steps + plan[3].steps, 6);
+    // Four steps: an entry with no step of its own folds away, and a full-size step is left.
+    plan = gen::plan_stages(spec, 2048, 2048, 4, 16);
+    int opening = 0;
+    for (const auto& p : plan) { CHECK(p.steps >= 1); opening += p.steps; }
+    CHECK_EQ(opening, 2);
+    // One step: nothing to stage. A wide picture keeps its ratio on the 16-pixel grid.
+    CHECK(gen::plan_stages(spec, 2048, 2048, 1, 16).empty());
+    plan = gen::plan_stages(spec, 2048, 1024, 8, 16);
+    REQUIRE(!plan.empty());
+    CHECK_EQ(plan[0].width, 512); CHECK_EQ(plan[0].height, 256);
+    // A small picture whose stages round to its own size is not staged.
+    std::vector<gen::StageDefault> near;
+    REQUIRE(gen::parse_stage_spec("0.99:50", &near));
+    CHECK(gen::plan_stages(near, 512, 512, 8, 16).empty());
+    CHECK(gen::parse_stage_spec("", &near)); CHECK(near.empty());
+}
+
+TEST(staged_resolution_runs_opening_steps_small_and_resizes_the_clean_estimate) {
+    struct FakePipeline final : gen::krea::Pipeline {
+        static gen::krea::Settings settings() {
+            gen::krea::Settings s;
+            s.conditioning.origin = s.vae.origin = "http://127.0.0.1:8203";
+            s.vae.path = "/vae"; s.vae_sha256 = std::string(64, 'a');
+            return s;
+        }
+        FakePipeline() : Pipeline(settings()) {}
+        std::array<gen::krea::ConditioningRows, 2> prepare(
+            const std::string&, const std::string&, bool, int64_t, const std::atomic<bool>&) override {
+            std::array<gen::krea::ConditioningRows, 2> out;
+            out[0].tokens = 4;
+            out[0].bf16.resize(4 * 12 * 2560);
+            return out;
+        }
+        mm::FrameRGBA decode(const uint16_t*, int32_t h, int32_t w, const std::atomic<bool>&) override {
+            return {w*16, h*16, std::vector<uint8_t>(size_t(w*h*256*4), 127)};
+        }
+    };
+    auto fixture = [](GenFixture& f) {
+        f.build(32768);
+        auto& d = f.prog.generator;
+        d.layout = RAD_GEN_LAYOUT_JOINT_STEP; d.cond_rows = 16; d.rope_hw_scale = 1.0;
+        d.latent_channels = 64; d.pixel_channels = 3; d.max_refs = 0;
+        d.max_tokens = 16384; d.size_multiple = 16; d.max_lanes = 1;
+        f.prog.kv_groups.resize(1);
+        f.prog.buffers.resize(1);
+        for (auto spec : {std::pair{"te.taps",2560}, {"vdec.lat2",64}, {"lat_state",64}, {"lat_preview",64}}) {
+            BufferInfo b;
+            b.name = spec.first; b.decl.dtype = RAD_BF16; b.decl.rank = 2;
+            b.decl.kind = RAD_BUF_PERSIST;
+            b.decl.shape[0] = spec.second == 2560 ? 16 * 12 : d.max_tokens * d.max_lanes;
+            b.decl.shape[1] = spec.second;
+            b.bytes = b.decl.shape[0] * b.decl.shape[1] * 2;
+            f.prog.buffers.push_back(b);
+        }
+        REQUIRE_EQ(f.start(), RAD_OK);
+        REQUIRE_EQ(f.drv.enable_krea_auxiliary(f.prog,std::make_unique<FakePipeline>()), RAD_OK);
+    };
+    GenFixture f; fixture(f);
+    auto& d = f.prog.generator;
+    auto request = f.req(128,128);
+    request->steps = 8;
+    request->stages = {{64, 64, 3}, {96, 96, 2}};
+    request->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+    auto ticket = request->ticket;
+    std::string why;
+    REQUIRE_EQ(f.drv.submit(std::move(request),&why),RAD_OK);
+    int denoise = 0, decode = 0, images = 0;
+    const auto expected = gen::schedule(d, {}, 8, 64);   // the full size's schedule throughout
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!ticket->finished() && std::chrono::steady_clock::now() < until) {
+        const auto* pass = f.drv.next(0);
+        if (pass && pass->gen == RAD_GEN_PASS_DENOISE) {
+            const auto* g = pass->gen_b;
+            const int64_t tokens = denoise < 3 ? 16 : denoise < 5 ? 36 : 64;
+            CHECK_EQ(g->n_img, tokens);
+            CHECK_EQ(g->sigma[0], expected[denoise]);
+            CHECK_EQ(g->sigma_next[0], expected[denoise + 1]);
+            CHECK_EQ(bool(g->flags[0] & RAD_GEN_F_FIRST), denoise == 0);
+            if (denoise == 2 || denoise == 4) {
+                // The step before a boundary captures the clean estimate at the stage's size.
+                CHECK(g->flags[0] & RAD_GEN_F_PREVIEW);
+                REQUIRE_EQ(f.drv.readbacks().size(), size_t(1));
+                const auto& rb = f.drv.readbacks()[0];
+                CHECK_EQ(rb.bytes, tokens * 64 * 2);
+                auto* clean = static_cast<uint16_t*>(rb.host);
+                std::fill(clean, clean + rb.bytes / 2, rad_f32_to_bf16(0.25f));
+            } else CHECK(f.drv.readbacks().empty());
+            if (denoise == 3 || denoise == 5) {
+                // The first step of a stage uploads the resized, re-noised continuation.
+                REQUIRE_EQ(f.drv.uploads().size(), size_t(1));
+                const auto& up = f.drv.uploads()[0];
+                CHECK_EQ(up.bytes, tokens * 64 * 2);
+                const auto* initial = static_cast<const uint16_t*>(up.host);
+                double sum = 0;
+                for (int64_t i = 0; i < tokens * 64; ++i) sum += rad_bf16_to_f32(initial[i]);
+                CHECK(std::fabs(sum / double(tokens * 64) - (1 - expected[denoise]) * 0.25) < 0.05);
+            } else CHECK(f.drv.uploads().empty());
+            ++denoise;
+        }
+        if (pass && pass->gen == RAD_GEN_PASS_DECODE) {
+            ++decode;
+            REQUIRE_EQ(f.drv.readbacks().size(),size_t(1));
+            CHECK_EQ(f.drv.readbacks()[0].bytes, int64_t(64) * 64 * 2);   // the full size's latent
+            std::memset(f.drv.readbacks()[0].host,0,size_t(f.drv.readbacks()[0].bytes));
+        }
+        if (pass) CHECK_OK(f.drv.done());
+        gen::Image image;
+        bool timed_out = false;
+        if (ticket->next(&image,0,&timed_out)) {
+            ++images;
+            CHECK_EQ(image.w,128); CHECK_EQ(image.h,128);
+        }
+        if (!pass) std::this_thread::yield();
+    }
+    CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
+    CHECK_EQ(denoise,8); CHECK_EQ(decode,1); CHECK_EQ(images,1);
+
+    // Refused: stages that leave no full-size step, shrink, exceed the image, or ride a variation.
+    auto refused = [&](std::vector<gen::Request::Stage> stages, int variations = 1) {
+        GenFixture g; fixture(g);
+        auto r = g.req(128,128);
+        r->steps = 8; r->stages = std::move(stages); r->variations = variations;
+        r->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+        std::string reason;
+        return g.drv.submit(std::move(r), &reason) == RAD_E_INVAL && !reason.empty();
+    };
+    CHECK(refused({{64, 64, 8}}));
+    CHECK(refused({{96, 96, 2}, {64, 64, 2}}));
+    CHECK(refused({{256, 256, 2}}));
+    CHECK(refused({{64, 60, 2}}));
+    CHECK(refused({{64, 64, 0}}));
+    CHECK(refused({{64, 64, 2}}, 2));
 }
 
 TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane) {

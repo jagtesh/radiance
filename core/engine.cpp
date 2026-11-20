@@ -3393,6 +3393,8 @@ int Engine::run_server() {
             in.default_width = gd.default_width;
             in.default_height = gd.default_height;
             in.default_steps = gd.default_steps;
+            (void)gen::parse_stage_spec(cfg_.image_gen_stages, &in.default_stages);
+            in.stages_min_pixels = cfg_.image_gen_stages_min_pixels;
             if (in.external_krea) {
                 const auto settings=gen::qwen::load_settings(cfg_.image_aux_config);
                 in.lora_profiles=settings.lora_profiles;

@@ -12,6 +12,7 @@
 #include "diag/diag.h"
 #include "util/kernel_list.h"
 #include "place/planner.h"
+#include "gen/stage_spec.h"
 
 #include <nlohmann/json.hpp>
 
@@ -301,6 +302,15 @@ static const Flag g_flags[] = {
       "                              arena with them, are sized for it; larger requests are refused" },
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
+    { "--image-decode", "WHERE",        "remote | local: where a Krea text-to-image picture is decoded. remote\n"
+      "                              (default) is --image-aux-config's VAE service; local is this engine,\n"
+      "                              with the decoder the container carries (scripts/add-vae-decoder.py)" },
+    { "--image-gen-stages", "SPEC",     "staged resolution for large images: SCALE:PERCENT[,...] opens on a canvas\n"
+      "                              of SCALE times each side for PERCENT of the steps, then the full size\n"
+      "                              (0.25:62 on 8 steps: five at a quarter side, three full). Krea text to\n"
+      "                              image; a request's `stages` overrides it. Default: none" },
+    { "--image-gen-stages-min-pixels", "N", "the smallest image --image-gen-stages applies to, in pixels\n"
+      "                              (default 4194304: 2048 x 2048)" },
     { "--image-aux-config", "PATH", "native image HTTP conditioning/VAE configuration; no local auxiliary fallback" },
     { "--generation-config",  "PATH",   "a generation_config.json whose sampler settings become the default\n"
     "                                    for requests that send none. Without it a <model>.generation.json\n"
@@ -1396,6 +1406,27 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (!(v = need(i)) || !*v) return RAD_E_INVAL;
             c->image_aux_config = v;
         }
+        else if (S("--image-decode")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (!std::strcmp(v, "local")) c->image_decode_local = true;
+            else if (!std::strcmp(v, "remote")) c->image_decode_local = false;
+            else { RAD_ERR("--image-decode takes remote or local"); return RAD_E_INVAL; }
+        }
+        else if (S("--image-gen-stages")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            std::vector<gen::StageDefault> parsed;
+            const std::string spec = std::string(v) == "none" ? std::string() : std::string(v);
+            if (!gen::parse_stage_spec(spec, &parsed)) {
+                RAD_ERR("--image-gen-stages takes SCALE:PERCENT[,...]: rising scales in (0, 1), "
+                        "percentages that sum to less than 100; or `none`");
+                return RAD_E_INVAL;
+            }
+            c->image_gen_stages = spec;
+        }
+        else if (S("--image-gen-stages-min-pixels")) {
+            if (!(v = need(i)) || !parse_int(a.c_str(), v, 0, INT64_MAX, &c->image_gen_stages_min_pixels))
+                return RAD_E_INVAL;
+        }
         else if (S("--image-gen-max-refs")) {
             if (!(v = need(i)) || !parse_int(a.c_str(), v, 1, INT64_MAX, &c->image_gen_max_refs))
                 return RAD_E_INVAL;
@@ -2109,6 +2140,9 @@ const ShowRow kShow[] = {
     { "--mm-max-patches",     [](const Config& c) { return c.mm_max_patches < 0 ? std::string("auto") : num(c.mm_max_patches); } },
     { "--image-gen-max-pixels", [](const Config& c) { return c.image_gen_max_pixels > 0 ? num(c.image_gen_max_pixels) : std::string("the model's"); } },
     { "--image-aux-config", [](const Config& c) { return or_none(c.image_aux_config, "local auxiliaries"); } },
+    { "--image-decode", [](const Config& c) { return std::string(c.image_decode_local ? "local" : "remote"); } },
+    { "--image-gen-stages", [](const Config& c) { return or_none(c.image_gen_stages, "none"); } },
+    { "--image-gen-stages-min-pixels", [](const Config& c) { return num(c.image_gen_stages_min_pixels); } },
     { "--image-gen-max-refs", [](const Config& c) { return c.image_gen_max_refs > 0 ? num(c.image_gen_max_refs) : std::string("the model's"); } },
     { "--generation-config",  [](const Config& c) { return or_none(c.generation_config, "none"); } },
     { "--override-chat-template", [](const Config& c) { return or_none(c.override_chat_template, "none (the container's)"); } },

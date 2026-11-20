@@ -773,6 +773,8 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--disabled-model-reason", { "pending", "--served-model-name", "model" } },
         { "--model", { "/m/y.rad" } }, { "--download-dir", { "/d" } },
         { "--image-aux-config", { "/config/qwen-http.json" } },
+        { "--image-decode", { "local" } },
+        { "--image-gen-stages", { "0.25:62" } }, { "--image-gen-stages-min-pixels", { "1048576" } },
         { "--model-revision", { "v1.2" } },
         { "--radiance-home", { "/h1:/h2" } }, { "--kernels", { "libref" } },
         { "--tp", { "2" } }, { "--tp-wire", { "wht6" } }, { "--tp-wire-min-kb", { "64" } },
@@ -1913,6 +1915,18 @@ TEST(image_http_auxiliary_configuration_is_an_explicit_native_flag) {
     CHECK_EQ(c.image_aux_config,std::string("/config/qwen-http.json"));
     CHECK(parse_fresh({"--image-aux-config"}) < 0);
     CHECK(parse_fresh({"--image-aux-config",""}) < 0);
+    CHECK_OK(parse({"--image-gen-stages","0.25:40,0.5:30","--image-gen-stages-min-pixels","1048576"},&c));
+    CHECK_EQ(c.image_gen_stages,std::string("0.25:40,0.5:30"));
+    CHECK_EQ(c.image_gen_stages_min_pixels,int64_t(1048576));
+    CHECK_OK(parse({"--image-decode","local"},&c));
+    CHECK(c.image_decode_local);
+    CHECK_OK(parse({"--image-decode","remote"},&c));
+    CHECK(!c.image_decode_local);
+    CHECK(parse_fresh({"--image-decode","mac"}) < 0);
+    CHECK_OK(parse({"--image-gen-stages","none"},&c));
+    CHECK(c.image_gen_stages.empty());
+    for (const char* bad : {"0.25", "0.25:100", "0.5:30,0.25:30", "1:50", "0.25:60,0.5:40", "0.25:50,", "x:5", "0.25:0"})
+        CHECK(parse_fresh({"--image-gen-stages",bad}) < 0);
 }
 TEST(disabled_model_mode_requires_an_explicit_name_and_reason_but_no_weights) {
     Config c;

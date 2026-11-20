@@ -10,6 +10,7 @@
  */
 #pragma once
 #include "rad_core.h"
+#include "gen/stage_spec.h"
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
@@ -693,6 +694,10 @@ struct ImageGenInfo {
     int64_t latent_scale = 16, size_multiple = 32, pixel_channels = 4, max_tokens = 0;
     int64_t max_refs = 0, ref_area = 0, default_width = 0, default_height = 0;
     int64_t default_steps = 0, max_lanes = 1, max_cond_tokens = 0;
+    /* --image-gen-stages: the stages a request of at least `stages_min_pixels` runs when it names
+     * none (gen/stage_spec.h); empty when the model or mode cannot stage. */
+    std::vector<gen::StageDefault> default_stages;
+    int64_t stages_min_pixels = 0;
     /* The model samples on a schedule of its own and takes no step count (a distilled model). */
     bool    fixed_schedule = false;
     int64_t fixed_steps = 0;

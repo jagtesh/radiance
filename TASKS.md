@@ -481,6 +481,19 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
+- [x] Staged-resolution denoising and local decode for Krea2 (2026-11-20, user-authorised
+  exclusive GPU; radiance-manager was stopped for the runs). docs/IMAGE_STAGES.md has the
+  measurements. A plain 2048x2048 krea2 request went from 43.3 s to 21.4 s: the opening steps run
+  at 512, 768, 1024, 1536 and four at 2048 (`image-gen-stages` in [model:krea2], `stages` a
+  request; core/gen/latent_stage.h), and text to image decodes on the card (`image-decode = local`,
+  0.64 s against the Mac's 9 s, no extra arena at any level; the container is
+  models/krea2/krea2-edit-vae.rad, made by scripts/add-vae-decoder.py and build/bin/rad-add).
+  Findings: detail comes from the full-size steps (four of eight matches the unstaged picture, two
+  is clean but softer); a late 4x jump hatches, a ramp of <= 2x a step does not; re-noising above
+  the scheduled sigma breaks the picture. Open: the same for kroma (its containers have no decoder
+  yet), non-square sizes and LoRA stacks compared by eye, and the user's own look at
+  results/staged-resolution/ (499 MB, not in git). Krea2 Lab trees made before the model line
+  changed pin the old container.
 - [x] GPU upscalers (2026-11-19), live since 17:50: esrgan-4x, realesrgan-x4plus, ultrasharp-4x on
   /v1/images/edits (one picture up to 1 MP, 4x out; 512 -> 2048 in 1.34 s warm, ~400 MiB VRAM each).
   Commits da68e931, 2702a010, 3cfd8ecb, 92261df7. Going live needed a manager restart: the running

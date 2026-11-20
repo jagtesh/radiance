@@ -2,6 +2,7 @@
 #include "driver.h"
 #include "experiment.h"
 #include "experiment_store.h"
+#include "latent_stage.h"
 
 #include <nlohmann/json.hpp>
 #include "mempress/hostbudget.h"
@@ -211,6 +212,9 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
 
     host_ = static_cast<char*>(mp::pin("image driver: host", bytes_, RAD_MEM_HOST_PINNED));
     img_bytes_ = decl_.max_tokens * decl_.latent_scale * decl_.latent_scale * decl_.pixel_channels;
+    /* A plugin whose decoder upscales declares a larger image_out; the host copy holds all of it. */
+    if (decl_.image_out && decl_.image_out < prog.buffers.size())
+        img_bytes_ = std::max<int64_t>(img_bytes_, prog.buffers[decl_.image_out].bytes);
     img_host_ = mp::pin("image driver: img_host", img_bytes_, RAD_MEM_HOST_PINNED);
     if (!host_ || !img_host_) {
         RAD_ERR("image generator: no pinned host memory for the pass staging (%lld + %lld bytes)",
@@ -335,6 +339,15 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
     } else {
         if (!external_decode_) external_decode_ = find("vdec.lat2", 64, decl_.max_tokens);
         if (!external_decode_) return RAD_E_UNSUPPORTED;
+    }
+    /* The plugin's own decoder (its first image buffer) beside the external pipeline: text to
+     * image decodes on the card, at the scale image_out was declared for. */
+    if (!needs_refs && !needs_preview && decl_.image_out && decl_.image_out < p.buffers.size()) {
+        bool own = false;
+        for (size_t i = 1; i < p.buffers.size(); ++i) own = own || p.buffers[i].name == "vdec.t0";
+        const int64_t px = decl_.max_tokens * decl_.latent_scale * decl_.latent_scale * decl_.pixel_channels;
+        const int64_t have = p.buffers[decl_.image_out].bytes;
+        if (own) local_decode_scale_ = have >= 4 * px ? 2 : 1;
     }
     if (needs_state && !external_state_) {
         external_state_ = find("lat_state", 64, decl_.max_tokens * decl_.max_lanes);
@@ -804,6 +817,33 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
             return no("this boundary cannot be restored by the Krea2 flow Euler sampler");
         advance.output.resize(elements);
     }
+    /* Staged resolution: the opening canvases, then the request's own from the step they end at. */
+    std::vector<Job::Stage> stages;
+    int32_t first_h = h_lat, first_w = w_lat;
+    if (!r->stages.empty()) {
+        if (!M.krea || M.edit || M.kroma || !joint() || M.discrete() || !external_state_ ||
+            !external_preview_ || r->n != 1 || r->variations != 1 || r->inpaint || !r->refs.empty() ||
+            r->experiment || r->advance || r->sampler_switch_step || r->sampler != RAD_GEN_SAMPLER_EULER ||
+            (r->auxiliary && !r->auxiliary->references.empty()))
+            return no("staged resolution requires one unmasked Krea text-to-image generation with flow Euler");
+        const int32_t n_steps = r->steps > 0 ? r->steps : int32_t(d.default_steps);
+        int32_t from = 0, prev_h = 0, prev_w = 0;
+        for (size_t i = 0; i < r->stages.size(); ++i) {
+            const auto& st = r->stages[i];
+            if (st.steps < 1 || st.width <= 0 || st.height <= 0 || st.width % d.size_multiple ||
+                st.height % d.size_multiple || st.width > r->width || st.height > r->height)
+                return no("a stage needs at least one step and a size in whole multiples of " +
+                          std::to_string(d.size_multiple) + " pixels, no larger than the image");
+            const int32_t sh = int32_t(st.height / d.latent_scale), sw = int32_t(st.width / d.latent_scale);
+            if (sh < prev_h || sw < prev_w) return no("stages must not shrink");
+            if (i == 0) { first_h = sh; first_w = sw; }
+            else stages.push_back({sh, sw, from});
+            prev_h = sh; prev_w = sw;
+            from += st.steps;
+        }
+        if (from >= n_steps) return no("the stages must leave at least one step at the full size");
+        stages.push_back({h_lat, w_lat, from});
+    }
     r->ticket->t_submit_ns = (int64_t)rad_mono_ns();
     std::lock_guard<std::mutex> lk(mu_);
     if (closed_) {
@@ -814,9 +854,11 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     j->id = next_id_++;
     j->mode = r->mode;
     j->n_branch = nb;
-    j->tokens = tokens;
-    j->h_lat = h_lat;
-    j->w_lat = w_lat;
+    j->tokens = int64_t(first_h) * first_w;
+    j->h_lat = first_h;
+    j->w_lat = first_w;
+    j->peak_tokens = tokens;
+    j->stages = std::move(stages);
     j->req = std::move(r);
     jobs_.push_back(std::move(j));
     return RAD_OK;
@@ -853,7 +895,7 @@ int64_t Driver::job_rows_locked(const Job& j) const {
          * pass, one branch, its rows (bounded by cond_rows until laid out); the decode, its tokens. */
         int64_t den = 0, cond = 0;
         for (int b = 0; b < j.n_branch; ++b) {
-            den += j.tokens;
+            den += j.peak_tokens;
             cond = std::max<int64_t>(cond, j.cond[b].lay.rows > 0 ? j.cond[b].lay.rows
                                                                  : std::min<int64_t>(mode_of(j).decl.cond_rows, max_tok_));
         }
@@ -862,7 +904,7 @@ int64_t Driver::job_rows_locked(const Job& j) const {
     int64_t need = 0;
     for (int b = 0; b < j.n_branch; ++b) {
         if (j.cond[b].lay.rows > 0) {
-            need += entry_rows(j, b);
+            need += peak_entry_rows(j, b);
             continue;
         }
         /* Not laid out yet: the conditioning at its bound, and an identity edit's pictures at
@@ -871,7 +913,7 @@ int64_t Driver::job_rows_locked(const Job& j) const {
         if (mode_of(j).edit)
             refs = j.krea_ready ? (int64_t)(j.krea_reference.rows.size() / 64)
                  : (j.req->auxiliary ? (int64_t)j.req->auxiliary->references.size() : 0) * j.tokens;
-        need += j.tokens + std::min<int64_t>(mode_of(j).decl.cond_rows, max_tok_) + refs;
+        need += j.peak_tokens + std::min<int64_t>(mode_of(j).decl.cond_rows, max_tok_) + refs;
     }
     return std::min(need, max_tok_);
 }
@@ -976,7 +1018,7 @@ int Driver::admit_locked() {
                                 std::to_string(M.max_rows));
                     break;
                 }
-                step_rows += entry_rows(j, b);
+                step_rows += peak_entry_rows(j, b);
             }
             if (j.failed) continue;
             if (step_rows > max_tok_) {
@@ -1026,20 +1068,14 @@ int Driver::admit_locked() {
             j.tsteps.clear();
             for (float sg : j.sigmas) j.tsteps.push_back(sg > 0 ? (float)M.table.timestep(sg) : 0.0f);
         } else if (!M.kroma) {
-            j.sigmas = schedule(md, M.fixed, r.steps, j.tokens);
+            j.sigmas = schedule(md, M.fixed, r.steps, j.peak_tokens);
         }
         const int32_t n_steps = (int32_t)j.sigmas.size() - 1;
-        for (int b = 0; b < j.n_branch; ++b) {
-            Cond& c = j.cond[b];
-            if (joint()) {
-                c.rope_img_f.assign((size_t)(4 * j.tokens), 0.0f);
-                grid_rope_f(md.rope_hw_scale, 0.0f, j.h_lat, j.w_lat, c.rope_img_f.data(),
-                            j.tokens);
-            } else {
-                c.rope_img.assign((size_t)(3 * j.tokens), 0);
-                image_rope(c.lay.next_pos, j.h_lat, j.w_lat, c.rope_img.data(), j.tokens);
-            }
+        if (!j.stages.empty() && j.stages.back().from >= n_steps) {
+            fail_locked(j, RAD_E_INVAL, "the stages must leave at least one step at the full size");
+            continue;
         }
+        set_stage_geometry(j, j.h_lat, j.w_lat);
         for (int32_t i = 0; i < r.n; ++i) {
             const int32_t l = free_lanes_.back();
             free_lanes_.pop_back();
@@ -1059,6 +1095,10 @@ int Driver::admit_locked() {
                     (ln.preview_at.empty() || ln.preview_at.back() != at))
                     ln.preview_at.push_back(at);
             }
+            /* A preview is decoded at the request's size, so only the full-size stage has them. */
+            if (!j.stages.empty())
+                ln.preview_at.erase(std::remove_if(ln.preview_at.begin(), ln.preview_at.end(),
+                    [&](int at) { return at <= j.stages.back().from; }), ln.preview_at.end());
             j.lanes.push_back(l);
         }
         r.ticket->steps = n_steps;
@@ -1070,11 +1110,46 @@ int Driver::admit_locked() {
         int64_t in_tok = (int64_t)r.pos.tokens.size();
         if (r.has_neg) in_tok += (int64_t)r.neg.tokens.size();
         r.ticket->in_tokens = in_tok;
-        r.ticket->out_tokens = j.tokens * r.n * r.variations;
+        r.ticket->out_tokens = j.peak_tokens * r.n * r.variations;
         j.lane_start_ns = rad_mono_ns();
         j.admitted = true;
     }
     return RAD_OK;
+}
+
+/* The token grid the job's next passes run on, and its image positions. */
+void Driver::set_stage_geometry(Job& j, int32_t h_lat, int32_t w_lat) const {
+    const RadGeneratorDecl& md = mode_of(j).decl;
+    j.h_lat = h_lat;
+    j.w_lat = w_lat;
+    j.tokens = int64_t(h_lat) * w_lat;
+    for (int b = 0; b < j.n_branch; ++b) {
+        Cond& c = j.cond[b];
+        if (joint()) {
+            c.rope_img_f.assign((size_t)(4 * j.tokens), 0.0f);
+            grid_rope_f(md.rope_hw_scale, 0.0f, j.h_lat, j.w_lat, c.rope_img_f.data(), j.tokens);
+        } else {
+            c.rope_img.assign((size_t)(3 * j.tokens), 0);
+            image_rope(c.lay.next_pos, j.h_lat, j.w_lat, c.rope_img.data(), j.tokens);
+        }
+    }
+}
+
+/* A stage boundary: the clean estimate the last pass left in `stage_clean`, resized to the next
+ * canvas and re-noised to the sigma of the step about to run. Uploaded by the next denoise pass. */
+void Driver::enter_next_stage(Job& j, const Lane& ln) {
+    const Job::Stage next = j.stages[j.stage];
+    const float sigma = j.sigmas[(size_t)ln.step];
+    const uint64_t seed = j.req->seed + (uint64_t(j.stage) + 1) * UINT64_C(0x9e3779b97f4a7c15);
+    j.stage_initial = stage_continue(j.stage_clean.data(), j.h_lat, j.w_lat, next.h_lat, next.w_lat,
+                                     sigma, seed);
+    if (j.stage_initial.empty()) {
+        fail_locked(j, RAD_E_STATE, "could not resize the latent at a stage boundary");
+        return;
+    }
+    set_stage_geometry(j, next.h_lat, next.w_lat);
+    j.stage_upload = true;
+    ++j.stage;
 }
 
 /* ================================================================== staging */
@@ -1230,7 +1305,7 @@ const RadBatch* Driver::next(int step) {
         if (ln.preview_due || ln.final_due) {
             const Job* j = job_locked(ln.job_id);
             if (j && j->req->ticket->cancel.load()) continue;
-            if (j && j->tokens > rows_cap_) continue;   /* waits for a larger arena level */
+            if (j && j->peak_tokens > rows_cap_) continue;   /* waits for a larger arena level */
         }
         if (ln.preview_due) return build_decode(l, true, step);
         if (ln.final_due) return build_decode(l, false, step);
@@ -1693,6 +1768,8 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
             }
             if (j.req->variations > 1 && ln.index == 0 && ln.step + 1 == j.split_step)
                 f |= RAD_GEN_F_PREVIEW; // Capture x0 without requesting a VAE preview.
+            if (j.stage < j.stages.size() && ln.step + 1 == j.stages[j.stage].from)
+                f |= RAD_GEN_F_PREVIEW; // ... and at a stage boundary, for the resize.
             pass_.lanes.push_back(e.lane);
             pass_.marks.push_back(mark ? 1 : 0);
         }
@@ -1811,6 +1888,16 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
                                int64_t(j.branch_initial.size() * 2), j.branch_initial.data()});
             j.branch_upload = false;
         }
+        if (j.stage_upload) {
+            uploads_.push_back({external_state_, int64_t(e.lane) * decl_.max_tokens * 64 * 2,
+                               int64_t(j.stage_initial.size() * 2), j.stage_initial.data()});
+            j.stage_upload = false;
+        }
+        if (j.stage < j.stages.size() && ln.step + 1 == j.stages[j.stage].from) {
+            j.stage_clean.resize(size_t(j.tokens * 64));
+            rb_.push_back({external_preview_, j.tokens * 64 * 2, j.stage_clean.data(),
+                           int64_t(e.lane) * decl_.max_tokens * 64 * 2});
+        }
     }
     for (const E& e : es) {
         const Lane& ln = lanes_[(size_t)e.lane];
@@ -1848,8 +1935,11 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
         G.dec_preview = preview ? 1 : 0;
     }
     dec_bytes_ = (int64_t)j->req->width * j->req->height * decl_.pixel_channels;
+    if (decodes_locally(*j)) dec_bytes_ *= int64_t(local_decode_scale_) * local_decode_scale_;
     rb_.assign(1, Readback{ decl_.image_out, dec_bytes_, img_host_ });
-    if (mode_of(*j).kroma)
+    if (decodes_locally(*j)) {
+        /* The plugin's picture, as read above. */
+    } else if (mode_of(*j).kroma)
         rb_.assign(1, Readback{preview ? external_preview_ : external_state_, j->tokens * 64 * 2,
                                external_decoded_.data(), int64_t(l) * decl_.max_tokens * 64 * 2});
     else if (j->req->auxiliary)
@@ -1898,6 +1988,8 @@ int Driver::done() {
             if (j->req->experiment && j->req->experiment->action == ExperimentAction::Reference)
                 j->req->experiment->result.tensor_digests.push_back(tensor_digest(j->req->advance->output));
             const int32_t n_steps = (int32_t)j->sigmas.size() - 1;
+            if (j->stage < j->stages.size() && ln.step == j->stages[j->stage].from)
+                enter_next_stage(*j, ln);
             if (pass_.marks[i]) ln.preview_due = true;
             if (ln.step >= n_steps) {
                 ln.final_due = true;
@@ -1916,6 +2008,41 @@ int Driver::done() {
         im.h = j->req->height;
         im.ch = (int32_t)decl_.pixel_channels;
         im.seed = ln.seed;
+        if (decodes_locally(*j)) {
+            /* The plugin's RGB picture, handed on as the external decoders hand theirs: the same
+             * path then brings a twice-sized preview to the requested size. */
+            mm::FrameRGBA frame;
+            frame.w = j->req->width * local_decode_scale_;
+            frame.h = j->req->height * local_decode_scale_;
+            const size_t n = size_t(frame.w) * frame.h;
+            frame.rgba.resize(n * 4);
+            const uint8_t* rgb = static_cast<const uint8_t*>(img_host_);
+            if (local_decode_scale_ == 2) {
+                /* The upscaling head's 12 bytes a pixel, dealt out: byte 4 o + 2 i + j of pixel
+                 * (r, c) is colour o of pixel (2r + i, 2c + j). */
+                const size_t W = size_t(j->req->width), H = size_t(j->req->height);
+                for (size_t r = 0; r < H; ++r)
+                    for (size_t c = 0; c < W; ++c) {
+                        const uint8_t* px = rgb + (r * W + c) * 12;
+                        for (size_t k = 0; k < 4; ++k) {
+                            uint8_t* out = &frame.rgba[((2 * r + k / 2) * 2 * W + 2 * c + k % 2) * 4];
+                            out[0] = px[k]; out[1] = px[4 + k]; out[2] = px[8 + k]; out[3] = 255;
+                        }
+                    }
+            } else {
+                for (size_t i = 0; i < n; ++i) {
+                    frame.rgba[4 * i] = rgb[3 * i];
+                    frame.rgba[4 * i + 1] = rgb[3 * i + 1];
+                    frame.rgba[4 * i + 2] = rgb[3 * i + 2];
+                    frame.rgba[4 * i + 3] = 255;
+                }
+            }
+            std::promise<mm::FrameRGBA> ready;
+            ready.set_value(std::move(frame));
+            ln.external_preview = pass_.preview;
+            ln.external_decoding = ready.get_future().share();
+            break;
+        }
         if (j->req->auxiliary) {
             try {
                 auto ticket = j->req->ticket;

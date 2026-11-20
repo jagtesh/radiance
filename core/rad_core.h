@@ -1261,6 +1261,13 @@ struct Config {
     int64_t image_gen_max_pixels = 0;
     int64_t image_gen_max_refs = 0;
     std::string image_aux_config; // Explicit native HTTP image auxiliary configuration.
+    /* Where a Krea text-to-image picture is decoded: false the image-aux-config's VAE service, true
+     * this engine, with the decoder the container carries (scripts/add-vae-decoder.py). */
+    bool image_decode_local = false;
+    /* Staged resolution by default (gen/stage_spec.h): a request of at least
+     * `image_gen_stages_min_pixels` that names no stages opens on these smaller canvases. */
+    std::string image_gen_stages;
+    int64_t image_gen_stages_min_pixels = 4194304;
     /* The audio encoder's pass in frames, resolved at bring-up from the plugin's probe when the
      * container carries an audio encoder; --mm-max-patches 0 (text only) turns it off too. */
     int64_t mm_audio_frames = -1;
