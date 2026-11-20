@@ -37,8 +37,6 @@
 #include <cmath>
 #include <cstring>
 #include <dirent.h>
-#include <fcntl.h>
-#include <unistd.h>
 #include <fstream>
 #include <sstream>
 #include <sys/stat.h>
@@ -530,58 +528,11 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     for (const auto& [n, w] : by) if (w != 0.0) uses.push_back({ n, w });
     if (uses.empty()) return RAD_OK;
     if (uses.size() > 16) { *err = fmt("%zu adapters in one request; at most 16", uses.size()); return RAD_E_INVAL; }
-    return gen_lora_compose(uses, combo_key(uses), {}, slot, hold, note, err);
-}
-
-/* Open pinned paths once, check the same descriptor we map, and carry those identities into
- * the slot key. A profile edit or an ordinary generation's cached slot cannot redirect a pin. */
-int Engine::gen_pinned_lora_acquire(const nlohmann::ordered_json& pins, int32_t* slot,
-                                    std::shared_ptr<void>* hold, std::string* note, std::string* err) {
-    *slot = -1;
-    hold->reset();
-    if (note) note->clear();
-    if (!pins.is_array() || pins.size() > 16) { *err = "invalid pinned adapters"; return RAD_E_INVAL; }
-    if (pins.empty()) return RAD_OK;
-    struct Files {
-        std::map<std::string, int> fds;
-        ~Files() { for (const auto& entry : fds) ::close(entry.second); }
-    } files;
-    std::vector<LoraUse> uses;
-    try {
-        for (const auto& pin : pins) {
-            const auto name = pin.at("name").get<std::string>();
-            const auto weight = pin.at("weight").get<double>();
-            const auto& file = pin.at("file");
-            const auto path = file.at("path").get<std::string>();
-            if (!valid_name(name) || files.fds.count(name) || !std::isfinite(weight) ||
-                weight == 0 || std::abs(weight) > 16 || path.empty() || path[0] != '/') {
-                *err = "invalid pinned adapter " + name;
-                return RAD_E_INVAL;
-            }
-            int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-            if (fd < 0) { *err = "pinned adapter " + name + " is unavailable: " + path; return RAD_E_NOTFOUND; }
-            files.fds.emplace(name, fd);
-            struct stat st{};
-            if (::fstat(fd, &st) || !S_ISREG(st.st_mode) ||
-                st.st_dev != file.at("device").get<uint64_t>() || st.st_ino != file.at("inode").get<uint64_t>() ||
-                st.st_size != file.at("size").get<int64_t>() || st.st_ctim.tv_sec != file.at("ctime_s").get<int64_t>() ||
-                st.st_ctim.tv_nsec != file.at("ctime_ns").get<int64_t>()) {
-                *err = "pinned adapter " + name + " changed: " + path;
-                return RAD_E_STATE;
-            }
-            uses.push_back({name, weight});
-        }
-    } catch (const nlohmann::json::exception& e) {
-        *err = std::string("invalid pinned adapter: ") + e.what();
-        return RAD_E_INVAL;
-    }
-    // Match ordinary generation's composition order. The key retains the original ordered selection.
-    std::sort(uses.begin(), uses.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-    return gen_lora_compose(uses, "experiment:" + pins.dump(), files.fds, slot, hold, note, err);
+    return gen_lora_compose(uses, combo_key(uses), slot, hold, note, err);
 }
 
 int Engine::gen_lora_compose(const std::vector<LoraUse>& uses, const std::string& key,
-                             const std::map<std::string, int>& pinned_files, int32_t* slot,
+                             int32_t* slot,
                              std::shared_ptr<void>* hold, std::string* note, std::string* err) {
     uint64_t uid = 0;
     if (lora_table_.acquire(key, slot, &uid, hold) == RAD_OK) return RAD_OK;
@@ -594,13 +545,7 @@ int Engine::gen_lora_compose(const std::vector<LoraUse>& uses, const std::string
         lora::Strength s;
         s.name = u.name;
         s.weight = u.weight;
-        if (pinned_files.empty()) {
-            RAD_TRY(gen_lora_open(u.name, &s.file, err));
-        } else {
-            auto pinned = std::make_shared<lora::AdapterFile>();
-            RAD_TRY(pinned->open("/proc/self/fd/" + std::to_string(pinned_files.at(u.name)), err));
-            s.file = std::move(pinned);
-        }
+        RAD_TRY(gen_lora_open(u.name, &s.file, err));
         ss.push_back(std::move(s));
     }
     for (const auto& r : ranks_) RAD_TRY(lora::validate_full_lokr(r->program, ss, err));

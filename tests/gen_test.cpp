@@ -1015,7 +1015,6 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
                         std::optional<gen::ExperimentNoise> noise = {}) {
         auto experiment = std::make_shared<gen::Experiment>();
         experiment->action = action;
-        experiment->asset_identity = "test asset identity";
         experiment->checkpoint = checkpoint;
         experiment->noise = noise;
         return experiment;
@@ -1146,6 +1145,43 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
         CHECK_EQ(advance->result.tensor_digest, hash);
         checkpoint = advance->result.checkpoint;
     }
+
+    // Legacy metadata is still readable after a deployment and recipe change.
+    auto legacy = checkpoint;
+    constexpr size_t metadata_offset = 24, metadata_length_offset = 20;
+    uint32_t metadata_length = 0;
+    for (size_t i = 0; i < 4; ++i)
+        metadata_length |= uint32_t(legacy[metadata_length_offset + i]) << (8 * i);
+    const nlohmann::json old_metadata = {
+        {"width", 64}, {"height", 64}, {"generator", "removed-model"},
+        {"mode", "old-mode"}, {"assets", "removed files and build"},
+        {"cfg", 9}, {"negative", "old negative"}, {"conditioning_options", nullptr},
+        {"sigmas", std::vector<float>(baseline_steps + 1, 0.25f)},
+    };
+    const auto old_signature = old_metadata.dump();
+    legacy.erase(legacy.begin() + metadata_offset, legacy.begin() + metadata_offset + metadata_length);
+    legacy.insert(legacy.begin() + metadata_offset, old_signature.begin(), old_signature.end());
+    for (size_t i = 0; i < 4; ++i)
+        legacy[metadata_length_offset + i] = uint8_t(old_signature.size() >> (8 * i));
+    const auto legacy_advance = boundary(gen::ExperimentAction::Advance, legacy);
+    run_boundary(legacy_advance);
+    CHECK_EQ(legacy_advance->result.step, baseline_steps + 1);
+
+    auto check_invalid = [&](const std::vector<uint8_t>& saved, int width, int height) {
+        auto req = f.req(width, height);
+        req->steps = baseline_steps;
+        req->seed = 72;
+        req->experiment = boundary(gen::ExperimentAction::Advance, saved);
+        CHECK_EQ(f.drv.prepare_experiment(*req, &why), RAD_E_STATE);
+    };
+    check_invalid(legacy, 32, 128);  // Same tensor length, different raster dimensions.
+    auto corrupt = legacy;
+    corrupt[corrupt.size() - 2] = 0x80;
+    corrupt.back() = 0x7f;
+    check_invalid(corrupt, 64, 64);
+    corrupt = legacy;
+    for (size_t i = 8; i < 12; ++i) corrupt[i] = 0xff;
+    check_invalid(corrupt, 64, 64);
 
     gen::ExperimentNoise noise{};
     noise.seed = 21;

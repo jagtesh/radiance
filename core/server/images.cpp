@@ -47,7 +47,6 @@
 #include <cstring>
 #include <ctime>
 #include <random>
-#include <set>
 
 namespace rad {
 namespace server {
@@ -173,39 +172,6 @@ std::vector<uint8_t> on_white(const std::vector<uint8_t>& rgba, int32_t w, int32
 constexpr size_t kExperimentBodyBytes = 8u << 20;
 constexpr uint64_t kMaxExperimentSeed = (1ull << 53) - 1;
 
-bool valid_experiment_pin(const json& pin) {
-    if (!pin.is_object()) return false;
-    const auto name = pin.find("name"), weight = pin.find("weight"), file = pin.find("file");
-    if (name == pin.end() || !name->is_string() || name->get_ref<const std::string&>().empty() ||
-        weight == pin.end() || !weight->is_number() || file == pin.end() || !file->is_object())
-        return false;
-    const double strength = weight->get<double>();
-    if (!std::isfinite(strength) || strength == 0 || std::abs(strength) > 16) return false;
-    const auto path = file->find("path");
-    if (path == file->end() || !path->is_string() || !path->get_ref<const std::string&>().starts_with('/'))
-        return false;
-    for (const char* key : {"device", "inode", "size", "ctime_s", "ctime_ns"}) {
-        const auto field = file->find(key);
-        if (field == file->end() || !field->is_number_integer()) return false;
-    }
-    return true;
-}
-
-bool same_experiment_recipe(const json& checkpoint, const json& pinned) {
-    if (!checkpoint.is_array() || checkpoint.size() != pinned.size() || checkpoint.size() > 16)
-        return false;
-    std::set<std::string> names;
-    for (size_t i = 0; i < checkpoint.size(); ++i) {
-        const auto& before = checkpoint[i];
-        const auto& current = pinned[i];
-        if (!valid_experiment_pin(before) || !valid_experiment_pin(current) ||
-            before["name"] != current["name"] || before["weight"] != current["weight"] ||
-            !names.insert(before["name"].get<std::string>()).second)
-            return false;
-    }
-    return true;
-}
-
 bool parse_experiment_noise(const json& j, gen::ExperimentNoise& out) {
     if (!j.is_object()) return false;
     const auto seed = j.find("seed"), strength = j.find("strength"), grain = j.find("grain");
@@ -255,8 +221,6 @@ json resolved_experiment_noise(const gen::ExperimentNoise& noise, float sigma) {
 struct Server::ImageExperiment {
     std::string action;
     std::shared_ptr<gen::Experiment> job = std::make_shared<gen::Experiment>();
-    json pinned = json::array();
-    json asset_identity;
 };
 
 HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
@@ -310,15 +274,6 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
             encoded != base64_encode(experiment.job->checkpoint.data(), experiment.job->checkpoint.size()))
             return error_response(err_bad("checkpoint_b64", "expected a canonical base64 checkpoint"), req.peer);
     }
-    if (const auto p = body.find("pinned_adapters"); p != body.end()) {
-        if (!p->is_array()) return error_response(err_bad("pinned_adapters", "expected an array"), req.peer);
-        experiment.pinned = *p;
-    }
-    const auto checkpoint_adapters = body.find("checkpoint_adapters");
-    if (checkpoint_adapters != body.end() &&
-        (initial || reference || !same_experiment_recipe(*checkpoint_adapters, experiment.pinned)))
-        return error_response(err_bad("checkpoint_adapters",
-            "expected checkpoint file identities for the same ordered adapter names and weights"), req.peer);
     if (const auto stage = body.find("checkpoint_stage_path"); stage != body.end()) {
         if ((!initial && experiment.job->action != gen::ExperimentAction::Advance) || !stage->is_string())
             return error_response(err_bad("checkpoint_stage_path", "expected a checkpoint staging path for this action"), req.peer);
@@ -326,8 +281,6 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
         if (experiment.job->checkpoint_stage_path.empty())
             return error_response(err_bad("checkpoint_stage_path", "checkpoint staging path is empty"), req.peer);
     }
-    if (const auto identity = body.find("asset_identity"); identity != body.end())
-        experiment.asset_identity = *identity;
     if (const auto noise = body.find("noise"); noise != body.end() && !noise->is_null()) {
         gen::ExperimentNoise parsed{};
         if (initial || reference || !parse_experiment_noise(*noise, parsed))
@@ -337,12 +290,6 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
     if (experiment.action == "noise_preview" && !experiment.job->noise)
         return error_response(err_bad("noise", "noise preview requires noise settings"), req.peer);
 
-    // Continue writing the checkpoint's original signature. The denoising step
-    // acquires the current pins independently through the normal adapter loader.
-    const json& signature_adapters =
-        checkpoint_adapters == body.end() ? experiment.pinned : *checkpoint_adapters;
-    experiment.job->asset_identity =
-        json_dump(json::array({experiment.asset_identity, signature_adapters}));
     HttpRequest settings = req;
     settings.body = json_dump(body["settings"]);
     return handle_images(settings, false, &experiment);
@@ -579,12 +526,16 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
     std::vector<std::pair<std::string, double>> loras;
     {
         std::string field, why;
-        if (experiment && (body.contains("lora") || body.contains("lora_profile")))
-            return error_response(err_bad("loras", "the experiment uses its pinned adapter selection"), req.peer);
-        if (parse_loras(experiment ? json::object() : body, &r.prompt, &loras, &field, &why) < 0)
+        if (experiment) {
+            if (body.contains("lora") || body.contains("lora_profile"))
+                return error_response(err_bad("loras", "use the experiment's explicit adapter selection"), req.peer);
+            if (parse_loras(json::object(), &r.prompt, &loras, &field, &why) < 0)
+                return error_response(err_bad(field.c_str(), why), req.peer);
+            if (!loras.empty())
+                return error_response(err_bad("prompt", "use the experiment's adapter selection instead of prompt LoRA tags"), req.peer);
+        }
+        if (parse_loras(body, experiment ? nullptr : &r.prompt, &loras, &field, &why) < 0)
             return error_response(err_bad(field.c_str(), why), req.peer);
-        if (experiment && !loras.empty())
-            return error_response(err_bad("prompt", "use the experiment's adapter selection instead of prompt LoRA tags"), req.peer);
         const bool explicit_adapters=experiment || body.contains("lora") || body.contains("loras") || !loras.empty();
         const auto live=info.lora_source ? info.lora_source->current() : nullptr;
         const auto& profiles=live ? live->stacks : info.lora_profiles;
@@ -1339,14 +1290,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
     if (req.peer_gone()) return HttpResponse::text(499, "client closed request\n");
     /* ---- the adapters' slot, held until the driver retires the request */
     std::string lora_note;
-    if ((experiment && experiment->job->action != gen::ExperimentAction::Initial && !experiment->pinned.empty()) ||
-        !loras.empty()) {
+    if (!loras.empty() && (!experiment || experiment->job->action != gen::ExperimentAction::Initial)) {
         std::string why;
-        if (experiment && !opt_.gen_pinned_lora_acquire)
-            return error_response(err_not_implemented("this worker cannot load pinned image adapters"), req.peer);
-        const int s = experiment
-            ? opt_.gen_pinned_lora_acquire(experiment->pinned, &g->lora_slot, &g->lora_hold, &lora_note, &why)
-            : opt_.gen_lora_acquire(loras, &g->lora_slot, &g->lora_hold, &lora_note, &why);
+        const int s = opt_.gen_lora_acquire(loras, &g->lora_slot, &g->lora_hold, &lora_note, &why);
         if (s < 0) {
             ApiError e = err_bad("loras", why);
             if (s == RAD_E_NOTFOUND) { e.status = 404; e.type = "not_found_error"; }

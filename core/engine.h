@@ -19,7 +19,6 @@
  */
 #pragma once
 #include "rad_core.h"
-#include <nlohmann/json_fwd.hpp>
 #include "rad_spechub.h"   /* RadMtpCoupleDraw/State: the coupled MTP wire rows */
 #include "cvec.h"
 #include <map>
@@ -330,10 +329,8 @@ private:
      * once and kept mapped; compositions read them when a combination is put in a slot. */
     int gen_lora_open(const std::string& name, std::shared_ptr<const lora::AdapterFile>* out,
                       std::string* err);
-    int gen_pinned_lora_acquire(const nlohmann::ordered_json& pins, int32_t* slot,
-                                std::shared_ptr<void>* hold, std::string* note, std::string* err);
     int gen_lora_compose(const std::vector<LoraUse>& uses, const std::string& key,
-                         const std::map<std::string, int>& pinned_files, int32_t* slot,
+                         int32_t* slot,
                          std::shared_ptr<void>* hold, std::string* note, std::string* err);
     int gen_lora_start();
     /* Every rank's packed bytes into `slot` of its pools, each rank on a stream of its own. */

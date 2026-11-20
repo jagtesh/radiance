@@ -24,7 +24,6 @@ struct ExperimentBoundary {
 struct Experiment {
     ExperimentAction action = ExperimentAction::Initial;
     int32_t opening_steps = 2;
-    std::string asset_identity;
     std::string checkpoint_stage_path;
     std::vector<uint8_t> checkpoint;
     std::optional<ExperimentNoise> noise;

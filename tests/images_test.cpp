@@ -67,7 +67,7 @@ TEST(related_variation_arguments_are_validated_before_submission) {
     }
 }
 
-TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
+TEST(worker_experiments_restore_a_boundary_with_current_loras) {
     if (!mm::decoder_available()) return;
     struct ExperimentImages : FakeImageGen {
         bool supports_experiment(int) const override { return true; }
@@ -75,11 +75,6 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
             auto& job = *r.experiment;
             if (job.action != gen::ExperimentAction::Initial && job.checkpoint.size() != 2) {
                 *why = "invalid test checkpoint";
-                return RAD_E_STATE;
-            }
-            if (job.checkpoint.size() == 2 && job.checkpoint[0] == 1 &&
-                job.asset_identity.find("build-a") == std::string::npos) {
-                *why = "incompatible test checkpoint";
                 return RAD_E_STATE;
             }
             return RAD_OK;
@@ -101,14 +96,14 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
             return RAD_OK;
         }
     } image;
-    json acquired_pins;
+    std::vector<std::pair<std::string, double>> acquired_loras;
     int acquisitions = 0;
     Fixture fixture(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
         d.images = &image;
         o.image_model = true;
-        o.gen_pinned_lora_acquire = [&](const json& pins, int32_t*, std::shared_ptr<void>*,
-                                       std::string*, std::string*) {
-            acquired_pins = pins;
+        o.gen_lora_acquire = [&](const std::vector<std::pair<std::string, double>>& loras,
+                                 int32_t*, std::shared_ptr<void>*, std::string*, std::string*) {
+            acquired_loras = loras;
             ++acquisitions;
             return RAD_OK;
         };
@@ -144,33 +139,11 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
 
     command["checkpoint_b64"] = step["checkpoint_b64"];
     command["asset_identity"] = "build-b";
-    run(409);
-    CHECK_EQ(image.got.size(), size_t(2));
-
-    command["asset_identity"] = "build-a";
-    auto pin = [](const char* name, uint64_t inode) -> json {
-        return {{"name", name}, {"weight", 0.6}, {"file", {{"path", "/adapter.safetensors"},
-                 {"device", 1}, {"inode", inode}, {"size", 512}, {"ctime_s", 1}, {"ctime_ns", 0}}}};
-    };
-    const json saved = json::array({pin("style", 123), pin("detail", 124)});
-    const json current = json::array({pin("style", 125), pin("detail", 124)});
-    command["checkpoint_adapters"] = saved;
-    command["pinned_adapters"] = current;
-    for (const auto& invalid : {json(nullptr), json::array({saved[0]}),
-                                json::array({saved[1], saved[0]}),
-                                json::array({saved[0], saved[0]})}) {
-        command["checkpoint_adapters"] = invalid;
-        CHECK_EQ(run(400)["error"]["param"], "checkpoint_adapters");
-    }
-    command["checkpoint_adapters"] = saved;
-    command["checkpoint_adapters"][0]["weight"] = 0.5;
-    CHECK_EQ(run(400)["error"]["param"], "checkpoint_adapters");
-    command["checkpoint_adapters"] = saved;
-    command["checkpoint_adapters"][0]["file"].erase("inode");
-    CHECK_EQ(run(400)["error"]["param"], "checkpoint_adapters");
+    command["checkpoint_adapters"] = nullptr;
+    command["pinned_adapters"] = "stale metadata";
     CHECK_EQ(acquisitions, 0);
-
-    command["checkpoint_adapters"] = saved;
+    command["settings"]["loras"] = json::array({{{"name", "style"}, {"weight", 0.6}},
+                                                {{"name", "detail"}, {"weight", 0.25}}});
     command["settings"]["prompt"] = "glass teapot";
     command["settings"]["seed"] = 9;
     const json final = run(200);
@@ -180,9 +153,12 @@ TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
     REQUIRE(image.got.size() == 3);
     CHECK_EQ(image.got.back()->experiment->checkpoint.front(), uint8_t(1));
     CHECK_EQ(image.got.back()->seed, uint64_t(9));
-    CHECK_EQ(json::parse(image.got.back()->experiment->asset_identity), json::array({"build-a", saved}));
     CHECK_EQ(acquisitions, 1);
-    CHECK_EQ(acquired_pins, current);
+    REQUIRE_EQ(acquired_loras.size(), size_t(2));
+    CHECK_EQ(acquired_loras[0].first, std::string("style"));
+    CHECK_EQ(acquired_loras[0].second, 0.6);
+    CHECK_EQ(acquired_loras[1].first, std::string("detail"));
+    CHECK_EQ(acquired_loras[1].second, 0.25);
 }
 
 /* A PNG of w x h with every pixel `rgba`. */
