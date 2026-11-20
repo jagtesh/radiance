@@ -1,9 +1,8 @@
 // @ts-check
 import {createEdgeNotes} from "./edge-notes.js";
 import {
-  boundsOf, CARD_HEIGHT, CARD_WIDTH, COLUMN_PITCH, displayCards, intersects, isForkPoint, layoutNodes,
+  boundsOf, CARD_HEIGHT, CARD_WIDTH, COLUMN_PITCH, displayCards, intersects, isForkPoint, layoutNodes, positionTreeBands, subtreeRows,
 } from "./canvas-layout.js";
-import {subtreeRows} from "./canvas-layout.js";
 
 /** @typedef {import("./canvas-layout.js").CanvasNode} CanvasNode */
 /** @typedef {import("./canvas-layout.js").Rect} Rect */
@@ -131,8 +130,10 @@ export function createBranchCanvas(host, options) {
   const mounted = new Map();
   /** @type {Map<number, Point>} */
   const pointers = new Map();
-  /** @type {{treeId: string, start: Point, delta: Point} | null} */
+  /** @type {{treeId: string, start: Point, origin: Point, position: Point} | null} */
   let moving = null;
+  /** @type {Map<string, Rect> | null} */
+  let dragBands = null;
   /** @type {Point|null} */
   let dragStart = null;
 
@@ -528,9 +529,13 @@ export function createBranchCanvas(host, options) {
   /** @param {CanvasCard} card */
   function cardRect(card) {
     const {y, treeId} = card.item;
-    const {x} = card;
-    const delta = moving?.treeId === treeId ? moving.delta : {x: 0, y: 0};
-    return {x: x + delta.x, y: y + delta.y, width: CARD_WIDTH, height: CARD_HEIGHT};
+    const preview = dragBands?.get(treeId);
+    const tree = layout.trees.get(treeId);
+    return {
+      x: card.x + (preview && tree ? preview.x - tree.x : 0),
+      y: y + (preview && tree ? preview.y - tree.y : 0),
+      width: CARD_WIDTH, height: CARD_HEIGHT,
+    };
   }
 
   /** @param {MountedCard} card */
@@ -556,6 +561,9 @@ export function createBranchCanvas(host, options) {
       fit();
     }
     updateDisplay();
+    dragBands = moving && suppressClick ? positionTreeBands(layout.sizes, [
+      ...(state.placements ?? []), {id: moving.treeId, ...moving.position},
+    ]).trees : null;
 
     viewport.classList.toggle("is-dragging", suppressClick && pointers.size > 0);
     storeCamera();
@@ -821,7 +829,7 @@ export function createBranchCanvas(host, options) {
     }
     if (direction && target instanceof HTMLElement && target.dataset.treeMove) {
       const id = target.dataset.treeMove;
-      const tree = layout.trees.get(id);
+      const tree = state.placements?.find(placement => placement.id === id) ?? layout.trees.get(id);
       if (tree) options.onPlace?.(id, tree.x + 20 * direction[0], tree.y + 20 * direction[1]);
       event.preventDefault();
       return;
@@ -900,7 +908,9 @@ export function createBranchCanvas(host, options) {
       dragStart = point;
       const move = target.closest("[data-tree-move]");
       if (move instanceof HTMLElement && move.dataset.treeMove) {
-        moving = {treeId: move.dataset.treeMove, start: point, delta: {x: 0, y: 0}};
+        const treeId = move.dataset.treeMove;
+        const tree = layout.trees.get(treeId);
+        if (tree) moving = {treeId, start: point, origin: tree, position: {x: tree.x, y: tree.y}};
       }
     } else {
       moving = null;
@@ -928,8 +938,11 @@ export function createBranchCanvas(host, options) {
       const origin = suppressClick ? previous : dragStart;
       suppressClick = true;
       if (moving) {
-        moving.delta.x = (point.x - moving.start.x) / scale;
-        moving.delta.y = (point.y - moving.start.y) / scale;
+        moving.position.x = moving.origin.x + (point.x - moving.start.x) / scale;
+        const dy = (point.y - moving.start.y) / scale;
+        // A horizontal move preserves the stored vertical order, even for displaced trees.
+        moving.position.y = dy ? moving.origin.y + dy :
+          (state.placements?.find(placement => placement.id === moving.treeId)?.y ?? moving.origin.y);
       } else {
         cameraVersion++;
         offset.x += point.x - origin.x;
@@ -945,10 +958,9 @@ export function createBranchCanvas(host, options) {
     if (!pointers.delete(event.pointerId)) return;
     dragStart = pointers.values().next().value ?? null;
     if (moving && !pointers.size) {
-      const {treeId, delta} = moving;
-      const tree = layout.trees.get(treeId);
-      if (event.type === "pointerup" && suppressClick && tree) {
-        options.onPlace?.(treeId, tree.x + delta.x, tree.y + delta.y);
+      const {treeId, position} = moving;
+      if (event.type === "pointerup" && suppressClick && layout.trees.has(treeId)) {
+        options.onPlace?.(treeId, position.x, position.y);
       }
       moving = null;
     }
@@ -960,6 +972,8 @@ export function createBranchCanvas(host, options) {
     update(next) {
       const newWorkspace = state.treeId !== next.treeId;
       if (newWorkspace) {
+        moving = null;
+        dragBands = null;
         closeActions();
         storeCamera();
         for (const entry of mounted.values()) cleanCard(entry);
@@ -970,7 +984,7 @@ export function createBranchCanvas(host, options) {
         restoreCollapse();
         fitPending = !restoreCamera();
       }
-      layout = layoutNodes(next.nodes, next.treeId, next.placements, newWorkspace ? undefined : layout);
+      layout = layoutNodes(next.nodes, next.treeId, next.placements);
       displayDirty = true;
       scheduleRender();
     },
