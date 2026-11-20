@@ -50,6 +50,7 @@ figcaption { font-size: .85rem; margin-bottom: .4rem; }
 .frame span { padding: .65rem; font-size: .85rem; text-align: center; }
 #generation-details { margin-top: .65rem; }
 #generation-details summary { width: fit-content; cursor: pointer; }
+.build-warning { color: var(--accent); }
 #generation-provenance { display: grid; gap: .45rem; margin: .5rem 0; }
 #generation-provenance dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
 .snapshot { display: flex; flex-wrap: wrap; gap: .5rem .85rem; margin-top: .85rem; overflow-wrap: anywhere; }
