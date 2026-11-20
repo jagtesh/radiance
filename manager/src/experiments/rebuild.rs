@@ -9,12 +9,16 @@ impl Drop for DraftDirectory {
     }
 }
 
-fn trajectory<'a>(tree: &'a Tree, selected: &'a Revision) -> Result<Vec<&'a Revision>, Failure> {
+fn trajectory<'a>(
+    manager: &Manager,
+    tree: &'a Tree,
+    selected: &'a Revision,
+) -> Result<Vec<&'a Revision>, Failure> {
     let mut history: Vec<&Revision> = Vec::new();
     let mut current = selected;
     loop {
         if current.total_steps != selected.total_steps
-            || current.settings.assets != selected.settings.assets
+            || !current.settings.matches_recipe(manager, &selected.settings)
             || current
                 .tensor_digest
                 .as_deref()
@@ -54,7 +58,7 @@ pub(super) async fn run(
         .iter()
         .find(|revision| revision.id == source.revision)
         .ok_or_else(|| Failure::missing("no such source revision"))?;
-    let history = trajectory(&old, selected)?;
+    let history = trajectory(&manager, &old, selected)?;
     let noise = input.noise.take();
     let (mut requested, _) = input.settings(Some(&selected.settings), true)?;
     if selected.step == 0 && requested.seed != selected.settings.seed {
@@ -91,39 +95,17 @@ pub(super) async fn run(
         revisions: Vec::new(),
     };
     for revision in history {
-        let mut settings = revision.settings.clone();
-        settings.assets = pins.clone();
-        let (parent, checkpoint, action) = if revision.step == 0 {
-            (None, None, "initial")
+        let (parent, checkpoint) = if revision.step == 0 {
+            (None, None)
         } else {
             let parent = tree.head();
             (
                 Some(parent.id.clone()),
                 Some(read_checkpoint(&tree_dir, parent).await?),
-                "advance",
             )
         };
-        let stage = StagedCheckpoint::new(root)?;
-        let boundary = worker_job(
-            manager.clone(),
-            peer,
-            &settings,
-            action,
-            checkpoint,
-            revision.noise.clone(),
-            Some(&stage),
-        )
-        .await?;
-        assets::verify(&manager, &pins).map_err(Failure::conflict)?;
-        if boundary.step != revision.step
-            || boundary.steps != revision.total_steps
-            || boundary.tensor_digest != revision.tensor_digest
-        {
-            return Err(Failure::conflict(format!(
-                "rebuild stopped at step {} because the current engine did not reproduce the saved tensor",
-                revision.step,
-            )));
-        }
+        let (settings, boundary, stage) =
+            replay_boundary(manager.clone(), peer, root, revision, &pins, checkpoint).await?;
         tree = publish(
             draft.0.clone(),
             tree,
@@ -176,4 +158,79 @@ pub(super) async fn run(
     fs::rename(&tree_dir, root.join(&tree.id)).map_err(Failure::storage)?;
     sync_dir(root).map_err(Failure::storage)?;
     Ok(tree)
+}
+
+async fn replay_boundary(
+    manager: Arc<Manager>,
+    peer: SocketAddr,
+    root: &Path,
+    revision: &Revision,
+    pins: &Value,
+    checkpoint: Option<String>,
+) -> Result<(Settings, Boundary, StagedCheckpoint), Failure> {
+    let mut settings = revision.settings.clone();
+    settings.assets = pins.clone();
+    let stage = StagedCheckpoint::new(root)?;
+    let boundary = worker_job(
+        manager.clone(),
+        peer,
+        &settings,
+        if checkpoint.is_some() {
+            "advance"
+        } else {
+            "initial"
+        },
+        checkpoint,
+        revision.noise.clone(),
+        Some(&stage),
+    )
+    .await?;
+    assets::verify(&manager, pins).map_err(Failure::conflict)?;
+    if boundary.step != revision.step
+        || boundary.steps != revision.total_steps
+        || boundary.tensor_digest != revision.tensor_digest
+    {
+        return Err(Failure::conflict(format!(
+            "rebuild stopped at step {} because the current engine did not reproduce the saved tensor",
+            revision.step,
+        )));
+    }
+    Ok((settings, boundary, stage))
+}
+
+pub(super) async fn checkpoint(
+    manager: Arc<Manager>,
+    peer: SocketAddr,
+    root: &Path,
+    tree: &Tree,
+    selected: &Revision,
+    settings: &mut Settings,
+) -> Result<(String, bool), Failure> {
+    if assets::verify(&manager, &settings.assets).is_ok() {
+        return Ok((
+            read_checkpoint(&root.join(&tree.id), selected).await?,
+            false,
+        ));
+    }
+    let pins = assets::resolve_rebuild(
+        &manager,
+        &settings.model,
+        settings.adapters(),
+        &settings.assets,
+    )
+    .map_err(Failure::conflict)?;
+    let mut checkpoint = None;
+    for revision in trajectory(&manager, tree, selected)? {
+        let (recipe, boundary, stage) =
+            replay_boundary(manager.clone(), peer, root, revision, &pins, checkpoint).await?;
+        validate_boundary(&boundary, &recipe)?;
+        checkpoint = Some(
+            tokio::task::spawn_blocking(move || stage.encode())
+                .await
+                .map_err(Failure::storage)??,
+        );
+    }
+    let checkpoint = checkpoint.ok_or_else(|| Failure::conflict("missing replay checkpoint"))?;
+    settings.assets = pins;
+    Ok((checkpoint, true))
 }

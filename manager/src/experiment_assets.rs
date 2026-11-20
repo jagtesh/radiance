@@ -287,7 +287,23 @@ pub(crate) fn resolve_rebuild(
     previous: &Value,
 ) -> Result<Value, String> {
     let current = resolve(manager, model, &json!({"adapters": adapters}))?;
-    if previous["configuration"] != current["configuration"]
+    verify_rebuild_pins(manager, model, previous, &current)?;
+    Ok(current)
+}
+
+// A tree may span engine generations after verified replay. The model, auxiliary
+// configuration, engine options and ordered adapters still have to match.
+pub(crate) fn verify_rebuild_pins(
+    manager: &Manager,
+    model: &str,
+    previous: &Value,
+    current: &Value,
+) -> Result<(), String> {
+    if previous == current {
+        return Ok(());
+    }
+    if previous["model"] != current["model"]
+        || previous["configuration"] != current["configuration"]
         || previous["adapters"] != current["adapters"]
     {
         return Err("the pinned engine options or adapters changed".into());
@@ -295,16 +311,17 @@ pub(crate) fn resolve_rebuild(
     let cfg = manager.cfg();
     for key in ["model", "image-aux-config"] {
         let path = setting_path(&cfg, model, key)?;
-        let identity = file_id(&path)?;
-        if !previous["files"]
-            .as_array()
-            .is_some_and(|files| files.contains(&identity))
-            || !current["files"]
+        let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+        let find = |pins: &Value| {
+            pins["files"]
                 .as_array()
-                .is_some_and(|files| files.contains(&identity))
-        {
+                .and_then(|files| files.iter().find(|file| file["path"] == json!(path)))
+                .cloned()
+        };
+        let identity = find(previous);
+        if identity.is_none() || identity != find(current) {
             return Err(format!("pinned {key} changed: {}", path.display()));
         }
     }
-    Ok(current)
+    Ok(())
 }

@@ -126,6 +126,15 @@ impl Settings {
                "size":self.size, "steps":self.steps, "adapters":self.adapters()})
     }
 
+    fn matches_recipe(&self, manager: &Manager, other: &Self) -> bool {
+        self.model == other.model
+            && self.stack == other.stack
+            && self.size == other.size
+            && self.steps == other.steps
+            && assets::verify_rebuild_pins(manager, &self.model, &self.assets, &other.assets)
+                .is_ok()
+    }
+
     fn worker(&self) -> Value {
         let mut result = json!({
             "model":self.assets["model"], "prompt":self.prompt, "seed":self.seed,
@@ -605,6 +614,20 @@ impl StagedCheckpoint {
         self.dir.join("checkpoint.bin")
     }
 
+    fn encode(&self) -> Result<String, Failure> {
+        let file = File::open(self.path()).map_err(Failure::storage)?;
+        let mut data = Vec::new();
+        file.take(MAX_WORKER_REPLY as u64 + 1)
+            .read_to_end(&mut data)
+            .map_err(Failure::storage)?;
+        if data.is_empty() || data.len() > MAX_WORKER_REPLY {
+            return Err(Failure::worker(
+                "worker returned an invalid checkpoint size",
+            ));
+        }
+        Ok(STANDARD.encode(data))
+    }
+
     fn digest(&self) -> Result<(usize, String), Failure> {
         let mut file = File::open(self.path()).map_err(Failure::storage)?;
         let file_len = file.metadata().map_err(Failure::storage)?.len();
@@ -797,16 +820,7 @@ async fn worker_job(
     Ok(boundary)
 }
 
-async fn publish(
-    root: PathBuf,
-    mut tree: Tree,
-    parent: Option<String>,
-    action: String,
-    settings: Settings,
-    receipt: Option<Receipt>,
-    boundary: Boundary,
-    stage: StagedCheckpoint,
-) -> Result<Tree, Failure> {
+fn validate_boundary(boundary: &Boundary, settings: &Settings) -> Result<&'static str, Failure> {
     let expected_kind = match boundary.step {
         0 => "initial_noise",
         step if step == boundary.steps => "final",
@@ -825,6 +839,20 @@ async fn publish(
             "worker returned incompatible experiment artifacts",
         ));
     }
+    Ok(expected_kind)
+}
+
+async fn publish(
+    root: PathBuf,
+    mut tree: Tree,
+    parent: Option<String>,
+    action: String,
+    settings: Settings,
+    receipt: Option<Receipt>,
+    boundary: Boundary,
+    stage: StagedCheckpoint,
+) -> Result<Tree, Failure> {
+    let expected_kind = validate_boundary(&boundary, &settings)?;
     let revision = random_id()?;
     tokio::task::spawn_blocking(move || {
         let preview = decode_png(&boundary.preview_b64)?;
@@ -1078,12 +1106,7 @@ async fn mutate(
         return Err(Failure::conflict("this branch already has a continuation"));
     }
     if let Some(pinned) = tree.pinned() {
-        if current.settings.model != pinned.settings.model
-            || current.settings.stack != pinned.settings.stack
-            || current.settings.assets != pinned.settings.assets
-            || current.settings.size != pinned.settings.size
-            || current.settings.steps != pinned.settings.steps
-        {
+        if !current.settings.matches_recipe(&manager, &pinned.settings) {
             return Err(Failure::conflict(
                 "the selected checkpoint predates the pinned model, LoRA stack, size or schedule",
             ));
@@ -1123,40 +1146,38 @@ async fn mutate(
     if repin {
         settings.assets = assets::resolve(&manager, &settings.model, &settings.stack)
             .map_err(Failure::invalid)?;
-    } else {
-        assets::verify(&manager, &settings.assets).map_err(|reason| {
-            if advance
-                && assets::resolve_rebuild(
-                    &manager,
-                    &settings.model,
-                    settings.adapters(),
-                    &settings.assets,
-                )
-                .is_ok()
-            {
-                Failure(StatusCode::CONFLICT, "experiment_pins_changed", reason)
-            } else {
-                Failure::conflict(reason)
-            }
-        })?;
+    } else if !advance {
+        assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     }
-    let current_step = current.step;
+    let expected_step = if advance {
+        current
+            .step
+            .checked_add(1)
+            .ok_or_else(|| Failure::conflict("step count overflow"))?
+    } else {
+        0
+    };
     let total = current.total_steps;
     let worker_action = if advance { "advance" } else { "initial" };
     let tree_dir = root.join(id);
-    let (checkpoint, read_ms) = if advance {
+    let (checkpoint, read_ms, recovered) = if advance {
         let started = Instant::now();
-        let checkpoint = read_checkpoint(&tree_dir, current).await?;
-        (Some(checkpoint), Some(elapsed_ms(started)))
+        let (checkpoint, recovered) =
+            rebuild::checkpoint(manager.clone(), peer, &root, &tree, current, &mut settings)
+                .await?;
+        let read_ms = (!recovered).then(|| elapsed_ms(started));
+        (Some(checkpoint), read_ms, recovered)
     } else {
-        (None, None)
+        (None, None, false)
     };
     if advance && !tree.locked {
-        // Acceptance freezes the selection even if the worker or artifact write fails.
-        // The old head stays visible, so its command can still be retried.
         tree.locked = true;
         tree.pinned_revision = Some(selected.clone());
-        save_tree(&tree_dir, &tree)?;
+        // The first ordinary advance freezes the seed screen at acceptance.
+        // Recovery commits the lock together with the new revision.
+        if !recovered {
+            save_tree(&tree_dir, &tree)?;
+        }
     }
     let stage = StagedCheckpoint::new(&root)?;
     let mut boundary = worker_job(
@@ -1171,7 +1192,6 @@ async fn mutate(
     .await?;
     assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     boundary.checkpoint_read_ms = read_ms;
-    let expected_step = if advance { current_step + 1 } else { 0 };
     if boundary.step != expected_step || (advance && boundary.steps != total) {
         return Err(Failure::worker(
             "worker returned an unexpected step or schedule length",
@@ -1224,18 +1244,20 @@ async fn noise_preview(
     let noise = input
         .noise
         .ok_or_else(|| Failure::invalid("noise settings are required"))?;
-    assets::verify(&manager, &rev.settings.assets).map_err(Failure::conflict)?;
-    let checkpoint = read_checkpoint(&root.join(id), rev).await?;
+    let mut settings = rev.settings.clone();
+    let (checkpoint, _) =
+        rebuild::checkpoint(manager.clone(), peer, root, &tree, rev, &mut settings).await?;
     let result = worker_job(
-        manager,
+        manager.clone(),
         peer,
-        &rev.settings,
+        &settings,
         "noise_preview",
         Some(checkpoint),
         Some(noise),
         None,
     )
     .await?;
+    assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
     if result.step != rev.step || result.steps != rev.total_steps {
         return Err(Failure::worker(
             "worker returned noise for the wrong boundary",
