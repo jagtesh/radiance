@@ -24,7 +24,7 @@ fn trajectory<'a>(
                 .is_none_or(|d| !valid_tensor_digest(d))
         {
             return Err(Failure::conflict(
-                "the saved trajectory is missing compatible tensor digests or pins",
+                "the saved trajectory is missing compatible recipe settings or tensor digests",
             ));
         }
         history.push(current);
@@ -59,7 +59,7 @@ pub(super) async fn run(
         .ok_or_else(|| Failure::missing("no such source revision"))?;
     let history = trajectory(&old, selected)?;
     let noise = input.noise.take();
-    let (mut requested, _) = input.settings(Some(&selected.settings), true)?;
+    let (requested, _) = input.settings(Some(&selected.settings), true)?;
     if selected.step == 0 && requested.seed != selected.settings.seed {
         return Err(Failure::conflict(
             "regenerate the step-zero preview before advancing with a different seed",
@@ -69,23 +69,6 @@ pub(super) async fn run(
         .step
         .checked_add(1)
         .ok_or_else(|| Failure::conflict("step count overflow"))?;
-    requested.assets = assets::resolve_compatible(
-        &manager,
-        &requested.model,
-        requested.adapters(),
-        &selected.settings.assets,
-    )
-    .map_err(Failure::conflict)?;
-    assets::verify_rebuild_assets(
-        &manager,
-        &requested.model,
-        &selected.settings.assets,
-        &requested.assets,
-    )
-    .map_err(Failure::conflict)?;
-    let pins = requested.assets.clone();
-    let saved_build = SavedBuild::compare(&manager, selected, &pins);
-
     let staging = root.join(format!(".rebuild-{}", random_id()?));
     fs::DirBuilder::new()
         .mode(0o700)
@@ -112,9 +95,8 @@ pub(super) async fn run(
             )
         };
         let (settings, boundary, stage) =
-            replay_boundary(manager.clone(), peer, root, revision, &pins, checkpoint).await?;
+            replay_boundary(manager.clone(), peer, root, revision, checkpoint).await?;
         tree = publish(
-            manager.binary.clone(),
             draft.0.clone(),
             tree,
             parent,
@@ -145,7 +127,6 @@ pub(super) async fn run(
         Some(&stage),
     )
     .await?;
-    assets::verify(&manager, &pins).map_err(Failure::conflict)?;
     if boundary.step != next_step || boundary.steps != selected.total_steps {
         return Err(Failure::worker(
             "worker returned an unexpected step or schedule length",
@@ -154,7 +135,6 @@ pub(super) async fn run(
     tree.locked = true;
     tree.pinned_revision = Some(tree.revisions[0].id.clone());
     let tree = publish(
-        manager.binary.clone(),
         draft.0.clone(),
         tree,
         Some(parent),
@@ -163,7 +143,7 @@ pub(super) async fn run(
         Some(receipt),
         boundary,
         stage,
-        Some(saved_build),
+        selected.provenance.clone(),
     )
     .await?;
     fs::rename(&tree_dir, root.join(&tree.id)).map_err(Failure::storage)?;
@@ -176,13 +156,10 @@ async fn replay_boundary(
     peer: SocketAddr,
     root: &Path,
     revision: &Revision,
-    pins: &Value,
     checkpoint: Option<String>,
 ) -> Result<(Settings, Boundary, StagedCheckpoint), Failure> {
     let mut settings = revision.settings.clone();
-    settings.assets = pins.clone();
-    settings.checkpoint_asset_identity = None;
-    settings.checkpoint_adapters = None;
+    settings.assets = json!({"adapters":settings.adapters()});
     let stage = StagedCheckpoint::new(root)?;
     let boundary = worker_job(
         manager.clone(),
@@ -198,7 +175,6 @@ async fn replay_boundary(
         Some(&stage),
     )
     .await?;
-    assets::verify(&manager, pins).map_err(Failure::conflict)?;
     if boundary.step != revision.step
         || boundary.steps != revision.total_steps
         || boundary.tensor_digest != revision.tensor_digest

@@ -1,5 +1,4 @@
-//! A continuation keeps its ordered LoRA selection and checks the file identities of
-//! the assets passed to the worker. Profile edits never change a saved selection.
+//! Resolve the ordered LoRA selection for a new Lab recipe.
 use crate::config::{resolve_path, Config};
 use crate::manager::Manager;
 use crate::routes_file::{lora_catalog, LoraCatalog};
@@ -7,8 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const MODEL: &str = "krea2";
 
@@ -111,116 +109,33 @@ pub(crate) fn catalog(manager: &Manager) -> Result<Value, String> {
     )
 }
 
-// Linux file identity detects replacement, truncation and in-place edits without
-// rereading multi-GiB model weights on every step. Keep nanoseconds exact on the wire.
-fn file_id(path: &Path) -> Result<Value, String> {
-    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
-    let m = fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !m.is_file() {
-        return Err(format!("{} is not a regular file", path.display()));
-    }
-    Ok(file_identity(&path, &m))
-}
-
-pub(crate) fn file_identity(path: &Path, m: &fs::Metadata) -> Value {
-    json!({"path":path, "device":m.dev(), "inode":m.ino(), "size":m.len(),
-        "ctime_s":m.ctime(), "ctime_ns":m.ctime_nsec()})
-}
-
-fn build_files(manager: &Manager, cfg: &Config, model: &str) -> Result<Vec<Value>, String> {
-    let mut paths = vec![
-        manager.binary.clone(),
-        setting_path(cfg, model, "model")?,
-        setting_path(cfg, model, "image-aux-config")?,
-        manager.radiance_home.join("architectures/krea2.so"),
-    ];
-    for sub in ["kernels", "quantizers"] {
-        let dir = manager.radiance_home.join(sub);
-        for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-            let p = e.map_err(|e| e.to_string())?.path();
-            if p.extension().is_some_and(|e| e == "so") {
-                paths.push(p);
-            }
-        }
-    }
-    paths.sort();
-    paths.iter().map(|p| file_id(p)).collect()
-}
-
-fn configuration(
-    manager: &Manager,
-    model: &str,
-    startup_files: &[Value],
-) -> Result<String, String> {
-    let w = manager
-        .worker(model)
-        .ok_or_else(|| format!("model {model} is unavailable"))?;
-    let inner = w.inner.lock().unwrap();
-    let resolved = inner.resolved.as_ref().map_err(ToString::to_string)?;
-    if let Some(pid) = inner.pid {
-        if inner.running_fp.as_ref() != Some(&resolved.fingerprint) {
-            return Err(format!(
-                "the running {model} worker has different engine options"
-            ));
-        }
-        // These files are opened or loaded into VRAM at startup. A new tree may
-        // only claim the on-disk generation if this worker could have loaded it.
-        if let Some(launched) = inner
-            .launched_at
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        {
-            for file in startup_files {
-                let stamp = i128::from(file["ctime_s"].as_i64().ok_or("invalid file timestamp")?)
-                    * 1_000_000_000
-                    + i128::from(file["ctime_ns"].as_i64().ok_or("invalid file timestamp")?);
-                if stamp > launched.as_nanos() as i128 {
-                    return Err(format!(
-                        "{} changed since the {model} worker started",
-                        file["path"].as_str().unwrap_or("model asset")
-                    ));
-                }
-            }
-        }
-        let exe = fs::metadata(format!("/proc/{pid}/exe"))
-            .map_err(|e| format!("could not identify the running {model} worker: {e}"))?;
-        let installed = fs::metadata(&manager.binary)
-            .map_err(|e| format!("{}: {e}", manager.binary.display()))?;
-        if (exe.dev(), exe.ino()) != (installed.dev(), installed.ino()) {
-            return Err(format!(
-                "the running {model} worker uses a previous engine build"
-            ));
-        }
-    }
-    Ok(resolved.fingerprint.clone())
-}
-
 pub(crate) fn resolve(manager: &Manager, model: &str, stack: &Value) -> Result<Value, String> {
     let cfg = manager.cfg();
     if model != MODEL || cfg.model(model).is_none() {
         return Err(format!("unsupported experiment model {model}"));
     }
-    let c = available(&cfg, model)?;
-    let selected: Vec<Selection> = if let Some(profile) = stack.as_str() {
-        let profile = if profile == "default" {
-            aux_default(&cfg, model)?
-        } else {
-            profile.into()
-        };
-        if profile == "base" {
-            vec![]
-        } else {
-            c.stacks
-                .iter()
-                .find(|(n, _)| n == &profile)
-                .ok_or_else(|| format!("unknown profile {profile}"))?
-                .1
-                .iter()
-                .map(|(name, weight)| Selection {
-                    name: name.clone(),
-                    weight: *weight,
-                })
-                .collect()
-        }
+    let profile = if stack.as_str() == Some("default") {
+        Some(aux_default(&cfg, model)?)
+    } else {
+        stack.as_str().map(str::to_owned)
+    };
+    let catalog = if profile.as_deref() == Some("base") {
+        return Ok(json!({"adapters":[]}));
+    } else {
+        available(&cfg, model)?
+    };
+    let selected: Vec<Selection> = if let Some(profile) = profile {
+        catalog.stacks
+            .iter()
+            .find(|(n, _)| n == &profile)
+            .ok_or_else(|| format!("unknown profile {profile}"))?
+            .1
+            .iter()
+            .map(|(name, weight)| Selection {
+                name: name.clone(),
+                weight: *weight,
+            })
+            .collect()
     } else {
         serde_json::from_value::<Custom>(stack.clone())
             .map_err(|e| format!("invalid custom stack: {e}"))?
@@ -242,117 +157,10 @@ pub(crate) fn resolve(manager: &Manager, model: &str, stack: &Value) -> Result<V
                 s.name
             ));
         }
-        let p = c
-            .files
-            .get(&s.name)
-            .ok_or_else(|| format!("unknown adapter {}", s.name))?;
-        adapters.push(json!({"name":s.name,"weight":s.weight,"file": file_id(p)?}));
-    }
-    let files = build_files(manager, &cfg, model)?;
-    let configuration = configuration(manager, model, &files)?;
-    Ok(json!({"model":model, "adapters":adapters, "files":files, "configuration":configuration}))
-}
-
-pub(crate) fn verify(manager: &Manager, pins: &Value) -> Result<(), String> {
-    let model = pins["model"].as_str().ok_or("invalid pinned model")?;
-    let cfg = manager.cfg();
-    let files = pins["files"].as_array().ok_or("invalid pinned build")?;
-    if pins["configuration"] != configuration(manager, model, files)? {
-        return Err(format!(
-            "the resolved engine configuration for {model} changed"
-        ));
-    }
-    // Also catch a new plugin or a change in which file the model section names.
-    let current = build_files(manager, &cfg, model)?;
-    for f in files.iter().chain(
-        pins["adapters"]
-            .as_array()
-            .ok_or("invalid pinned adapters")?
-            .iter()
-            .map(|a| &a["file"]),
-    ) {
-        let path = f["path"].as_str().ok_or("invalid pinned file path")?;
-        if &file_id(Path::new(path))? != f {
-            return Err(format!("pinned asset changed: {path}"));
+        if !catalog.files.contains_key(&s.name) {
+            return Err(format!("unknown adapter {}", s.name));
         }
+        adapters.push(json!({"name":s.name,"weight":s.weight}));
     }
-    if &current != files {
-        return Err(format!("the installed plugin set for {model} changed"));
-    }
-    Ok(())
-}
-
-pub(crate) fn resolve_compatible(
-    manager: &Manager,
-    model: &str,
-    adapters: Value,
-    previous: &Value,
-) -> Result<Value, String> {
-    let current = resolve(manager, model, &json!({"adapters": adapters}))?;
-    if previous["model"] != current["model"] {
-        return Err("the pinned model changed".into());
-    }
-    Ok(current)
-}
-
-pub(crate) fn verify_rebuild_assets(
-    manager: &Manager,
-    model: &str,
-    previous: &Value,
-    current: &Value,
-) -> Result<(), String> {
-    if previous["adapters"] != current["adapters"] {
-        return Err("the pinned LoRA adapter files changed".into());
-    }
-    let cfg = manager.cfg();
-    for key in ["model", "image-aux-config"] {
-        let path = setting_path(&cfg, model, key)?;
-        let path = std::path::absolute(path).map_err(|e| e.to_string())?;
-        let find = |pins: &Value| {
-            pins["files"]
-                .as_array()
-                .and_then(|files| files.iter().find(|file| file["path"] == json!(path)))
-                .cloned()
-        };
-        let identity = find(previous);
-        if identity.is_none() || identity != find(current) {
-            return Err(format!("pinned {key} changed: {}", path.display()));
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn pin_files_changed(
-    manager: &Manager,
-    previous: &Value,
-    current: &Value,
-    has_provenance: bool,
-) -> (bool, bool) {
-    let engine = std::path::absolute(&manager.binary).ok();
-    let home = std::path::absolute(&manager.radiance_home).ok();
-    let files = |pins: &Value| {
-        let mut build = Vec::new();
-        let mut recipe = Vec::new();
-        for file in pins["files"].as_array().into_iter().flatten() {
-            let path = file["path"].as_str().map(Path::new);
-            if path.is_some() && path == engine.as_deref() {
-                // Newer records compare the executable digest, not its inode.
-                if !has_provenance {
-                    build.push(file.clone());
-                }
-            } else if path.zip(home.as_ref()).is_some_and(|(path, home)| {
-                path == home.join("architectures/krea2.so")
-                    || path.parent() == Some(&home.join("kernels"))
-                    || path.parent() == Some(&home.join("quantizers"))
-            }) {
-                build.push(file.clone());
-            } else {
-                recipe.push(file.clone());
-            }
-        }
-        (build, recipe)
-    };
-    let (old_build, old_recipe) = files(previous);
-    let (new_build, new_recipe) = files(current);
-    (old_build != new_build, old_recipe != new_recipe)
+    Ok(json!({"adapters":adapters}))
 }

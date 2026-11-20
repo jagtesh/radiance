@@ -130,6 +130,7 @@ pub struct Lease {
     w: Arc<Worker>,
     held: bool,
     pub port: u16,
+    pub(crate) pid: Option<u32>,
 }
 
 impl Drop for Lease {
@@ -707,7 +708,7 @@ impl Manager {
                 return Err(Refusal::Busy(limit));
             }
             i.in_flight += 1;
-            Lease { mgr: self.clone(), w: w.clone(), held: false, port: 0 }
+            Lease { mgr: self.clone(), w: w.clone(), held: false, port: 0, pid: None }
         };
         let deadline = tokio::time::Instant::now() + hold;
         loop {
@@ -723,6 +724,7 @@ impl Manager {
                             lease.held = false;
                         }
                         lease.port = i.port;
+                        lease.pid = i.pid;
                         return Ok(lease);
                     }
                     State::Stopped => {
