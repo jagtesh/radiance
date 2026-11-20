@@ -201,7 +201,9 @@ fn build_warnings(
     current: Option<&GenerationProvenance>,
 ) -> Vec<GenerationWarning> {
     let changed = |old: &Option<String>, new: &Option<String>| {
-        old.as_ref().zip(new.as_ref()).is_some_and(|(old, new)| old != new)
+        old.as_ref()
+            .zip(new.as_ref())
+            .is_some_and(|(old, new)| old != new)
     };
     if previous.zip(current).is_some_and(|(old, new)| {
         changed(&old.manager_sha256, &new.manager_sha256)
@@ -862,7 +864,10 @@ async fn worker_job(
     )
     .await;
     let status = response.status();
-    let engine = response.extensions().get::<provenance::WorkerExecutable>().cloned();
+    let engine = response
+        .extensions()
+        .get::<provenance::WorkerExecutable>()
+        .cloned();
     let body = Limited::new(response.into_body(), MAX_WORKER_REPLY)
         .collect()
         .await
@@ -901,10 +906,6 @@ fn validate_boundary(boundary: &Boundary, settings: &Settings) -> Result<&'stati
     if boundary.preview_kind.as_deref() != Some(expected_kind)
         || boundary.seed != Some(settings.seed)
         || boundary.checkpoint_content_type.as_deref() != Some("application/octet-stream")
-        || boundary
-            .tensor_digest
-            .as_deref()
-            .is_none_or(|d| !valid_tensor_digest(d))
     {
         return Err(Failure::worker(
             "worker returned incompatible experiment artifacts",
@@ -955,7 +956,7 @@ async fn publish(
             settings,
             preview_kind: expected_kind.into(),
             checkpoint_digest: digest,
-            tensor_digest: boundary.tensor_digest,
+            tensor_digest: boundary.tensor_digest.filter(|d| valid_tensor_digest(d)),
             noise: boundary.noise,
             command: receipt,
             timings: Some(timings),
@@ -1069,11 +1070,9 @@ async fn create(
         )
         .await;
     }
-    let (mut settings, new_recipe) = input.settings(old.map(|r| &r.settings), false)?;
-    if new_recipe {
-        settings.assets = assets::resolve(&manager, &settings.model, &settings.stack)
-            .map_err(Failure::invalid)?;
-    }
+    let (mut settings, _) = input.settings(old.map(|r| &r.settings), false)?;
+    settings.assets =
+        assets::resolve(&manager, &settings.model, &settings.stack).map_err(Failure::invalid)?;
     let previous = old
         .filter(|revision| settings.matches_recipe(&revision.settings))
         .and_then(|revision| revision.provenance.clone());
@@ -1345,7 +1344,9 @@ async fn noise_preview(
     let warnings = tokio::task::spawn_blocking(move || {
         let provenance = GenerationProvenance::capture(engine.as_ref());
         build_warnings(previous.as_ref(), provenance.as_ref())
-    }).await.unwrap_or_default();
+    })
+    .await
+    .unwrap_or_default();
     let mask = result
         .mask_b64
         .ok_or_else(|| Failure::worker("worker returned no noise mask"))?;

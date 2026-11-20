@@ -9,9 +9,18 @@ const AFTER_IHDR: usize = 8 + 12 + 13;
 pub(super) fn insert(png: &mut Vec<u8>, provenance: &GenerationProvenance) {
     let mut metadata = Vec::new();
     for (key, value) in [
-        ("radiance.generated_at", Some(provenance.generated_at.as_str())),
-        ("radiance.manager_sha256", provenance.manager_sha256.as_deref()),
-        ("radiance.engine_sha256", provenance.engine_sha256.as_deref()),
+        (
+            "radiance.generated_at",
+            Some(provenance.generated_at.as_str()),
+        ),
+        (
+            "radiance.manager_sha256",
+            provenance.manager_sha256.as_deref(),
+        ),
+        (
+            "radiance.engine_sha256",
+            provenance.engine_sha256.as_deref(),
+        ),
     ] {
         if let Some(value) = value {
             if TEXtChunk::new(key, value).encode(&mut metadata).is_err() {
@@ -42,11 +51,14 @@ mod tests {
         let timestamp = "2026-11-20T12:02:03Z";
         let manager = "a".repeat(64);
         let engine = "b".repeat(64);
-        insert(&mut tagged, &GenerationProvenance {
-            generated_at: timestamp.to_owned(),
-            manager_sha256: Some(manager.clone()),
-            engine_sha256: Some(engine.clone()),
-        });
+        insert(
+            &mut tagged,
+            &GenerationProvenance {
+                generated_at: timestamp.to_owned(),
+                manager_sha256: Some(manager.clone()),
+                engine_sha256: Some(engine.clone()),
+            },
+        );
 
         let extra = tagged.len() - original.len();
         assert_eq!(tagged[..AFTER_IHDR], original[..AFTER_IHDR]);
