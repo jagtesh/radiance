@@ -48,6 +48,10 @@ figcaption { font-size: .85rem; margin-bottom: .4rem; }
 .frame { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--border); border-radius: .5rem; overflow: hidden; background: var(--surface); }
 .frame img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .frame span { padding: .65rem; font-size: .85rem; text-align: center; }
+#generation-details { margin-top: .65rem; }
+#generation-details summary { width: fit-content; cursor: pointer; }
+#generation-provenance { display: grid; gap: .45rem; margin: .5rem 0; }
+#generation-provenance dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
 .snapshot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; margin-top: .85rem; overflow-wrap: anywhere; }
 #noise-summary { grid-column: 1 / -1; }
 dt, .help { font-size: .8rem; }
@@ -218,8 +222,6 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0,1f
 #operations { display: grid; gap: .35rem; padding: 0; margin: 0; list-style: none; }
 #operations li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 #operations li span { flex: 1 1 100%; }
-#operations li:has([data-rebuild]) { border-color: #766443; }
-#operations li:has([data-rebuild]) span { color: var(--text); }
 #operations button { min-height: 2.75rem; padding: .3rem .65rem; }
 #branch-canvas .branch-viewport { flex: 1; height: auto; border-radius: 0; border-width: 0; }
 #branch-canvas .branch-toolbar { position: absolute; z-index: 2; bottom: .8rem; left: .8rem; padding: .3rem; margin: 0; border-radius: .6rem; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 3px 14px #0005; max-width: calc(100% - 1.6rem); }

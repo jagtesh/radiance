@@ -69,6 +69,15 @@
           <div><dt>Incoming action</dt><dd id="used-action"></dd></div>
           <div id="noise-summary" hidden><dt>Noise intervention</dt><dd id="used-noise"></dd></div>
         </dl>
+        <details id="generation-details" hidden>
+          <summary>Generation details</summary>
+          <p id="missing-provenance" class="help" hidden>Generation details are unavailable for this checkpoint.</p>
+          <dl id="generation-provenance">
+            <div><dt>Generated at (UTC)</dt><dd><time id="generated-at"></time></dd></div>
+            <div><dt>Manager SHA-256</dt><dd><code id="manager-sha256"></code></dd></div>
+            <div><dt>Engine SHA-256</dt><dd><code id="engine-sha256"></code></dd></div>
+          </dl>
+        </details>
         <div class="actions revision-actions" id="revision-actions" hidden>
           <button type="button" id="copy-tree" class="quiet">Copy settings to new tree</button>
           <button type="button" id="compare-current" class="quiet">Pin for comparison</button>
