@@ -681,7 +681,7 @@ async function renderRevision() {
   el("snapshot").hidden = false;
   const provenance = selected.provenance;
   el("generation-details").hidden = false;
-  el("build-warning-label").hidden = !showBuildWarning("build-warning", selected.warnings);
+  el("build-warning-label").hidden = !showGenerationWarnings("build-warning", selected.warnings);
   el("missing-provenance").hidden = Boolean(provenance);
   el("generation-provenance").hidden = !provenance;
   const generatedAt = provenance?.generated_at;
@@ -1356,7 +1356,7 @@ function invalidateNoise() {
   proposalPending = false;
   noiseProposal = undefined;
   el("noise-previews").hidden = true;
-  showBuildWarning("proposal-warning");
+  showGenerationWarnings("proposal-warning");
   el("strength-value").textContent = `${el("strength").value}×`;
   el("grain-value").textContent = `${el("grain").value} latent cells`;
   el("feather-value").textContent = `${el("feather").value}%`;
@@ -1395,12 +1395,10 @@ function noiseSettings() {
   return noise;
 }
 
-function showBuildWarning(id, warnings) {
-  const message = warnings?.find(warning => warning.code === "build_changed")?.message;
-  const status = el(id);
-  status.textContent = message ?? "";
-  status.hidden = !message;
-  return Boolean(message);
+function showGenerationWarnings(id, warnings) {
+  const messages = (warnings ?? []).map(warning => warning.message).filter(Boolean);
+  notice(id, messages.join(" "));
+  return messages.length > 0;
 }
 
 async function proposeNoise() {
@@ -1422,7 +1420,7 @@ async function proposeNoise() {
     el("noise-field").src = field.src;
     el("noise-mask").src = mask.src;
     el("noise-previews").hidden = false;
-    showBuildWarning("proposal-warning", result.warnings);
+    showGenerationWarnings("proposal-warning", result.warnings);
     noiseProposal = noise;
   } catch (error) {
     if (version === proposalVersion) throw error;
