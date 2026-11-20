@@ -295,7 +295,7 @@ function hasDraftChanges() {
 
 function parentAction(entry = selected && {tree, revision: selected}) {
   return Boolean(entry && [...operations.values()].some(operation =>
-    operationInWorkspace(operation) &&
+    operationInWorkspace(operation) && !operation.context?.stale &&
     operation.path.startsWith(treePath(entry.tree.id) + "/") &&
     operation.body.expected_revision === entry.revision.id));
 }
@@ -524,7 +524,7 @@ function renderCanvas() {
   const placements = (workspace?.trees ?? []).map(member =>
     placementsInFlight.get(member.id)?.position ?? member);
   for (const [id, operation] of operations) {
-    if (!operationInWorkspace(operation)) continue;
+    if (!operationInWorkspace(operation) || isLegacyRebuild(operation) || operation.context?.stale) continue;
     const parent = operation.body.expected_revision;
     const entry = typeof parent === "string" ? revisionEntry(parent) : undefined;
     const action = operation.path.split("/").at(-1);
@@ -608,6 +608,17 @@ async function renderRevision() {
   progress.value = Math.min(selected.step, selected.total_steps);
   progress.hidden = selected.step >= selected.total_steps;
   el("snapshot").hidden = false;
+  const provenance = selected.provenance;
+  el("generation-details").hidden = false;
+  el("missing-provenance").hidden = Boolean(provenance);
+  el("generation-provenance").hidden = !provenance;
+  const generatedAt = provenance?.generated_at;
+  const timestamp = /** @type {HTMLTimeElement} */ (el("generated-at"));
+  timestamp.textContent = generatedAt ?? "Unavailable";
+  if (generatedAt) timestamp.dateTime = generatedAt;
+  else timestamp.removeAttribute("datetime");
+  el("manager-sha256").textContent = provenance?.manager_sha256 ?? "Unavailable";
+  el("engine-sha256").textContent = provenance?.engine_sha256 ?? "Unavailable";
   el("revision-actions").hidden = false;
   el("used-prompt").textContent = selected.settings.prompt;
   el("used-seed").textContent = selected.settings.seed;
@@ -983,37 +994,29 @@ function paintOperations() {
     rows.delete(id);
     const info = document.createElement("span");
     const active = running.has(id) || queued.has(id);
-    const canRebuild = !active && canRebuildOperation(id);
-    const revision = canRebuild && revisionEntry(operation.body.expected_revision)?.revision;
-    if (canRebuild) {
-      const checkpoint = revision?.address ?? "This checkpoint";
-      info.textContent = `${checkpoint} was saved with an earlier engine. Rebuild a verified copy to keep going.`;
-      info.title = operation.label;
+    const legacy = isLegacyRebuild(operation);
+    const stale = operation.context?.stale;
+    const canRetry = !active && !stale;
+    if (legacy && !active && !failures.has(id)) {
+      info.textContent = "An earlier rebuild is pending. Refresh the workspace to see saved results.";
     } else {
       info.textContent = operation.label + (active ? "…" :
-        ` · ${failures.get(id) ?? "Request can be retried."}`);
+        ` · ${failures.get(id) ?? stale ?? "Request can be retried."}`);
     }
     if (previous?.firstElementChild?.textContent === info.textContent &&
-        Boolean(previous.querySelector("[data-rebuild]")) === canRebuild) continue;
+        Boolean(previous.querySelector("[data-retry]")) === canRetry) continue;
     announcements.push(info.textContent);
     const row = document.createElement("li");
     row.dataset.operation = id;
     row.append(info);
     if (!active) {
-      if (canRebuild) {
-        const rebuild = document.createElement("button");
-        rebuild.type = "button";
-        rebuild.className = "primary";
-        rebuild.dataset.rebuild = "";
-        rebuild.textContent = revision?.step >= revision?.total_steps ? "Rebuild & refine" : "Rebuild & continue";
-        rebuild.addEventListener("click", () => safely(() => rebuildOperation(id)));
-        row.append(rebuild);
-      } else {
+      if (canRetry) {
         const retry = document.createElement("button");
         retry.className = "quiet";
         retry.type = "button";
-        retry.textContent = "Retry";
-        retry.setAttribute("aria-label", `Retry: ${operation.label}`);
+        retry.dataset.retry = "";
+        retry.textContent = legacy ? "Refresh workspace" : "Retry";
+        if (!legacy) retry.setAttribute("aria-label", `Retry: ${operation.label}`);
         retry.addEventListener("click", () => safely(() => dispatchOperation(id)));
         row.append(retry);
       }
@@ -1082,10 +1085,12 @@ function startOperation(path, body, label, owner, context) {
 }
 
 async function dispatchOperation(id) {
-  if (running.has(id) || !operations.has(id)) return;
   const operation = operations.get(id);
+  if (!operation || running.has(id) || operation.context?.stale) return;
   const context = operation.context ?? {};
   const beforeView = viewVersion;
+  const beforeNavigation = navigation;
+  const sameView = () => viewVersion === beforeView && navigation === beforeNavigation;
   const camera = canvas.cameraVersion();
   const scope = context.workspace ?? workspace?.id;
   const locationAtStart = readLink(location.hash)?.id;
@@ -1095,6 +1100,11 @@ async function dispatchOperation(id) {
   failures.delete(id);
   repaint();
   try {
+    if (isLegacyRebuild(operation)) {
+      await loadLocation({preserveView: true});
+      if (sameScope() && navigation === beforeNavigation + 1) forgetOperation(id);
+      return;
+    }
     const value = await api(operation.path, {body: operation.body});
     if (typeof scope === "string") {
       workspaceMutationVersions.set(scope, (workspaceMutationVersions.get(scope) ?? 0) + 1);
@@ -1110,8 +1120,7 @@ async function dispatchOperation(id) {
         const treeResult = await api(treePath(value.command_tree));
         if (!sameScope()) { forgetOperation(id); return; }
         const newTree = receiveTree(treeResult);
-        if (viewVersion === beforeView && (submittedDraft ||
-            (operation.body.rebuild && context.revision === selected?.id))) {
+        if (sameView() && submittedDraft) {
           openRevision(newTree.head);
           if (canvas.cameraVersion() === camera) canvas.reveal(newTree.head);
         }
@@ -1119,24 +1128,24 @@ async function dispatchOperation(id) {
     } else {
       receiveTree(value);
       const commandRevision = value.command_revision ?? value.head;
-      if (viewVersion === beforeView && (submittedDraft ||
+      if (sameView() && (submittedDraft ||
           (context.revision === selected?.id && tree?.id === value.id))) openRevision(commandRevision);
     }
     forgetOperation(id);
     if (submittedDraft && draft?.submitted === id) delete draft.submitted;
-    writeWorkspaceLink();
-    repaint();
   } catch (error) {
     failures.set(id, error.message);
-    if (isCheckpointOperation(operation) &&
-        (error.type === "experiment_pins_changed" || context.rebuildError)) {
-      operation.context = {...context,
-        rebuildError: error.type === "experiment_pins_changed" ? error.message : undefined};
-      saveOperations(sessionStorage, operations);
-    }
-    if (sameScope() && context.revision && tree?.id === operation.owner && !tree.locked) {
+    const conflict = error.type === "conflict_error";
+    if (sameScope() && context.revision && trees.has(operation.owner) &&
+        (conflict || !trees.get(operation.owner).locked)) {
       const value = await api(treePath(operation.owner)).catch(() => null);
-      if (sameScope() && value && trees.has(value.id)) receiveTree(value);
+      if (sameScope() && value && trees.has(value.id)) {
+        receiveTree(value);
+        if (conflict && operationIsStale(operation, trees.get(value.id))) {
+          operation.context = {...context, stale: error.message};
+          saveOperations(sessionStorage, operations);
+        }
+      }
     }
   } finally {
     running.delete(id);
@@ -1144,38 +1153,19 @@ async function dispatchOperation(id) {
   }
 }
 
-function isCheckpointOperation(operation) {
-  return Boolean(operation?.body?.expected_revision &&
-    /\/(?:continue|advance|fork)$/.test(operation.path));
+function isLegacyRebuild(operation) {
+  return operation.body.rebuild === true && /^\/workspaces\/[^/]+\/trees$/.test(operation.path);
 }
 
-function canRebuildOperation(id) {
-  const operation = operations.get(id);
-  return isCheckpointOperation(operation) && !running.has(id) &&
-    Boolean(operation.context?.rebuildError);
-}
-
-async function rebuildOperation(id) {
-  if (!canRebuildOperation(id)) return;
-  const operation = operations.get(id);
-  const source = revisionEntry(operation.body.expected_revision);
-  if (!source) throw new Error("Open the original checkpoint to rebuild its trajectory.");
-  const {expected_revision, idempotency_key, ...settings} = operation.body;
-  const value = await ensureWorkspace();
-  if (!canRebuildOperation(id)) return;
-  const placement = canvas.nextPlacement();
-  const path = workspacePath(value.id) + "/trees";
-  for (const pending of operations.values()) {
-    if (pending.path === path) placement.y = Math.max(placement.y, Number(pending.body.y) + 240);
+function operationIsStale(operation, value) {
+  const parent = operation.body.expected_revision;
+  const action = operation.path.split("/").at(-1);
+  if (!value.revisions.some(revision => revision.id === parent)) return true;
+  if (action === "continue") {
+    return value.revisions.some(revision => revision.parent === parent &&
+      ["advance", "continue"].includes(revision.action));
   }
-  const label = source.revision.step >= source.revision.total_steps
-    ? "Rebuild & refine" : "Rebuild & continue";
-  const replacement = startOperation(path, {
-    ...settings, ...placement, rebuild: true, from_tree: source.tree.id, from_revision: expected_revision,
-  }, `${label} · ${treeName(source.tree)} · ${stepLabel(source.revision)}`,
-  value.id, {revision: expected_revision});
-  forgetOperation(id);
-  await dispatchOperation(replacement);
+  return !["fork", "fork-restart"].includes(action) && value.head !== parent;
 }
 
 async function newTree() {
@@ -1188,7 +1178,7 @@ async function newTree() {
     const value = await ensureWorkspace();
     const placement = canvas.nextPlacement();
     const queued = [...operations.values()].filter(operation =>
-      operation.path === workspacePath(value.id) + "/trees");
+      operation.path === workspacePath(value.id) + "/trees" && !isLegacyRebuild(operation));
     for (const operation of queued) placement.y = Math.max(placement.y, Number(operation.body.y) + 240);
     const id = startOperation(workspacePath(value.id) + "/trees",
       {...body, ...placement}, "Create tree", value.id);
@@ -1266,6 +1256,7 @@ function beginDraft(entry) {
   el("compare-controls").hidden = true;
   el("compare-prompt").hidden = true;
   el("snapshot").hidden = true;
+  el("generation-details").hidden = true;
   el("revision-actions").hidden = true;
   el("progress").textContent = "New tree";
   el("before-label").textContent = "Previous";

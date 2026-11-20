@@ -27,18 +27,29 @@ function tree(id, prompt, seed, lastStep) {
   return {id, head: revisions.at(-1).id, revisions, locked: true};
 }
 
-test("a pinned R@8 failure survives reload and rebuild opens the R@9 refinement in a new tree", async () => {
+const pendingKey = "radiance-experiment-operations-v2";
+const prompt = "Red teapot with a glass handle";
+const seed = 203;
+const original = tree("original", prompt, seed, 8);
+const advanced = tree("original", prompt, seed, 9);
+const provenance = {
+  generated_at: "2026-11-20T04:00:00Z",
+  manager_sha256: "1f".repeat(32),
+  engine_sha256: "a0".repeat(32),
+};
+advanced.revisions.at(-1).provenance = provenance;
+
+async function fixture(run, {continuation, savedLegacy = false} = {}) {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
   try {
     const page = await browser.newPage({viewport: {width: 1440, height: 950}});
     page.setDefaultTimeout(8000);
-    const prompt = "Red teapot with a glass handle";
-    const seed = 203;
-    const original = tree("original", prompt, seed, 8);
     const rebuilt = tree("rebuilt", prompt, seed, 9);
     const workspace = {id: "studio", name: "Studio", trees: [{id: original.id, x: 0, y: 0}]};
     const commands = [];
     const errors = [];
+    let existing = original;
+    let workspaceReads = 0;
     page.on("pageerror", error => errors.push(error.message));
     await page.route("http://lab-rebuild.test/**", async route => {
       const path = new URL(route.request().url()).pathname.slice(root.length);
@@ -47,53 +58,116 @@ test("a pinned R@8 failure survives reload and rebuild opens the R@9 refinement 
         return route.fulfill({body: await readFile(new URL(file, assets)), contentType: types[file.split(".").pop()]});
       }
       if (path === "/options") return route.fulfill({json: {models: [{id: "krea2", profiles: [], adapters: []}]}});
-      if (path === "/workspaces/studio") return route.fulfill({json: workspace});
-      if (path === "/original") return route.fulfill({json: original});
-      if (path === "/rebuilt") return route.fulfill({json: rebuilt});
+      if (path === "/workspaces/studio") {
+        workspaceReads += 1;
+        if (savedLegacy && workspaceReads === 2) workspace.trees.push({id: rebuilt.id, x: 0, y: 300});
+        return route.fulfill({json: workspace});
+      }
+      if (path === "/original") return route.fulfill({json: existing});
+      if (path === "/rebuilt" && savedLegacy) return route.fulfill({json: rebuilt});
       if (path.endsWith("/preview.png") || path.endsWith("/thumbnail.png")) {
         return route.fulfill({body: png, contentType: "image/png"});
       }
-      if (path === "/original/continue") {
-        commands.push(route.request().postDataJSON());
-        return route.fulfill({status: 409, json: {error: {type: "experiment_pins_changed", message: failure}}});
-      }
-      if (path === "/workspaces/studio/trees") {
-        const body = route.request().postDataJSON();
-        commands.push(body);
-        workspace.trees.push({id: rebuilt.id, x: body.x, y: body.y});
-        return route.fulfill({json: {...workspace, command_tree: rebuilt.id}});
+      if (route.request().method() === "POST") {
+        commands.push({path, body: route.request().postDataJSON()});
+        if (path === "/original/continue" && continuation) {
+          const result = continuation(commands.length);
+          if (result.saved) existing = advanced;
+          return route.fulfill(result.response);
+        }
       }
       return route.fulfill({status: 404, json: {message: "Unexpected path " + path}});
     });
+    await run(page, commands);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
 
+test("a saved checkpoint retry uses the original request and refines the same tree", async () => {
+  await fixture(async (page, commands) => {
     await page.goto(base + "/ui#workspace/studio/" + original.head);
     await page.locator("#prompt").fill(prompt);
     await page.locator("#seed").fill(String(seed));
     await page.getByRole("button", {name: "Apply & refine", exact: true}).click();
     const operations = page.locator("#operations");
-    const recovery = operations.getByRole("button", {name: "Rebuild & refine", exact: true});
-    await recovery.waitFor();
-    assert.match(await operations.textContent(), /saved with an earlier engine/);
+    const retry = operations.getByRole("button", {name: /^Retry/});
+    await retry.waitFor();
+    assert.match(await operations.textContent(), /pinned asset changed/);
     await page.reload();
-    await recovery.waitFor();
-    assert.match(await operations.textContent(), /saved with an earlier engine/);
+    await retry.waitFor();
     assert.equal(commands.length, 1);
-    await recovery.click();
-    await page.waitForURL(base + "/ui#workspace/studio/" + rebuilt.head);
+    await retry.click();
+    await page.waitForURL(base + "/ui#workspace/studio/" + advanced.head);
     await operations.waitFor({state: "hidden"});
     assert.equal(await page.locator("#prompt").inputValue(), prompt);
     assert.equal(await page.locator("#seed").inputValue(), String(seed));
-    const [failed, replacement] = commands;
-    assert.equal(failed.expected_revision, original.head);
-    assert.equal(replacement.rebuild, true);
-    assert.equal(replacement.from_tree, original.id);
-    assert.equal(replacement.from_revision, original.head);
-    assert.equal(replacement.prompt, failed.prompt);
-    assert.equal(replacement.seed, failed.seed);
-    assert.notEqual(replacement.idempotency_key, failed.idempotency_key);
-    assert.equal(await page.locator('.branch-card[data-node-id="original-8"]').count(), 1);
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-  }
+    assert.equal(commands.length, 2);
+    assert.equal(commands[0].body.expected_revision, original.head);
+    assert.deepEqual(commands[1], commands[0]);
+    const details = page.locator("#generation-details");
+    await details.getByText("Generation details", {exact: true}).click();
+    assert.equal(await details.locator("time").getAttribute("datetime"), provenance.generated_at);
+    assert.equal(await details.locator("time").textContent(), provenance.generated_at);
+    assert.equal(await details.locator("#manager-sha256").textContent(), provenance.manager_sha256);
+    assert.equal(await details.locator("#engine-sha256").textContent(), provenance.engine_sha256);
+    const parent = page.locator('.branch-card[data-node-id="original-8"]');
+    assert.equal(await parent.count(), 1);
+    await parent.click();
+    await details.getByText("Generation details are unavailable for this checkpoint.").waitFor();
+    assert.equal(await details.locator("#generation-provenance").isVisible(), false);
+  }, {continuation: number => number === 1
+    ? {response: {status: 409, json: {error: {type: "experiment_pins_changed", message: failure}}}}
+    : {saved: true, response: {json: {...advanced, command_revision: advanced.head}}}});
+});
+
+for (const savedLegacy of [false, true]) {
+  test(`refresh retires an earlier rebuild ${savedLegacy ? "with a saved result" : "without a saved result"}`, async () => {
+    await fixture(async (page, commands) => {
+      await page.addInitScript(({pendingKey, parent}) => {
+        if (sessionStorage.getItem(pendingKey)) return;
+        sessionStorage.setItem(pendingKey, JSON.stringify([["original-operation", {
+          path: "/workspaces/studio/trees",
+          body: {idempotency_key: "original-operation", rebuild: true, from_tree: "original", from_revision: parent},
+          context: {workspace: "studio", revision: parent},
+          label: "Rebuild & refine", owner: "studio", created: Date.now(),
+        }]]));
+      }, {pendingKey, parent: original.head});
+      const url = base + "/ui#workspace/studio/" + original.head;
+      await page.goto(url);
+      const operations = page.locator("#operations");
+      await operations.getByRole("button", {name: "Refresh workspace", exact: true}).click();
+      await operations.waitFor({state: "hidden"});
+      assert.equal(page.url(), url);
+      assert.deepEqual(commands, []);
+      assert.equal(await page.locator('#comparison option[value="rebuilt-9"]').count(), Number(savedLegacy));
+      assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), "[]");
+    }, {savedLegacy});
+  });
+}
+
+test("a stale retry refreshes existing history and leaves its row dismissible", async () => {
+  await fixture(async (page, commands) => {
+    const url = base + "/ui#workspace/studio/" + original.head;
+    await page.goto(url);
+    await page.getByRole("button", {name: "Refine", exact: true}).click();
+    const operations = page.locator("#operations");
+    const retry = operations.getByRole("button", {name: /^Retry/});
+    await retry.waitFor();
+    await retry.click();
+    await operations.getByRole("button", {name: /^Dismiss/}).waitFor();
+    assert.match(await operations.textContent(), /already has a continuation/);
+    assert.equal(await retry.count(), 0);
+    assert.equal(await page.locator('#comparison option[value="original-9"]').count(), 1);
+    assert.equal(page.url(), url);
+    assert.equal(commands.length, 2);
+    await page.reload();
+    await operations.getByRole("button", {name: /^Dismiss/}).waitFor();
+    assert.equal(await retry.count(), 0);
+  }, {continuation: number => number === 1
+    ? {response: {status: 502, json: {error: {type: "experiment_worker_error", message: "Worker stopped"}}}}
+    : {saved: true, response: {status: 409, json: {error: {
+      type: "conflict_error", message: "this branch already has a continuation",
+    }}}}});
 });
