@@ -19,6 +19,10 @@ D(inkling_clip);
 D(inkling_conv);
 D(inkling_control);
 D(inkling_attention);
+D(inkling_block_attn);
+D(inkling_markov);
+D(inkling_draft_mix);
+D(inkling_draft_embed);
 D(situ);
 D(scaled_residual);
 D(inkling_image_stem);
@@ -26,6 +30,8 @@ D(inkling_image_rope);
 D(moe_mxfp4);
 #define CASE(s) #s, r4d_rad_##s
 extern "C" int64_t r4d_rad_inkling_attention_scratch(const RadArgs*) __attribute__((weak));
+extern "C" int64_t r4d_rad_inkling_block_attn_scratch(const RadArgs*);
+extern "C" int64_t r4d_rad_inkling_markov_scratch(const RadArgs*);
 void check(hipError_t x) {
     if (x) {
         puts(hipGetErrorString(x));
@@ -100,9 +106,13 @@ void run(const char* name, LaunchFn launch_kernel, int M, int keys, std::vector<
     a.kv_used_max_h = keys;
     if (launch_kernel == r4d_rad_inkling_attention && r4d_rad_inkling_attention_scratch) {
         a.scratch_bytes = r4d_rad_inkling_attention_scratch(&a);
-        if (a.scratch_bytes)
-            a.scratch = buf(a.scratch_bytes);
+    } else if (launch_kernel == r4d_rad_inkling_block_attn) {
+        a.scratch_bytes = r4d_rad_inkling_block_attn_scratch(&a);
+    } else if (launch_kernel == r4d_rad_inkling_markov) {
+        a.scratch_bytes = r4d_rad_inkling_markov_scratch(&a);
     }
+    if (a.scratch_bytes)
+        a.scratch = buf(a.scratch_bytes);
     auto launch = [&] {
         int rc = launch_kernel(&a, nullptr);
         if (rc) {
@@ -224,16 +234,54 @@ void vision(int M) {
          make(RAD_I32, {M}), make(RAD_I32, {2 * (M + 1)})},
         {RAD_INT("n", n), RAD_INT("side", 32)});
 }
+void dspark() {
+    const int E = 2304, R = 256, V = 200058, Q = 3072;
+    auto bf = [](int rows, int cols) { return make(RAD_BF16, {rows, cols}); };
+    for (int m : {1, 8, 256}) {
+        run(CASE(inkling_draft_mix), m, 0,
+            {bf(m, E), bf(m, E), bf(m, E), bf(m, E), bf(4, 4), make(RAD_BF16, {E}), {}, bf(m, E)},
+            {RAD_INT("n", E), RAD_INT("query", 0)});
+    }
+    for (int block : {8, 16}) {
+        const int depth = block - 1;
+        // Anchor lookup touches a single vocabulary row.
+        run(CASE(inkling_draft_embed), block, 0,
+            {ints({block}, std::vector<int>(block)), bf(1, E), make(RAD_BF16, {E}),
+             make(RAD_BF16, {E}), bf(block, E)},
+            {RAD_INT("n", E)});
+        for (int k : {128, 4998, 16384}) {
+            attn(block, k, 0);
+            attn(block, k, 1024);
+            int pages = (k + 15) / 16;
+            std::vector<int> table(pages);
+            std::iota(table.rbegin(), table.rend(), 0);
+            for (int window : {0, 1024}) {
+                run(CASE(inkling_block_attn), block, k,
+                    {bf(block, Q), make(RAD_BF16, {pages, 8, 16, 256}), ints({1, pages}, table),
+                     ints({1}, {k}), ints({2}, {0, block}), bf(block, Q)},
+                    {RAD_INT("heads", 24), RAD_INT("window", window)}, window);
+            }
+        }
+        run(CASE(inkling_markov), depth, V,
+            {bf(depth, E), bf(block, E), make(RAD_F32, {depth, V}), ints({1}, {97}),
+             ints({1}, {12}), bf(V, R), bf(3 * R, 2 * (E + R)), make(RAD_BF16, {3 * R}), bf(V, R),
+             make(RAD_BF16, {V}), make(RAD_I32, {1, depth})},
+            {RAD_INT("n", E), RAD_INT("vocab", V), RAD_F64("cap", 30)});
+    }
+}
 int main(int argc, char** argv) {
     hipDeviceProp_t prop;
     check(hipGetDeviceProperties(&prop, 0));
     fprintf(stderr, "Device %s %s\n", prop.name, prop.gcnArchName);
     puts("operation,rows,case,window,median_us");
     std::string mode = argc > 1 ? argv[1] : "all";
-    if (mode != "all" && mode != "attention" && mode != "elementwise" && mode != "moe") {
-        fprintf(stderr, "expected attention, elementwise, moe or all\n");
+    if (mode != "all" && mode != "attention" && mode != "elementwise" && mode != "moe" &&
+        mode != "dspark") {
+        fprintf(stderr, "expected attention, elementwise, moe, dspark or all\n");
         return 1;
     }
+    if (mode == "dspark" || mode == "all")
+        dspark();
     if (mode == "all" || mode == "attention") {
         for (int k : {32, 128, 1024, 4998, 16384})
             attn(1, k, 0);

@@ -1,0 +1,233 @@
+// Inkling2 DSpark: three dense bidirectional layers and the rnn_hidden head.
+// The target and draft run on the same stream, so their temporary buffers can
+// be shared. Only the target taps and the recurrent conditioning ring cross passes.
+struct DSpark {
+    static constexpr int trained_block = 8, first = 48, rank = 256;
+    int block = trained_block, depth = trained_block - 1, ring = trained_block;
+    struct Layer {
+        OpWeight ck, cv, cn, an, fn, q, k, v, qn, kn, out, gate, up, down;
+        rad_weight gain = 0;
+        rad_op mix = 0, attention = 0;
+    } layers[3];
+    rad_buf taps[4]{}, conditioning = 0, gate = 0, up = 0, tokens = 0, base_logits = 0;
+    rad_weight fuse = 0, mask = 0, recurrent_gain = 0, emb = 0, proj = 0, bias = 0, fold = 0,
+               fold_bias = 0;
+    OpWeight norm;
+    rad_op embed = 0, recurrent_mix = 0, act = 0, store = 0, rq = 0, rk = 0, markov = 0;
+    rad_kvgroup kv = 0;
+
+    template <class M>
+    int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx, M& m) {
+        auto g = m.g;
+        const int E = g.n_embd, Q = g.q_dim(), K = g.kv_dim(), D = g.head_dim, T = g.max_tok;
+        const int F = rad_meta_geti(meta, "mtp_config.intermediate_size", 0);
+        const int window = rad_meta_geti(meta, "mtp_config.sliding_window_size", 0);
+        const int padded = rad_meta_geti(meta, "text_config.vocab_size", 0);
+        g.theta = rad_meta_getf(meta, "mtp_config.rope_theta", 0);
+        block = rad_meta_geti(meta, "radiance.draft.query_block", ctx->max_spec + 1);
+        if (!block)
+            block = trained_block;
+        depth = block - 1;
+        // The verifier can accept a longer CPU lookup than the neural query.
+        // Keep conditioning for every possible committed prefix of that verify.
+        ring = ctx->max_spec < trained_block ? trained_block : 16;
+        if ((block != trained_block && block != 16) || depth > ctx->max_spec ||
+            ctx->max_spec >= ring || ctx->max_seqs != 1 || T < ring)
+            return RAD_E_UNSUPPORTED;
+        if (E != 2304 || D != 128 || F <= 0 || window <= 0 || padded < g.n_vocab || g.theta <= 0 ||
+            rad_meta_geti(meta, "mtp_config.block_size", 0) != trained_block ||
+            rad_meta_geti(meta, "mtp_config.num_hidden_layers", 0) != 3 ||
+            rad_meta_geti(meta, "mtp_config.hidden_size", 0) != E ||
+            rad_meta_geti(meta, "mtp_config.num_attention_heads", 0) != g.n_head ||
+            rad_meta_geti(meta, "mtp_config.num_key_value_heads", 0) != g.n_head_kv ||
+            rad_meta_geti(meta, "mtp_config.head_dim", 0) != D ||
+            rad_meta_geti(meta, "mtp_config.markov_rank", 0) != rank ||
+            strcmp(rad_meta_gets(meta, "mtp_config.markov_head_type", ""), "rnn_hidden") ||
+            strcmp(rad_meta_gets(meta, "mtp_config.target_layer_ids", ""), "5 23 41 48") ||
+            strcmp(rad_meta_gets(meta, "mtp_config.local_layer_ids", ""), "0 2") ||
+            rad_meta_getf(meta, "mtp_config.rms_norm_eps", 0) != 1e-6 ||
+            rad_meta_geti(meta, "mtp_config.q_bias", 0) ||
+            rad_meta_geti(meta, "mtp_config.o_bias", 0))
+            return RAD_E_FORMAT;
+        auto& nm = m.nm;
+        auto weight = [&](const char* name, std::initializer_list<int64_t> dims) {
+            map_copy(b, name, name);
+            return decl_w(b, name, RAD_BF16, dims, RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE,
+                          grp_model());
+        };
+        auto linear = [&](const char* name, int n, int k, int rows) {
+            auto w = weight(name, {n, k});
+            return OpWeight{RAD_OP(b, "gemm_nt",
+                                   RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("N", n),
+                                              RAD_INT("K", k), RAD_STR("dtype", "bf16")),
+                                   RAD_WEIGHTS(w)),
+                            w};
+        };
+        auto rms = [&](const char* name, int width, int rows) {
+            auto w = weight(name, {width});
+            return OpWeight{RAD_OP(b, "rmsnorm",
+                                   RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", width),
+                                              RAD_F64("eps", 1e-6), RAD_STR("dtype", "bf16")),
+                                   RAD_WEIGHTS(w)),
+                            w};
+        };
+        auto buf = [&](const char* name, int width, int rows) {
+            return decl_b(b, name, RAD_BF16, {rows, width}, RAD_BUF_PERSIST);
+        };
+        for (int j = 0; j < 4; ++j)
+            taps[j] = buf(nm.f("dspark.tap.%d", j), E, T);
+        conditioning = buf("dspark.conditioning", E, ring);
+        gate = buf("dspark.gate", F, block);
+        up = buf("dspark.up", F, block);
+        base_logits = decl_b(b, "dspark.base_logits", RAD_F32, {depth, g.n_vocab}, RAD_BUF_PERSIST);
+        tokens = decl_b(b, "dspark.tokens", RAD_I32, {1, depth}, RAD_BUF_PERSIST);
+        g.n_layer = 3;
+        // A full paged group allows local and global layers to share block tables.
+        // The two local attention ops enforce their trained window at the block anchor.
+        RAD_ARCH_TRY(drafter_kv_group(b, m.nm, ctx, g, 0, first, &kv));
+        fuse = weight("fuse_weight", {4, 4});
+        mask = weight("mask_embed", {E});
+        embed =
+            RAD_OP(b, "inkling_draft_embed",
+                   RAD_PARAMS(RAD_RANGE("M", 1, block), RAD_INT("n", E), RAD_STR("dtype", "bf16")),
+                   RAD_WEIGHTS(m.embed.w, m.embnorm.w, mask));
+        auto mix = [&](int j, rad_weight gain) {
+            return RAD_OP(b, "inkling_draft_mix",
+                          RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_INT("query", j),
+                                     RAD_STR("dtype", "bf16")),
+                          RAD_WEIGHTS(fuse, gain));
+        };
+        for (int j = 0; j < 3; ++j) {
+            auto& a = layers[j];
+            auto name = [&](const char* s) { return nm.f("layers.%d.%s.weight", j, s); };
+            a.gain = weight(name("dflare_norm"), {E});
+            a.mix = mix(j, a.gain);
+            a.ck = linear(name("self_attn.k_proj_ctx"), K, E, T);
+            a.cv = linear(name("self_attn.v_proj_ctx"), K, E, T);
+            a.cn = rms(name("self_attn.k_norm_ctx"), D, T * g.n_head_kv);
+            a.an = rms(name("input_layernorm"), E, block);
+            a.fn = rms(name("post_attention_layernorm"), E, block);
+            a.q = linear(name("self_attn.q_proj"), Q, E, block);
+            a.k = linear(name("self_attn.k_proj"), K, E, block);
+            a.v = linear(name("self_attn.v_proj"), K, E, block);
+            a.qn = rms(name("self_attn.q_norm"), D, block * g.n_head);
+            a.kn = rms(name("self_attn.k_norm"), D, block * g.n_head_kv);
+            a.out = linear(name("self_attn.o_proj"), E, Q, block);
+            a.gate = linear(name("mlp.gate_proj"), F, E, block);
+            a.up = linear(name("mlp.up_proj"), F, E, block);
+            a.down = linear(name("mlp.down_proj"), E, F, block);
+            a.attention = RAD_OP(
+                b, "inkling_block_attn",
+                RAD_PARAMS(RAD_RANGE("M", 1, block), RAD_INT("n", Q), RAD_INT("heads", g.n_head),
+                           RAD_INT("window", j == 1 ? 0 : window),
+                           RAD_INT("block_size", RAD_KV_BLOCK), RAD_STR("dtype", "bf16")),
+                RAD_NOWEIGHTS);
+        }
+        rq = decl_rope(b, g, block, D, g.n_head, 0, D, "neox");
+        rk = decl_rope(b, g, T, D, g.n_head_kv, 0, D, "neox");
+        store = RAD_OP(b, "kv_store",
+                       RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("head_dim", D),
+                                  RAD_INT("n_head_kv", g.n_head_kv),
+                                  RAD_INT("block_size", RAD_KV_BLOCK), RAD_STR("kv_dtype", "bf16")),
+                       RAD_NOWEIGHTS);
+        act = RAD_OP(b, "act_mul",
+                     RAD_PARAMS(RAD_RANGE("M", 1, block), RAD_INT("n", F), RAD_STR("act", "silu"),
+                                RAD_STR("dtype", "bf16")),
+                     RAD_NOWEIGHTS);
+        norm = rms("norm.weight", E, block);
+        recurrent_gain = weight("markov_head.dflare_norm.weight", {E});
+        recurrent_mix = mix(3, recurrent_gain);
+        emb = weight("markov_head.markov_w1.weight", {padded, rank});
+        proj = weight("markov_head.rnn_proj.weight", {3 * rank, 2 * rank + 2 * E});
+        bias = weight("markov_head.rnn_proj.bias", {3 * rank});
+        fold = weight("markov_head.fold.weight", {g.n_vocab, rank});
+        fold_bias = weight("markov_head.fold.bias", {g.n_vocab});
+        markov = RAD_OP(
+            b, "inkling_markov",
+            RAD_PARAMS(
+                RAD_RANGE("M", 1, depth), RAD_INT("n", E), RAD_INT("vocab", g.n_vocab),
+                RAD_F64("cap", rad_meta_getf(meta, "text_config.final_logit_softcapping", 0)),
+                RAD_STR("dtype", "bf16")),
+            RAD_WEIGHTS(emb, proj, bias, fold, fold_bias));
+        RadDrafterDecl d{};
+        d.name = "inkling-dspark";
+        d.kind = RAD_DRAFT_BLOCK;
+        d.block = block;
+        d.depth = depth;
+        d.proposal = tokens;
+        d.proposal_pitch = depth;
+        d.mask_token = 0; // Mask positions embed the learned vector independently of token ID.
+        return rad_declare_drafter(b, &d);
+    }
+
+    template <class M> void step(RadCtx* c, const RadBatch* batch, M& m) const {
+        const bool query = batch->draft_pass > 0;
+        const int T = batch->n_tok;
+        if (batch->n_seq != 1 || (query && (T != block || batch->n_out != depth))) {
+            rad_step_fail(c, "Invalid Inkling DSpark block geometry");
+            return;
+        }
+        const auto& g = m.g;
+        auto rows = [&](rad_buf x) { return brows(x, T); };
+        auto apply = [&](OpWeight w, rad_buf x, rad_buf y) {
+            RAD_ISSUE_N(c, w.op, T, rows(x), RAD_W(w.w), rows(y));
+        };
+        auto head_norm = [&](OpWeight w, rad_buf x, int heads) {
+            auto view = RAD_P_T2(rad_buf_ptr(c, x), RAD_BF16, T * heads, g.head_dim);
+            RAD_ISSUE_N(c, w.op, T * heads, view, RAD_W(w.w), view);
+        };
+        auto pos = praw(batch->positions, RAD_I32, T);
+        auto ids = praw(batch->token_ids, RAD_I32, T);
+        auto mix = [&](rad_op op, rad_weight gain, RadOperand positions, RadOperand out) {
+            RAD_ISSUE_N(c, op, T, rows(taps[0]), rows(taps[1]), rows(taps[2]), rows(taps[3]),
+                        RAD_W(fuse), RAD_W(gain), positions, out);
+        };
+        auto* kbatch = kv_batch(batch, kv);
+        if (query)
+            RAD_ISSUE_N(c, embed, T, ids, RAD_W(m.embed.w), RAD_W(m.embnorm.w), RAD_W(mask),
+                        rows(m.x));
+        for (int j = 0; j < 3; ++j) {
+            auto& a = layers[j];
+            if (query) {
+                apply(a.an, m.x, m.mixed[0]);
+                apply(a.q, m.mixed[0], m.q);
+                head_norm(a.qn, m.q, g.n_head);
+                RAD_ISSUE_N(c, rq, T, rows(m.q), pos);
+            } else {
+                mix(a.mix, a.gain, RAD_NONE, rows(m.mixed[0]));
+            }
+            apply(query ? a.k : a.ck, m.mixed[0], m.k);
+            apply(query ? a.v : a.cv, m.mixed[0], m.v);
+            head_norm(query ? a.kn : a.cn, m.k, g.n_head_kv);
+            RAD_ISSUE_N(c, rk, T, rows(m.k), pos);
+            RAD_ISSUE_N(c, store, T, rows(m.k), rows(m.v), praw(kbatch->slot_mapping, RAD_I32, T),
+                        kv_cache(kv, first + j));
+            if (!query)
+                continue;
+            RAD_ISSUE_N(c, a.attention, T, rows(m.q), kv_cache(kv, first + j),
+                        praw2(kbatch->block_table, RAD_I32, 1, kbatch->block_table_pitch),
+                        praw(kbatch->seqused, RAD_I32, 1), praw(batch->cu_seqlens, RAD_I32, 2),
+                        rows(m.heads.x));
+            apply(a.out, m.heads.x, m.delta);
+            RAD_ISSUE_N(c, m.add, T, rows(m.x), rows(m.delta), rows(m.x));
+            apply(a.fn, m.x, m.mixed[0]);
+            apply(a.gate, m.mixed[0], gate);
+            apply(a.up, m.mixed[0], up);
+            RAD_ISSUE_N(c, act, T, rows(gate), rows(up), rows(gate));
+            apply(a.down, gate, m.delta);
+            RAD_ISSUE_N(c, m.add, T, rows(m.x), rows(m.delta), rows(m.x));
+        }
+        if (!query) {
+            mix(recurrent_mix, recurrent_gain, pos, brows(conditioning, ring));
+            return;
+        }
+        apply(norm, m.x, m.mixed[0]);
+        RAD_ISSUE_N(c, m.gather, depth, rows(m.mixed[0]), praw(batch->out_ids, RAD_I32, depth),
+                    brows(m.gathered, depth));
+        RAD_ISSUE_N(c, m.head.op, depth, brows(m.gathered, depth), RAD_W(m.head.w),
+                    brows(base_logits, depth));
+        RAD_ISSUE_N(c, markov, depth, brows(m.gathered, depth), brows(conditioning, ring),
+                    brows(base_logits, depth), pos, ids, RAD_W(emb), RAD_W(proj), RAD_W(bias),
+                    RAD_W(fold), RAD_W(fold_bias), brows(tokens, 1));
+    }
+};

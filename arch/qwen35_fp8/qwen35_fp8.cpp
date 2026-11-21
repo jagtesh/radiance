@@ -336,7 +336,8 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     dc.short_block = 1;   /* rad_drafter_short_block below */
     dc.prefetch    = kPrefetchBytes;   /* reads beside the drafter's all-reduces (at tp > 1) */
     dc.n_taps   = m.n_taps;
-    const int64_t query_block = rad_meta_geti(meta, "radiance.dflash2.query_block", -1);
+    const int64_t query_block = rad_meta_geti(meta, "radiance.dflash2.query_block",
+        rad_meta_geti(meta, "radiance.draft.query_block", -1));
     dc.block = query_block < 0 ? ctx->max_spec + 1 : query_block > 0 ? query_block
         : rad_meta_geti(meta, "draft.dflash_config.block_size", 0);
     /* A tree (m.tree, decided over the trunk's layers) is `max_spec` nodes grown best-first over

@@ -86,6 +86,203 @@ bool conv(bool dynamic) {
     return true;
 }
 
+// Every possible accepted prefix must produce the same next convolution as
+// replaying just that prefix, including when another partial verify follows.
+template <int block> bool verify_conv() {
+    constexpr int width = 8, depth = block + 2;
+    B state[width][depth]{}, x[block][width], w[width][4], y[block][width];
+    int slot = 0, past = 0, accepted = 1;
+    for (int c = 0; c < width; ++c)
+        for (int j = 0; j < 4; ++j)
+            w[c][j] = b((j + 1) * .125f);
+    for (int keep : {1, block, 4, 2, block - 1, 3, 5, 6, 1}) {
+        int cu[] = {0, block};
+        for (int t = 0; t < block; ++t)
+            for (int c = 0; c < width; ++c)
+                x[t][c] = b(past + t + c);
+        if (dispatch(r4d_rad_inkling_conv,
+                     {tensor(x, RAD_BF16, {block, width}),
+                      tensor(w, RAD_BF16, {width, 4}),
+                      {},
+                      tensor(state, RAD_BF16, {1, width, depth}),
+                      tensor(cu, RAD_I32, {2}),
+                      tensor(&slot, RAD_I32, {1, 1}),
+                      tensor(&past, RAD_I32, {1}),
+                      tensor(y, RAD_BF16, {block, width}),
+                      tensor(&accepted, RAD_I32, {1})},
+                     {integer("n", width), integer("dim", 4)}) != RAD_OK)
+            return false;
+        for (int t = 0; t < block; ++t)
+            for (int c = 0; c < width; ++c) {
+                float z = past + t + c;
+                for (int lag = 0; lag < 4 && lag <= past + t; ++lag)
+                    z += (past + t - lag + c) * f(w[c][3 - lag]);
+                if (y[t][c] != b(z / std::sqrt(5.f)))
+                    return false;
+            }
+        accepted = keep;
+        past += keep;
+    }
+    return true;
+}
+
+template <int block> bool draft_mix() {
+    constexpr int T = block + 4, W = 4;
+    B taps[4][T][W], fuse[4][4]{}, gain[W], ring[block][W]{};
+    int pos[T];
+    for (int r = 0; r < T; ++r) {
+        pos[r] = r + block - 1;
+        for (int j = 0; j < W; ++j) {
+            gain[j] = b(.5f + j);
+            for (int k = 0; k < 4; ++k)
+                taps[k][r][j] = b((k + 1) * (j + 1) - r);
+        }
+    }
+    if (dispatch(r4d_rad_inkling_draft_mix,
+                 {tensor(taps[0], RAD_BF16, {T, W}), tensor(taps[1], RAD_BF16, {T, W}),
+                  tensor(taps[2], RAD_BF16, {T, W}), tensor(taps[3], RAD_BF16, {T, W}),
+                  tensor(fuse, RAD_BF16, {4, 4}), tensor(gain, RAD_BF16, {W}),
+                  tensor(pos, RAD_I32, {T}), tensor(ring, RAD_BF16, {block, W})},
+                 {integer("n", W), integer("query", 3)}) != RAD_OK)
+        return false;
+    for (int r = T - block; r < T; ++r) {
+        float sq = 0;
+        for (int j = 0; j < W; ++j)
+            sq += std::pow(2.5f * (j + 1) - r, 2);
+        for (int j = 0; j < W; ++j)
+            if (ring[pos[r] % block][j] !=
+                b((2.5f * (j + 1) - r) * f(gain[j]) / std::sqrt(sq / W + 1e-6f)))
+                return false;
+    }
+    return true;
+}
+template <int page, int block = 8> bool draft_attention(int window) {
+    constexpr int H = 3, D = 128, K = 73, pages = (K + page - 1) / page;
+    B q[block][H * D]{}, cache[pages][page][2 * D]{}, out[block][H * D]{};
+    int bt[pages], used = K, cu[] = {0, block};
+    for (int j = 0; j < pages; ++j)
+        bt[j] = pages - 1 - j;
+    for (int t = 0; t < block; ++t)
+        for (int h = 0; h < H; ++h)
+            q[t][h * D] = b(float(t + 1 - h) * .5f);
+    for (int k = 0; k < K; ++k) {
+        B* row = cache[bt[k / page]][k % page];
+        row[0] = b(float(k % 9 - 4));
+        for (int c = 0; c < D; ++c)
+            row[D + c] = b(float((k + c) % 19 - 9) * .25f);
+    }
+    std::vector<RadTensor> t = {tensor(q, RAD_BF16, {block, H * D}),
+                                tensor(cache, RAD_BF16, {pages, 1, page, 2 * D}),
+                                tensor(bt, RAD_I32, {1, pages}),
+                                tensor(&used, RAD_I32, {1}),
+                                tensor(cu, RAD_I32, {2}),
+                                tensor(out, RAD_BF16, {block, H * D})};
+    RadParam p[] = {integer("heads", H), integer("window", window)};
+    RadArgs a{};
+    a.p = p;
+    a.n_p = 2;
+    a.t = t.data();
+    a.n_t = t.size();
+    a.kv_used_max_h = K;
+    a.scratch_bytes = r4d_rad_inkling_block_attn_scratch(&a);
+    std::vector<uint64_t> scratch((a.scratch_bytes + 7) / sizeof(uint64_t));
+    a.scratch = scratch.data();
+    if (r4d_rad_inkling_block_attn(&a, nullptr) != RAD_OK)
+        return false;
+    const int first = window ? std::max(0, K - block - window) : 0;
+    for (int t = 0; t < block; ++t)
+        for (int h = 0; h < H; ++h) {
+            double den = 0, acc[D]{};
+            for (int k = first; k < K; ++k) {
+                const B* row = cache[bt[k / page]][k % page];
+                double p = std::exp(f(q[t][h * D]) * f(row[0]) / std::sqrt(double(D)));
+                den += p;
+                for (int c = 0; c < D; ++c)
+                    acc[c] += p * f(row[D + c]);
+            }
+            for (int c = 0; c < D; ++c)
+                if (std::abs(f(out[t][h * D + c]) - acc[c] / den) > .007)
+                    return false;
+        }
+    return true;
+}
+template <int block> bool draft_embedding() {
+    constexpr int E = 16;
+    int ids[block] = {1};
+    B embeddings[2][E]{}, mask[E], gain[E], out[block][E];
+    for (int i = 0; i < E; ++i) {
+        embeddings[1][i] = b(i % 2 ? -2 : 2);
+        mask[i] = b(i);
+        gain[i] = b(.5f);
+    }
+    if (dispatch(r4d_rad_inkling_draft_embed,
+                 {tensor(ids, RAD_I32, {block}), tensor(embeddings, RAD_BF16, {2, E}),
+                  tensor(gain, RAD_BF16, {E}), tensor(mask, RAD_BF16, {E}),
+                  tensor(out, RAD_BF16, {block, E})},
+                 {integer("n", E)}) != RAD_OK)
+        return false;
+    for (int j = 0; j < block; ++j)
+        for (int i = 0; i < E; ++i)
+            if (out[j][i] != (j ? mask[i] : b(i % 2 ? -.5f : .5f)))
+                return false;
+    return true;
+}
+
+template <int block, int ring = block> bool draft_markov() {
+    // Encode a bigram permutation in the actual rank-256 head. Each step
+    // must use the previous proposal, including the wrap across token zero.
+    constexpr int steps = block - 1, V = 13, E = 2, R = 256, K = 2 * (E + R);
+    B hidden[steps][E]{}, context[ring][E]{}, embed[V][R]{}, bias[3 * R]{}, fold[V][R]{}, fb[V]{};
+    std::vector<B> proj(3 * R * K);
+    float logits[steps][V]{};
+    int tokens[steps]{}, pos = 7, anchor = 10;
+    for (int i = 0; i < V; ++i) {
+        embed[i][i] = b(1);
+        fold[i][i] = b(4);
+        proj[(2 * R + (i + 1) % V) * K + R + i] = b(2);
+    }
+    std::vector<RadTensor> t = {tensor(hidden, RAD_BF16, {steps, E}),
+                                tensor(context, RAD_BF16, {ring, E}),
+                                tensor(logits, RAD_F32, {steps, V}),
+                                tensor(&pos, RAD_I32, {1}),
+                                tensor(&anchor, RAD_I32, {1}),
+                                tensor(embed, RAD_BF16, {V, R}),
+                                tensor(proj.data(), RAD_BF16, {3 * R, K}),
+                                tensor(bias, RAD_BF16, {3 * R}),
+                                tensor(fold, RAD_BF16, {V, R}),
+                                tensor(fb, RAD_BF16, {V}),
+                                tensor(tokens, RAD_I32, {1, steps})};
+    RadParam p[] = {integer("vocab", V), integer("n", E), {}};
+    p[2].key = "cap";
+    p[2].kind = RAD_P_F64;
+    p[2].dval = 30;
+    RadArgs args{};
+    args.t = t.data();
+    args.n_t = t.size();
+    args.p = p;
+    args.n_p = 3;
+    args.scratch_bytes = r4d_rad_inkling_markov_scratch(&args);
+    std::vector<uint64_t> work((args.scratch_bytes + 7) / sizeof(uint64_t));
+    args.scratch = work.data();
+    if (r4d_rad_inkling_markov(&args, nullptr) != RAD_OK)
+        return false;
+    for (int i = 0; i < steps; ++i)
+        if (tokens[i] != (anchor + i + 1) % V)
+            return false;
+    // Force token zero through a conditioning slot in the upper half of
+    // the ring. A seven-token head can follow a fifteen-token CPU verify.
+    pos = 2 * ring - 1;
+    context[ring - 2][0] = b(1);
+    proj[(2 * R + V) * K + 2 * R + E] = b(2);
+    fold[0][V] = b(32);
+    if (r4d_rad_inkling_markov(&args, nullptr) != RAD_OK)
+        return false;
+    for (int token : tokens)
+        if (token != 0)
+            return false;
+    return true;
+}
+
 bool attention(int window) {
     // Two sequences, 2:1 GQA, nonidentity block table, past context for
     // sequence 0. Distances outside the learned table contribute zero bias.
@@ -141,18 +338,22 @@ bool attention_fast(int rows, int window) {
     constexpr int H = 2, D = 128, R = 16, extent = 21, page = 32, pages = 4;
     int used = 97, cu[] = {0, rows}, blocks[] = {2, -1, 1, 0};
     std::vector<B> q(rows * H * D), rel(rows * H * R), sink(rows * H), table(R * extent),
-                   cache(pages * page * 2 * D), out(rows * H * D);
+        cache(pages * page * 2 * D), out(rows * H * D);
     for (auto* v : {&q, &rel, &sink, &table, &cache})
         for (size_t i = 0; i < v->size(); ++i)
             (*v)[i] = b(float(int((i * 53 + i / 7) % 127) - 63) * .018f);
     // The unused tail of the last physical page may contain any bits.
     for (int k = used; k < pages * page; ++k)
         std::fill_n(cache.data() + (blocks[k / page] * page + k % page) * 2 * D, 2 * D, 0x7fc0);
-    std::vector<RadTensor> ts{
-        tensor(q.data(), RAD_BF16, {rows, H * D}), tensor(rel.data(), RAD_BF16, {rows, H * R}),
-        tensor(sink.data(), RAD_BF16, {rows, H}), tensor(table.data(), RAD_BF16, {R, extent}),
-        tensor(cache.data(), RAD_BF16, {pages, 1, page, 2 * D}), tensor(blocks, RAD_I32, {1, pages}),
-        tensor(&used, RAD_I32, {1}), tensor(cu, RAD_I32, {2}), tensor(out.data(), RAD_BF16, {rows, H * D})};
+    std::vector<RadTensor> ts{tensor(q.data(), RAD_BF16, {rows, H * D}),
+                              tensor(rel.data(), RAD_BF16, {rows, H * R}),
+                              tensor(sink.data(), RAD_BF16, {rows, H}),
+                              tensor(table.data(), RAD_BF16, {R, extent}),
+                              tensor(cache.data(), RAD_BF16, {pages, 1, page, 2 * D}),
+                              tensor(blocks, RAD_I32, {1, pages}),
+                              tensor(&used, RAD_I32, {1}),
+                              tensor(cu, RAD_I32, {2}),
+                              tensor(out.data(), RAD_BF16, {rows, H * D})};
     RadParam params[] = {integer("heads", H), integer("rel", R), integer("extent", extent),
                          integer("window", window)};
     RadArgs args{};
@@ -180,7 +381,8 @@ bool attention_fast(int rows, int window) {
                 dot /= std::sqrt(double(D));
                 if (last - k < extent)
                     for (int d = 0; d < R; ++d)
-                        dot += double(f(rel[(t * H + h) * R + d])) * f(table[d * extent + last - k]);
+                        dot +=
+                            double(f(rel[(t * H + h) * R + d])) * f(table[d * extent + last - k]);
                 double prob = std::exp(dot);
                 den += prob;
                 for (int c = 0; c < D; ++c)
@@ -239,10 +441,15 @@ bool vision_stem() {
 }
 } // namespace
 int main() {
-    bool ok = conv(false) && conv(true) && attention(0) && attention(2) &&
-              attention_fast(1, 0) && attention_fast(3, 19) && attention_fast(35, 0) &&
-              attention_fast(35, 19) && vision_stem();
-    std::puts(ok ? "Inkling convolution, relative GQA, and image stem passed"
+    bool ok = draft_embedding<8>() && draft_embedding<16>() && draft_attention<4, 16>(0) &&
+              draft_attention<16, 16>(2) && draft_attention<4>(0) && draft_attention<16>(0) &&
+              draft_attention<16>(2) && draft_mix<8>() && draft_mix<16>() && draft_markov<8>() &&
+              draft_markov<16>() && draft_markov<8, 16>() && verify_conv<8>() &&
+              verify_conv<16>() && conv(false) && conv(true) && attention(0) && attention(2) &&
+              attention_fast(1, 0) && attention_fast(3, 19) && attention_fast(8, 0) &&
+              attention_fast(8, 19) && attention_fast(15, 19) && attention_fast(16, 0) &&
+              attention_fast(35, 0) && attention_fast(35, 19) && vision_stem();
+    std::puts(ok ? "Inkling target, DSpark kernels and convolution rollback passed"
                  : "Inkling kernel mismatch");
     return ok ? 0 : 1;
 }

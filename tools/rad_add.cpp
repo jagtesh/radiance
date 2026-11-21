@@ -11,7 +11,7 @@
  *
  * For a release whose parts ship apart from the container's checkpoint: a VAE decoder added to a
  * Krea 2 container (scripts/add-vae-decoder.py writes the safetensors with the plugin's names).
- * The container must have no other user, and no tokenizer chain (an image generator's).
+ * The container must have no other user while its header is being replaced.
  */
 #include "format/radfile.h"
 #include "format/safetensors.h"
@@ -82,8 +82,8 @@ int main(int argc, char** argv) {
         }
     }
     const VocabSection vocab = old.vocab();
-    if (old.aux_vocab() || (vocab && (vocab.h->n_steps || vocab.h->n_merges))) {
-        std::fprintf(stderr, "rad-add: %s carries a tokenizer; only a container without one is extended\n",
+    if (old.aux_vocab()) {
+        std::fprintf(stderr, "rad-add: %s has a second vocabulary; extending dual-vocabulary archives is unsupported\n",
                      model.c_str());
         return 1;
     }
@@ -132,6 +132,13 @@ int main(int argc, char** argv) {
             if (*off) *off -= at;
         auto* text = (rad_stroff*)(blob.data() + vh->tok_text_off);
         for (uint32_t i = 0; i < vh->n_tokens; ++i) text[i] = w.intern_string(old.str(vocab.tok_text[i]));
+        // BPE merges are token IDs. Tokenizer step arguments, like token text,
+        // are references into the old string table and must be interned again.
+        auto* steps = reinterpret_cast<RadVocabStep*>(blob.data() + vh->step_off);
+        for (uint32_t i = 0; i < vh->n_steps; ++i) {
+            if (steps[i].arg0) steps[i].arg0 = w.intern_string(old.str(steps[i].arg0));
+            if (steps[i].arg1) steps[i].arg1 = w.intern_string(old.str(steps[i].arg1));
+        }
         vh->chat_template = vocab.h->chat_template ? w.intern_string(old.str(vocab.h->chat_template)) : 0;
         if (w.set_vocab_section(blob.data(), (int64_t)blob.size()) < 0) { w.abort(); return 1; }
     }

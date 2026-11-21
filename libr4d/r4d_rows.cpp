@@ -2196,6 +2196,21 @@ static const RadOperandSpec oScaleAdd[] = {
     { "r", RAD_OPD_IN,  0 },
     { "y", RAD_OPD_OUT, 0 },
 };
+static const RadParamSpec pInklingBlockAttn[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("heads"), P_INT("window"), P_INT("block_size") };
+static const RadOperandSpec oInklingBlockAttn[] = {
+    { "q", RAD_OPD_IN, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 },
+    { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
+static const RadParamSpec pInklingMarkov[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("vocab"), P_F64("cap") };
+static const RadOperandSpec oInklingDraftMix[] = {
+    { "t0", RAD_OPD_IN, 0 }, { "t1", RAD_OPD_IN, 0 }, { "t2", RAD_OPD_IN, 0 }, { "t3", RAD_OPD_IN, 0 }, { "fuse", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "positions", RAD_OPD_IN, 1 }, { "y", RAD_OPD_OUT, 0 }
+};
+static const RadOperandSpec oInklingDraftEmbed[] = {
+    { "ids", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "mask", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
+static const RadOperandSpec oInklingMarkov[] = {
+    { "hidden", RAD_OPD_IN, 0 }, { "context", RAD_OPD_IN, 0 }, { "base", RAD_OPD_IN, 0 }, { "positions", RAD_OPD_IN, 0 }, { "ids", RAD_OPD_IN, 0 }, { "w1", RAD_OPD_WEIGHT, 0 }, { "proj", RAD_OPD_WEIGHT, 0 }, { "bias", RAD_OPD_WEIGHT, 0 }, { "fold", RAD_OPD_WEIGHT, 0 }, { "fold_bias", RAD_OPD_WEIGHT, 0 }, { "tokens", RAD_OPD_OUT, 0 }
+};
 static const RadParamSpec pInklingMix[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("query") };
 static const RadOperandSpec oInklingMix[] = {
     { "cur", RAD_OPD_IN, 0 }, { "b0", RAD_OPD_IN, 1 }, { "b1", RAD_OPD_IN, 1 }, { "b2", RAD_OPD_IN, 1 }, { "b3", RAD_OPD_IN, 1 }, { "query", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }
@@ -2210,7 +2225,7 @@ static const RadOperandSpec oInklingControl[] = {
 };
 static const RadParamSpec pInklingConv[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim") };
 static const RadOperandSpec oInklingConv[] = {
-    { "x", RAD_OPD_IN, 0 }, { "taps", RAD_OPD_WEIGHT, 0 }, { "dynamic", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 }, { "cu", RAD_OPD_IN, 0 }, { "slots", RAD_OPD_IN, 0 }, { "ctx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
+    { "x", RAD_OPD_IN, 0 }, { "taps", RAD_OPD_WEIGHT, 0 }, { "dynamic", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 }, { "cu", RAD_OPD_IN, 0 }, { "slots", RAD_OPD_IN, 0 }, { "ctx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "num_accepted", RAD_OPD_IN, 1 }
 };
 static const RadParamSpec pInklingAttention[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("heads"), P_INT("rel"), P_INT("extent"), P_INT("window"), P_INT("block_size") };
 static const RadOperandSpec oInklingAttention[] = {
@@ -3388,6 +3403,10 @@ static const RadOpSchema kSchemas[] = {
            "y = value, every element of an [M, n] extent (default 0). The op a rank issues where "
            "it computes nothing and a reader downstream -- an all-reduce, a residual -- still "
            "expects a defined buffer: a wire shared across layers cannot be zeroed once a step."),
+    SCHEMA("inkling_draft_mix", pInklingMix, oInklingDraftMix, "DFlare layer-specific mixture and RMS normalization of the four target visits."),
+    SCHEMA("inkling_draft_embed", pMnDtype, oInklingDraftEmbed, "Normalized target anchor embedding followed by seven learned mask rows."),
+    SCHEMA("inkling_markov", pInklingMarkov, oInklingMarkov, "Seven recurrent full-vocabulary greedy proposals with BF16 softcapping."),
+    SCHEMA("inkling_block_attn", pInklingBlockAttn, oInklingBlockAttn, "Bidirectional draft block with a shared window anchored before its first row."),
     SCHEMA("inkling_mix", pInklingMix, oInklingMix,
            "RMS-normalise the residuals and combine them using a learned depth query."),
     SCHEMA("inkling_clip", pInklingClip, oInklingClip,
@@ -6825,6 +6844,22 @@ static const RadKernelInfo kKernels[] = {
   nullptr, nullptr, r4d_rad_sigmoid, nullptr, nullptr, nullptr,
   r4d_shape_unary },
 
+{ "inkling_draft_mix_bf16", "inkling_draft_mix", "inkling",
+  "DFlare layer-specific mixture and RMS normalization of the four target visits.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_draft_mix },
+{ "inkling_draft_embed_bf16", "inkling_draft_embed", "inkling",
+  "Normalized target anchor embedding followed by seven learned mask rows.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_draft_embed },
+{ "inkling_markov_bf16", "inkling_markov", "inkling",
+  "Seven recurrent full-vocabulary greedy proposals with BF16 softcapping.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_markov, r4d_rad_inkling_markov_scratch },
+{ "inkling_block_attn_bf16", "inkling_block_attn", "inkling",
+  "Split-KV bidirectional draft attention", "head_dim=128", "BF16, FP32 softmax",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_block_attn, r4d_rad_inkling_block_attn_scratch },
 { "inkling_mix_bf16", "inkling_mix", "inkling",
   "RMS-normalise the residuals and combine them using a learned depth query.", "contiguous channels", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
