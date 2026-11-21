@@ -22,6 +22,14 @@ pub(super) async fn get(
     folder: PathBuf,
     provenance: Option<GenerationProvenance>,
 ) -> Result<Bytes, Failure> {
+    get_image(folder, "preview.png", provenance).await
+}
+
+pub(super) async fn get_image(
+    folder: PathBuf,
+    filename: &'static str,
+    provenance: Option<GenerationProvenance>,
+) -> Result<Bytes, Failure> {
     let cache = folder.join(if provenance.is_some() {
         PROVENANCE_CACHE_NAME
     } else {
@@ -43,7 +51,7 @@ pub(super) async fn get(
     let permit = JOBS.acquire().await.map_err(Failure::storage)?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        generate(&folder, &cache, provenance.as_ref()).map(Bytes::from)
+        generate(&folder, filename, &cache, provenance.as_ref()).map(Bytes::from)
     })
     .await
     .map_err(Failure::storage)?
@@ -66,6 +74,7 @@ fn read_limited(file: File, limit: usize) -> Result<Vec<u8>, Failure> {
 
 fn generate(
     folder: &Path,
+    filename: &str,
     cache: &Path,
     provenance: Option<&GenerationProvenance>,
 ) -> Result<Vec<u8>, Failure> {
@@ -76,7 +85,7 @@ fn generate(
         Err(err) => return Err(Failure::storage(err)),
     }
 
-    let input = File::open(folder.join("preview.png")).map_err(Failure::storage)?;
+    let input = File::open(folder.join(filename)).map_err(Failure::storage)?;
     let png = read_limited(input, MAX_PREVIEW_BYTES)?;
     let mut thumbnail = resize(&png)?;
     if let Some(provenance) = provenance {

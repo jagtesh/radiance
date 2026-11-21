@@ -277,6 +277,13 @@ impl Store {
         )
     }
 
+    fn thumbnail_url(&self, state: &State) -> Option<String> {
+        state
+            .canvas
+            .as_deref()
+            .map(|id| self.artifact_url(id, "thumbnail.png"))
+    }
+
     fn source(&self) -> Result<Vec<u8>, Failure> {
         fs::read(self.folder.with_file_name("preview.png")).map_err(Failure::storage)
     }
@@ -367,7 +374,7 @@ impl Store {
         }
         let mut result = json!({
             "version":state.version, "baseline":self.baseline, "canvas":self.canvas_url(state),
-            "layers":layers, "preview":null, "command_layer":command_layer
+            "thumbnail":self.thumbnail_url(state), "layers":layers, "preview":null, "command_layer":command_layer
         });
         if let Some(preview) = preview {
             let sample = state.sample(&preview.sample)?;
@@ -430,13 +437,17 @@ impl Store {
             }
             _ => return Err(Failure::missing("no such detail artifact")),
         };
-        let mut response = content(Bytes::from(bytes), "image/png");
-        response.headers_mut().insert(
-            "cache-control",
-            HeaderValue::from_static("private, max-age=3600, immutable"),
-        );
-        Ok(response)
+        Ok(immutable_png(Bytes::from(bytes)))
     }
+}
+
+fn immutable_png(bytes: Bytes) -> Resp {
+    let mut response = content(bytes, "image/png");
+    response.headers_mut().insert(
+        "cache-control",
+        HeaderValue::from_static("private, max-age=3600, immutable"),
+    );
+    response
 }
 
 fn context_id(lower: &[String]) -> String {
@@ -447,7 +458,8 @@ pub(super) fn summary(root: &Path, tree: &str, revision: &str, prefix: &str) -> 
     let store = Store::new(root, tree, revision, prefix);
     let state = store.read().ok()?;
     (state.version > 0).then(|| json!({
-        "version":state.version, "layer_count":state.layers.len(), "canvas":store.canvas_url(&state)
+        "version":state.version, "layer_count":state.layers.len(), "canvas":store.canvas_url(&state),
+        "thumbnail":store.thumbnail_url(&state)
     }))
 }
 
@@ -979,6 +991,14 @@ async fn get(
             StatusCode::OK,
             &store.public(&state, None, None)?,
         )),
+        ["artifacts", id, "thumbnail.png"]
+            if valid_id(id)
+                && (state.canvas.as_deref() == Some(*id)
+                    || state.recent_canvases.iter().any(|canvas| canvas == id)) =>
+        {
+            let bytes = thumbnails::get_image(store.folder.join(id), "canvas.png", None).await?;
+            Ok(immutable_png(bytes))
+        }
         ["artifacts", id, name] => {
             let (id, name) = (id.to_string(), name.to_string());
             tokio::task::spawn_blocking(move || store.artifact(&state, &id, &name))
