@@ -78,7 +78,19 @@ const queued = new Set();
 const failures = new Map();
 
 function setToken(value) {
-  if (token !== value) previews.clear();
+  if (token !== value) {
+    previews.clear();
+    canvas.clearThumbnails();
+    releaseImages();
+    if (el("enlarged").open) closeEnlargement();
+    if (selected) {
+      emptyImage("before", "Loading preview…");
+      emptyImage("current", "Loading preview…");
+      el("placement-image").hidden = true;
+      el("placement-image").removeAttribute("src");
+      updateControls();
+    }
+  }
   token = value;
   if (token) sessionStorage.setItem(tokenKey, token);
   else sessionStorage.removeItem(tokenKey);
