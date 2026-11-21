@@ -8,6 +8,7 @@ import ipaddress
 import json
 import os
 import shutil
+import subprocess
 import time
 import uuid
 from contextlib import contextmanager
@@ -309,6 +310,37 @@ def qualify_detail(manager, args):
             "denoiser_evaluations":evaluations, "pixel_preservation":True, "saved_preview_matches_export":True}
 
 
+def benchmark_detail(manager, receipt, key):
+    lab = manager_client.ROOT / "manager" / "tests" / "lab"
+    benchmark = lab / "benchmark-detail.js"
+    workspace = manager.request(f"{EXPERIMENTS}/workspaces", {
+        "name": "Detail benchmark", "idempotency_key": uuid.uuid4().hex,
+    })
+    manager.request(f"{EXPERIMENTS}/workspaces/{workspace['id']}/trees", {
+        "tree_id": receipt["tree"], "idempotency_key": uuid.uuid4().hex,
+    })
+    payload = dict(address=manager.address, key=key, testRun=manager.test_run,
+                   tree=receipt["tree"], revision=receipt["revision"],
+                   workspace=workspace["id"])
+    env = os.environ.copy()
+    env.pop("RADIANCE_API_KEY", None)
+    try:
+        run = subprocess.run(
+            ["node", str(benchmark)], cwd=lab, input=json.dumps(payload),
+            env=env, text=True, capture_output=True, timeout=1200, check=False,
+        )
+    except FileNotFoundError as error:
+        raise RuntimeError("the detail benchmark requires Node.js") from error
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("detail browser benchmark timed out after 20 minutes") from error
+    if run.returncode:
+        reason = run.stderr.strip()
+        if key:
+            reason = reason.replace(key, "[redacted]")
+        raise RuntimeError(f"detail browser benchmark failed: {reason[-2000:]}")
+    return json.loads(run.stdout)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=manager_client.ROOT / "radiance.conf",
@@ -317,6 +349,8 @@ def main():
                         help="manager URL on this host's loopback interface")
     parser.add_argument("--key-file", type=Path, help="manager API key file, or set RADIANCE_API_KEY")
     parser.add_argument("--detail", action="store_true", help="qualify localized refinement and layer editing")
+    parser.add_argument("--detail-benchmark", action="store_true",
+                        help="qualify detail and measure slider-to-visible latency in Chromium")
     parser.add_argument("--profile", default="base")
     parser.add_argument("--size", default="768x768")
     parser.add_argument("--steps", type=int, choices=range(2, 33), default=4, metavar="2..32")
@@ -348,7 +382,9 @@ def main():
         # A manager that predates test stores cannot serve this endpoint.
         probe = manager.request(EXPERIMENTS)
         require(probe.get("test_run") == test_run, "manager did not confirm the isolated test store")
-        receipt = qualify_detail(manager, args) if args.detail else qualify(manager, args)
+        receipt = qualify_detail(manager, args) if args.detail or args.detail_benchmark else qualify(manager, args)
+        if args.detail_benchmark:
+            receipt["slider_to_visible"] = benchmark_detail(manager, receipt, key)
         receipt["test_run"] = test_run
     receipt["elapsed_seconds"] = round(time.monotonic() - start, 3)
     print(json.dumps(receipt, indent=2))
