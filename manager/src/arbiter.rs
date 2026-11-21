@@ -105,7 +105,33 @@ pub fn vram(device: &str) -> Option<(i64, i64)> {
     }
     let rd = |n: &str| std::fs::read_to_string(format!("{device}/{n}")).ok()?.trim().parse::<i64>().ok();
     let (t, u) = (rd("mem_info_vram_total")?, rd("mem_info_vram_used")?);
-    Some((t, t - u))
+    // What the compute driver will still give is less than total - used (pinned memory, its
+    // page-table reserve), and it is the figure an engine's allocation is refused on.
+    Some((t, driver_available(device).map_or(t - u, |a| a.min(t - u))))
+}
+
+/// What the compute driver (KFD) will still hand out on the card at sysfs directory `device`:
+/// AMDKFD_IOC_AVAILABLE_MEMORY, the figure the engine checks before every allocation. None when
+/// the card has no KFD node (another vendor, a test's fake card) or /dev/kfd cannot be opened.
+pub fn driver_available(device: &str) -> Option<i64> {
+    static KFD: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+    let minor = std::fs::read_dir(format!("{device}/drm")).ok()?.flatten()
+        .find_map(|e| e.file_name().to_str()?.strip_prefix("renderD")?.parse::<u32>().ok())?;
+    let gpu_id = std::fs::read_dir("/sys/class/kfd/kfd/topology/nodes").ok()?.flatten().find_map(|e| {
+        let props = std::fs::read_to_string(e.path().join("properties")).ok()?;
+        let m = props.lines().find_map(|l| l.strip_prefix("drm_render_minor "))?.trim().parse::<u32>().ok()?;
+        if m != minor { return None; }
+        std::fs::read_to_string(e.path().join("gpu_id")).ok()?.trim().parse::<u32>().ok().filter(|g| *g != 0)
+    })?;
+    let fd = *KFD.get_or_init(|| unsafe { libc::open(c"/dev/kfd".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) });
+    if fd < 0 { return None; }
+    #[repr(C)]
+    struct Args { available: u64, gpu_id: u32, pad: u32 }
+    let mut a = Args { available: 0, gpu_id, pad: 0 };
+    // _IOWR('K', 0x23, struct kfd_ioctl_get_available_memory_args)
+    const REQ: libc::c_ulong = (3 << 30) | (16 << 16) | ((b'K' as libc::c_ulong) << 8) | 0x23;
+    if unsafe { libc::ioctl(fd, REQ as _, &mut a) } < 0 { return None; }
+    Some(a.available as i64)
 }
 
 /// POST to a worker's loopback port, no X-Forwarded-For (the engines' control routes are loopback
