@@ -50,6 +50,17 @@ static bool meta_bool(const RadModelMeta& m, const char* key, bool dflt) {
 }
 
 int VisionConfig::from_meta(const RadModelMeta& m, std::string* why) {
+    if (!std::strcmp(rad_meta_gets(&m, "vision_config.model_type", ""), "inkling2_vision")) {
+        family = Family::Inkling2;
+        patch = rad_meta_geti(&m, "vision_config.native_patch_size", 0);
+        merge = rad_meta_geti(&m, "vision_config.adapter_merge_size", 0);
+        temporal = 1;
+        image_token = rad_meta_gets(&m, "processor.image_token", "<|unused_200054|>");
+        if (patch != 20 || merge != 2) return RAD_E_FORMAT;
+        image_min_pixels = video_min_pixels = factor() * factor();
+        image_max_pixels = video_max_pixels = 4096LL * 4096;
+        return check(why);
+    }
     /* Only the requested noncausal Mistral3/Ministral3 wrapper selects this new path. */
     if (!std::strcmp(rad_meta_gets(&m, "model_type", ""), "mistral3") &&
         !std::strcmp(rad_meta_gets(&m, "text_config.model_type", ""), "ministral3") &&
@@ -1283,6 +1294,13 @@ int Processor::init(const VisionConfig& cfg,
     if (cfg.patch <= 0 || cfg.temporal <= 0 || cfg.merge <= 0 || cfg.max_patches <= 0)
         return RAD_E_INVAL;
     cfg_ = cfg;
+    if (cfg.family == Family::Inkling2) {
+        if (!token_id || cfg.max_patches < 4) return RAD_E_INVAL;
+        cfg_.tok_image = token_id(cfg.image_token);
+        if (cfg_.tok_image < 0) return RAD_E_NOTFOUND;
+        encode_text_ = std::move(encode_text);
+        return RAD_OK;
+    }
     if (cfg.family == Family::Pixtral) {
         if (!token_id) return RAD_E_INVAL;
         cfg_.tok_image = token_id(cfg.image_token);
@@ -1796,6 +1814,52 @@ int Processor::image_unlimitedocr(const Frame& f, const ImageMode& mode,
     return RAD_OK;
 }
 
+// The released processor pads raw RGB on the right and bottom with -1
+// before normalization. Each group of four 20x20 HWC patches is one token.
+int Processor::image_inkling(const Frame& input, std::shared_ptr<Item>* out, std::string* why) const {
+    const auto& c = cfg_;
+    const int align = c.factor();
+    auto cells = [align](int n) { return (n + align - 1) / align; };
+    const int64_t budget = c.max_patches / 4;
+    if (budget < 1) return RAD_E_INVAL;
+    Frame resized;
+    const Frame* f = &input;
+    if ((int64_t)cells(f->w) * cells(f->h) > budget) {
+        // Find the largest uniform scale whose padded grid fits the pass.
+        double low = 0, high = 1;
+        for (int i = 0; i < 32; ++i) {
+            double scale = (low + high) * 0.5;
+            int w = std::max(1, int(f->w * scale)), h = std::max(1, int(f->h * scale));
+            if ((int64_t)cells(w) * cells(h) <= budget) low = scale; else high = scale;
+        }
+        resize_bicubic_torch(input, std::max(1, int(input.w * low)),
+                            std::max(1, int(input.h * low)), &resized);
+        f = &resized;
+    }
+    auto it = std::make_shared<Item>();
+    it->kind = Kind::Image;
+    it->grid_t = 1;
+    it->grid_w = cells(f->w) * c.merge;
+    it->grid_h = cells(f->h) * c.merge;
+    it->rope_1d = true;
+    finish_item(c, it.get());
+    it->pixels.reserve(it->n_patch * it->patch_dim);
+    for (int by=0; by<it->rows_h; ++by) for (int bx=0; bx<it->rows_w; ++bx)
+        for (int py=0; py<c.merge; ++py) for (int px=0; px<c.merge; ++px)
+            for (int y=0; y<c.patch; ++y) for (int x=0; x<c.patch; ++x) {
+                const int iy=(by*c.merge+py)*c.patch+y, ix=(bx*c.merge+px)*c.patch+x;
+                for (int ch=0; ch<3; ++ch) {
+                    float value = iy<f->h && ix<f->w ? f->rgb[((size_t)iy*f->w+ix)*3+ch] : -1;
+                    it->pixels.push_back(rad_f32_to_bf16((value - 127.5f) / 127.5f));
+                }
+            }
+    content_key(*it, &it->key_hi, &it->key_lo);
+    it->expand.assign(it->seg_rows, c.tok_image);
+    it->seg_at.push_back(0);
+    *out = std::move(it);
+    return RAD_OK;
+}
+
 /* GLM-5.3's image processor (transformers' Glm5NextImageProcessor, torchvision backend): the
  * picture, resized only when its size changes, in the top left of a canvas of zero bytes, which
  * the normalisation turns into each channel's -mean / std as it does the reference's padding. */
@@ -1996,6 +2060,7 @@ int Processor::image_from(const Frame& f, std::shared_ptr<Item>* out, std::strin
         if (why) *why = "this model has one picture mode; images_config names one of two";
         return RAD_E_UNSUPPORTED;
     }
+    if (c.family == Family::Inkling2) return image_inkling(f, out, why);
     if (c.family == Family::Gemma4) return image_gemma4(f, c.image_soft_tokens, out, why);
     if (c.family == Family::Pixtral) return image_pixtral(f, out, why);
     if (c.family == Family::Lfm2) return image_lfm2(f, out, why);
@@ -2093,6 +2158,7 @@ int Processor::video_gemma4(const Video& v, std::shared_ptr<Item>* out, std::str
 
 int Processor::video_from(const Video& v, std::shared_ptr<Item>* out, std::string* why) const {
     const VisionConfig& c = cfg_;
+    if (c.family == Family::Inkling2) return RAD_E_UNSUPPORTED;
     if (c.family == Family::Gemma4) return video_gemma4(v, out, why);
     if (c.family == Family::Radio) return video_radio(v, out, why);
     if (c.family == Family::Glm5Next || c.family == Family::Pixtral) {
@@ -2204,7 +2270,25 @@ int Processor::image(const uint8_t* bytes, size_t n, int32_t image_tokens,
         }
     }
     Frame f;
-    RAD_TRY(decode_image(bytes, n, cfg_.max_source_pixels, &f, why));
+    if (cfg_.family == Family::Inkling2) {
+        FrameRGBA src;
+        RAD_TRY(decode_image_rgba(bytes, n, cfg_.max_source_pixels, &src, why));
+        f.w = src.w;
+        f.h = src.h;
+        f.rgb.resize(size_t(f.w) * f.h * 3);
+        for (int y = 0; y < f.h; ++y) {
+            for (int x = 0; x < f.w; ++x) {
+                const int background = ((x / 8 + y / 8) % 2) ? 153 : 204;
+                const size_t i = size_t(y) * f.w + x;
+                const int alpha = src.rgba[i * 4 + 3];
+                for (int c = 0; c < 3; ++c)
+                    f.rgb[i * 3 + c] = (src.rgba[i * 4 + c] * alpha +
+                                        background * (255 - alpha) + 127) / 255;
+            }
+        }
+    } else {
+        RAD_TRY(decode_image(bytes, n, cfg_.max_source_pixels, &f, why));
+    }
     if (max_pixels > 0 && (int64_t)f.w * f.h > max_pixels) {
         Frame capped;
         cap_area(f, max_pixels, &capped);
@@ -2346,8 +2430,8 @@ std::vector<int64_t> sample_cb(const VideoInfo& info, const void* user) {
 
 int Processor::video(const uint8_t* bytes, size_t n, std::shared_ptr<Item>* out,
                      std::string* why) const {
-    if (cfg_.family == Family::Lfm2 || cfg_.family == Family::Glm5Next ||
-        cfg_.family == Family::Pixtral) {
+    if (cfg_.family == Family::Inkling2 || cfg_.family == Family::Lfm2 ||
+        cfg_.family == Family::Glm5Next || cfg_.family == Family::Pixtral) {
         if (why) *why = "this model's processor takes pictures, not video";
         return RAD_E_UNSUPPORTED;
     }

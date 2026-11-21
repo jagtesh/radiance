@@ -7,7 +7,7 @@
 #include "r4d_common.h"
 #include "r4d_emit.h"
 #include "r4d_fp8_wmma.h"
-#include "r4d_mxfp4.h"
+#include "r4d_m2xfp4.h"
 #include <climits>
 #include <algorithm>
 #include <cstring>
@@ -78,7 +78,8 @@ __global__ void moe_mxfp4_fp8_kernel(const uint8_t* a, const float* as, const vo
                 uint32_t packed = 0;
                 if (n < m.N && within < m.n[cls] / m.parts)
                     __builtin_memcpy(&packed, w + (long)wn * m.wrow[cls] + (kb + d) / 2, 4);
-                *reinterpret_cast<uint2*>(bb + r * 136 + d) = mx_codes8(packed);
+                uint2 values = mx_codes8(packed);
+                *reinterpret_cast<uint2*>(bb + r * 136 + d) = values;
             }
             __syncthreads();
             const int n = col0 + (lane & 15), part = n / (m.N / m.parts),
@@ -87,7 +88,7 @@ __global__ void moe_mxfp4_fp8_kernel(const uint8_t* a, const float* as, const vo
             const bool valid = n < m.N && within < m.n[cls] / m.parts;
 #pragma unroll
             for (int group = 0; group < 4; ++group) {
-                const int exp = valid ? ws[(long)wn * m.srow[cls] + kb / 32 + group] : 127;
+                const int exp = valid ? ws[(long)wn * m.srow[cls] + (kb / 32 + group)] : 127;
                 auto raw = r4d_fp8::acc_zero();
 #pragma unroll
                 for (int k = group * 32; k < (group + 1) * 32; k += 16)
@@ -533,7 +534,7 @@ __global__ __launch_bounds__(256)
  * A stage of StageK of K is loaded into registers while the previous one computes from LDS; at
  * gate_up's K of 4096 the 256 stage measured fastest. Block row `experts` zeroes the dropped rows
  * past offset[experts]. */
-template <int Waves, int StageK>
+template <int Waves, int StageK, bool M2 = false>
 __global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(
     const uint8_t* a, const float* as, const void* w0, const void* s0, const void* w1,
     const void* s1, const int* sorted, const int* offset, uint16_t* y, MxMeta m) {
@@ -580,6 +581,7 @@ __global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(
         for (int j = 0; j < 8; ++j) rv[j] = src[rowbase + j] >= 0;
         uint4 ra[AChunks], rw[WChunks];
         uint32_t rs[SChunks];
+        uint8_t meta[WChunks];
         float rsa = 0;
         auto load = [&](int k0) {
 #pragma unroll
@@ -597,8 +599,13 @@ __global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(
                 bool valid;
                 const int wn = wrow(c, valid);
                 rw[i] = uint4{ 0, 0, 0, 0 };
-                if (valid && k0 + 2 * d < kc)
+                if constexpr (M2)
+                    meta[i] = 0;
+                if (valid && k0 + 2 * d < kc) {
                     __builtin_memcpy(&rw[i], w + (long)wn * m.wrow[cls] + k0 / 2 + d, 16);
+                    if constexpr (M2)
+                        meta[i] = ws[(long)wn * m.srow[cls] + 2 * ((k0 + 2 * d) / 32) + 1];
+                }
             }
 #pragma unroll
             for (int i = 0; i < SChunks; ++i) {
@@ -606,8 +613,14 @@ __global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(
                 bool valid;
                 const int wn = wrow(c, valid);
                 rs[i] = 0x7f7f7f7fu;
-                if (j < BN * KB && valid && kb < kc)
-                    __builtin_memcpy(&rs[i], ws + (long)wn * m.srow[cls] + kb / 32, 4);
+                if (j < BN * KB && valid && kb < kc) {
+                    const uint8_t* group = ws + (long)wn * m.srow[cls] + (M2 ? 2 : 1) * (kb / 32);
+                    if constexpr (M2)
+                        rs[i] = group[0] | (uint32_t(group[2]) << 8) |
+                                (uint32_t(group[4]) << 16) | (uint32_t(group[6]) << 24);
+                    else
+                        __builtin_memcpy(&rs[i], group, 4);
+                }
             }
             if (tid < 16 * KB) {
                 const int ar = src[tid / KB], kb = k0 + (tid % KB) * 128;
@@ -627,8 +640,14 @@ __global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(
                           d = (j % (StageK / 32)) * 16;
                 const uint32_t q[4] = { rw[i].x, rw[i].y, rw[i].z, rw[i].w };
 #pragma unroll
-                for (int t = 0; t < 4; ++t)
-                    *reinterpret_cast<uint2*>(bb + c * P + 2 * d + 8 * t) = mx_codes8(q[t]);
+                for (int t = 0; t < 4; ++t) {
+                    uint2 v;
+                    if constexpr (M2)
+                        r4d_m2xfp4_unpack8(q[t], 0, (meta[i] >> (2 * t)) & 3, &v.x, &v.y);
+                    else
+                        v = mx_codes8(q[t]);
+                    *reinterpret_cast<uint2*>(bb + c * P + 2 * d + 8 * t) = v;
+                }
             }
 #pragma unroll
             for (int i = 0; i < SChunks; ++i) {
@@ -1081,6 +1100,8 @@ int body(const RadArgs* a, RadStream stream) {
                *off = rad_arg_in(a, 5);
     const auto* y = rad_arg_in(a, 8);
     if (!aq || !as || !sorted || !off || !y) return RAD_E_INVAL;
+    const char* dtype = r4d_gets(a, "dtype");
+    const bool m2 = dtype && !std::strcmp(dtype, "m2xfp4");
     MxMeta m{};
     const long n0 = r4d_geti_or(a, "N", 0), k0 = r4d_geti_or(a, "K", 0);
     const long nn[2] = { n0, r4d_geti_or(a, "N_odd", n0) },
@@ -1102,8 +1123,18 @@ int body(const RadArgs* a, RadStream stream) {
             table(w[q], RAD_FP4E2M1, 4, (ne + 1 - q) / 2, nn[q], kk[q], &m.wstep[q], &m.wrow[q]);
         if (rc < 0) return rc;
         const uint32_t dt = s[q] ? s[q]->dtype : 0;
-        if (dt != RAD_U8 && dt != RAD_E8M0) return RAD_E_DTYPE;
-        rc = table(s[q], dt, 8, (ne + 1 - q) / 2, nn[q], kk[q] / 32, &m.sstep[q], &m.srow[q]);
+        if (m2 ? dt != RAD_U16 : (dt != RAD_U8 && dt != RAD_E8M0)) return RAD_E_DTYPE;
+        // A multi-plane view is issued at its declared logical K. Its physical
+        // exponent and metadata occupy one U16 per 32 codes after relayout.
+        RadTensor scales = *s[q];
+        if (m2 && scales.rank == 3 && scales.shape[2] == kk[q]) {
+            if (scales.stride[0] % 32 || scales.stride[1] % 32) return RAD_E_STRIDE;
+            scales.shape[2] /= 32;
+            scales.stride[1] /= 32;
+            scales.stride[0] /= 32;
+        }
+        rc = table(&scales, dt, m2 ? 16 : 8, (ne + 1 - q) / 2, nn[q], kk[q] / 32,
+                   &m.sstep[q], &m.srow[q]);
         if (rc < 0) return rc;
     }
     m.N = (int)std::max(nn[0], nn[1]);
@@ -1131,6 +1162,13 @@ int body(const RadArgs* a, RadStream stream) {
     m.ar = aq->stride[0];
     m.asr = as->stride[0];
     m.yr = y->stride[0];
+    if (m2) {
+        return R4D_EMIT(stream, (moe_mxfp4_expert_kernel<4, 128, true>),
+                        dim3((m.N + 63L) / 64, ne + 1), dim3(128), 0,
+                        (const uint8_t*)aq->data, (const float*)as->data,
+                        w[0]->data, s[0]->data, w[1]->data, s[1]->data, (const int*)sorted->data,
+                        (const int*)off->data, (uint16_t*)y->data, m);
+    }
     // Validated GLM projections at TP4 and TP8: retain the small/decode path and other models.
     const bool glm_prefill = ne == 288 && top == 8 && nn[0] == nn[1] && kk[0] == kk[1] &&
                              ((parts == 2 && (nn[0] == 1024 || nn[0] == 512) && kk[0] == 4096) ||

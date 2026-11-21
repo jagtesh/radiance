@@ -643,6 +643,7 @@ struct ReasoningSpan {
     int32_t open = -1;            /* the token a reply opens its own block with; -1 for none */
     int32_t close = -1;           /* the token that ends the block; -1: no countable block */
     bool    starts_open = false;  /* the generation prompt left the reply inside the block */
+    bool    anywhere = false;     /* a later frame can open another reasoning block */
     bool known() const { return close >= 0; }
 };
 
@@ -661,10 +662,10 @@ struct ReasoningCount {
     void push(const ReasoningSpan& s, int32_t tok) {
         if (st == Lead) {
             if (s.open >= 0 && tok == s.open) { st = Think; ++tokens; }
-            else st = Done;
+            else if (!s.anywhere) st = Done;
         } else if (st == Think) {
             ++tokens;
-            if (tok == s.close) st = Done;
+            if (tok == s.close) st = s.anywhere ? Lead : Done;
             else ++body;
         }
     }

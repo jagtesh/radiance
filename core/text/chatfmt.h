@@ -148,6 +148,9 @@ struct ChatFormat {
      * reply is unconstrained. */
     std::vector<std::string> triggers;
 
+    bool inkling_envelope() const {
+        return reasoning_open == "<|content_thinking|>" && call_open == "<|content_invoke_tool_json|>";
+    }
     bool has_reasoning() const { return !reasoning_close.empty(); }
     bool typed_tags() const { return !arg_json_value_prefix.empty(); }
     bool has_tools() const { return !name_prefix.empty(); }

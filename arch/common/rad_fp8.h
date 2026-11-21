@@ -511,6 +511,7 @@ struct GateQuantFP8 {
      * both and `op_quant` is unset. */
     rad_op op_quant = 0;
     bool clipped = false;
+    double situ_gate_cap = 0, situ_up_cap = 0;
     /* Set before declare: serve the clamped path as one `swiglu_clamped_quant_fp8` where a loaded
      * library declares it and it resolves (E4M3 codes only). Byte-identical to the pair. */
     bool fuse_clamped = false;
@@ -559,7 +560,7 @@ inline int GateQuantFP8::declare(RadBuilder* b, const Geom& g, rad_buf gate_up, 
     /* bf16 linears and `silu_only` read the product itself: `silu_mul` into the bf16 plane only,
      * and no rotation. */
     bf16 = g.w_bf16 || silu_only;
-    clipped = limit > 0;
+    clipped = limit > 0 || situ_gate_cap > 0;
     clamped_fused = false;
     if (!std::isfinite(limit) || limit < 0) return RAD_E_INVAL;
     ungated = std::strcmp(act_name, "relu2") == 0;
@@ -591,7 +592,7 @@ inline int GateQuantFP8::declare(RadBuilder* b, const Geom& g, rad_buf gate_up, 
             std::strcmp(act_name, "silu"))
             return RAD_E_INVAL;
         const int64_t rows = max_rows > 0 ? max_rows : g.max_tok;
-        if (fuse_clamped && !step && !bf16 && !a.q8_fed && a.cq() && a.cs() &&
+        if (!situ_gate_cap && fuse_clamped && !step && !bf16 && !a.q8_fed && a.cq() && a.cs() &&
             rad_op_declared(b, "swiglu_clamped_quant_fp8")) {
             op =
                 RAD_OP(b, "swiglu_clamped_quant_fp8",
@@ -608,6 +609,10 @@ inline int GateQuantFP8::declare(RadBuilder* b, const Geom& g, rad_buf gate_up, 
         }
         want_x = true;
         op = rw(b,
+                situ_gate_cap > 0 ? RAD_OP(b, "situ",
+                       RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", n),
+                                  RAD_F64("gate_cap", situ_gate_cap), RAD_F64("up_cap", situ_up_cap),
+                                  RAD_STR("dtype", g.dtype)), RAD_NOWEIGHTS) :
                 RAD_OP(b, step ? "swiglu_step" : "swiglu_clamped",
                        RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", n), RAD_F64("limit", limit),
                                   RAD_STR("dtype", g.dtype)),

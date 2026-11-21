@@ -2196,6 +2196,44 @@ static const RadOperandSpec oScaleAdd[] = {
     { "r", RAD_OPD_IN,  0 },
     { "y", RAD_OPD_OUT, 0 },
 };
+static const RadParamSpec pInklingMix[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("query") };
+static const RadOperandSpec oInklingMix[] = {
+    { "cur", RAD_OPD_IN, 0 }, { "b0", RAD_OPD_IN, 1 }, { "b1", RAD_OPD_IN, 1 }, { "b2", RAD_OPD_IN, 1 }, { "b3", RAD_OPD_IN, 1 }, { "query", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
+static const RadParamSpec pInklingClip[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim"), P_F64("cap"), P_F64("alpha"), P_F64("floor") };
+static const RadOperandSpec oInklingClip[] = {
+    { "x", RAD_OPD_INOUT, 0 }, { "gain", RAD_OPD_WEIGHT, 1 }, { "positions", RAD_OPD_IN, 0 }
+};
+static const RadParamSpec pInklingControl[] = { P_INT("M"), P_INT("n"), P_STR("dtype") };
+static const RadOperandSpec oInklingControl[] = {
+    { "x", RAD_OPD_IN, 0 }, { "message", RAD_OPD_IN, 0 }, { "gain", RAD_OPD_IN, 0 }, { "forget", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
+static const RadParamSpec pInklingConv[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim") };
+static const RadOperandSpec oInklingConv[] = {
+    { "x", RAD_OPD_IN, 0 }, { "taps", RAD_OPD_WEIGHT, 0 }, { "dynamic", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 }, { "cu", RAD_OPD_IN, 0 }, { "slots", RAD_OPD_IN, 0 }, { "ctx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
+static const RadParamSpec pInklingAttention[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("heads"), P_INT("rel"), P_INT("extent"), P_INT("window"), P_INT("block_size") };
+static const RadOperandSpec oInklingAttention[] = {
+    { "q", RAD_OPD_IN, 0 }, { "r", RAD_OPD_IN, 0 }, { "sink", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 }, { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
+static const RadParamSpec pSitu[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64("gate_cap"), P_F64("up_cap") };
+static const RadOperandSpec oSitu[] = {
+    { "gate_up", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
+
+static const RadParamSpec pInklingImageStem[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("side") };
+static const RadOperandSpec oInklingImageStem[] = {
+    { "x", RAD_OPD_IN, 0 }, { "coords", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "cls", RAD_OPD_WEIGHT, 0 }, { "cls_pos", RAD_OPD_WEIGHT, 0 }, { "grid", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }, { "cu_ext", RAD_OPD_OUT, 0 }, { "patch_index", RAD_OPD_OUT, 0 }, { "xy", RAD_OPD_OUT, 0 }
+};
+static const RadParamSpec pInklingImageRope[] = { P_INT("M"), P_INT("n"), P_STR("dtype") };
+static const RadOperandSpec oInklingImageRope[] = {
+    { "qkv", RAD_OPD_INOUT, 0 }, { "xy", RAD_OPD_IN, 0 }
+};
+static const RadParamSpec pScaledResidual[] = { P_INT("M"), P_INT("n"), P_STR("dtype") };
+static const RadOperandSpec oScaledResidual[] = {
+    { "x", RAD_OPD_INOUT, 0 }, { "delta", RAD_OPD_IN, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }
+};
+
 static const RadOperandSpec oUnary[] = {
     { "x", RAD_OPD_IN,  0 },
     { "y", RAD_OPD_OUT, 0 },
@@ -3350,6 +3388,24 @@ static const RadOpSchema kSchemas[] = {
            "y = value, every element of an [M, n] extent (default 0). The op a rank issues where "
            "it computes nothing and a reader downstream -- an all-reduce, a residual -- still "
            "expects a defined buffer: a wire shared across layers cannot be zeroed once a step."),
+    SCHEMA("inkling_mix", pInklingMix, oInklingMix,
+           "RMS-normalise the residuals and combine them using a learned depth query."),
+    SCHEMA("inkling_clip", pInklingClip, oInklingClip,
+           "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling."),
+    SCHEMA("inkling_control", pInklingControl, oInklingControl,
+           "Apply the cross-pass gain and forget gates to a decoder input."),
+    SCHEMA("inkling_conv", pInklingConv, oInklingConv,
+           "Four causal depthwise taps, optional per-head dynamic taps, and a scaled residual."),
+    SCHEMA("inkling_attention", pInklingAttention, oInklingAttention,
+           "Paged GQA with learned relative-distance bias and a per-query softmax sink."),
+    SCHEMA("situ", pSitu, oSitu,
+           "Softcap both expert branches, multiplying the gate by sigmoid of its uncapped value."),
+    SCHEMA("inkling_image_stem", pInklingImageStem, oInklingImageStem,
+           "Insert CLS and learned interpolated positions for each image in the batch."),
+    SCHEMA("inkling_image_rope", pInklingImageRope, oInklingImageRope,
+           "Rotate query and key pairs, width first and height second."),
+    SCHEMA("scaled_residual", pScaledResidual, oScaledResidual,
+           "Add a channel-scaled branch to its residual."),
     SCHEMA("logit_softcap", pMnCap, oUnary,
            "y = cap * tanh(x / cap); the final-logit softcap. `cap` is required and > 0."),
     SCHEMA("scale", pMnDtype, oScale,
@@ -5287,6 +5343,11 @@ static const RadConstraint cMoeMx[] = {
     C_GE("n_expert", 2), C_LE("n_expert", 512), C_GE("top_k", 1), C_LE("top_k", 32),
     C_EQ("group", 128), C_IN("dtype", "mxfp4a8"),
 };
+static const RadConstraint cMoeM2[] = {
+    C_GE("M", 1), C_LE("M", 32767), C_GE("N", 1), C_DIV("K", 128),
+    C_GE("n_expert", 2), C_LE("n_expert", 512), C_GE("top_k", 1), C_LE("top_k", 32),
+    C_EQ("group", 128), C_IN("dtype", "m2xfp4"),
+};
 /* The same op at a four-bit expert weight: same band and operands, only the stored weight plane
  * and scale grid differ, so the dtype string alone separates the rows.
  *
@@ -6763,6 +6824,44 @@ static const RadKernelInfo kKernels[] = {
   ROW(cBf16Row), NOTUNE,
   nullptr, nullptr, r4d_rad_sigmoid, nullptr, nullptr, nullptr,
   r4d_shape_unary },
+
+{ "inkling_mix_bf16", "inkling_mix", "inkling",
+  "RMS-normalise the residuals and combine them using a learned depth query.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_mix },
+{ "inkling_clip_bf16", "inkling_clip", "inkling",
+  "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_clip },
+{ "inkling_control_bf16", "inkling_control", "inkling",
+  "Apply the cross-pass gain and forget gates to a decoder input.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_control },
+{ "inkling_conv_bf16", "inkling_conv", "inkling",
+  "Four causal depthwise taps, optional per-head dynamic taps, and a scaled residual.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_conv },
+{ "inkling_attention_bf16", "inkling_attention", "inkling",
+  "Paged GQA with learned relative-distance bias and a per-query softmax sink.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_attention, r4d_rad_inkling_attention_scratch },
+{ "situ_bf16", "situ", "inkling",
+  "Softcap both expert branches, multiplying the gate by sigmoid of its uncapped value.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_situ },
+
+{ "inkling_image_stem_bf16", "inkling_image_stem", "inkling",
+  "Insert CLS and learned interpolated positions for each image in the batch.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_image_stem },
+{ "inkling_image_rope_bf16", "inkling_image_rope", "inkling",
+  "Rotate query and key pairs, width first and height second.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_image_rope },
+{ "scaled_residual_bf16", "scaled_residual", "inkling",
+  "Add a channel-scaled branch to its residual.", "contiguous channels", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_scaled_residual },
 
 { "logit_softcap_bf16", "logit_softcap", "elem",
    "cap * tanh(x / cap), the final-logit softcap, a row spread over up to 64 blocks",
@@ -9452,6 +9551,14 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   ROW(cMoeScatter), NOTUNE,
   nullptr, nullptr, r4d_rad_moe_scatter_inv, r4d_rad_moe_scatter_scratch, nullptr, nullptr,
   r4d_shape_moe_scatter_inv },
+
+{ "moe_gemm_m2xfp4", "moe_gemm_q", "moe",
+  "M2XFP4 experts with subgroup mantissas folded into E4M3 WMMA tiles",
+  "K multiple 128, token and sorted order, parity tables",
+  "E2M1 codes and packed E8M0 and mantissa bytes, E4M3 activation and bf16 output",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cMoeM2), NOTUNE,
+  nullptr, nullptr, r4d_rad_moe_mxfp4, nullptr, r4d_rad_layout_moe_m2, r4d_rad_relayout_moe_m2,
+  r4d_shape_moe_mxfp4 },
 
 { "moe_gemm_mxfp4a8", "moe_gemm_q", "moe",
   "canonical MXFP4 experts decoded in packed words into exact FP8 WMMA tiles, scales folded per 32 values",

@@ -83,7 +83,8 @@ int object_check(const ChatFormat& f, std::string* why) {
     if (!so.empty()) lits.push_back(so);
     const std::string cc = trim_ws(f.call_close), ce = trim_ws(f.call_end);
     for (const std::string* s : { &cc, &ce }) {
-        if (s->empty()) continue;
+        // A JSON call wrapper closes after the complete nested argument object.
+        if (s->empty() || (s == &ce && ce == "}" && f.name_prefix.starts_with("{"))) continue;
         for (char c : *s)
             if (std::strchr(",:{}[]\"", c))
                 return refuse(why, "the call's close " + show(*s) + " holds " +
@@ -519,6 +520,9 @@ std::string chat_format_describe(const ChatFormat& f) {
 
 std::vector<std::string> chat_format_markers(const ChatFormat& f) {
     std::vector<std::string> out;
+    if (f.inkling_envelope())
+        out = {"<|message_model|>", "<|content_text|>", "<|content_invoke_tool_text|>",
+               "<|content_tool_error|>"};
     if (f.atem_envelope) out = {"<|start|>", "<|message|>", "<|eom|>", "<|eot|>"};
     for (const std::string* s : { &f.reasoning_open, &f.reasoning_close, &f.section_open,
                                   &f.section_close, &f.call_open, &f.call_close, &f.name_prefix,

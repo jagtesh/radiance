@@ -506,6 +506,8 @@ pub(crate) fn matches(path: &str) -> bool {
             .is_some_and(|suffix| suffix.starts_with('/'))
 }
 
+mod inversion;
+
 pub(crate) fn ui(path: &str) -> Option<Resp> {
     if matches!(path, ROOT | "/v1/experiments/") {
         let mut response = Response::new(server::full(""));
@@ -516,6 +518,15 @@ pub(crate) fn ui(path: &str) -> Option<Resp> {
         return Some(response);
     }
     let (data, mime) = match path {
+        "/v1/experiments/ui/inversion" => (
+            include_str!("../assets/experiments/inversion.html"),
+            "text/html; charset=utf-8",
+        ),
+        "/v1/experiments/ui/inversion.js" => (
+            include_str!("../assets/experiments/inversion.js"),
+            "text/javascript; charset=utf-8",
+        ),
+
         "/v1/experiments/ui" | "/v1/experiments/ui/" => (
             include_str!("../assets/experiments/index.html"),
             "text/html; charset=utf-8",
@@ -1552,6 +1563,9 @@ pub(crate) async fn handle(
     let Some(root) = manager.cfg().path_opt("experiment-store") else {
         return Failure::missing("the experiment interface is disabled").respond(None);
     };
+    if path == "/v1/experiments/inversion/encode" && request.method() == Method::POST {
+        return inversion::encode(&manager, request).await;
+    }
     let Some(mut suffix) = path.strip_prefix(ROOT) else {
         return Failure::missing("no such experiment route").respond(None);
     };

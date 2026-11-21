@@ -2549,6 +2549,13 @@ TEST(reasoning_count_follows_the_parser_s_reading_of_the_block) {
     for (int32_t t : { 1, 4, 1 }) c.push(s, t);
     CHECK_EQ(c.tokens, (int64_t)0);        /* a block opened mid-reply is not one */
 
+    s.anywhere = true;
+    c.start(s);
+    for (int32_t t : { 9, 4, 8, 5, 9, 4, 8, 8, 5 }) c.push(s, t);
+    CHECK_EQ(c.tokens, (int64_t)7);
+    CHECK_EQ(c.body, (int64_t)3);
+    CHECK(!c.inside());
+
     c.start(ReasoningSpan{});
     c.push(ReasoningSpan{}, 1);
     CHECK_EQ(c.tokens, (int64_t)0);

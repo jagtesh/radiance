@@ -1,0 +1,545 @@
+// Inkling 2 Mini. Physical layers own weights; each visit to a physical
+// layer has a distinct KV slot and four independent convolution histories.
+// Reference: ggml-org/llama.cpp, src/models/inkling2{,-loop}.cpp.
+#include <arch/rad_block_moe_fp8.h>
+#include "vision.h"
+#include "chat.h"
+#include <sstream>
+
+namespace inkling2loop {
+using namespace rad::arch;
+using Bank = std::vector<rad_buf>;
+struct OpWeight {
+    rad_op op = 0;
+    rad_weight w = 0;
+};
+struct Controller {
+    OpWeight down, gain, forget;
+};
+struct Layer {
+    bool local = false;
+    LinearFP8 q, k, v, gate, rel, out;
+    OpWeight sink, dynamic[2], conv[4], mix[3], ffmix, msg[4], norm[3];
+    Controller ctrl[4];
+    rad_op qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
+    rad_weight qscale = 0, rscale = 0, bias = 0;
+    rad_kvgroup kv = 0;
+    MoeFP8 moe;
+};
+struct Model {
+    Geom g;
+    Names nm{""};
+    std::vector<Layer> layers;
+    int start = 0, end = 0, passes = 0, block = 0, rank = 0, rel_dim = 0;
+    rad_kvgroup full = 0, window = 0, history[4] = {};
+    rad_buf x = 0, prelude = 0, block_out[4] = {}, prev_block = 0, prev_out = 0;
+    rad_buf mixed[3] = {}, message = 0, pair = 0, low = 0, gain = 0, forget = 0;
+    ActFP8 act[3], heads;
+    QuantFP8 quant[3], head_quant;
+    rad_buf q = 0, k = 0, v = 0, r = 0, gate = 0, sink = 0, dyn = 0, conv_input = 0, mlp_input = 0;
+    rad_buf kout = 0, vout = 0, delta = 0, gathered = 0, logits = 0;
+    OpWeight embed, embnorm, finalmix, finalnorm, head;
+    rad_weight cross[2] = {};
+    rad_op unit = 0, control = 0, copy = 0, add = 0, sigmoid = 0, mul = 0, gather = 0, cap = 0;
+    MoeFP8::Wire mw;
+    MediaRows media_rows;
+    Vision vision;
+};
+static Model model;
+static int probe(const RadModelMeta* meta, RadArchProbe* out) {
+    if (!meta || !out)
+        return RAD_E_INVAL;
+    out->shape_probe_ok = 1;
+    out->enc_merge = 4;
+    return RAD_OK;
+}
+
+static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx) {
+    if (!b || !meta || !ctx)
+        return RAD_E_INVAL;
+    if (ctx->world_size != 1 || ctx->max_spec || rad_kv_cache_dtype(ctx, RAD_BF16) != RAD_BF16)
+        return RAD_E_UNSUPPORTED;
+    Model scratch;
+    Model& m = ctx->shape_probe ? scratch : model;
+    m = Model{};
+    m.nm = Names(ctx->scope);
+    RAD_ARCH_TRY(geom_from(m.g, meta, ctx, "bf16", RAD_BF16));
+    auto& g = m.g;
+    auto& nm = m.nm;
+    auto key = [&](const char* k) { return nm.ckpt("text_config.%s", k); };
+    auto ci = [&](const char* k) { return int(rad_meta_geti(meta, key(k), 0)); };
+    auto cf = [&](const char* k) { return rad_meta_getf(meta, key(k), 0); };
+    const int E = g.n_embd, Q = g.q_dim(), K = g.kv_dim(), H = g.n_head, F = g.n_ff;
+    const int T = g.max_tok, O = g.max_logit_rows;
+    m.start = ci("loop_config.core_start");
+    m.end = ci("loop_config.core_end");
+    m.rank = ci("loop_config.gate_rank");
+    m.passes = ci("loop_config.num_passes");
+    m.block = ci("n_layers_per_attn_res_block");
+    m.rel_dim = ci("d_rel");
+    const int W = ci("sliding_window_size"), R = H * m.rel_dim, extent = ci("rel_extent");
+    if (g.n_layer != 24 || m.block != 6 || m.start != 6 || m.end != 18 || m.passes != 3 ||
+        m.rank < 1 || g.head_dim != 128 || m.rel_dim != 16 || extent < 1 || W < 1 ||
+        ci("sconv_kernel_size") != 4 || !meta->n_expert || !meta->n_expert_used || !F ||
+        cf("mlp_up_softcap") <= 0 || cf("mlp_gate_softcap") <= 0 ||
+        cf("qk_l2_clip_threshold") <= 0 || ci("log_scaling_n_floor") < 1)
+        return RAD_E_FORMAT;
+    std::istringstream ids(rad_meta_gets(meta, key("local_layer_ids"), ""));
+    std::vector<bool> local(g.n_layer, false);
+    for (int i; ids >> i;) {
+        if (i < 0 || i >= g.n_layer || local[i])
+            return RAD_E_FORMAT;
+        local[i] = true;
+    }
+    if (!ids.eof() || std::count(local.begin(), local.end(), true) != 20)
+        return RAD_E_FORMAT;
+    // Repeated execution crosses declaration-order lifetimes. Keep shared
+    // workspaces distinct across loop jumps and visits to the coda.
+    auto buf = [&](const char* name, int width, int rows = 0, uint32_t dt = RAD_BF16) {
+        return decl_b(b, name, dt, {rows ? rows : T, width}, RAD_BUF_PERSIST);
+    };
+    auto weight = [&](const char* name, uint32_t dt, std::initializer_list<int64_t> dims, int l) {
+        map_copy(b, name, name);
+        return decl_w(b, name, dt, dims, RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE,
+                      l < 0 ? grp_model() : grp_layer(l));
+    };
+    auto norm = [&](rad_weight w, int n, int rows) {
+        auto p = RAD_NULL_HANDLE;
+        if (w)
+            p = RAD_OP(b, "rmsnorm",
+                       RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", n), RAD_F64("eps", g.eps),
+                                  RAD_STR("dtype", g.dtype)),
+                       RAD_WEIGHTS(w));
+        else
+            p = RAD_OP(b, "rmsnorm",
+                       RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", n), RAD_F64("eps", g.eps),
+                                  RAD_STR("dtype", g.dtype)),
+                       RAD_NOWEIGHTS);
+        return OpWeight{p, w};
+    };
+    auto mix = [&](rad_weight w, int row) {
+        return OpWeight{RAD_OP(b, "inkling_mix",
+                               RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E),
+                                          RAD_INT("query", row), RAD_STR("dtype", g.dtype)),
+                               RAD_WEIGHTS(w)),
+                        w};
+    };
+    auto dense = [&](const char* name, int n, int k, int l) {
+        rad_weight w = weight(name, RAD_BF16, {n, k}, l);
+        return OpWeight{RAD_OP(b, "gemm_nt",
+                               RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("N", n), RAD_INT("K", k),
+                                          RAD_STR("dtype", g.dtype)),
+                               RAD_WEIGHTS(w)),
+                        w};
+    };
+    m.x = buf("hidden", E);
+    m.prelude = buf("prelude", E);
+    m.prev_block = buf("previous_block", E);
+    m.prev_out = buf("previous_output", E);
+    for (int j = 0; j < 4; ++j)
+        m.block_out[j] = buf(nm.f("block.%d", j), E);
+    m.message = buf("message", E);
+    m.pair = buf("controller_input", 2 * E);
+    m.low = buf("controller_low", m.rank);
+    m.gain = buf("controller_gain", E);
+    m.forget = buf("controller_forget", E);
+    auto activation = [&](ActFP8& a, QuantFP8& q, const char* id, int width) {
+        a.x = buf(id, width);
+        RAD_ARCH_TRY(a.declare_qs(b, nm, g, id, width));
+        RAD_ARCH_TRY(rad_buf_concurrent(b, a.q));
+        RAD_ARCH_TRY(rad_buf_concurrent(b, a.s));
+        return q.declare(b, g, a, width);
+    };
+    for (int j = 0; j < 3; ++j) {
+        m.mixed[j] = buf(nm.f("mixed.%d", j), E);
+        RAD_ARCH_TRY(activation(m.act[j], m.quant[j], nm.f("input.%d", j), E));
+    }
+    RAD_ARCH_TRY(activation(m.heads, m.head_quant, "attention_value", Q));
+    m.q = buf("q", Q);
+    m.k = buf("k", K);
+    m.v = buf("v", K);
+    m.r = buf("relative", R);
+    m.sink = buf("sink", H);
+    m.gate = buf("attention_gate", Q);
+    m.dyn = buf("dynamic_taps", 4 * g.n_head_kv);
+    m.kout = buf("convolved_k", K);
+    m.vout = buf("convolved_v", K);
+    m.conv_input = buf("attention_out", E);
+    m.delta = buf("delta", E);
+    m.mlp_input = buf("mlp_input", E);
+    m.gathered = buf("output_hidden", E, O);
+    m.logits = buf("logits", g.n_vocab, O, RAD_F32);
+    RAD_ARCH_TRY(rad_declare_logits(b, m.logits));
+    // Checkpoint edge matrices are padded. The sampler operates on the
+    // tokenizer's vocabulary; the loader also verifies the embedding span.
+    auto edge = [&](const char* name) {
+        map_rows(b, name, {{name, 0, g.n_vocab}});
+        return decl_w(b, name, RAD_BF16, {g.n_vocab, E}, RAD_ACCESS_VOCAB, RAD_SHARD_ROW,
+                      grp_model());
+    };
+    auto ew = edge("model.llm.embed.weight");
+    m.embed = {RAD_OP(b, "embed_lookup",
+                      RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n_embd", E),
+                                 RAD_INT("n_vocab", g.n_vocab), RAD_STR("dtype", g.dtype)),
+                      RAD_WEIGHTS(ew)),
+               ew};
+    m.embnorm = norm(weight("model.llm.embed_norm.weight", RAD_BF16, {E}, -1), E, T);
+    m.unit = norm(0, E, T).op;
+    m.cross[0] = weight("model.llm.middle_cycle_cross_pass_queries", RAD_F32,
+                        {2 * (m.end - m.start), E}, -1);
+    m.cross[1] = weight("model.llm.middle_cycle_cross_pass_kv_queries", RAD_F32,
+                        {2 * (m.end - m.start), E}, -1);
+    m.copy = RAD_OP(b, "cast",
+                    RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_STR("from", "bf16"),
+                               RAD_STR("to", "bf16")),
+                    RAD_NOWEIGHTS);
+    m.add = RAD_OP(b, "add",
+                   RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_STR("dtype", "bf16")),
+                   RAD_NOWEIGHTS);
+    m.control = RAD_OP(b, "inkling_control",
+                       RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_STR("dtype", "bf16")),
+                       RAD_NOWEIGHTS);
+    m.sigmoid = RAD_OP(b, "sigmoid",
+                       RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", Q), RAD_STR("dtype", "bf16")),
+                       RAD_NOWEIGHTS);
+    m.mul = RAD_OP(b, "mul",
+                   RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", Q), RAD_STR("dtype", "bf16")),
+                   RAD_NOWEIGHTS);
+    RadKVGroupDecl kd{};
+    kd.kind = RAD_KV_FULL;
+    kd.dtype = RAD_BF16;
+    kd.n_head_kv = g.n_head_kv;
+    kd.head_dim = g.head_dim;
+    m.full = rad_decl_kv_group(b, "global_kv", &kd);
+    kd.kind = RAD_KV_WINDOW;
+    kd.window = W;
+    m.window = rad_decl_kv_group(b, "local_kv", &kd);
+    for (int j = 0; j < 4; ++j) {
+        RadKVGroupDecl cd{};
+        cd.kind = RAD_KV_CONV;
+        cd.dtype = RAD_BF16;
+        cd.n_head_kv = 1;
+        cd.head_dim = j < 2 ? K : E;
+        cd.conv_width = 4;
+        m.history[j] = rad_decl_kv_group(b, nm.f("conv.%d", j), &cd);
+    }
+    auto& mw = m.mw;
+    const int top = meta->n_expert_used, ne = meta->n_expert;
+    const int batch_rows = std::min(256, T);
+    mw.x = m.mlp_input;
+    mw.h = m.act[0];
+    mw.logits = buf("router_logits", ne, T, RAD_F32);
+    mw.ids = buf("routes", top, T, RAD_I32);
+    mw.ew = buf("route_weights", top, T, RAD_F32);
+    mw.eoff = decl_b(b, "expert_offsets", RAD_I32, {ne + 1}, RAD_BUF_PERSIST);
+    mw.ecnt = decl_b(b, "expert_counts", RAD_I32, {ne}, RAD_BUF_PERSIST);
+    mw.sorted = decl_b(b, "sorted_routes", RAD_I32, {batch_rows * top}, RAD_BUF_PERSIST);
+    mw.egu = buf("expert_gate_up", 2 * F, batch_rows * top);
+    mw.eff.x = buf("expert_activation", F, batch_rows * top);
+    RAD_ARCH_TRY(mw.eff.declare_qs(b, nm, g, "expert_activation", F, batch_rows * top));
+    RAD_ARCH_TRY(rad_buf_concurrent(b, mw.eff.q));
+    RAD_ARCH_TRY(rad_buf_concurrent(b, mw.eff.s));
+    mw.edn = buf("expert_output", E, batch_rows * top);
+    m.layers.resize(g.n_layer);
+    for (int l = 0; l < g.n_layer; ++l) {
+        Layer& a = m.layers[l];
+        a.local = local[l];
+        a.kv = a.local ? m.window : m.full;
+        auto src = [&](const char* s) { return nm.ckpt("model.llm.layers.%d.%s", l, s); };
+        auto w = [&](const char* s, uint32_t dt, std::initializer_list<int64_t> dims) {
+            return weight(src(s), dt, dims, l);
+        };
+        auto linear = [&](LinearFP8& lin, const char* s, int n, int k, const ActFP8& in,
+                          rad_buf out) {
+            return lin.declare(b, nm, g, src(s), n, k, RAD_SHARD_NONE, grp_layer(l),
+                               {nm.ckpt("%s.weight", src(s))}, in, out);
+        };
+        if (l > 0) {
+            auto name = nm.ckpt("model.llm.attn_res.attn_queries.%d", l - 1);
+            auto query = a.local ? weight(name, RAD_F32, {E}, l) : weight(name, RAD_F32, {3, E}, l);
+            for (int j = 0; j < 3; ++j)
+                a.mix[j] = mix(query, a.local ? 0 : j);
+        }
+        const char* norms[] = {"q_input_norm.weight", "k_input_norm.weight", "v_input_norm.weight"};
+        for (int j = 0; j < 3; ++j)
+            a.norm[j] = a.local && j
+                            ? a.norm[0]
+                            : norm(w(a.local ? "attn_norm.weight" : norms[j], RAD_BF16, {E}), E, T);
+        if (l >= m.start && l < m.end) {
+            const char* sites[] = {"attn", "k", "v", "mlp"};
+            for (int j = 0; j < 4; ++j) {
+                a.msg[j] = mix(m.cross[j == 1 || j == 2], 2 * (l - m.start) + (j >= 2));
+                auto ctrl = [&](const char* s, int n, int k) {
+                    return dense(src(nm.ckpt("controllers.%s.%s_weight", sites[j], s)), n, k, l);
+                };
+                a.ctrl[j] = {ctrl("down", m.rank, 2 * E), ctrl("gain", E, m.rank),
+                             ctrl("forget", E, m.rank)};
+            }
+        }
+        RAD_ARCH_TRY(linear(a.q, "attn.wq_du", Q, E, m.act[0], m.q));
+        RAD_ARCH_TRY(linear(a.k, "attn.wk_dv", K, E, m.act[1], m.k));
+        RAD_ARCH_TRY(linear(a.v, "attn.wv_dv", K, E, m.act[2], m.v));
+        RAD_ARCH_TRY(linear(a.rel, "attn.wr_du", R, E, m.act[0], m.r));
+        RAD_ARCH_TRY(linear(a.gate, "attn.gate_attn", Q, E, m.act[0], m.gate));
+        RAD_ARCH_TRY(linear(a.out, "attn.wo_ud", E, Q, m.heads, m.conv_input));
+        a.sink = dense(src("attn.attn_sink_proj.weight"), H, E, l);
+        const char* sites[] = {"attn.k_sconv", "attn.v_sconv", "attn_sconv", "mlp_sconv"};
+        for (int j = 0; j < 4; ++j) {
+            int n = j < 2 ? K : E;
+            bool dynamic = j < 2 && !a.local;
+            if (dynamic)
+                a.dynamic[j] =
+                    dense(src(nm.ckpt("%s.weight_proj", sites[j])), 4 * g.n_head_kv, E, l);
+            auto taps = dynamic ? w(nm.ckpt("%s.static_w", sites[j]), RAD_BF16, {4, n})
+                                : w(nm.ckpt("%s.weight", sites[j]), RAD_BF16, {n, 1, 4});
+            a.conv[j] = {RAD_OP(b, "inkling_conv",
+                                RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", n),
+                                           RAD_INT("dim", g.head_dim), RAD_STR("dtype", g.dtype)),
+                                RAD_WEIGHTS(taps)),
+                         taps};
+        }
+        a.qscale = w("attn.q_l2_clip.scale", RAD_BF16, {H, g.head_dim});
+        a.rscale = w("attn.rel_l2_clip.scale", RAD_BF16, {H, m.rel_dim});
+        auto clip = [&](int n, int d, double cap, rad_weight gain, bool tau) {
+            const RadParam params[] = {
+                RAD_RANGE("M", 1, T),
+                RAD_INT("n", n),
+                RAD_INT("dim", d),
+                RAD_F64("cap", cap),
+                RAD_F64("alpha", tau && !a.local ? cf("log_scaling_alpha") : 0),
+                RAD_F64("floor", ci("log_scaling_n_floor")),
+                RAD_STR("dtype", g.dtype)};
+            return rad_decl_op(b, "inkling_clip", params, 7, gain ? &gain : nullptr, gain ? 1 : 0);
+        };
+        a.qclip = clip(Q, g.head_dim, cf("qk_l2_clip_threshold"), a.qscale, true);
+        a.kclip = clip(K, g.head_dim, cf("qk_l2_clip_threshold"), 0, false);
+        a.rclip = clip(R, m.rel_dim, cf("rel_l2_clip_threshold"), a.rscale, true);
+        a.vnorm = norm(0, g.head_dim, T * g.n_head_kv).op;
+        a.bias = w("attn.rel_logits_proj.proj", RAD_BF16, {m.rel_dim, extent});
+        a.attention =
+            RAD_OP(b, "inkling_attention",
+                   RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", Q), RAD_INT("heads", H),
+                              RAD_INT("rel", m.rel_dim), RAD_INT("extent", extent),
+                              RAD_INT("window", a.local ? W : 0),
+                              RAD_INT("block_size", RAD_KV_BLOCK), RAD_STR("dtype", g.dtype)),
+                   RAD_WEIGHTS(a.bias));
+        a.store =
+            RAD_OP(b, "kv_store",
+                   RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("head_dim", g.head_dim),
+                              RAD_INT("n_head_kv", g.n_head_kv),
+                              RAD_INT("block_size", RAD_KV_BLOCK), RAD_STR("kv_dtype", "bf16")),
+                   RAD_NOWEIGHTS);
+        a.ffmix = mix(weight(nm.ckpt("model.llm.attn_res.mlp_queries.%d", l), RAD_F32, {E}, l), 0);
+        MoeFP8::Src ms{};
+        auto& mc = ms.cfg;
+        mc.n_expert = mc.n_expert_all = ne;
+        mc.top_k = top;
+        mc.sigmoid_router = 1;
+        mc.n_ff_exp = F;
+        mc.rows = batch_rows;
+        mc.route_scale = cf("route_scale");
+        mc.norm_topk = 1;
+        mc.situ_gate_cap = cf("mlp_gate_softcap");
+        mc.situ_up_cap = cf("mlp_up_softcap");
+        ms.norm = src("mlp_norm.weight");
+        ms.router = src("mlp.gate.weight");
+        ms.router_bias = src("mlp.gate.bias");
+        ms.experts_gate_up = src("mlp.experts.w13_weight");
+        ms.experts_down = src("mlp.experts.w2_weight");
+        RAD_ARCH_TRY(MoeFP8::probe(b, nm, l, ms, &mc));
+        RAD_ARCH_TRY(a.moe.declare(b, nm, g, l, mw, ms, false, false));
+    }
+    int virt = 0;
+    auto bind = [&](int l) {
+        RAD_ARCH_TRY(rad_bind_layer_kv(b, virt, m.layers[l].kv));
+        for (auto h : m.history)
+            RAD_ARCH_TRY(rad_bind_layer_kv(b, virt, h));
+        ++virt;
+        return int(RAD_OK);
+    };
+    for (int l = 0; l < m.start; ++l)
+        RAD_ARCH_TRY(bind(l));
+    for (int p = 0; p < m.passes; ++p)
+        for (int l = m.start; l < m.end; ++l)
+            RAD_ARCH_TRY(bind(l));
+    for (int l = m.end; l < g.n_layer; ++l)
+        RAD_ARCH_TRY(bind(l));
+    m.finalmix = mix(weight("model.llm.attn_res.output_query", RAD_F32, {E}, -1), 0);
+    m.finalnorm = norm(weight("model.llm.norm.weight", RAD_BF16, {E}, -1), E, O);
+    auto hw = edge("model.llm.unembed.weight");
+    m.head = {RAD_OP(b, "logits_gemm",
+                     RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n_vocab", g.n_vocab),
+                                RAD_INT("n_embd", E), RAD_STR("dtype", g.dtype)),
+                     RAD_WEIGHTS(hw)),
+              hw};
+    m.gather = RAD_OP(b, "gather_rows",
+                      RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n", E), RAD_STR("dtype", g.dtype)),
+                      RAD_NOWEIGHTS);
+    m.cap =
+        RAD_OP(b, "logit_softcap",
+               RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n", g.n_vocab),
+                          RAD_F64("cap", cf("final_logit_softcapping")), RAD_STR("dtype", "f32")),
+               RAD_NOWEIGHTS);
+    if (ctx->max_enc_patches > 0) {
+        RAD_ARCH_TRY(m.media_rows.declare(b, T, E, m.x));
+        RAD_ARCH_TRY(m.vision.declare(b, nm, meta, ctx, E));
+    }
+    return RAD_OK;
+}
+
+struct Decoder {
+    Model& m;
+    RadCtx* c;
+    const RadBatch* batch;
+    const int T;
+    Bank blocks;
+    int visit = 0;
+    RadOperand rows(rad_buf h) const { return brows(h, T); }
+    void copy(rad_buf from, rad_buf to) const { RAD_ISSUE(c, m.copy, rows(from), rows(to)); }
+    void weighted(OpWeight op, rad_buf from, rad_buf to) const {
+        RAD_ISSUE(c, op.op, rows(from), RAD_W(op.w), rows(to));
+    }
+    void mix(OpWeight op, const Bank& states, rad_buf current, rad_buf out) const {
+        RadOperand inputs[7] = {rows(current), RAD_NONE,    RAD_NONE, RAD_NONE,
+                                RAD_NONE,      RAD_W(op.w), rows(out)};
+        for (size_t i = 0; i < states.size(); ++i)
+            inputs[1 + i] = rows(states[i]);
+        rad_issue(c, op.op, inputs, 7, T);
+    }
+    void control(const Layer& a, int j, rad_buf in) const {
+        const int E = m.g.n_embd;
+        RAD_ISSUE(c, m.unit, rows(in), RAD_NONE, bcol(m.pair, 0, E, T));
+        RAD_ISSUE(c, m.unit, rows(m.message), RAD_NONE, bcol(m.pair, E, E, T));
+        auto& ctrl = a.ctrl[j];
+        weighted(ctrl.down, m.pair, m.low);
+        weighted(ctrl.gain, m.low, m.gain);
+        weighted(ctrl.forget, m.low, m.forget);
+        RAD_ISSUE(c, m.control, rows(in), rows(m.message), rows(m.gain), rows(m.forget), rows(in));
+    }
+    void conv(const Layer& a, int site, rad_buf in, rad_buf out) const {
+        const bool dynamic = site < 2 && !a.local;
+        if (dynamic)
+            weighted(a.dynamic[site], m.act[site + 1].x, m.dyn);
+        auto group = m.history[site];
+        auto* hist = kv_batch(batch, group);
+        int pitch = hist->state_index_pitch ? hist->state_index_pitch : 1;
+        RAD_ISSUE(c, a.conv[site].op, rows(in), RAD_W(a.conv[site].w),
+                  dynamic ? rows(m.dyn) : RAD_NONE, kv_cache(group, visit),
+                  praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1),
+                  praw2(hist->state_index, RAD_I32, batch->n_seq, pitch),
+                  praw(batch->ctx_lens, RAD_I32, batch->n_seq), rows(out));
+    }
+    void layer(int l, bool feedback) {
+        Layer& a = m.layers[l];
+        Bank prior;
+        if (feedback)
+            prior.push_back(m.prev_block);
+        // Local layers share the depth query and input norm across Q, K and V.
+        // A feedback visit still has three distinct message controllers.
+        const bool shared = a.local && !feedback;
+        for (int j = 0; j < (shared ? 1 : 3); ++j) {
+            if (l)
+                mix(a.mix[j], blocks, m.x, m.mixed[j]);
+            else
+                copy(m.x, m.mixed[j]);
+            if (feedback) {
+                mix(a.msg[j], prior, m.prev_out, m.message);
+                control(a, j, m.mixed[j]);
+            }
+            weighted(a.norm[j], m.mixed[j], m.act[j].x);
+            m.quant[j].step(c, T);
+        }
+        a.q.step(c, m.act[0], m.q, T);
+        a.k.step(c, m.act[shared ? 0 : 1], m.k, T);
+        a.v.step(c, m.act[shared ? 0 : 2], m.v, T);
+        a.rel.step(c, m.act[0], m.r, T);
+        a.gate.step(c, m.act[0], m.gate, T);
+        weighted(a.sink, m.act[0].x, m.sink);
+        conv(a, 0, m.k, m.kout);
+        conv(a, 1, m.v, m.vout);
+        auto pos = praw(batch->positions, RAD_I32, T);
+        RAD_ISSUE(c, a.qclip, rows(m.q), RAD_W(a.qscale), pos);
+        RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos);
+        RAD_ISSUE(c, a.rclip, rows(m.r), RAD_W(a.rscale), pos);
+        RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
+        auto* kv = kv_batch(batch, a.kv);
+        RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
+                  kv_cache(a.kv, visit));
+        RAD_ISSUE(c, a.attention, rows(m.q), rows(m.r), rows(m.sink), RAD_W(a.bias),
+                  kv_cache(a.kv, visit),
+                  praw2(kv->block_table, RAD_I32, batch->n_seq, kv->block_table_pitch),
+                  praw(kv->seqused, RAD_I32, batch->n_seq),
+                  praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1), rows(m.heads.x));
+        RAD_ISSUE(c, m.sigmoid, rows(m.gate), rows(m.gate));
+        RAD_ISSUE(c, m.mul, rows(m.heads.x), rows(m.gate), rows(m.heads.x));
+        m.head_quant.step(c, T);
+        a.out.step(c, m.heads, m.conv_input, T);
+        conv(a, 2, m.conv_input, m.delta);
+        if (l % m.block == 0) {
+            rad_buf saved = m.block_out[blocks.size()];
+            copy(m.x, saved);
+            blocks.push_back(saved);
+            copy(m.delta, m.x);
+        } else
+            RAD_ISSUE(c, m.add, rows(m.x), rows(m.delta), rows(m.x));
+        mix(a.ffmix, blocks, m.x, m.mlp_input);
+        if (feedback) {
+            mix(a.msg[3], prior, m.prev_out, m.message);
+            control(a, 3, m.mlp_input);
+        }
+        a.moe.step(c, batch);
+        conv(a, 3, m.mw.h.x, m.delta);
+        RAD_ISSUE(c, m.add, rows(m.x), rows(m.delta), rows(m.x));
+        ++visit;
+    }
+    void run() {
+        RAD_ISSUE(c, m.embed.op, praw(batch->token_ids, RAD_I32, T), RAD_W(m.embed.w), rows(m.x));
+        weighted(m.embnorm, m.x, m.x);
+        m.media_rows.step(c, batch, m.x, T);
+        for (int l = 0; l < m.start; ++l)
+            layer(l, false);
+        copy(m.x, m.prelude);
+        auto prelude = blocks;
+        for (int p = 0; p < m.passes; ++p) {
+            if (p) {
+                copy(blocks.back(), m.prev_block);
+                copy(m.x, m.prev_out);
+                blocks = prelude;
+                copy(m.prelude, m.x);
+            }
+            for (int l = m.start; l < m.end; ++l)
+                layer(l, p != 0);
+        }
+        for (int l = m.end; l < m.g.n_layer; ++l)
+            layer(l, false);
+        auto O = batch->n_out;
+        if (!O)
+            return;
+        mix(m.finalmix, blocks, m.x, m.mlp_input);
+        RAD_ISSUE_N(c, m.gather, O, rows(m.mlp_input), praw(batch->out_ids, RAD_I32, O),
+                    brows(m.gathered, O));
+        RAD_ISSUE_N(c, m.finalnorm.op, O, brows(m.gathered, O), RAD_W(m.finalnorm.w),
+                    brows(m.gathered, O));
+        RAD_ISSUE_N(c, m.head.op, O, brows(m.gathered, O), RAD_W(m.head.w), brows(m.logits, O));
+        RAD_ISSUE_N(c, m.cap, O, brows(m.logits, O), brows(m.logits, O));
+    }
+};
+static void step(RadCtx* c, const RadBatch* batch) {
+    if (batch->enc) {
+        model.vision.step(c, batch);
+        return;
+    }
+    if ((batch->n_mm_rows && !model.media_rows.op) || batch->draft_pass || batch->spec_parent) {
+        rad_step_fail(c, "Inkling decoder received an unsupported pass");
+        return;
+    }
+    Decoder run{model, c, batch, (int)batch->n_tok, {}, 0};
+    run.run();
+}
+} // namespace inkling2loop
+#ifndef RAD_ARCH_NO_EXPORTS
+RAD_ARCH_CHAT_FORMAT(inkling2loop)
+RAD_ARCH_PROBE(inkling2loop)
+RAD_ARCH_PLUGIN(inkling2loop, "inkling2loop", "", "0.1.0",
+                "Inkling 2 Mini looped multimodal decoder")
+#endif

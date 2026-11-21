@@ -153,6 +153,43 @@ TEST(routed_expert_metadata_accepts_the_deepseek_and_glm_config_spellings) {
     CHECK_EQ(ck.meta().m.head_dim, (int64_t)0);
 }
 
+TEST(inkling_native_experts_decode_individual_rows_and_track_scale_inputs) {
+    const std::string gu = "model.llm.layers.0.mlp.experts.w13_weight";
+    const std::string dn = "model.llm.layers.20.mlp.experts.w2_weight";
+    T weights{gu, "U8", {2,64,16}, std::vector<uint8_t>(2*64*16, 0x12)};
+    // Expert 1, odd physical row 1 (logical up row 0).
+    weights.bytes[(64+1)*16] = 0x9f;
+    T scale{gu+"_scale", "F8_E4M3", {2,64,2}, std::vector<uint8_t>(256, 0x38)};
+    T amax{gu+"_amax", "F32", {2}, std::vector<uint8_t>(8)};
+    rad_store_f32(amax.bytes.data(), RAD_F32, 1, 6.0f);
+    T mx{dn, "F8_E4M3", {2,32,32}, std::vector<uint8_t>(2048, 0xc0)};
+    T exp{dn+"_scale", "U8", {2,32,1}, std::vector<uint8_t>(64, 128)};
+    exp.bytes.back() = 255;
+    Checkpoint ck;
+    REQUIRE_EQ(ck.open(write_checkpoint({weights, scale, amax,
+               cache_scale_f32(gu+"_outer_scale_denominator", 3.0f), mx, exp},
+               R"({"model_type":"inkling2_loop","text_config":{"hidden_size":32,
+               "intermediate_size":32,"n_routed_experts":2},
+               "quantization_config":{"quant_method":"modelopt","quant_algo":"NVFP4"}})")), RAD_OK);
+    Program p;
+    p.name_map.push_back(map("gu", RAD_MAP_COPY, {gu.c_str()}, {1}));
+    p.name_map.push_back(map("dn", RAD_MAP_COPY, {dn.c_str()}, {1}));
+    CkptWeight w;
+    std::string why;
+    float row[32];
+    REQUIRE_EQ(ckpt_resolve(ck, p, "gu", false, &w, &why), RAD_OK);
+    CHECK(ckpt_reads_any(w, {gu+"_amax"}, nullptr));
+    REQUIRE_EQ(ckpt_rows_f32(w, 32, 1, row, &why), RAD_OK);
+    CHECK_EQ(row[0], -12.0f);
+    CHECK_EQ(row[1], -1.0f);
+    REQUIRE_EQ(ckpt_rows_f32(w, 0, 1, row, &why), RAD_OK);
+    CHECK_EQ(row[0], 2.0f);
+    REQUIRE_EQ(ckpt_resolve(ck, p, "dn", false, &w, &why), RAD_OK);
+    REQUIRE_EQ(ckpt_rows_f32(w, 0, 1, row, &why), RAD_OK);
+    CHECK_EQ(row[0], -4.0f);
+    CHECK_EQ(ckpt_rows_f32(w, 31, 1, row, &why), RAD_E_FORMAT);
+}
+
 /* The descriptor derives from quant_method and fmt whoever set them, including rad-convert's
  * --set: a bf16 checkpoint converted to block fp8 states that format and selects the fp8 plugin,
  * so the container never names one format and selects another's plugin. transformers' fp8 states
@@ -1996,6 +2033,18 @@ TEST(hyv3_static_kv_cache_scales_reject_invalid_values_and_shapes) {
 
 TEST(config_json_fills_the_model_meta_as_each_family_spells_it) {
     const ConfigCase cases[] = {
+        { "Inkling 2 Mini: physical layers, native context and loop settings",
+          R"({"model_type":"inkling2_loop","text_config":{
+                "num_hidden_layers":24,"hidden_size":2304,"num_attention_heads":24,
+                "num_key_value_heads":8,"head_dim":128,"intermediate_size":1152,
+                "vocab_size":201024,"unpadded_vocab_size":200058,"model_max_length":1048576,
+                "n_routed_experts":128,"num_experts_per_tok":8,
+                "local_layer_ids":[0,1,2,3,4,6,7,8,9,10,12,13,14,15,16,18,19,20,21,22],
+                "loop_config":{"core_start":6,"core_end":18,"num_passes":3,"is_varloop":false}}})",
+          "inkling2loop", 24, 2304, 24, 8, 128, 1152, 200058, 1048576, 128, 8, 0, 1e-6, 1e4,
+          { { "unpadded_vocab_size", "200058" }, { "loop_config.core_start", "6" },
+            { "loop_config.core_end", "18" }, { "loop_config.num_passes", "3" },
+            { "local_layer_ids", "0 1 2 3 4 6 7 8 9 10 12 13 14 15 16 18 19 20 21 22" } } },
         { "a multimodal MoE: text_config first, head_dim read rather than derived, the expert "
           "width as n_ff, rope_parameters",
           R"({"model_type":"qwen3_5_moe","tie_word_embeddings":false,"hidden_size":999,

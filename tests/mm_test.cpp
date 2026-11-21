@@ -104,6 +104,35 @@ VisionConfig qwen_cfg() {
 
 }  /* namespace */
 
+TEST(inkling_groups_hwc_patches_and_pads_in_raw_pixel_space) {
+    VisionConfig cfg;
+    cfg.family = Family::Inkling2;
+    cfg.patch = 20;
+    cfg.temporal = 1;
+    cfg.merge = 2;
+    cfg.max_patches = 8;
+    Processor p;
+    REQUIRE_EQ(p.init(cfg, {}, [](const std::string&) { return 200054; }), RAD_OK);
+    Frame source = frame(0, 23, 41);
+    std::shared_ptr<Item> it;
+    std::string why;
+    REQUIRE_EQ(p.image_from(source, &it, &why), RAD_OK);
+    REQUIRE_EQ(it->n_patch, 8);
+    REQUIRE_EQ(it->pixels.size(), size_t(8 * 20 * 20 * 3));
+    CHECK(it->expand == std::vector<int32_t>({200054, 200054}));
+    for (int i = 0; i < 8; ++i) {
+        int py = (i % 4) / 2, px = (i / 4) * 2 + i % 2;
+        for (int y = 0; y < 20; ++y) for (int x = 0; x < 20; ++x) {
+            int sy = py * 20 + y, sx = px * 20 + x;
+            for (int ch = 0; ch < 3; ++ch) {
+                float raw = sy < 23 && sx < 41 ? source.rgb[(sy * 41 + sx) * 3 + ch] : -1;
+                CHECK_EQ(it->pixels[((i * 20 + y) * 20 + x) * 3 + ch],
+                         rad_f32_to_bf16((raw - 127.5f) / 127.5f));
+            }
+        }
+    }
+}
+
 TEST(smart_resize_is_the_references_for_pictures) {
     for (const GoldImageResize& g : kGoldImageResize) {
         int64_t oh = 0, ow = 0;

@@ -101,7 +101,10 @@ private:
 
 /* A bounded job restores one flow-Euler boundary and captures the next one.
  * The result buffer is populated by the sampler pass before its preview is decoded. */
+enum class FlowDirection { Checkpoint, Invert, Replay };
+
 struct ExperimentAdvance {
+    FlowDirection direction = FlowDirection::Checkpoint;
     int32_t step = 0;
     float refinement_sigma = 0;
     uint64_t initial_seed = 0;

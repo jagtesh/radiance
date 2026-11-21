@@ -93,7 +93,7 @@ enum class Kind { Image, Video, Audio };
  *           tokens. Pictures are spelled <img> placeholders </img>; a video one such run a
  *           tubelet, each after its "Frame i sampled at T seconds and frame i+1 ...: " label,
  *           runs joined by a newline. Tokens at their positions (NoPE). */
-enum class Family { QwenVL, Gemma4, Lfm2, UnlimitedOcr, Glm5Next, Pixtral, Radio };
+enum class Family { QwenVL, Gemma4, Lfm2, UnlimitedOcr, Glm5Next, Pixtral, Radio, Inkling2 };
 
 struct VisionConfig {
     Family  family = Family::QwenVL;
@@ -453,6 +453,7 @@ private:
     int image_lfm2(const Frame& f, std::shared_ptr<Item>* out, std::string* why) const;
     int image_unlimitedocr(const Frame& f, const ImageMode& mode, std::shared_ptr<Item>* out,
                            std::string* why) const;
+    int image_inkling(const Frame& f, std::shared_ptr<Item>* out, std::string* why) const;
     int image_glm5next(const Frame& f, std::shared_ptr<Item>* out, std::string* why) const;
     int image_pixtral(const Frame& f, std::shared_ptr<Item>* out, std::string* why) const;
     int image_radio(const Frame& f, std::shared_ptr<Item>* out, std::string* why) const;

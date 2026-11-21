@@ -535,7 +535,7 @@ int Driver::prepare_external(Job& j) {
         }
         r.pos.tokens.assign(size_t(j.external[0].count),0);
         if (r.has_neg) r.neg.tokens.assign(size_t(j.external[1].count),0);
-        if (qwen_comfy()) {
+        if (qwen_comfy() && !r.advance) {
             const auto noise = qwen::torch_cpu_noise(r.seed, j.h_lat, j.w_lat);
             j.external_initial.resize(noise.size());
             for (size_t i = 0; i < noise.size(); ++i)
@@ -1046,6 +1046,16 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         const bool restore = r->experiment && r->experiment->action == ExperimentAction::Advance;
         auto& advance = *r->advance;
         const size_t elements = size_t(tokens) * 64;
+        if (advance.direction != FlowDirection::Checkpoint) {
+            if (!(M.krea || qwen_comfy()) || M.edit || M.kroma || M.discrete() || !external_state_ ||
+                !r->auxiliary || !r->auxiliary->references.empty() || !r->refs.empty() ||
+                advance.input.size() != elements || !r->stages.empty() || r->experiment)
+                return no("experimental_flow requires a full-resolution Krea or Qwen text generation");
+            advance.sigmas = qwen_comfy() ? qwen::comfy_sigmas(r->steps > 0 ? r->steps : 25)
+                                          : schedule(d, M.fixed, r->steps, tokens);
+            if (advance.direction == FlowDirection::Invert)
+                std::reverse(advance.sigmas.begin(), advance.sigmas.end());
+        }
         if (r->n != 1 || r->variations != 1 || r->previews || r->sampler_switch_step ||
             r->sampler != RAD_GEN_SAMPLER_EULER || r->inpaint ||
             advance.sigmas.size() < 2 || advance.step < 0 ||
@@ -1296,7 +1306,7 @@ int Driver::admit_locked() {
         if (refining) {
             j.sigmas = {r.advance->refinement_sigma, 0.0f};
         } else if (r.advance) {
-            j.sigmas = std::move(r.advance->sigmas);
+            j.sigmas = r.advance->sigmas;
         } else if (qwen_comfy() && r.auxiliary) {
             // The production Qwen auxiliary workflows select Euler/simple with
             // ComfyUI's fixed ModelSamplingFlux mu, independently of image size.
@@ -2131,8 +2141,10 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
                            int64_t(e.lane) * decl_.max_tokens * 64 * 2});
         if (auto& advance = j.req->advance) {
             const int64_t offset = int64_t(e.lane) * decl_.max_tokens * 64 * 2;
-            rb_.push_back({external_state_, j.tokens * 64 * 2, advance->output.data(), offset});
-            if (!advance->input.empty())
+            const bool checkpoint = advance->direction == FlowDirection::Checkpoint;
+            if (checkpoint || size_t(ln.step + 2) == j.sigmas.size())
+                rb_.push_back({external_state_, j.tokens * 64 * 2, advance->output.data(), offset});
+            if (!advance->input.empty() && (checkpoint || ln.step == 0))
                 uploads_.push_back({external_state_, offset, j.tokens * 64 * 2, advance->input.data()});
             if (j.req->experiment && j.req->experiment->detail && size_t(ln.step + 2) == j.sigmas.size())
                 rb_.push_back({external_preview_, j.tokens * 64 * 2,
@@ -2157,7 +2169,7 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
     for (const E& e : es) {
         const Lane& ln = lanes_[(size_t)e.lane];
         if (!qwen_comfy() && !mode_of(*e.j).edit && !mode_of(*e.j).kroma) continue;
-        if (e.branch || ln.step != 0) continue;
+        if (e.branch || ln.step != 0 || e.j->req->advance) continue;
         const auto& initial = e.j->external_initial;
         uploads_.push_back({external_state_, int64_t(e.lane) * decl_.max_tokens * 64 * 2,
                             int64_t(initial.size() * 2), initial.data()});
@@ -2273,8 +2285,22 @@ int Driver::done() {
                 enter_next_stage(*j, ln);
             if (pass_.marks[i]) ln.preview_due = true;
             if (ln.step >= n_steps) {
-                ln.final_due = true;
                 j->req->ticket->t_denoised_ns = (int64_t)now;
+                if (const auto& a = j->req->advance; a && a->direction != FlowDirection::Checkpoint) {
+                    if (std::any_of(a->output.begin(), a->output.end(),
+                                    [](uint16_t v) { return (v & 0x7f80u) == 0x7f80u; })) {
+                        fail_locked(*j, RAD_E_STATE, "experimental flow produced a nonfinite tensor");
+                        continue;
+                    }
+                    if (a->direction == FlowDirection::Invert) {
+                        ln.finished = true;
+                        ++j->images_done;
+                        j->req->ticket->t_done_ns = (int64_t)now;
+                        j->req->ticket->finish(RAD_OK);
+                        continue;
+                    }
+                }
+                ln.final_due = true;
             }
         }
         break;

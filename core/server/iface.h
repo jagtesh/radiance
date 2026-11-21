@@ -430,6 +430,7 @@ struct ChatRender {
      * block and enforce a budget. */
     std::string think_open, think_close;
     bool        think_starts_open = false;
+    bool        think_anywhere = false;
 };
 
 class IChatTemplate {

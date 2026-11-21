@@ -396,8 +396,9 @@ extern "C" int r4d_shape_moe_mxfp4(const RadParam* p, int n_p, int operand, RadO
     const char* order = rad_param_gets(p, n_p, "a_order", "");
     const int64_t ar = !std::strcmp(order, "sorted") ? M * top : M;
     const int64_t nk = std::max(K, K1), nn = std::max(N, N1);
-    RadOpdDesc s0 = opd((uint32_t)RAD_U8, (ne + 1) / 2, N, K / 32);
-    RadOpdDesc s1 = opd((uint32_t)RAD_U8, ne / 2, N1, K1 / 32);
+    const auto scale_dtype = !std::strcmp(rad_param_gets(p, n_p, "dtype", ""), "m2xfp4") ? RAD_U16 : RAD_U8;
+    RadOpdDesc s0 = opd(scale_dtype, (ne + 1) / 2, N, K / 32);
+    RadOpdDesc s1 = opd(scale_dtype, ne / 2, N1, K1 / 32);
     s0.fill = s1.fill = RAD_FILL_INDEX;
     s0.idx_const = s1.idx_const = 127;
     const RadOpdDesc l[] = { opd((uint32_t)RAD_F8E4M3, ar, nk),

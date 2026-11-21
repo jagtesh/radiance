@@ -834,7 +834,8 @@ int main(int argc, char** argv) {
      * per-width tables with `vision_config.image_size` above them (Unlimited-OCR's DeepEncoder,
      * whose widths each carry their own patch_size). Either means its weights are here to map,
      * and the plugin declares the encoder only when `max_enc_patches` leaves it a whole view. */
-    if (rad_meta_geti(&meta.m, "vision_config.patch_size", 0) > 0 ||
+    if (rad_meta_geti(&meta.m, "vision_config.native_patch_size", 0) > 0 ||
+        rad_meta_geti(&meta.m, "vision_config.patch_size", 0) > 0 ||
         rad_meta_geti(&meta.m, "vision_config.image_size", 0) > 0) {
         ctx.max_enc_patches = 16384;
         if (probe.enc_merge > 1) ctx.max_enc_patches -= ctx.max_enc_patches % probe.enc_merge;
