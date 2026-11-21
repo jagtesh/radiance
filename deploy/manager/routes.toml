@@ -45,113 +45,78 @@ set = { sampler = "euler_dpmpp_2m" }
 model = "qwen-image"
 
 # -------------------------------------------------------------------------------- size shortcuts
-# low-ID is 512x512, mid-ID 1536x1536 (1024x1024 for qwen-image) and high-ID the model's largest
-# square (2048x2048; 1536x1536 for qwen-image), replacing the size the client sent; the plain ID
-# keeps the client's size or the model's default. The tier comes first in the name so a client
-# that sorts its model list alphabetically keeps each tier together (high-*, low-*, mid-*).
-
-# ---- low: 512x512
-
-[low-krea2]
-model = "krea2"
-name = "Krea 2 · 512"
-description = "Krea 2 at 512x512, whatever size the client sends"
-set = { size = "512x512" }
-
-["low-krea2-{profile}"]
-model = "krea2"
-for-each = "lora-profile"
-skip = ["default", "base", "edit"]
-name = "Krea 2 · {profile} · 512"
-description = "Krea 2 Turbo with the {profile} LoRA profile at 512x512, whatever size the client sends"
-set = { size = "512x512" }
-defaults = { lora_profile = "{profile}" }
-
-[low-kroma]
-model = "kroma"
-name = "Kroma · 512"
-description = "Kroma at 512x512, whatever size the client sends"
-set = { size = "512x512" }
-
-[low-kroma-031]
-model = "kroma-031"
-name = "Kroma 0.3.1 · 512"
-description = "Kroma 0.3.1 at 512x512, whatever size the client sends"
-set = { size = "512x512" }
-
-[low-qwen-image]
-model = "qwen-image"
-name = "Qwen Image · 512"
-description = "Qwen Image at 512x512, whatever size the client sends"
-set = { size = "512x512" }
+# ID-mid is 1536x1536 (1024x1024 for qwen-image) and ID-hi the model's largest square (2048x2048;
+# 1536x1536 for qwen-image), replacing the size the client sent; the plain ID keeps the client's
+# size or the model's default. Display names say "mid" and "high", not the pixel count. There is
+# no 512x512 tier: too many artifacts at that size.
 
 # ---- mid: 1536x1536 (1024x1024 for qwen-image)
 
-[mid-krea2]
+[krea2-mid]
 model = "krea2"
-name = "Krea 2 · 1536"
+name = "Krea 2 · mid"
 description = "Krea 2 at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
-["mid-krea2-{profile}"]
+["krea2-{profile}-mid"]
 model = "krea2"
 for-each = "lora-profile"
 skip = ["default", "base", "edit"]
-name = "Krea 2 · {profile} · 1536"
+name = "Krea 2 · {profile} · mid"
 description = "Krea 2 Turbo with the {profile} LoRA profile at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 defaults = { lora_profile = "{profile}" }
 
-[mid-kroma]
+[kroma-mid]
 model = "kroma"
-name = "Kroma · 1536"
+name = "Kroma · mid"
 description = "Kroma at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
-[mid-kroma-031]
+[kroma-031-mid]
 model = "kroma-031"
-name = "Kroma 0.3.1 · 1536"
+name = "Kroma 0.3.1 · mid"
 description = "Kroma 0.3.1 at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
-[mid-qwen-image]
+[qwen-image-mid]
 model = "qwen-image"
-name = "Qwen Image · 1024"
+name = "Qwen Image · mid"
 description = "Qwen Image at 1024x1024, whatever size the client sends"
 set = { size = "1024x1024" }
 
 # ---- high: the largest square
 
-[high-krea2]
+[krea2-hi]
 model = "krea2"
-name = "Krea 2 · 2048"
+name = "Krea 2 · high"
 description = "Krea 2 at 2048x2048, whatever size the client sends"
 set = { size = "2048x2048" }
 
-["high-krea2-{profile}"]
+["krea2-{profile}-hi"]
 model = "krea2"
 for-each = "lora-profile"
 skip = ["default", "base", "edit"]
-name = "Krea 2 · {profile} · 2048"
+name = "Krea 2 · {profile} · high"
 description = "Krea 2 Turbo with the {profile} LoRA profile at 2048x2048, whatever size the client sends"
 set = { size = "2048x2048" }
 defaults = { lora_profile = "{profile}" }
 
-[high-kroma]
+[kroma-hi]
 model = "kroma"
-name = "Kroma · 2048"
+name = "Kroma · high"
 description = "Kroma at 2048x2048, whatever size the client sends"
 set = { size = "2048x2048" }
 
-[high-kroma-031]
+[kroma-031-hi]
 model = "kroma-031"
-name = "Kroma 0.3.1 · 2048"
+name = "Kroma 0.3.1 · high"
 description = "Kroma 0.3.1 at 2048x2048, whatever size the client sends"
 set = { size = "2048x2048" }
 
-[high-qwen-image]
+[qwen-image-hi]
 model = "qwen-image"
-name = "Qwen Image · 1536"
+name = "Qwen Image · high"
 description = "Qwen Image at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
