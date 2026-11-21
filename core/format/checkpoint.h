@@ -305,6 +305,11 @@ struct CkptWeight {
     /* A weight-normalised tensor (RAD_MAP_WNORM): `pieces` is its direction v alone, and every
      * element of v with first index i reads times wnorm_scale[i] = g_i / ||v_i||. Not trivial
      * (the values change), so a recipe rule stores it. */
+    // Native Inkling expert stacks. A row read decodes only the requested expert and rows.
+    int inkling_expert = -1;
+    bool inkling_gate_up = false;
+    float inkling_outer_scale = 1.0f;
+    std::vector<const SrcTensor*> inkling_scale_sources;
     bool        wnorm = false;
     std::vector<float> wnorm_scale;
     /* A weight computed from its sources at resolve (RAD_MAP_TRANSPOSE, EMA, TAP, COLS): its f32

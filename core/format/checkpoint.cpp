@@ -285,7 +285,10 @@ int meta_from_config_json(const std::string& dir, MetaOwn* out) {
      * spells the same width n_inner. */
     m.n_ff        = gi("intermediate_size", gi("moe_intermediate_size", gi("n_inner", 0)));
     m.n_vocab     = gi("vocab_size", 0);
+    if (out->arch == "inkling2loop") m.n_vocab = gi("unpadded_vocab_size", m.n_vocab);
     m.n_ctx_train = gi("max_position_embeddings", gi("n_positions", 0));
+    if (m.n_ctx_train == 0 && out->arch == "inkling2loop")
+        m.n_ctx_train = gi("model_max_length", 0);
     /* The DeepSeek spelling: Unlimited-OCR's decoder is a DeepSeek-V2 MoE and states its expert
      * count as `n_routed_experts`; a routed config names the count under one of the three and
      * never under more than one, so the chain is a rename, not a guess. */
@@ -2456,7 +2459,7 @@ bool ckpt_reads_any(const CkptWeight& w, const std::unordered_set<std::string>& 
                     std::unordered_set<std::string>* hit) {
     bool any = false;
     for (const auto* list : { &w.pieces, &w.scales, &w.pq_pairs, &w.pq_theta, &w.pq_scale,
-                              &w.pq_meta })
+                              &w.pq_meta, &w.inkling_scale_sources })
         for (const SrcTensor* t : *list) {
             if (!t) continue;
             const std::string n = ckpt_tensor_of(*t);
@@ -2794,6 +2797,54 @@ static int resolve_derived(Checkpoint& ck, const std::vector<const RadNameMap*>&
     return RAD_OK;
 }
 
+/* The official checkpoint interleaves gate and up rows inside each expert. Expose the
+ * concatenated gate/up matrix that the Radiance MoE block maps, without expanding a layer. */
+static int resolve_inkling_expert(Checkpoint& ck, const SrcTensor& codes, int expert, bool gate_up,
+                                  CkptWeight* out, std::string* why) {
+    auto fail = [&](const char* reason) {
+        if (why) *why = codes.name + ": " + reason;
+        return RAD_E_FORMAT;
+    };
+    const bool nv = codes.rad_dtype == RAD_U8;
+    if (!nv && codes.rad_dtype != RAD_F8E4M3) return fail("expected NVFP4 or MXFP8 expert");
+    const auto& meta = ck.meta().m;
+    const int64_t rows = gate_up ? 2 * meta.n_ff : meta.n_embd;
+    const int64_t cols = gate_up ? meta.n_embd : meta.n_ff;
+    const int group = nv ? 16 : 32;
+    if (expert < 0 || expert >= meta.n_expert || rows <= 0 || cols <= 0 || cols % group ||
+        codes.shape != std::vector<int64_t>{meta.n_expert, rows, cols / (nv ? 2 : 1)})
+        return fail("invalid expert index or packed weight shape");
+    const SrcTensor* scale = ck.find(codes.name + "_scale");
+    if (!scale || scale->rad_dtype != (nv ? RAD_F8E4M3 : RAD_U8) ||
+        scale->shape != std::vector<int64_t>{meta.n_expert, rows, cols / group})
+        return fail("invalid expert block scales");
+    const SrcTensor* amax = ck.find(codes.name + "_amax");
+    const SrcTensor* denom = ck.find(codes.name + "_outer_scale_denominator");
+    if (nv) {
+        if (!amax || amax->rad_dtype != RAD_F32 || amax->shape != std::vector<int64_t>{meta.n_expert} ||
+            !denom || denom->rad_dtype != RAD_F32 || denom->shape != std::vector<int64_t>{1})
+            return fail("invalid NVFP4 outer scale tensors");
+        float a, d;
+        std::memcpy(&a, (const uint8_t*)amax->data + sizeof(float) * expert, sizeof(float));
+        std::memcpy(&d, denom->data, sizeof(float));
+        if (!std::isfinite(a) || a < 0 || !std::isfinite(d) || d <= 0)
+            return fail("invalid NVFP4 amax or denominator value");
+        out->inkling_outer_scale = a / d;
+        out->inkling_scale_sources = {amax, denom};
+    } else if (amax || denom) {
+        return fail("unexpected outer scales on MXFP8 expert");
+    }
+    out->pieces = {&codes};
+    out->scales = {scale};
+    out->inkling_expert = expert;
+    out->inkling_gate_up = gate_up;
+    out->rank = 2;
+    out->shape[0] = out->rows = rows;
+    out->shape[1] = out->cols = cols;
+    out->why = "the packed Inkling expert needs a quantisation recipe";
+    return RAD_OK;
+}
+
 int ckpt_resolve(Checkpoint& ck, const Program& prog, const std::string& name, bool optional,
                  CkptWeight* out, std::string* why) {
     auto refuse = [&](int rc, std::string m) {
@@ -2809,6 +2860,16 @@ int ckpt_resolve(Checkpoint& ck, const Program& prog, const std::string& name, b
     for (const auto& nm : prog.name_map)
         if (nm.declared && name == nm.declared) maps.push_back(&nm);
     if (maps.empty()) return refuse(RAD_E_NOTFOUND, "the name map has no entry for it");
+    if (ck.meta().arch == "inkling2loop" && maps.size() == 1 &&
+        maps[0]->mode == RAD_MAP_COPY && maps[0]->n_src == 1) {
+        const SrcTensor* t = ck.find(maps[0]->src[0]);
+        if (t) {
+            const auto dot = t->name.rfind('.');
+            const std::string leaf = t->name.substr(dot == std::string::npos ? 0 : dot + 1);
+            if (leaf == "w13_weight" || leaf == "w2_weight")
+                return resolve_inkling_expert(ck, *t, maps[0]->src_index[0], leaf == "w13_weight", out, why);
+        }
+    }
     if (maps.front()->mode == RAD_MAP_WNORM)
         return resolve_wnorm(ck, *maps.front(), optional, out, why);
     if (maps.front()->mode == RAD_MAP_TRANSPOSE || maps.front()->mode == RAD_MAP_EMA ||
@@ -3445,6 +3506,30 @@ int ckpt_rows_f32(const CkptWeight& w, int64_t r0, int64_t nr, float* out, std::
     if (w.paro)
         return refuse(RAD_E_UNSUPPORTED, "'" + w.name + "' is a ParoQuant weight, stored rotated; "
                                          "it is kept as it is and has no f32 view here");
+    if (w.inkling_expert >= 0) {
+        const bool nv = w.pieces[0]->rad_dtype == RAD_U8;
+        const auto* codes = static_cast<const uint8_t*>(w.pieces[0]->data);
+        const auto* scales = static_cast<const uint8_t*>(w.scales[0]->data);
+        const int group = nv ? 16 : 32;
+        for (int64_t r = r0; r < r0 + nr; ++r) {
+            const int64_t row = w.inkling_gate_up ? 2 * (r % (w.rows / 2)) + r / (w.rows / 2) : r;
+            const int64_t offset = (w.inkling_expert * w.rows + row) * w.cols;
+            for (int64_t k = 0; k < w.cols; k += group) {
+                const auto sc = scales[(offset + k) / group];
+                if (!nv && sc == 255) return refuse(RAD_E_FORMAT, w.name + ": reserved MXFP8 scale");
+                const float scale = nv ? rad_fp8e4m3_to_f32(sc) : std::ldexp(1.0f, (int)sc - 127);
+                for (int j = 0; j < group; ++j) {
+                    const int64_t i = offset + k + j;
+                    const float v = nv ? rad_fp4e2m1_to_f32(codes[i / 2] >> (4 * (i % 2)))
+                                       : rad_fp8e4m3_to_f32(codes[i]);
+                    const float result = (v * scale) * w.inkling_outer_scale;
+                    if (!std::isfinite(result)) return refuse(RAD_E_FORMAT, w.name + ": nonfinite expert weight");
+                    *out++ = result;
+                }
+            }
+        }
+        return RAD_OK;
+    }
     if (!w.derived.empty()) {
         std::memcpy(out, w.derived.data() + r0 * w.cols, (size_t)(nr * w.cols) * sizeof(float));
         return RAD_OK;
@@ -3570,7 +3655,7 @@ int ckpt_import_form(CkptWeight* w, const ImportForm& f, std::string* why) {
     };
     char en[160];
     rad_enc_format(&w->enc, en, sizeof en);
-    if (w->pieces.empty() || w->paro || w->wnorm || !w->derived.empty())
+    if (w->pieces.empty() || w->paro || w->wnorm || w->inkling_expert >= 0 || !w->derived.empty())
         return refuse(RAD_E_FORMAT, "'" + w->name + "' is " + en + ", which the import rule does "
                                     "not re-express");
     if (rad_enc_is(&w->enc, "plain"))

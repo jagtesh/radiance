@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reproduce a photograph · Radiance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ee;color:#20251f;font:16px/1.5 Inter,Arial,sans-serif}main{max-width:1160px;margin:auto;padding:5vh 5vw}h1{font:normal clamp(2.3rem,5vw,4rem)/1.05 Georgia,serif;letter-spacing:-.04em;margin:0 0 .7rem}form{margin:2rem 0 1rem;display:grid;gap:.85rem;max-width:48rem}label{font-weight:600;display:grid;gap:.4rem}input,textarea,button{font:inherit}textarea{padding:.6rem;border:1px solid #7b8377;border-radius:6px;background:#fff}button{justify-self:start;padding:.65rem 1.15rem;border:0;border-radius:6px;background:#244f3f;color:white;cursor:pointer}button:disabled{opacity:.6;cursor:wait}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1rem}figure{margin:0}img{display:block;width:100%;height:auto;border-radius:5px}figcaption{margin:.45rem 0}a{color:#244f3f}small{font-weight:normal}#message{min-height:1.5em}
+</style>
+<main>
+<h1>Reproduce a photograph</h1>
+<p>Compare your original with Krea 2 Turbo and Qwen-Image-2.1. Both models use your caption for inversion and replay.</p>
+<form id="upload">
+<label>Photograph <input type="file" name="photo" accept="image/png,image/jpeg,image/webp" required><small>PNG, JPEG or WebP · up to 20 MiB. We fit the full photo onto a 512 × 512 canvas, with black padding when needed.</small></label>
+<label>Caption <textarea name="caption" rows="2" maxlength="2000" required placeholder="Describe what you see in one sentence."></textarea></label>
+<button>Reproduce in both models</button>
+</form><p id="message" role="status"></p><section id="results" aria-label="Image comparison"></section>
+</main>
+<script>
+const form=document.querySelector('form'), button=form.querySelector('button'), statusText=document.querySelector('#message'), results=document.querySelector('#results');
+form.addEventListener('submit', async event=>{
+  event.preventDefault();
+  if (!form.elements.caption.value.trim()) { form.elements.caption.focus(); return; }
+  const body=new FormData(form);
+  for(const control of form.elements) control.disabled=true;
+  statusText.textContent='Running Krea and Qwen. Keep this page open.';
+  results.replaceChildren();
+  try {
+    const response=await fetch('/reproduce',{method:'POST',body,headers:{'X-Inversion-Upload':'1'}});
+    if(!response.ok) throw new Error(await response.text());
+    const images=await response.json();
+    for(const [key,title] of [['original','Original input'],['krea','Krea 2 Turbo · 8 steps'],['qwen','Qwen-Image-2.1 · 25 steps']]){
+      const figure=document.createElement('figure'), img=document.createElement('img'), label=document.createElement('figcaption'), save=document.createElement('a');
+      img.src=images[key]; img.alt=title; label.textContent=title; save.href=images[key]; save.download=key+'.png'; save.textContent='Save PNG';
+      figure.append(img,label,save); results.append(figure);
+    }
+    statusText.textContent='Reconstruction complete.';
+  } catch(error) { statusText.textContent=error.message; }
+  finally { for(const control of form.elements) control.disabled=false; }
+});
+</script>
+</html>

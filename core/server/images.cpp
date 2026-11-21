@@ -541,7 +541,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
         "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler", "sampler_switch_step", "variations", "branch_at_percent",
-        "rebalance", "mode", "reference_position", "stages",
+        "rebalance", "mode", "reference_position", "stages", "experimental_flow",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
         bool known = false;
@@ -1078,6 +1078,34 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
     /* ---- the request: prompts rendered and tokenised, pictures resized */
     auto g = std::make_unique<gen::Request>();
     if (experiment) g->experiment = experiment->job;
+    // The public research API exchanges normalized H/16 x W/16 x 64 raster rows.
+    // The manager routes the standard authenticated generation just like any other.
+    std::shared_ptr<gen::ExperimentAdvance> flow;
+    if (const auto it = body.find("experimental_flow"); it != body.end()) {
+        const auto bad = [&](const char* why) { return error_response(err_bad("experimental_flow", why), req.peer); };
+        if (edit || experiment || r.stream || r.n != 1 || r.variations != 1 || krea_source ||
+            !info.external_auxiliary || ls != 16 || r.w % 16 || r.h % 16)
+            return bad("requires one non-streaming Krea or Qwen text generation on a 16-pixel grid");
+        if (!it->is_object() || it->size() != 2 || !it->contains("direction") ||
+            !it->contains("bf16_le") || !(*it)["bf16_le"].is_string())
+            return bad("expected direction and base64 bf16_le");
+        const auto& direction = (*it)["direction"];
+        if (direction != "invert" && direction != "replay") return bad("direction must be invert or replay");
+        const size_t elements = size_t(r.h / 16) * size_t(r.w / 16) * 64;
+        const auto& encoded = (*it)["bf16_le"].get_ref<const std::string&>();
+        std::vector<uint8_t> raw;
+        if (encoded.size() != 4 * ((elements * 2 + 2) / 3) || !base64_decode(encoded, &raw) ||
+            raw.size() != elements * 2) return bad("tensor length must match the canvas");
+        flow = std::make_shared<gen::ExperimentAdvance>();
+        flow->direction = direction == "invert" ? gen::FlowDirection::Invert : gen::FlowDirection::Replay;
+        flow->input.resize(elements);
+        for (size_t i = 0; i < elements; ++i) {
+            const uint16_t bits = raw[2*i] | uint16_t(raw[2*i+1]) << 8;
+            if ((bits & 0x7f80u) == 0x7f80u) return bad("tensor contains a nonfinite value");
+            flow->input[i] = bits;
+        }
+        g->advance = flow;
+    }
     g->width = r.w;
     g->height = r.h;
     g->n = r.n;
@@ -1121,7 +1149,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             }
             g->stages.push_back(out);
         }
-    } else if (!experiment && !edit && !info.default_stages.empty() && info.external_krea &&
+    } else if (!experiment && !flow && !edit && !info.default_stages.empty() && info.external_krea &&
                int64_t(r.w) * r.h >= info.stages_min_pixels && r.n == 1 && r.variations == 1 &&
                !r.has_mask && r.images.empty() && !r.sampler_switch_step && r.sampler == RAD_GEN_SAMPLER_EULER &&
                info.mode != "identity_edit" && info.mode != "enhance") {
@@ -1464,7 +1492,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             }
         }
         admission.reset();
-        if (ticket->status() < 0 || (!experiment && (int32_t)done.size() != r.n * r.variations)) {
+        if (ticket->status() < 0 || (!experiment && (int32_t)done.size() !=
+            (flow && flow->direction == gen::FlowDirection::Invert ? 0 : r.n * r.variations))) {
             /* RAD_E_INVAL is the driver's admission refusal (a request this deployment can never
              * serve, e.g. conditioning longer than the cache), so a 400; anything else failed
              * while running. */
@@ -1502,6 +1531,16 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
             }
             data.push_back(json{ { "b64_json", std::move(b64) }, { "revised_prompt", r.prompt },
                                  { "seed", im.seed } });
+        }
+        if (flow) {
+            std::vector<uint8_t> bytes(flow->output.size() * 2);
+            for (size_t i = 0; i < flow->output.size(); ++i) {
+                bytes[2*i] = uint8_t(flow->output[i]);
+                bytes[2*i+1] = uint8_t(flow->output[i] >> 8);
+            }
+            out["experimental_flow"] = {{"bf16_le", base64_encode(bytes.data(), bytes.size())},
+                {"shape", {r.h / 16, r.w / 16, 64}}, {"sigmas", flow->sigmas},
+                {"evaluations", ticket->denoiser_evaluations.load()}};
         }
         out["data"] = std::move(data);
         out["background"] = bg_out;

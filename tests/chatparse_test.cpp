@@ -20,6 +20,7 @@
  * Cost: streaming a long reply byte by byte is a constant factor of parsing it once, and cost is
  * linear in reply length.
  */
+#include "../arch/inkling2loop/chat.h"
 #include "rad_test.h"
 
 #include "chatdiff.h"
@@ -1668,6 +1669,32 @@ static int object_admits(const std::string& gbnf, const std::string& text) {
     if (GbnfGrammar::create(gbnf, "root", &vocab, false, {}, {}, &gr, &err) < 0) return -1;
     if (gr->accept_str(text) < 0) return 0;
     return gr->complete() ? 1 : 0;
+}
+
+TEST(inkling_text_reasoning_and_tool_frames_stream_across_byte_boundaries) {
+    ChatFormat f;
+    std::string why;
+    CHECK_OK(chat_format_from_abi(inkling2loop::chat_format(nullptr), &f, &why));
+    CHECK_OK(chat_format_check(f, &why));
+    ReplyOptions opts;
+    opts.tools = &agent_tools();
+    auto markers = chat_format_markers(f);
+    CHECK(std::find(markers.begin(), markers.end(), "<|message_model|>") != markers.end());
+    auto p = parser_of(f, opts);
+    REQUIRE(p != nullptr);
+    std::string raw = "<|message_model|><|content_thinking|>weigh it<|end_message|>"
+                      "<|message_model|><|content_text|>Voici <3.<|end_message|>"
+                      "<|message_model|>read_file<|content_invoke_tool_json|>"
+                      R"({"name":"read_file","args":{"path":"é"}})"
+                      "<|end_message|><|content_model_end_sampling|>";
+    auto m = reply_parse(*p, raw);
+    CHECK_EQ(m.content, std::string("Voici <3."));
+    CHECK_EQ(m.reasoning, std::string("weigh it"));
+    REQUIRE(m.calls.size() == 1);
+    CHECK_EQ(m.calls[0].name, std::string("read_file"));
+    CHECK_EQ(m.calls[0].arguments, std::string(R"({"path":"é"})"));
+    CHECK(m.calls[0].closed);
+    CHECK_EQ(stream_all(*p, raw), std::string());
 }
 
 TEST(hyv3_sectioned_tagged_calls_parse_stream_and_constrain) {

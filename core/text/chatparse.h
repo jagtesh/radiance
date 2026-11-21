@@ -129,6 +129,7 @@ class ReplyStream;
 struct ReasoningMarkers {
     std::string open, close;
     bool        starts_open = false;
+    bool        anywhere = false;
 };
 
 /* A format compiled once: its automata and its delimiters. Shared by every request. */

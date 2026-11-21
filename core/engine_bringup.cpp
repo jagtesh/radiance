@@ -1497,7 +1497,8 @@ int Engine::declare() {
         const char* enc = rad_meta_gets(&meta_, "radiance.encoder", "");
         /* A checkpoint's vision_config states a tower as a flat patch_size, or (Unlimited-OCR's
          * DeepEncoder) only the per-width tables under a `vision_config.image_size`. */
-        const bool tower = rad_meta_geti(&meta_, "vision_config.patch_size", 0) > 0 ||
+        const bool tower = rad_meta_geti(&meta_, "vision_config.native_patch_size", 0) > 0 ||
+                           rad_meta_geti(&meta_, "vision_config.patch_size", 0) > 0 ||
                            rad_meta_geti(&meta_, "vision_config.image_size", 0) > 0;
         cfg_.mm_max_patches = (enc && *enc) || (!file_ && tower) ? 16384 : 0;
         /* Whole output rows a pass: the plugin's merge, when it states one. */

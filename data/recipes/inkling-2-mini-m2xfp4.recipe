@@ -1,0 +1,9 @@
+# thinkingmachines/Inkling-2-Mini. Decode each published expert before
+# searching the M2XFP4 subgroup scales. Preserve the depth queries, relative
+# tables, controllers and embedding edges at their checkpoint precision.
+blk.*.ffn_gate_up_exps.*.weight    m2xfp4 adaptive=1 wide=1
+blk.*.ffn_down_exps.*.weight       m2xfp4 adaptive=1 wide=1
+model.llm.layers.*.attn.w*.weight m2xfp4 adaptive=1 wide=1
+model.llm.layers.*.attn.gate_attn.weight m2xfp4 adaptive=1 wide=1
+blk.*.ffn_norm.weight             cast dtype=f32
+blk.*.glm_router.weight           cast dtype=f32

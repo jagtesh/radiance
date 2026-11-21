@@ -703,6 +703,7 @@ public:
         out->think_open        = rm.open;
         out->think_close       = rm.close;
         out->think_starts_open = rm.starts_open;
+        out->think_anywhere    = rm.anywhere;
         out->parser = std::make_shared<ReplyParserBridge>(std::move(rp));
         return RAD_OK;
     }

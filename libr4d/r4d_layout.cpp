@@ -1413,6 +1413,41 @@ extern "C" int r4d_rad_layout_moe_mxfp4(const RadParam* p, int n_p, int operand,
     return RAD_E_UNSUPPORTED;
 }
 
+/* One u16 per group: low byte E8M0, high byte four two-bit mantissas. The codes
+ * remain canonical so mapped experts can read the largest plane directly. */
+extern "C" int r4d_rad_layout_moe_m2(const RadParam* p, int n_p, int operand,
+                                     const RadEncoding* enc, const int* sel,
+                                     const RadTensor* pl, int n, RadLayout* out) {
+    if (!m2_planes(enc) || enc->transform[0] || enc->n_planes != 3) return RAD_E_DTYPE;
+    MoeView v;
+    const int rc = moe_view(p, n_p, operand, &v);
+    if (rc != RAD_OK) return rc;
+    const int64_t N = r4d_pgeti_or(v.p, v.n, "N", 0), K = r4d_pgeti_or(v.p, v.n, "K", 0);
+    if (!out || !pl || !sel || N <= 0 || K <= 0 || K % 128) return RAD_E_SHAPE;
+    if (operand == 2 || operand == 6)
+        return n == 1 && selects(enc, sel, n, "codes") && dims(pl[0], N, K)
+                   ? RAD_E_UNSUPPORTED : RAD_E_SHAPE;
+    if (operand != 3 && operand != 7) return RAD_E_UNSUPPORTED;
+    if (n != 2 || sel[0] != rad_enc_find(enc, "scale") || sel[1] != rad_enc_find(enc, "meta") ||
+        !dims(pl[0], N, K / 32) || !dims(pl[1], N, K / 32)) return RAD_E_SHAPE;
+    fill(out, "r4d.moe.m2xfp4.scale_meta", RAD_U16, N, K / 32, N * (K / 32) * 2);
+    return RAD_OK;
+}
+extern "C" int r4d_rad_relayout_moe_m2(const RadParam* p, int n_p, int operand,
+                                       const RadEncoding* enc, const int* sel,
+                                       const RadTensor* pl, int n, void* dst, int64_t bytes) {
+    RadLayout layout{};
+    const int rc = r4d_rad_layout_moe_m2(p, n_p, operand, enc, sel, pl, n, &layout);
+    if (rc != RAD_OK) return rc;
+    if (!dst || !pl[0].data || !pl[1].data || bytes != layout.bytes) return RAD_E_SHAPE;
+    auto* groups = static_cast<uint8_t*>(dst);
+    for (int64_t i = 0; i < bytes / 2; ++i) {
+        groups[2*i] = pdata(pl[0])[i];
+        groups[2*i+1] = pdata(pl[1])[i];
+    }
+    return RAD_OK;
+}
+
 extern "C" int r4d_rad_layout_moe_fp8(const RadParam* p, int n_p, int operand,
                                           const RadEncoding* enc, const int* sel,
                                           const RadTensor* pl, int n, RadLayout* out) {

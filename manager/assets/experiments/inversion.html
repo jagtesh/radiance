@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reproduce a photograph · Radiance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ee;color:#20251f;font:16px/1.5 Inter,Arial,sans-serif}main{max-width:1160px;margin:auto;padding:5vh 5vw}h1{font:normal clamp(2.3rem,5vw,4rem)/1.05 Georgia,serif;letter-spacing:-.04em;margin:0 0 .7rem}form{margin:2rem 0 1rem;display:grid;gap:.85rem;max-width:48rem}label{font-weight:600;display:grid;gap:.4rem}input,textarea,button{font:inherit}textarea{padding:.6rem;border:1px solid #7b8377;border-radius:6px;background:#fff}button{justify-self:start;padding:.65rem 1.15rem;border:0;border-radius:6px;background:#244f3f;color:white;cursor:pointer}button:disabled{opacity:.6;cursor:wait}[hidden]{display:none!important}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1rem}figure{margin:0}img{display:block;width:100%;height:auto;border-radius:5px}figcaption{margin:.45rem 0}a{color:#244f3f}small{font-weight:normal}#message{min-height:1.5em}
+</style>
+<main>
+<p><a href="/v1/experiments/ui">Back to Denoising Lab</a></p>
+<h1>Reproduce a photograph</h1>
+<p>Compare your original with Krea 2 Turbo and Qwen-Image-2.1. Both models use your caption for inversion and replay.</p>
+<form id="upload">
+<label>Photograph <input type="file" name="photo" accept="image/png,image/jpeg,image/webp" required><small>PNG, JPEG or WebP · up to 20 MiB. We fit the full photo onto a 512 × 512 canvas, with black padding when needed.</small></label>
+<label>Caption <textarea name="caption" rows="2" maxlength="2000" required placeholder="Describe what you see in one sentence."></textarea></label>
+<label id="key-label" hidden>Radiance API key <input id="key" type="password" autocomplete="off"></label>
+<button>Reproduce in both models</button>
+</form><p id="message" role="status"></p><section id="results" aria-label="Image comparison"></section>
+</main>
+<script type="module" src="/v1/experiments/ui/inversion.js"></script>

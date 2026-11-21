@@ -1808,6 +1808,7 @@ static int parse_thinking_budget(const json& b, const OaiDeps& d, const OaiLimit
             span.close       = c[0];
             span.open        = (o.size() == 1 || open_first) ? o[0] : -1;
             span.starts_open = render.think_starts_open;
+            span.anywhere    = render.think_anywhere;
         }
     }
     sp->reasoning = span;

@@ -20,3 +20,6 @@ __pycache__/
 # git: removed from history on 2026-11-16 so the tree can be pushed to GitHub (100 MB file limit).
 experiments/megacapybara/results/
 experiments/megacapybara/ptx-port/results/
+
+# Published Inkling safetensors and tokenizer downloaded for native conversion.
+/models/inkling-2-mini/source/

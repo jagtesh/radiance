@@ -53,6 +53,29 @@ TEST(image_http_capacity_refuses_explicit_and_default_oversize_before_submit) {
     CHECK_EQ(s.img.got.size(), size_t(1));
 }
 
+TEST(experimental_flow_validates_the_canvas_and_finite_bf16_before_submit) {
+    Images s;
+    s.img.inf.external_auxiliary = true;
+    auto request = [&](const json& flow) {
+        return s.post("/v1/images/generations", {{"prompt","research"}, {"size","64x64"},
+                                                {"experimental_flow",flow}});
+    };
+    std::vector<uint8_t> bytes(4 * 4 * 64 * 2);
+    for (const auto& flow : {json{{"direction","unknown"},{"bf16_le",""}},
+                             json{{"direction","invert"},{"bf16_le","AAAA"}},
+                             json{{"direction","replay"}}}) {
+        CHECK_EQ(request(flow).status, 400);
+    }
+    bytes.back() = 0x7f; bytes[bytes.size()-2] = 0x80;
+    CHECK_EQ(request({{"direction","invert"},{"bf16_le",base64_encode(bytes.data(),bytes.size())}}).status,400);
+    CHECK(s.img.got.empty());
+    bytes.back() = 0;
+    CHECK_EQ(request({{"direction","replay"},{"bf16_le",base64_encode(bytes.data(),bytes.size())}}).status,200);
+    CHECK(s.last().advance && s.last().advance->direction == gen::FlowDirection::Replay);
+    CHECK_EQ(s.last().advance->input.size(),size_t(4*4*64));
+    CHECK_EQ(s.last().advance->input.back(),uint16_t(0x80));
+}
+
 TEST(related_variation_arguments_are_validated_before_submission) {
     Images s;
     for (const auto& body : {json{{"prompt","x"},{"variations",0}},

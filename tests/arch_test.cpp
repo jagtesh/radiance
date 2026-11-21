@@ -9,6 +9,7 @@
  * and a plugin that only works against one builder has an undeclared dependency.
  */
 #define RAD_ARCH_NO_EXPORTS 1
+#include "../arch/inkling2loop/inkling2loop.cpp"
 
 #include "arch_fakes.h"
 
@@ -2588,13 +2589,19 @@ TEST(mxfp4_expert_declarations_preserve_tp4_and_tp8_scale_geometry_and_movement_
     const RadEncoding mx = rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32);
     REQUIRE(rad_enc_valid(&mx));
     CHECK_EQ(MoeFP8::format_of(mx), 8);
+    RadEncoding m2 = mx;
+    rad_enc_copy_str(m2.scheme, "m2xfp4");
+    rad_enc_add_plane(&m2, "meta", RAD_U8, 1, 32);
+    REQUIRE(rad_enc_valid(&m2));
+    CHECK_EQ(MoeFP8::format_of(m2), 10);
+    for (bool use_m2 : {false, true})
     for (int world : { 4, 8 })
         for (bool glm : { false, true })
             for (int rank = 0; rank < world; ++rank) {
                 const int64_t F = 2048 / world;
                 RadBuilder b;
-                b.encs = { { "ffn_gate_up_exps", mx },
-                           { "ffn_down_exps", mx },
+                b.encs = { { "ffn_gate_up_exps", use_m2 ? m2 : mx },
+                           { "ffn_down_exps", use_m2 ? m2 : mx },
                            { "ffn_gate_up_shexp", mx },
                            { "ffn_down_shexp", mx } };
                 Names nm("");
@@ -2625,6 +2632,7 @@ TEST(mxfp4_expert_declarations_preserve_tp4_and_tp8_scale_geometry_and_movement_
                 }
                 REQUIRE_EQ(MoeFP8::probe(&b, nm, 3, src, &src.cfg), RAD_OK);
                 CHECK_EQ(src.cfg.expert_mx, 1);
+                CHECK_EQ(src.cfg.expert_m2, use_m2);
                 CHECK_EQ(src.cfg.expert_w4, 0);
                 MoeFP8::Wire w{};
                 auto buf = [&](const char* name, uint32_t dt, int64_t rows, int64_t cols) {
@@ -2692,13 +2700,13 @@ TEST(mxfp4_expert_declarations_preserve_tp4_and_tp8_scale_geometry_and_movement_
                     CHECK_EQ(gs.d.dtype, RAD_E8M0);
                     CHECK_EQ(ds.d.dtype, RAD_E8M0);
                     CHECK_EQ(gs.d.shape[0], 2 * F);
-                    CHECK_EQ(gs.d.shape[1], 128);
+                    CHECK_EQ(gs.d.shape[1], use_m2 ? 4096 : 128);
                     CHECK_EQ(ds.d.shape[0], 4096);
-                    CHECK_EQ(ds.d.shape[1], F / 32);
+                    CHECK_EQ(ds.d.shape[1], use_m2 ? F : F / 32);
                     CHECK_EQ(gu.span_lo, rank * F);
                     CHECK_EQ(gs.span_lo, rank * F);
                     CHECK_EQ(dn.span_lo, rank * F);
-                    CHECK_EQ(ds.span_lo, rank * (F / 32));
+                    CHECK_EQ(ds.span_lo, rank * (use_m2 ? F : F / 32));
                     CHECK_EQ(gu.d.access, RAD_ACCESS_CONDITIONAL);
                     CHECK_EQ(dn.d.access, RAD_ACCESS_CONDITIONAL);
                 }
@@ -2709,7 +2717,7 @@ TEST(mxfp4_expert_declarations_preserve_tp4_and_tp8_scale_geometry_and_movement_
                     bool found = false;
                     for (const auto& p : op->p)
                         if (p.key == "dtype") {
-                            CHECK_EQ(p.sval, std::string("mxfp4a8"));
+                            CHECK_EQ(p.sval, std::string(use_m2 ? "m2xfp4" : "mxfp4a8"));
                             found = true;
                         }
                     CHECK(found);
@@ -13391,4 +13399,36 @@ TEST(qwen35_refuses_target_history_that_overlaps_native_gdn_replay_factors) {
     MetaKV mk=with_dflash2(q35fp8_meta()); mk.set("radiance.dflash2.query_block","0");
     RadBuilder b; auto ctx=spec_ctx(0,1,31);
     CHECK_EQ(stderr_of_rc([&]{return qwen35_fp8::declare(&b,mk.meta(),&ctx);}),RAD_E_UNSUPPORTED);
+}
+
+TEST(inkling_physical_weights_and_independent_visit_state) {
+    RadModelMeta meta = qwen35_meta();
+    meta.n_layers=24; meta.n_embd=2304; meta.n_head=24; meta.n_head_kv=8;
+    meta.head_dim=128; meta.n_ff=1152; meta.n_vocab=200058;
+    meta.n_expert=128; meta.n_expert_used=8;
+    const char* keys[] = {
+        "text_config.loop_config.core_start", "text_config.loop_config.core_end",
+        "text_config.loop_config.gate_rank", "text_config.loop_config.num_passes",
+        "text_config.n_layers_per_attn_res_block", "text_config.d_rel",
+        "text_config.rel_extent", "text_config.sliding_window_size", "text_config.sconv_kernel_size",
+        "text_config.mlp_up_softcap", "text_config.mlp_gate_softcap", "text_config.qk_l2_clip_threshold",
+        "text_config.log_scaling_n_floor", "text_config.route_scale", "text_config.local_layer_ids",
+        "text_config.final_logit_softcapping", "text_config.rel_l2_clip_threshold"
+    };
+    const char* vals[] = {"6","18","64","3","6","16","1024","1024","4","25","4","22.6274",
+        "8192","8","0 1 2 3 4 6 7 8 9 10 12 13 14 15 16 18 19 20 21 22","30","8"};
+    meta.kv_key=keys;meta.kv_val=vals;meta.n_kv=sizeof(keys)/sizeof(*keys);
+    RadBuilder b; auto ctx=build_ctx(); ctx.max_spec=0;ctx.max_tok=16;
+    auto m2=rad_enc_affine(RAD_FP4E2M1,RAD_E8M0,1,32);
+    rad_enc_copy_str(m2.scheme,"m2xfp4");rad_enc_add_plane(&m2,"meta",RAD_U8,1,32);
+    b.encs={{"ffn_gate_up_exps",m2},{"ffn_down_exps",m2}};
+    REQUIRE(inkling2loop::declare(&b,&meta,&ctx)==RAD_OK);
+    CHECK_EQ(b.kv_groups.size(),size_t(6));
+    CHECK_EQ(b.binds.size(),size_t(48*5));
+    CHECK_EQ(count_op(b,"inkling_attention"),24);
+    CHECK_EQ(count_op(b,"situ"),24);
+    for(int v=0;v<48;++v) {
+        CHECK_EQ(b.binds[v*5].first,v);
+        CHECK_EQ(b.binds[v*5].second,(rad_kvgroup)((v+1)%6?2:1));
+    }
 }

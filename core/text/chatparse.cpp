@@ -859,7 +859,7 @@ int ReplyFormat::compile(const ChatFormat& f, std::shared_ptr<const ReplyFormat>
             m.bare_cc = (int)bare.size(); bare.push_back(m.cc_core);
             m.key_cc = (int)key.size(); key.push_back(m.cc_core);
         }
-        if (!m.end_core.empty() && m.end_core != m.cc_core) {
+        if (!m.end_core.empty() && m.end_core != "}" && m.end_core != m.cc_core) {
             m.obj_lits.push_back(m.end_core);
             m.obj_lit_kind.push_back(Impl::LitEnd);
             m.bare_ce = (int)bare.size(); bare.push_back(m.end_core);
@@ -958,6 +958,7 @@ ReasoningMarkers ReplyParser::reasoning() const {
     if (!F.f.has_reasoning()) return m;
     m.open  = F.open_core;
     m.close = F.close_core;
+    m.anywhere = F.f.reasoning_anywhere;
     /* `tail` starts at the opener when the prompt holds one; a prompt that also closed the block
      * (thinking off) leaves the reply after it. With no opener the stream starts in the block
      * (after_lead). */
@@ -1176,6 +1177,11 @@ struct ReplyStream::Impl {
     // ATEM envelopes keep the original byte offsets: skipped recipient headers
     // never enter the body parser; body slices run at their actual stream offset.
     bool envelope_header = true, envelope_reasoning = false;
+    // Inkling emits a new recipient header and content type for each message.
+    // Keep its payload in the shared streaming reasoning and JSON-call parser.
+    const bool inkling = F.f.inkling_envelope();
+    enum class Channel { Text, Recipient, Reasoning, Call };
+    Channel channel = Channel::Text;
     size_t envelope_at = 0;
     std::string envelope;
 
@@ -2897,8 +2903,53 @@ struct ReplyStream::Impl {
         }
     }
 
+    void feed_inkling(std::string_view bytes) {
+        static constexpr std::string_view model = "<|message_model|>";
+        static constexpr std::string_view thinking = "<|content_thinking|>";
+        static constexpr std::string_view call = "<|content_invoke_tool_json|>";
+        static constexpr std::string_view end_message = "<|end_message|>";
+        static constexpr std::string_view markers[] = {
+            model, thinking, call, end_message, "<|content_text|>", "<|content_tool_error|>",
+            "<|content_invoke_tool_text|>", "<|content_model_end_sampling|>"
+        };
+        size_t pos = 0;
+        while (pos < bytes.size()) {
+            if (envelope.empty() && bytes[pos] != '<') {
+                const size_t next = bytes.find('<', pos);
+                const size_t end = next == bytes.npos ? bytes.size() : next;
+                if (channel != Channel::Recipient) run(bytes.substr(pos, end - pos), fed + pos);
+                pos = end;
+                continue;
+            }
+            if (envelope.empty()) envelope_at = fed+pos;
+            envelope.push_back(bytes[pos++]);
+            while (!envelope.empty()) {
+                bool prefix = false;
+                for (auto marker : markers) {
+                    if (marker == envelope) {
+                        if (marker == model) channel = Channel::Recipient;
+                        else if (marker == thinking || marker == call) {
+                            channel = marker == thinking ? Channel::Reasoning : Channel::Call;
+                            run(marker, envelope_at);
+                        } else {
+                            if (marker == end_message && (channel == Channel::Reasoning || channel == Channel::Call))
+                                run(marker, envelope_at);
+                            channel = Channel::Text;
+                        }
+                        envelope.clear(); prefix = true; break;
+                    }
+                    if (marker.starts_with(envelope)) prefix = true;
+                }
+                if (prefix) break;
+                if (channel != Channel::Recipient) run(std::string_view(envelope).substr(0,1), envelope_at);
+                envelope.erase(0,1); ++envelope_at;
+            }
+        }
+    }
+
     void feed(std::string_view bytes) {
-        if (F.f.atem_envelope) feed_envelope(bytes);
+        if (inkling) feed_inkling(bytes);
+        else if (F.f.atem_envelope) feed_envelope(bytes);
         else run(bytes, fed);
         fed += bytes.size();
     }
@@ -3036,7 +3087,7 @@ void ReplyStream::finish(std::vector<ReplyEvent>* out) {
     if (m.finished) return;
     m.out = out;
     m.feed_tail();
-    if (m.F.f.atem_envelope) m.finish_envelope();
+    if (m.F.f.atem_envelope || (m.inkling && m.channel != Impl::Channel::Recipient)) m.finish_envelope();
     m.finish_all();
     m.finished = true;
     m.out = nullptr;

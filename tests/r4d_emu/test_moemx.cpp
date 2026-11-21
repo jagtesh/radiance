@@ -76,6 +76,7 @@ struct Case {
     std::vector<int> runs;
     int tail;           // dropped slots past the routed rows
     const char* kernel; // the form the rule picks
+    bool m2 = false;
 };
 
 /* Byte equality with every bf16 NaN taken as one value. On x86 inf - inf gives the negative
@@ -118,6 +119,14 @@ int main() {
     const char* const expert = "(moe_mxfp4_expert_kernel<4, 256>)";
     const char* const groups = "moe_mxfp4_fp8_kernel";
     const Case all[] = {
+        { "M2 decode with dropped slots and unequal widths", 66, 128, 38, 256, 2, 2,
+          false, false, false, { 2, 1, 0, 1 }, 2, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
+        { "M2 decode with mapped expert pointers", 64, 256, 32, 128, 1, 2,
+          true, true, false, { 0, 1, 1, 1 }, 1, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
+        { "M2 gate and up with token rows", 64, 128, 32, 256, 2, 2, false, false, false,
+          { 17, 8, 7 }, 2, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
+        { "M2 down with expert pointers", 64, 256, 64, 128, 1, 2, true, true, false,
+          { 5, 9, 17 }, 3, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
         { "gate_up-like, token rows", 128, 384, 128, 384, 2, 4, false, false, false, runs9, 6,
           groups },
         { "odd experts narrower and shorter", 128, 384, 64, 256, 2, 4, false, true, false, runs9,
@@ -283,6 +292,7 @@ int main() {
          * class, so GLM's 288 experts stay small. */
         const int n[2] = { c.N, c.N_odd }, k[2] = { c.K, c.K_odd },
                   nexp[2] = { (E + 1) / 2, E / 2 };
+        const int group_bytes = c.m2 ? 2 : 1;
         std::vector<uint8_t> w[2], s[2];
         std::vector<const void*> wt[2], st[2];
         std::vector<std::vector<float>> wf[2];
@@ -290,15 +300,17 @@ int main() {
         for (int q = 0; q < 2; ++q) {
             slices[q] = c.tables ? std::min(nexp[q], 3) : nexp[q];
             w[q].resize((size_t)slices[q] * n[q] * k[q] / 2);
-            s[q].resize((size_t)slices[q] * n[q] * k[q] / 32);
+            s[q].resize((size_t)slices[q] * n[q] * k[q] / 32 * group_bytes);
             for (auto& v : w[q]) v = (uint8_t)rng();
             static const uint8_t special[] = { 0, 255, 1, 254, 127 };
             for (size_t i = 0; i < s[q].size(); ++i)
                 s[q][i] = c.exceptional && rng() % 9 == 0 ? special[rng() % 5]
                                                           : (uint8_t)(118 + rng() % 16);
+            if (c.m2)
+                for (size_t i = 1; i < s[q].size(); i += 2) s[q][i] = (uint8_t)rng();
             for (int x = 0; x < nexp[q]; ++x) {
                 wt[q].push_back(w[q].data() + (size_t)(x % slices[q]) * n[q] * k[q] / 2);
-                st[q].push_back(s[q].data() + (size_t)(x % slices[q]) * n[q] * k[q] / 32);
+                st[q].push_back(s[q].data() + (size_t)(x % slices[q]) * n[q] * k[q] / 32 * group_bytes);
             }
             /* each slice's codes as the E4M3 values the table decode gives */
             for (int x = 0; x < slices[q]; ++x) {
@@ -308,15 +320,20 @@ int main() {
                     uint32_t lo, hi;
                     r4d_mxfp4_unpack8_exact((src[i / 2] >> (4 * (i & 1))) & 15u, &lo, &hi);
                     f[i] = rad_fp8e4m3_to_f32((uint8_t)(lo & 0xffu));
+                    if (c.m2) {
+                        const size_t group = ((size_t)x * n[q] * k[q] + i) / 32;
+                        const int ksub = (s[q][2 * group + 1] >> (2 * ((i / 8) % 4))) & 3;
+                        f[i] = rad_fp8e4m3_to_f32(rad_f32_to_fp8e4m3(f[i] * (1.f + .25f * ksub)));
+                    }
                 }
                 wf[q].push_back(std::move(f));
             }
         }
         auto plane = [&](int q, bool scale) {
-            const int64_t cols = scale ? k[q] / 32 : k[q];
+            const int64_t cols = scale && !c.m2 ? k[q] / 32 : k[q];
             void* p = c.tables ? (void*)(scale ? st[q].data() : wt[q].data())
                                : (void*)(scale ? s[q].data() : w[q].data());
-            RadTensor t = ten(p, scale ? RAD_E8M0 : RAD_FP4E2M1, { nexp[q], n[q], cols },
+            RadTensor t = ten(p, scale ? (c.m2 ? RAD_U16 : RAD_E8M0) : RAD_FP4E2M1, { nexp[q], n[q], cols },
                               { c.tables ? 0 : (int64_t)n[q] * cols, cols, 1 });
             return t;
         };
@@ -335,7 +352,7 @@ int main() {
                 const bool valid = within < cw;
                 const int wn = (col / pw) * cw + within;
                 const float* wr = wf[q][(size_t)((e / 2) % slices[q])].data() + (size_t)wn * k[q];
-                const uint8_t* sr = (const uint8_t*)st[q][(size_t)(e / 2)] + (size_t)wn * k[q] / 32;
+                const uint8_t* sr = (const uint8_t*)st[q][(size_t)(e / 2)] + (size_t)wn * k[q] / 32 * group_bytes;
                 const float* arow = af.data() + (size_t)ar * ap;
                 float total = 0.f;
                 for (int kb = 0; kb < k[q]; kb += 128)
@@ -343,7 +360,7 @@ int main() {
                         float raw = 0.f;
                         for (int kk = kb + g * 32; kk < kb + g * 32 + 32; ++kk)
                             raw += arow[kk] * (valid ? wr[kk] : 0.f);
-                        const uint32_t x = valid ? sr[kb / 32 + g] : 127u;
+                        const uint32_t x = valid ? sr[(kb / 32 + g) * group_bytes] : 127u;
                         uint32_t bits = x == 255 ? 0x7fc00000u : x ? x << 23 : 0x00400000u;
                         float scale;
                         std::memcpy(&scale, &bits, 4);
@@ -397,7 +414,7 @@ int main() {
         p[7] = pi("parts", c.parts);
         p[8] = pi("group", 128);
         p[9] = ps("a_order", c.sorted_a ? "sorted" : "token");
-        p[10] = ps("dtype", "mxfp4a8");
+        p[10] = ps("dtype", c.m2 ? "m2xfp4" : "mxfp4a8");
         std::vector<uint16_t> got((size_t)T * yp, 0x7777);
         t[8] = ten(got.data(), RAD_BF16, { T, OUT }, { yp, 1 });
         RadArgs ar{};
