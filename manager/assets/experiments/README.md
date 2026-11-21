@@ -59,8 +59,8 @@ For one-click sign-in, append `#connect=<percent-encoded-key>` to the lab URL. E
 
 1. Click a finished image on the branch canvas and choose **Refine area**. You can also open the editor on a later whole-image refinement. The image and its detail layers travel together when you reopen that checkpoint.
 2. Zoom into a detail. Paint with **Brush**, outline a region with **Lasso**, or use **Erase** to remove part of the selection. Adjust the brush size and feathering before drawing. Use **Undo** to take back a stroke. Scroll to zoom around the pointer or use two fingers to pan and zoom on a touchscreen.
-3. Move **Additional steps** from **+0** to **+1**. Compare the result with its source using **View** or the split comparison. Previously viewed steps are cached. New steps initially render when you release the slider. The editor enables live scrubbing when its recent uncached previews consistently display in under a second. After reaching the end of the current slider range you can extend it.
-4. Choose **Apply layer** to keep the displayed pass. Toggle the layer to compare it with the underlying image, or edit its mask and step count. Layers are ordered from top to bottom in the editor. Changing a lower layer leaves the upper layer's saved pixels intact. Choose **Update from layers below** to sample it again using the layers currently visible beneath it.
+3. Move **Additional steps** from **+0** to **+1**. Press **Hold to compare** to show the source until you release it, or choose the split comparison under **View**. Previously viewed steps are cached. New steps initially render when you release the slider. The editor enables live scrubbing when its recent uncached previews consistently display in under a second. After reaching the end of the current slider range you can extend it.
+4. Choose **Apply layer** to keep the displayed pass. Toggle the layer to compare it with the underlying image, or edit its mask and step count. Layers are ordered from top to bottom in the editor. Drag a layer by its handle or use the arrow buttons to reorder it. Changing a lower layer leaves the upper layer's saved pixels intact. Choose **Update from layers below** to sample it again using the layers currently visible beneath it.
 5. Choose **Export PNG** for a full-resolution copy of the visible composition. The original generation and its continuation checkpoint stay available. The graph shows the composite on the existing card.
 
 To qualify this path on a running host, the following command uses an isolated test tree, checks that a soft selection with a hole preserves every unselected pixel, compares the saved image with the preview, and exercises layer edits and ordering. Its reported times cover API requests and patch downloads.
@@ -68,6 +68,8 @@ To qualify this path on a running host, the following command uses an isolated t
 ```sh
 python3 scripts/check-image-experiment.py --detail --size 512x512 --steps 2 --key-file runtime/manager/api-keys
 ```
+
+Use `--detail-benchmark` to also open the running Lab in a fresh Chromium session and time the slider from input to visible pixels. The receipt breaks out the first preview, six one-step increments, and ten browser-cached scrubs for each of three lasso sizes. Install the pinned Playwright dependencies and Chromium using the browser test setup below. Set `CHROMIUM_PATH` if you use a system Chromium binary.
 
 ## Run the GPU parity check
 
