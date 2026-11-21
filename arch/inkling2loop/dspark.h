@@ -6,6 +6,8 @@ struct DSpark {
     int block = trained_block, depth = trained_block - 1, ring = trained_block;
     int nodes = 0;
     rad_buf parents = 0;
+    // --draft-coupling: the sampled chain's draw and per-round laws (abi/rad_spechub.h).
+    rad_buf couple_draws = 0, couple_state = 0;
     struct Layer {
         OpWeight ck, cv, cn, an, fn, q, k, v, qn, kn, out, gate, up, down;
         rad_weight gain = 0;
@@ -30,7 +32,10 @@ struct DSpark {
         if (!block)
             block = trained_block;
         nodes = block - 1;
-        if (ctx->draft_tree) block = trained_block;
+        // Coupling is defined on a chain: one sampled path, so no tree beside it.
+        const bool coupled = ctx->draft_coupling != 0;
+        const bool tree = ctx->draft_tree && !coupled;
+        if (tree) block = trained_block;
         depth = block - 1;
         // The verifier can accept a longer CPU lookup than the neural query.
         // Keep conditioning for every possible committed prefix of that verify.
@@ -85,8 +90,20 @@ struct DSpark {
         up = buf("dspark.up", F, block);
         base_logits = decl_b(b, "dspark.base_logits", RAD_F32, {depth, g.n_vocab}, RAD_BUF_PERSIST);
         tokens = decl_b(b, "dspark.tokens", RAD_I32, {1, nodes}, RAD_BUF_PERSIST);
-        if (ctx->draft_tree)
+        if (tree)
             parents = decl_b(b, "dspark.parents", RAD_I32, {1, nodes}, RAD_BUF_PERSIST);
+        if (coupled) {
+            if (nodes != depth || depth > RAD_MTP_COUPLE_MAX_ROUNDS)
+                return RAD_E_UNSUPPORTED;
+            couple_draws = decl_b(b, "dspark.mtp_couple_draws", RAD_U32,
+                                  {1, RAD_MTP_COUPLE_DRAW_WORDS}, RAD_BUF_PERSIST);
+            couple_state = decl_b(b, "dspark.mtp_couple_state", RAD_U32,
+                                  {depth, 1, RAD_MTP_COUPLE_STATE_WORDS}, RAD_BUF_PERSIST);
+            if (!couple_draws || !couple_state)
+                return RAD_E_INVAL;
+            if (ctx->draft_tree)
+                rad_note(b, "DSpark: --draft-coupling samples a chain; the drafter proposes no tree");
+        }
         g.n_layer = 3;
         // A full paged group allows local and global layers to share block tables.
         // The two local attention ops enforce their trained window at the block anchor.
@@ -148,12 +165,19 @@ struct DSpark {
         bias = weight("markov_head.rnn_proj.bias", {3 * rank});
         fold = weight("markov_head.fold.weight", {g.n_vocab, rank});
         fold_bias = weight("markov_head.fold.bias", {g.n_vocab});
+        // The temperature of the law Q the coupled chain samples from. Any value keeps the
+        // output exact; RADIANCE_DRAFT_QTEMP overrides it, as it does DFlash2's.
+        double q_temp = 1.0;
+        if (const char* e = std::getenv("RADIANCE_DRAFT_QTEMP")) {
+            const double v = std::atof(e);
+            if (v > 0.0 && v <= 100.0) q_temp = v;
+        }
         markov = RAD_OP(
             b, "inkling_markov",
             RAD_PARAMS(
                 RAD_RANGE("M", 1, depth), RAD_INT("n", E), RAD_INT("vocab", g.n_vocab),
                 RAD_F64("cap", rad_meta_getf(meta, "text_config.final_logit_softcapping", 0)),
-                RAD_STR("dtype", "bf16")),
+                RAD_F64("q_temp", q_temp), RAD_STR("dtype", "bf16")),
             RAD_WEIGHTS(emb, proj, bias, fold, fold_bias));
         RadDrafterDecl d{};
         d.name = "inkling-dspark";
@@ -237,6 +261,9 @@ struct DSpark {
                     brows(base_logits, depth));
         RAD_ISSUE_N(c, markov, depth, brows(m.gathered, depth), brows(conditioning, ring),
                     brows(base_logits, depth), pos, ids, RAD_W(emb), RAD_W(proj), RAD_W(bias),
-                    RAD_W(fold), RAD_W(fold_bias), brows(tokens, 1), parents ? brows(parents, 1) : RAD_NONE);
+                    RAD_W(fold), RAD_W(fold_bias), brows(tokens, 1), parents ? brows(parents, 1) : RAD_NONE,
+                    couple_state ? praw(batch->seq_ids, RAD_I32, batch->n_seq) : RAD_NONE,
+                    couple_state ? brows(couple_draws, 1) : RAD_NONE,
+                    couple_state ? RAD_B(couple_state) : RAD_NONE);
     }
 };

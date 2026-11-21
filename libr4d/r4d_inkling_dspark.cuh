@@ -1,6 +1,7 @@
 // Included by r4d_inkling.hip. The checkpoint has four target features,
 // seven predicting rows and a 256-wide recurrent state, at TP1.
 #include "r4d_inkling_tree.cuh"
+#include "rad_spechub.h"
 namespace {
 bool draft_width(int rows) { return rows == 8 || rows == 16; }
 constexpr int rank_rnn = 256, score_groups = 256;
@@ -147,6 +148,38 @@ __global__ void score_token(RecurrentWork* work, int groups, int* proposal) {
     if (!lane)
         *proposal = w.token;
 }
+// The coupled walk's position (abi/rad_spechub.h): the best eight of the groups' winners are the
+// shortlist Q is built over, and the next recurrent step reads the token drawn here. A group
+// holds every 256th vocabulary row, so two of the true best eight share one only rarely; Q is
+// whatever this kernel records, which is all the coupling needs to stay exact.
+__global__ void score_couple(RecurrentWork* work, int groups, int* proposal, const int* seq_ids,
+                             const RadMtpCoupleDraw* draw, RadMtpCoupleState* state, int round,
+                             int vocab, float q_temp) {
+    if (threadIdx.x)
+        return;
+    float sc[8];
+    int id[8];
+    for (int j = 0; j < 8; ++j) {
+        sc[j] = -INFINITY;
+        id[j] = 0x7fffffff;
+    }
+    for (int g = 0; g < groups; ++g) {
+        Winner w = work->partial[g];
+        for (int j = 0; j < 8; ++j) {
+            if (!(w.score > sc[j] || (w.score == sc[j] && w.token < id[j])))
+                continue;
+            const Winner held{sc[j], id[j]};
+            sc[j] = w.score;
+            id[j] = w.token;
+            w = held;
+        }
+    }
+    for (int j = 0; j < 8; ++j)
+        if (id[j] == 0x7fffffff)
+            id[j] = -1;
+    *proposal = rad_dflash_couple_step(sc, id, 8, q_temp, *draw, draw->card == seq_ids[0], round,
+                                       vocab, id[0], state);
+}
 bool bweight(const RadTensor* t, int64_t size) {
     return t && t->dtype == RAD_BF16 && r4d_numel(t) == size && r4d_contig(t);
 }
@@ -219,6 +252,17 @@ extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
     }
     if (!a->scratch || a->scratch_bytes < int64_t(sizeof(RecurrentWork)))
         return RAD_E_NOMEM;
+    auto *seq = r4d_opt(a, 12), *draws = r4d_opt(a, 13), *state = r4d_opt(a, 14);
+    const float q_temp = r4d_getf(a, "q_temp", 1.0f);
+    if (draws || state) {
+        if (!seq || !ints(seq) || !r4d_numel(seq) || !draws || !state || !(q_temp > 0) ||
+            steps > RAD_MTP_COUPLE_MAX_ROUNDS || draws->dtype != RAD_U32 ||
+            state->dtype != RAD_U32 || !r4d_contig(draws) || !r4d_contig(state) ||
+            r4d_numel(draws) != int64_t(RAD_MTP_COUPLE_DRAW_WORDS) || state->rank != 3 ||
+            state->shape[0] < steps || state->shape[1] != 1 ||
+            state->shape[2] != int64_t(RAD_MTP_COUPLE_STATE_WORDS))
+            return RAD_E_SHAPE;
+    }
     auto* work = static_cast<RecurrentWork*>(a->scratch);
     auto stream = (hipStream_t)s;
     int* tokens = static_cast<int*>(out->data);
@@ -232,7 +276,13 @@ extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
         hipLaunchKernelGGL(score_fold, dim3(groups), dim3(256), 0, stream, work,
                            (const B*)fold->data, (const B*)fb->data,
                            (const float*)logits->data + i * logits->stride[0], v, cap);
-        hipLaunchKernelGGL(score_token, dim3(1), dim3(32), 0, stream, work, groups, tokens + i);
+        if (state)
+            hipLaunchKernelGGL(score_couple, dim3(1), dim3(32), 0, stream, work, groups,
+                               tokens + i, (const int*)seq->data,
+                               (const RadMtpCoupleDraw*)draws->data,
+                               (RadMtpCoupleState*)state->data + i, i + 1, v, q_temp);
+        else
+            hipLaunchKernelGGL(score_token, dim3(1), dim3(32), 0, stream, work, groups, tokens + i);
     }
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }

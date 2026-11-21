@@ -13,6 +13,8 @@ struct OpWeight {
     rad_op op = 0;
     rad_weight w = 0;
 };
+#include "rad_spechub.h"
+#include <cstdlib>
 #include "dspark.h"
 struct Controller {
     OpWeight down, gain, forget;
