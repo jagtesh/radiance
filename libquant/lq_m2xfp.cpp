@@ -44,20 +44,27 @@
  * The error summed is in double; the per-candidate dequantised value is computed exactly as the
  * decode computes it (the code through rad_fp4e2m1_to_f32, times the candidate's scale), so what
  * the search minimises is what a reader gets. Rows are independent, so the stored bytes do not
- * depend on the thread count.
+ * depend on the thread count, nor on whether a card ran the search (lq_gpu.h, m2xfp_gpu).
  */
 #include "lq_common.h"
+#include "lq_gpu.h"
 #include "lq_quant.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace lq {
 
 namespace {
 
 const char kScheme[] = "m2xfp4";
+
+/* Below this many weights a call the card's two copies cost more than the host's search. */
+constexpr int64_t kCardMin = 1 << 14;
 
 const RadQuantOption kM2xfpOptions[] = {
     { "adaptive", RAD_P_INT, "1",
@@ -180,6 +187,17 @@ int m2xfp_quantize(const RadParam* o, int n_o, const RadQuantWeight* w, float* s
     uint8_t* meta = (uint8_t*)planes[2];
     const int64_t codes_row = rad_enc_row_bytes(RAD_FP4E2M1, C);
     const uint32_t codes_dt = RAD_FP4E2M1;           /* the plane's dtype: same four bits as u4 */
+    /* On a card where rad-convert --gpus named one (lq_m2xfp_gpu.hip): the same bytes, and the
+     * host loop below is still the answer when the card refuses. */
+    if (gpu_enabled() && rows * C >= kCardMin) {
+        std::string why;
+        if (m2xfp_gpu(src, rows, C, adaptive, wide, codes, scale, meta, &why) == RAD_OK)
+            return RAD_OK;
+        static std::atomic<bool> told{ false };
+        if (!told.exchange(true))
+            std::fprintf(stderr, "libquant: m2xfp4 on the card failed (%s); the host searches "
+                                 "instead\n", why.c_str());
+    }
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif

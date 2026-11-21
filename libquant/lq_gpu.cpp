@@ -9,6 +9,17 @@ int gpu_set_devices(const int*, int n) { return n > 0 ? RAD_E_UNSUPPORTED : RAD_
 
 bool gpu_enabled() { return false; }
 
+const std::vector<int>& gpu_devices() {
+    static const std::vector<int> none;
+    return none;
+}
+
+int m2xfp_gpu(const float*, int64_t, int64_t, int, int, uint8_t*, uint8_t*, uint8_t*,
+              std::string* why) {
+    *why = "this libquant was built without a device path";
+    return RAD_E_UNSUPPORTED;
+}
+
 int gptq_tcq_gpu(const Grid&, float*, int32_t*, Scales&, int64_t, int64_t, const float*, bool,
                  std::string* why) {
     *why = "this libquant was built without a device path";

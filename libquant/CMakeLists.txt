@@ -1,5 +1,5 @@
-# libquant -- the built-in quantisers (spec §4.5). Host C++, and trellis GPTQ's card path where
-# radiance has a device build.
+# libquant -- the built-in quantisers (spec §4.5). Host C++, and the card paths of trellis GPTQ and
+# the m2xfp4 scale search where radiance has a device build.
 #
 # Links rad_abi and nothing else, like every plugin (beside the HIP runtime for the card path):
 # abi/rad_quant.h is the whole contract, which keeps it substitutable by a third-party quantiser.
@@ -18,11 +18,12 @@ endif()
 
 file(GLOB LQ_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 
-# Trellis GPTQ on the card (lq_gpu.h) where radiance has a device build; the host-only build answers
+# Trellis GPTQ and the m2xfp4 search on the card (lq_gpu.h) where radiance has a device build; the host-only build answers
 # --gpus with RAD_E_UNSUPPORTED (lq_gpu.cpp).
 set(LQ_HIP_SRC "")
 if(RAD_HIP_FOUND)
-  set(LQ_HIP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/lq_tcq_gpu.hip)
+  set(LQ_HIP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/lq_tcq_gpu.hip
+                 ${CMAKE_CURRENT_SOURCE_DIR}/lq_m2xfp_gpu.hip)
 endif()
 
 rad_add_plugin(libquant quantizers SOURCES ${LQ_SRC} HIP_SOURCES ${LQ_HIP_SRC}
