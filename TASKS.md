@@ -481,17 +481,27 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- [ ] Inkling 2 Mini decode step time (2026-11-21). A per-op profile of the live worker (eight
-  rows, neural tree, short context, 36.0 ms a step unprofiled) splits a verification step into
-  about 14.3 ms of expert projections (bandwidth-bound, the real MoE cost; Swift's dense pass is
-  about 22 ms), about 7.7 ms of vocabulary-sized work (two logits_gemm passes over the same 0.92 GB
-  unembed at 3.15 ms each plus inkling_markov at 1.4 ms) and about 14 ms of launch overhead in
-  roughly 2,540 small kernels (2,637 launches a step). Doing now: one shared vocabulary pass for
-  target and draft, then hand-fusing each layer visit's small-op chains. Target about 21 ms a
-  step. Accepted tokens a step (3.45 on the long coding prompt, Swift 6.65) is separate drafter
-  work.
+- [ ] Inkling 2 Mini decode step time (2026-11-21). Measured on the live worker, eight rows, neural
+  tree: 33.0 ms a step at 11.5k context (101 tok/s at 3.39 tokens a step), 32-36 ms at short
+  context. Per-op profile (profiled steps are about 50 ms; per-call times of small kernels include
+  the profiler's synchronisation): expert projections 14.4 ms (96 calls), two logits_gemm passes
+  over the 0.92 GB bf16 unembed 6.3 ms, inkling_markov 1.4 ms, attention projections (gemm_nt_q,
+  288 calls) up to 4.9 ms, about 2,150 other small launches.
+  Finding: launch count is not the cost. Fusing each input norm with its quantiser (2e6da85b,
+  byte-identical output, about 144 fewer launches) and a three-launch controller chain (488 fewer
+  launches, 2,637 to 2,149 a step) left the unprofiled step at 33.0-33.2 ms. The controller
+  fusion also changed greedy output at rounding level, so it was reverted and not committed. A
+  one-block-a-row kernel is slower than the chain it replaces (42 and 38 ms a step): it reaches
+  only as many compute units as rows.
+  Next: the vocabulary work (7.7 ms of the step). The other text models store an fp8 or
+  vocabulary-weighted head (logits_gemm_vocab runs about 0.65 ms at 8 tokens); Inkling's is bf16.
+  Needs the head requantised: the source checkpoint is no longer on disk (19.5 GB download) and
+  rad-convert does not read .rad. Then rows a verification: each extra row costs about 1.06 ms of
+  expert reads, and half the seven drafted rows are rejected. Accepted tokens a step (3.4-3.5 on
+  the long coding prompt, Swift 6.65) is separate drafter work.
 - [ ] Parked idea (2026-11-21, user): a planner-level fusion pass in place of hand-fusing every new
-  model. The arch's declared op list is the input; fuse runs of row-wise ops and generate one
+  model. Its premise (launch overhead) did not hold on Inkling: see the finding above before
+  spending time on it; it needs a model where launch count is shown to cost unprofiled time. The arch's declared op list is the input; fuse runs of row-wise ops and generate one
   kernel a run. Explore reusing tinygrad first (long-standing AMD support). It is Python that
   emits C-style kernel source, so not linkable as a library: the candidates are running it offline
   as a build-time kernel generator, or borrowing its fusion design. Unchecked: whether HIP's
