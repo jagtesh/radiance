@@ -26,6 +26,8 @@ use std::{
 };
 use tokio::sync::Mutex;
 
+mod detail;
+mod detail_pixels;
 mod png_metadata;
 pub(crate) mod provenance;
 mod rebuild;
@@ -328,6 +330,18 @@ impl Tree {
                "source":self.source, "revisions":revisions})
     }
 
+    fn public_with_details(&self, root: &Path, prefix: &str) -> Value {
+        let mut value = self.public();
+        let revisions = value["revisions"].as_array_mut().expect("public tree revisions");
+        for (public, revision) in revisions.iter_mut().zip(&self.revisions) {
+            if detail::eligible(revision) {
+                public["detail"] = detail::summary(root, &self.id, &revision.id, prefix)
+                    .unwrap_or(Value::Null);
+            }
+        }
+        value
+    }
+
     fn topology(&self) -> HashMap<&str, NodePosition> {
         let mut topology: HashMap<&str, NodePosition> = HashMap::new();
         for revision in &self.revisions {
@@ -492,6 +506,8 @@ pub(crate) fn matches(path: &str) -> bool {
             .is_some_and(|suffix| suffix.starts_with('/'))
 }
 
+mod inversion;
+
 pub(crate) fn ui(path: &str) -> Option<Resp> {
     if matches!(path, ROOT | "/v1/experiments/") {
         let mut response = Response::new(server::full(""));
@@ -502,6 +518,15 @@ pub(crate) fn ui(path: &str) -> Option<Resp> {
         return Some(response);
     }
     let (data, mime) = match path {
+        "/v1/experiments/ui/inversion" => (
+            include_str!("../assets/experiments/inversion.html"),
+            "text/html; charset=utf-8",
+        ),
+        "/v1/experiments/ui/inversion.js" => (
+            include_str!("../assets/experiments/inversion.js"),
+            "text/javascript; charset=utf-8",
+        ),
+
         "/v1/experiments/ui" | "/v1/experiments/ui/" => (
             include_str!("../assets/experiments/index.html"),
             "text/html; charset=utf-8",
@@ -529,6 +554,14 @@ pub(crate) fn ui(path: &str) -> Option<Resp> {
         "/v1/experiments/ui/workspace.js" => (
             include_str!("../assets/experiments/workspace.js"),
             "text/javascript; charset=utf-8",
+        ),
+        "/v1/experiments/ui/detail.js" => (
+            include_str!("../assets/experiments/detail.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/v1/experiments/ui/detail.css" => (
+            include_str!("../assets/experiments/detail.css"),
+            "text/css; charset=utf-8",
         ),
         "/v1/experiments/ui/canvas.css" => (
             include_str!("../assets/experiments/canvas.css"),
@@ -1466,6 +1499,7 @@ impl Command {
         manager: Arc<Manager>,
         peer: SocketAddr,
         root: PathBuf,
+        prefix: &'static str,
         input: Input,
         body: Value,
     ) -> Resp {
@@ -1473,7 +1507,7 @@ impl Command {
         let command_key = input.idempotency_key.clone();
         let result = match self {
             Self::Create => match receipt(&input, &body, "create") {
-                Ok(receipt) => create(manager, peer, root, input, receipt, None).await,
+                Ok(receipt) => create(manager, peer, root.clone(), input, receipt, None).await,
                 Err(err) => Err(err),
             },
             Self::Mutate { id, action } if action == "reference" => {
@@ -1489,14 +1523,14 @@ impl Command {
                 };
             }
             Self::Mutate { id, action } => match receipt(&input, &body, &action) {
-                Ok(receipt) => mutate(manager, peer, root, &id, &action, input, receipt).await,
+                Ok(receipt) => mutate(manager, peer, root.clone(), &id, &action, input, receipt).await,
                 Err(err) => Err(err),
             },
             Self::Workspace(_) => unreachable!("workspace commands use their own fields"),
         };
         match result {
             Ok(tree) => {
-                let mut value = tree.public();
+                let mut value = tree.public_with_details(&root, prefix);
                 if let Some(revision) = tree.revisions.iter().find(|revision| {
                     revision
                         .command
@@ -1521,9 +1555,13 @@ pub(crate) async fn handle(
     let Some(root) = manager.cfg().path_opt("experiment-store") else {
         return Failure::missing("the experiment interface is disabled").respond(None);
     };
+    if path == "/v1/experiments/inversion/encode" && request.method() == Method::POST {
+        return inversion::encode(&manager, request).await;
+    }
     let Some(mut suffix) = path.strip_prefix(ROOT) else {
         return Failure::missing("no such experiment route").respond(None);
     };
+    let mut prefix = ROOT;
     let root = if let Some(test_suffix) = suffix
         .strip_prefix(TEST_STORE_ROUTE)
         .filter(|tail| tail.is_empty() || tail.starts_with('/'))
@@ -1536,6 +1574,7 @@ pub(crate) async fn handle(
             return server::json_resp(StatusCode::OK, &json!({"test_run": id}));
         }
         suffix = test_suffix;
+        prefix = "/v1/experiments/test-store";
         test_root
     } else {
         if request.headers().contains_key(TEST_RUN_HEADER) {
@@ -1549,6 +1588,10 @@ pub(crate) async fn handle(
         .filter(|p| !p.is_empty())
         .map(|path| path.split('/').collect())
         .unwrap_or_default();
+
+    if let [tree, "detail", revision, rest @ ..] = tail.as_slice() {
+        return detail::handle(manager, request, root, prefix, peer, tree, revision, rest).await;
+    }
 
     let command = match (request.method(), tail.as_slice()) {
         (&Method::GET, ["options"]) => {
@@ -1576,7 +1619,7 @@ pub(crate) async fn handle(
         }
         (&Method::GET, [id]) => {
             return match read_tree(&root, id) {
-                Ok(tree) => server::json_resp(StatusCode::OK, &tree.public()),
+                Ok(tree) => server::json_resp(StatusCode::OK, &tree.public_with_details(&root, prefix)),
                 Err(err) => err.respond(None),
             };
         }
@@ -1637,7 +1680,7 @@ pub(crate) async fn handle(
     };
     let expected = input.expected_revision.clone();
     // Once accepted, a command can finish and publish after the HTTP client disconnects.
-    match tokio::spawn(command.run(manager, peer, root, input, body)).await {
+    match tokio::spawn(command.run(manager, peer, root, prefix, input, body)).await {
         Ok(response) => response,
         Err(err) => Failure::storage(err).respond(expected.as_deref()),
     }
