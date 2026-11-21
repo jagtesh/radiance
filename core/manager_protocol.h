@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 17
+#define RAD_MANAGER_PROTOCOL_VERSION 18
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -120,9 +120,13 @@
  * (image/png), preview_b64, checkpoint_content_type
  * (application/octet-stream), tensor_digest and timings. noise_preview returns the proposed
  * field and mask_b64 for a checkpoint. reference runs uninterrupted and returns the final
- * preview and tensor_digests in completed-step order. Only the manager publishes revisions. */
+ * preview and tensor_digests in completed-step order. detail takes a finished checkpoint,
+ * a displayed-pixel rect with optional raw cropped alpha, a cumulative step, and optional
+ * ordered lower layer paths and resume path. It stages the opaque tile state (checkpoint.bin)
+ * and returns the cropped display-size tile PNG, placement and executed step count.
+ * Only the manager publishes revisions. */
 #define RAD_MANAGER_ROUTE_IMAGE_EXPERIMENT "/admin/experiments/image"
-#define RAD_MANAGER_EXPERIMENT_SCHEMA 2
+#define RAD_MANAGER_EXPERIMENT_SCHEMA 3
 #define RAD_MANAGER_ROUTE_HEALTH "/health"
 /* The memory routes, on the worker's loopback port, no X-Forwarded-For (docs/MEMORY_PRESSURE.md
  * §5.4, §10.1). tests/data/protocol/golden.json holds one of each body; both binaries' tests read it.

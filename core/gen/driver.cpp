@@ -13,6 +13,8 @@
 #include "sched/mem_iface.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -631,6 +633,152 @@ bool restore_checkpoint(const std::vector<uint8_t>& bytes, size_t elements,
     return true;
 }
 
+constexpr std::array<uint8_t, 8> kDetailMagic = {'R', 'A', 'D', 'D', 'T', 'L', '1', 0};
+
+struct DetailSaved {
+    DetailRect grid;
+    int completed = 0;
+    uint64_t fingerprint = 0;
+    std::vector<uint8_t> alpha;
+    std::vector<uint16_t> clean, noisy;
+};
+
+std::vector<uint8_t> encode_detail(const ExperimentDetail& detail, const ExperimentAdvance& state) {
+    const auto& g = detail.grid;
+    std::vector<uint8_t> bytes(kDetailMagic.begin(), kDetailMagic.end());
+    bytes.reserve(36 + detail.alpha.size() + 4 * detail.clean.size());
+    for (int n : {g.x, g.y, g.width, g.height, detail.target}) append_le(bytes, n, 4);
+    append_le(bytes, detail.fingerprint, 8);
+    bytes.insert(bytes.end(), detail.alpha.begin(), detail.alpha.end());
+    for (auto n : detail.clean) append_le(bytes, n, 2);
+    for (auto n : state.input) append_le(bytes, n, 2);
+    return bytes;
+}
+
+bool read_detail(const std::string& path, int canvas_w, int canvas_h, DetailSaved& saved) {
+    std::vector<uint8_t> bytes;
+    constexpr size_t header = 36;
+    if (!read_experiment_checkpoint(path, bytes) || bytes.size() < header ||
+        !std::equal(kDetailMagic.begin(), kDetailMagic.end(), bytes.begin())) return false;
+    int* fields[] = {&saved.grid.x, &saved.grid.y, &saved.grid.width, &saved.grid.height, &saved.completed};
+    for (size_t i = 0; i < std::size(fields); ++i) {
+        const auto value = read_le(bytes.data() + 8 + 4 * i, 4);
+        if (value > uint64_t(std::numeric_limits<int>::max())) return false;
+        *fields[i] = int(value);
+    }
+    const auto& g = saved.grid;
+    if (g.width <= 0 || g.height <= 0 || int64_t(g.x) + g.width > canvas_w ||
+        int64_t(g.y) + g.height > canvas_h || saved.completed <= 0) return false;
+    const size_t tokens = size_t(g.width) * g.height;
+    if (tokens > (bytes.size() - header) / 260 || bytes.size() != header + 260 * tokens) return false;
+    saved.fingerprint = read_le(bytes.data() + 28, 8);
+    saved.alpha.assign(bytes.begin() + header, bytes.begin() + header + 4 * tokens);
+    const auto* tensor = bytes.data() + header + 4 * tokens;
+    for (auto* values : {&saved.clean, &saved.noisy}) {
+        values->resize(tokens * 64);
+        for (auto& v : *values) {
+            v = uint16_t(read_le(tensor, 2));
+            tensor += 2;
+            if ((v & 0x7f80u) == 0x7f80u) return false;
+        }
+    }
+    return true;
+}
+
+void compose_detail_layer(const DetailSaved& layer, ExperimentDetail& detail) {
+    const auto& g = detail.grid;
+    const auto& p = layer.grid;
+    for (int y = std::max(g.y, p.y); y < std::min(g.y + g.height, p.y + p.height); ++y) {
+        for (int x = std::max(g.x, p.x); x < std::min(g.x + g.width, p.x + p.width); ++x) {
+            const size_t dst = (size_t(y - g.y) * g.width + x - g.x) * 64;
+            const size_t src = (size_t(y - p.y) * p.width + x - p.x) * 64;
+            for (size_t c = 0; c < 64; ++c) {
+                const uint8_t alpha = layer.alpha[src / 16 + c % 4];
+                if (alpha) detail.anchor[dst + c] = std::lerp(detail.anchor[dst + c],
+                    rad_bf16_to_f32(layer.clean[src + c]), alpha / 255.0f);
+            }
+        }
+    }
+}
+
+bool prepare_detail(Request& r, ExperimentCheckpoint& checkpoint, std::string* why) {
+    auto& detail = *r.experiment->detail;
+    auto& state = *r.advance;
+    const int bw = r.width / 16, bh = r.height / 16;
+    const auto& g = detail.grid;
+    // Include bicubic taps beyond the sampler's crop to avoid local interpolation at its edges.
+    const int x = std::max(0, g.x / 2 - 2), y = std::max(0, g.y / 2 - 2);
+    const int cw = std::min(bw, (g.x + g.width) / 2 + 2) - x;
+    const int ch = std::min(bh, (g.y + g.height) / 2 + 2) - y;
+    std::vector<uint16_t> crop(size_t(cw) * ch * 64);
+    for (int row = 0; row < ch; ++row)
+        std::copy_n(checkpoint.latent.begin() + (size_t(y + row) * bw + x) * 64,
+                    cw * 64, crop.begin() + size_t(row) * cw * 64);
+    const auto resized = stage_resize(crop.data(), ch, cw, 2 * ch, 2 * cw);
+    detail.anchor.resize(size_t(g.width) * g.height * 64);
+    for (int row = 0; row < g.height; ++row)
+        std::copy_n(resized.begin() + (size_t(g.y - 2 * y + row) * 2 * cw + g.x - 2 * x) * 64,
+                    g.width * 64, detail.anchor.begin() + size_t(row) * g.width * 64);
+
+    for (const auto& path : detail.layers) {
+        DetailSaved layer;
+        if (!read_detail(path, 2 * bw, 2 * bh, layer)) {
+            *why = "invalid lower detail layer";
+            return false;
+        }
+        compose_detail_layer(layer, detail);
+    }
+    uint64_t hash = UINT64_C(0xcbf29ce484222325);
+    auto add = [&](uint64_t item) { hash = (hash ^ item) * UINT64_C(0x100000001b3); };
+    for (int n : {g.x, g.y, g.width, g.height, bw, bh, detail.display_scale}) add(n);
+    add(checkpoint.initial_seed);
+    for (float v : detail.anchor) add(std::bit_cast<uint32_t>(v));
+    for (auto alpha : detail.alpha) add(alpha);
+    detail.fingerprint = hash;
+    detail.seed = hash & ((1ull << 53) - 1);
+    if (!detail.resume_path.empty()) {
+        DetailSaved saved;
+        const auto& p = saved.grid;
+        if (!read_detail(detail.resume_path, 2 * bw, 2 * bh, saved) || p.x != g.x || p.y != g.y ||
+            p.width != g.width || p.height != g.height || saved.fingerprint != hash || saved.alpha != detail.alpha) {
+            *why = "detail resume does not match the frozen source and mask";
+            return false;
+        }
+        detail.completed = saved.completed;
+        state.input = std::move(saved.noisy);
+    }
+    const int64_t count = int64_t(detail.target) - detail.completed;
+    if (count < 1 || count > 12) {
+        *why = "detail expects 1..12 new passes after the saved prefix";
+        return false;
+    }
+    state.initial_seed = detail.seed;
+    state.sigmas.resize(size_t(count) + 1);
+    for (int i = 0; i <= count; ++i) state.sigmas[i] = detail_sigma(detail.completed + i);
+    const size_t elements = detail.anchor.size();
+    detail.noise.resize(elements);
+    detail.clean.resize(elements);
+    state.output.resize(elements);
+    const bool initialize = state.input.empty();
+    if (initialize) state.input.resize(elements);
+    uint64_t rng = detail.seed;
+    for (size_t i = 0; i < elements; i += 2) {
+        constexpr double unit = 1.0 / 9007199254740992.0;
+        const double u = (double(stage_detail::splitmix64(rng) >> 11) + 1.0) * unit;
+        const double v = double(stage_detail::splitmix64(rng) >> 11) * unit;
+        const double radius = std::sqrt(-2.0 * std::log(u)), angle = 6.283185307179586 * v;
+        detail.noise[i] = float(radius * std::cos(angle));
+        detail.noise[i + 1] = float(radius * std::sin(angle));
+    }
+    if (initialize) {
+        for (size_t i = 0; i < elements; ++i)
+            state.input[i] = rad_f32_to_bf16(std::lerp(detail.anchor[i], detail.noise[i], state.sigmas.front()));
+    }
+    r.width = 16 * g.width;
+    r.height = 16 * g.height;
+    return true;
+}
+
 Image experiment_grid_image(int w, int h, const std::vector<float>& field,
                                 const std::vector<float>& mask, float scale) {
     Image image;
@@ -718,6 +866,20 @@ int Driver::prepare_experiment(Request& r, std::string* why) const {
     ExperimentCheckpoint checkpoint;
     if (!restore_checkpoint(ex.checkpoint, elements, r.width, r.height, ex.result.steps, checkpoint))
         return fail(RAD_E_STATE, "invalid checkpoint or incompatible canvas or schedule length");
+    if (ex.action == ExperimentAction::Detail) {
+        if (checkpoint.step < ex.result.steps)
+            return fail(RAD_E_STATE, "detail requires a finished source checkpoint");
+        if (!ex.detail) return fail(RAD_E_INVAL, "missing detail parameters");
+        auto& detail = *ex.detail;
+        if (decl_.latent_scale != 16 || !detail_geometry(detail, r.width, r.height))
+            return fail(RAD_E_INVAL, "detail selection does not fit its source");
+        const int64_t tokens = int64_t(detail.grid.width) * detail.grid.height;
+        const auto& d = modes_[size_t(r.mode)].decl;
+        if (tokens > d.max_tokens || tokens * (r.has_neg ? 2 : 1) > max_tok_)
+            return fail(RAD_E_INVAL, "detail selection and its padded context exceed the model's tile capacity");
+        if (!detail_alpha(detail)) return fail(RAD_E_INVAL, "detail mask is empty");
+        return prepare_detail(r, checkpoint, why) ? RAD_OK : RAD_E_STATE;
+    }
     if (checkpoint.step == 0 && checkpoint.initial_seed != r.seed)
         return fail(RAD_E_INVAL, "refresh the initial noise before advancing with a different seed");
     state.step = checkpoint.step;
@@ -1185,6 +1347,13 @@ void Driver::set_stage_geometry(Job& j, int32_t h_lat, int32_t w_lat) const {
         if (joint()) {
             c.rope_img_f.assign((size_t)(4 * j.tokens), 0.0f);
             grid_rope_f(md.rope_hw_scale, 0.0f, j.h_lat, j.w_lat, c.rope_img_f.data(), j.tokens);
+            if (j.req->experiment && j.req->experiment->detail) {
+                const auto& g = j.req->experiment->detail->grid;
+                for (int64_t i = 0; i < j.tokens; ++i) {
+                    c.rope_img_f[j.tokens + i] += float(md.rope_hw_scale * g.y);
+                    c.rope_img_f[2 * j.tokens + i] += float(md.rope_hw_scale * g.x);
+                }
+            }
         } else {
             c.rope_img.assign((size_t)(3 * j.tokens), 0);
             image_rope(c.lay.next_pos, j.h_lat, j.w_lat, c.rope_img.data(), j.tokens);
@@ -1828,6 +1997,8 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
                 f |= RAD_GEN_F_PREVIEW;
                 mark = true;
             }
+            if (j.req->experiment && j.req->experiment->detail && size_t(ln.step + 2) == j.sigmas.size())
+                f |= RAD_GEN_F_PREVIEW;
             if (j.req->variations > 1 && ln.index == 0 && ln.step + 1 == j.split_step)
                 f |= RAD_GEN_F_PREVIEW; // Capture x0 without requesting a VAE preview.
             if (j.stage < j.stages.size() && ln.step + 1 == j.stages[j.stage].from)
@@ -1944,6 +2115,9 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
             rb_.push_back({external_state_, j.tokens * 64 * 2, advance->output.data(), offset});
             if (!advance->input.empty())
                 uploads_.push_back({external_state_, offset, j.tokens * 64 * 2, advance->input.data()});
+            if (j.req->experiment && j.req->experiment->detail && size_t(ln.step + 2) == j.sigmas.size())
+                rb_.push_back({external_preview_, j.tokens * 64 * 2,
+                               j.req->experiment->detail->clean.data(), offset});
         }
         if (j.branch_upload) {
             uploads_.push_back({external_state_, int64_t(e.lane) * decl_.max_tokens * 64 * 2,
@@ -2009,6 +2183,11 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
                                external_decoded_.data(), int64_t(l) * decl_.max_tokens * 64 * 2});
     else if (j->req->auxiliary)
         rb_.assign(1, Readback{external_decode_,j->tokens*64*2,external_decoded_.data()});
+    if (j->req->experiment && j->req->experiment->detail) {
+        const auto& pixels = j->req->advance->output;
+        uploads_.push_back({external_state_, int64_t(l) * decl_.max_tokens * 64 * 2,
+                            int64_t(pixels.size() * 2), pixels.data()});
+    }
     pass_.kind = RAD_GEN_PASS_DECODE;
     pass_.job = j->id;
     pass_.lane = l;
@@ -2053,6 +2232,24 @@ int Driver::done() {
             if (j->req->experiment && j->req->experiment->action == ExperimentAction::Reference)
                 j->req->experiment->result.tensor_digests.push_back(tensor_digest(j->req->advance->output));
             const int32_t n_steps = (int32_t)j->sigmas.size() - 1;
+            if (j->req->experiment && j->req->experiment->detail) {
+                auto& detail = *j->req->experiment->detail;
+                auto& advance = *j->req->advance;
+                const auto nonfinite = [](uint16_t word) { return (word & 0x7f80u) == 0x7f80u; };
+                if (std::any_of(advance.output.begin(), advance.output.end(), nonfinite) ||
+                    (ln.step == n_steps && std::any_of(detail.clean.begin(), detail.clean.end(), nonfinite))) {
+                    fail_locked(*j, RAD_E_STATE, "detail produced a nonfinite tensor");
+                    continue;
+                }
+                const float sigma = j->sigmas[size_t(ln.step)];
+                for (size_t i = 0; i < advance.output.size(); ++i) {
+                    const uint8_t alpha = detail.alpha[(i / 64) * 4 + i % 4];
+                    const float anchor = std::lerp(detail.anchor[i], detail.noise[i], sigma);
+                    advance.input[i] = detail_blend(anchor, advance.output[i], alpha);
+                    if (ln.step == n_steps)
+                        advance.output[i] = alpha ? detail.clean[i] : rad_f32_to_bf16(detail.anchor[i]);
+                }
+            }
             if (j->stage < j->stages.size() && ln.step == j->stages[j->stage].from)
                 enter_next_stage(*j, ln);
             if (pass_.marks[i]) ln.preview_due = true;
@@ -2177,12 +2374,43 @@ void Driver::publish_image(Job& j, Lane& ln, Image&& im, bool preview) {
         result.preview_kind = initial ? PreviewKind::InitialNoise
             : refining ? PreviewKind::RefinedImage
             : preview ? PreviewKind::CleanEstimate : PreviewKind::FinalImage;
-        if (experiment->action != ExperimentAction::Reference) {
+        if (experiment->detail) {
+            const auto& detail = *experiment->detail;
+            const auto& s = detail.selection;
+            constexpr int zoom = 2;
+            const int x0 = (s.x - detail.grid.x * 8 * detail.display_scale) * zoom;
+            const int y0 = (s.y - detail.grid.y * 8 * detail.display_scale) * zoom;
+            const int w = s.width * zoom, h = s.height * zoom;
+            if (im.ch != 4 || im.w != j.req->width * detail.display_scale ||
+                im.h != j.req->height * detail.display_scale || x0 < 0 || y0 < 0 ||
+                x0 + w > im.w || y0 + h > im.h) {
+                fail_locked(j, RAD_E_STATE, "the detail decoder did not return the source display scale");
+                return;
+            }
+            mm::FrameRGBA sampled{w, h, std::vector<uint8_t>(size_t(w) * h * 4)};
+            for (int row = 0; row < h; ++row)
+                std::memcpy(sampled.rgba.data() + size_t(row) * w * 4,
+                            im.px.data() + (size_t(y0 + row) * im.w + x0) * 4, size_t(w) * 4);
+            mm::FrameRGBA display;
+            mm::resize_lanczos_rgba(sampled, s.width, s.height, &display);
+            auto& tile = result.detail_tile;
+            tile.w = display.w;
+            tile.h = display.h;
+            tile.ch = 4;
+            tile.seed = detail.seed;
+            tile.px = std::move(display.rgba);
+            result.step = detail.target;
+            result.steps = detail.target;
+            result.denoiser_evaluations = j.req->ticket->denoiser_evaluations.load();
+            result.preview_kind = PreviewKind::RefinedImage;
+            result.tensor_digest = tensor_digest(detail.clean);
+            result.checkpoint = encode_detail(detail, state);
+        } else if (experiment->action != ExperimentAction::Reference) {
             result.tensor_digest = tensor_digest(state.output);
             result.checkpoint = encode_checkpoint({result.step, state.initial_seed, std::move(state.output)},
                                                   state.signature);
         }
-        result.preview = std::move(im);
+        if (!experiment->detail) result.preview = std::move(im);
         if (!experiment->checkpoint_stage_path.empty()) {
             const uint64_t start = rad_mono_ns();
             std::string error;
