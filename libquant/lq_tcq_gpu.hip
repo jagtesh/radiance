@@ -588,6 +588,8 @@ int gpu_set_devices(const int* ids, int n) {
 
 bool gpu_enabled() { return !devices().empty(); }
 
+const std::vector<int>& gpu_devices() { return devices(); }
+
 int gptq_tcq_gpu(const Grid& g, float* w, int32_t* codes, Scales& scales, int64_t N, int64_t K,
                  const float* u, bool dynamic, std::string* why) {
     const Form* f = pick_form(g.tcq_L, g.tcq_k, g.tcq_wide);
