@@ -1217,6 +1217,13 @@ struct Config {
      * the model's plugin measured a gain, RadArchProbe::tree_pays), 0 off, 1 on wherever the plugin
      * can grow one. A tree changes no token, only how many drafts land a step. */
     int         draft_tree = -1;
+    /* --draft-tree-floor P (0 <= P < 1): a tree drafter proposes, past its first node, only the
+     * nodes whose path probability under its own full softmax is at least P, so an unsure step
+     * verifies fewer rows. 0, the default, is off: every node, as before. Needs
+     * --draft-ngram-first on, whose steps are staged after the proposal is read; a step issued
+     * ahead was sized before it. Reaches the plugin as RADIANCE_DRAFT_TREE_FLOOR; Inkling's
+     * DSpark tree reads it, other drafters ignore it. */
+    double      draft_tree_floor = 0.0;
     /* --loop-guard: what to do when a reply falls into repeating itself (core/sample/loop_guard.h).
      * 0 off, 1 escape, 2 end_thinking. On unless turned off: a loop is never the reply a caller
      * wanted, and a reasoning model that falls into one otherwise spends its whole budget there. */

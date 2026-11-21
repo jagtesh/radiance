@@ -13469,4 +13469,33 @@ TEST(inkling_physical_weights_and_independent_visit_state) {
         CHECK_EQ(find_b(with_draft, "dspark.conditioning")->d.shape[0], capacity + 1);
         CHECK_EQ(find_b(with_draft, "dspark.base_logits")->d.shape[0], depth);
     }
+    /* --draft-tree-floor reaches the tree proposer as tree_floor, only on a tree and only when set:
+     * off, the op is declared exactly as before. Seven and fifteen nodes over the eight-row block. */
+    for (int capacity : {7, 15}) {
+        ctx.max_spec = capacity;
+        draft.set("radiance.draft.query_block", capacity == 7 ? "8" : "16");
+        ctx.draft_tree = 1;
+        for (const char* floor : {(const char*)nullptr, "0.125", "1"}) {
+            if (floor) setenv("RADIANCE_DRAFT_TREE_FLOOR", floor, 1);
+            else unsetenv("RADIANCE_DRAFT_TREE_FLOOR");
+            RadBuilder tree;
+            tree.encs = b.encs;
+            const int rc = inkling2loop::declare(&tree, draft.meta(), &ctx);
+            if (floor && !std::strcmp(floor, "1")) { CHECK_EQ(rc, RAD_E_INVAL); continue; }
+            REQUIRE(rc == RAD_OK);
+            const RecOp* markov = find_op(tree, "inkling_markov");
+            CHECK_EQ(markov->p.size(), size_t(floor ? 6 : 5));
+            if (floor) CHECK_EQ(pflt(markov, "tree_floor"), 0.125);
+            CHECK_EQ(find_b(tree, "dspark.tokens")->d.shape[1], capacity);
+        }
+        ctx.draft_tree = 0;
+        setenv("RADIANCE_DRAFT_TREE_FLOOR", "0.125", 1);
+        RadBuilder chain;
+        chain.encs = b.encs;
+        if (capacity == 7) {
+            REQUIRE(inkling2loop::declare(&chain, draft.meta(), &ctx) == RAD_OK);
+            CHECK(param(find_op(chain, "inkling_markov"), "tree_floor") == nullptr);
+        }
+        unsetenv("RADIANCE_DRAFT_TREE_FLOOR");
+    }
 }

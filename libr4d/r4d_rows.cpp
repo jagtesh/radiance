@@ -2201,7 +2201,7 @@ static const RadOperandSpec oInklingBlockAttn[] = {
     { "q", RAD_OPD_IN, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 },
     { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
 };
-static const RadParamSpec pInklingMarkov[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("vocab"), P_F64("cap"), P_F64O("q_temp") };
+static const RadParamSpec pInklingMarkov[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("vocab"), P_F64("cap"), P_F64O("q_temp"), P_F64O("tree_floor") };
 static const RadOperandSpec oInklingDraftMix[] = {
     { "t0", RAD_OPD_IN, 0 }, { "t1", RAD_OPD_IN, 0 }, { "t2", RAD_OPD_IN, 0 }, { "t3", RAD_OPD_IN, 0 }, { "fuse", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "positions", RAD_OPD_IN, 1 }, { "y", RAD_OPD_OUT, 0 }, { "slots", RAD_OPD_IN, 1 }
 };

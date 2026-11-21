@@ -683,7 +683,13 @@ int Engine::finish_block_drafter(const StepOut& so) {
         if (!r0.sampler.allows_speculation(block_row_[(size_t)i].seq)) continue;
         const uint64_t seq = block_row_[(size_t)i].seq;
         const StepSlot& S = slots_host_[block_row_[(size_t)i].card];
-        const int rc = sched_.set_draft(seq, d, steps, tree_ ? S.par : nullptr);
+        /* A tree drafter ends a shorter proposal with a negative parent (--draft-tree-floor);
+         * its nodes before that are a tree, and the step staged after this verifies only them.
+         * A step issued ahead was planned at the full count, so it keeps that count. */
+        int n = steps;
+        if (tree_ && !pipelining_)
+            for (n = 0; n < steps && S.par[n] >= 0;) ++n;
+        const int rc = sched_.set_draft(seq, d, n, tree_ ? S.par : nullptr);
         if (mtp_couple_)
             RAD_TRY(bind_couple(seq, i, steps, rc == RAD_OK, block_row_[(size_t)i].card));
     }

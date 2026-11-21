@@ -673,6 +673,9 @@ if(R4D_EMU_BUILT)
   # about 2 s a case: `slow`. `r4d_emu_attn sweep 200` is a longer run by hand, a superset of it.
   add_test(NAME r4d_emu_attn_sweep COMMAND ${CMAKE_BINARY_DIR}/tests/r4d_emu_attn sweep 40)
   set_tests_properties(r4d_emu_attn_sweep PROPERTIES LABELS "r4d_emu;slow" TIMEOUT 900)
+  # Inkling's tree proposer under --draft-tree-floor at its full 200k vocabulary: minutes.
+  add_test(NAME r4d_emu_inkling_tree_floor COMMAND ${CMAKE_BINARY_DIR}/tests/r4d_emu_inkling tree-floor)
+  set_tests_properties(r4d_emu_inkling_tree_floor PROPERTIES LABELS "r4d_emu;slow" TIMEOUT 900)
   # QSA selection at serving sizes, seeded: about 15 s.
   add_test(NAME r4d_emu_qsa_sweep COMMAND ${CMAKE_BINARY_DIR}/tests/r4d_emu_qsa sweep 100)
   set_tests_properties(r4d_emu_qsa_sweep PROPERTIES LABELS "r4d_emu;slow" TIMEOUT 900)
