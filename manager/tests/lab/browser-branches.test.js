@@ -132,9 +132,17 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     await expectPreview("R@1");
     await page.keyboard.press("ArrowLeft");
     await expectPreview("R@0");
-    await page.locator("#enlarged-frame").click();
+    await page.waitForFunction(() => document.querySelector("#enlarged-image").naturalWidth > 0);
+    const imageBox = await page.locator("#enlarged-image").boundingBox();
+    await page.mouse.click(imageBox.x + imageBox.width / 2, imageBox.y + imageBox.height / 2);
     assert.equal(await viewer.isVisible(), true);
-    await page.mouse.click(5, 5);
+    const frame = await page.locator("#enlarged-frame").boundingBox();
+    const leftGap = imageBox.x - frame.x;
+    const topGap = imageBox.y - frame.y;
+    assert.ok(Math.max(leftGap, topGap) > 5, "the viewer has a letterbox outside the image");
+    const x = leftGap > topGap ? frame.x + leftGap / 2 : frame.x + frame.width / 2;
+    const y = leftGap > topGap ? frame.y + frame.height / 2 : frame.y + topGap / 2;
+    await page.mouse.click(x, y);
     await viewer.waitFor({state: "hidden"});
     await assertUnsavedInspector();
     await page.locator("#noise-enabled").uncheck();
@@ -190,7 +198,8 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     assert.equal(await nextImage.isVisible(), false);
     await page.keyboard.press("ArrowRight");
     assert.equal(await title.textContent(), "Place noise rectangle");
-    const box = await page.locator("#enlarged-frame").boundingBox();
+    await page.waitForFunction(() => document.querySelector("#enlarged-image").naturalWidth > 0);
+    const box = await page.locator("#enlarged-image").boundingBox();
     await page.mouse.move(box.x + box.width / 4, box.y + box.height / 4);
     await page.mouse.down();
     await page.mouse.move(box.x + 3 * box.width / 4, box.y + 3 * box.height / 4);
@@ -213,7 +222,7 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     const forkCard = page.getByRole("button", {name: /^R\/0b@1 ·/});
     await forkCard.locator(".branch-thumbnail").click();
     await expectPreview("R/0b@1");
-    assert.equal(await forkCard.getAttribute("aria-current"), "true");
+    await forkCard.and(page.locator('[aria-current="true"]')).waitFor();
     assert.match(page.url(), /\/forked$/);
     await page.keyboard.press("ArrowLeft");
     await expectPreview("R@0");
