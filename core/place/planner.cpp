@@ -978,12 +978,17 @@ void Planner::finish(const Program& prog, Plan* p) {
 /* ------------------------------------------------------------------ the lookup tables */
 bool read_only_by(const Program& prog, rad_weight w, const char* op) {
     bool read = false;
-    for (const OpInfo& o : prog.ops)
-        for (rad_weight ow : o.weights)
-            if (ow == w) {
-                if (o.op != op) return false;
-                read = true;
-            }
+    for (const OpInfo& o : prog.ops) {
+        for (size_t i = 0; i < o.weights.size(); ++i) {
+            if (o.weights[i] != w) continue;
+            // DSpark's fused lookup reads one anchor row from its first weight.
+            // Its normalization gain and learned mask are separate, dense operands.
+            const bool anchor_lookup = i == 0 && o.op == "inkling_draft_embed" &&
+                                       std::strcmp(op, "embed_lookup") == 0;
+            if (o.op != op && !anchor_lookup) return false;
+            read = true;
+        }
+    }
     return read;
 }
 
