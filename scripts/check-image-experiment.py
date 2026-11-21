@@ -259,6 +259,8 @@ def qualify_detail(manager, args):
     first, patch1, first_ms = view(1)
     second, patch2, next_ms = view(2)
     again, cached, cached_ms = view(1)
+    evaluations = [p["denoiser_evaluations"] for p in (first, second, again)]
+    require(evaluations == [1, 1, 0], f"expected one new pass per step and a cache hit: {evaluations}")
     require(cached.tobytes() == patch1.tobytes(), "scrubbing back changed a preview")
     require(patch1.size == (w,h) and patch2.size == (w,h), "worker patch is in the wrong coordinates")
     edit("apply", preview_id=second["id"])
@@ -304,7 +306,7 @@ def qualify_detail(manager, args):
             "refining a layer changed the generation tree")
     return {"tree":tree["id"], "revision":revision["id"], "output_pixels":base.size, "mask_pixels":[w,h],
             "preview_request_and_patch_ms":{"first":first_ms,"incremental":next_ms,"cached":cached_ms},
-            "pixel_preservation":True, "saved_preview_matches_export":True}
+            "denoiser_evaluations":evaluations, "pixel_preservation":True, "saved_preview_matches_export":True}
 
 
 def main():

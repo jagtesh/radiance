@@ -1146,6 +1146,69 @@ TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane
         checkpoint = advance->result.checkpoint;
     }
 
+    // Exercise tile admission, masked updates, decoding and a resumed Euler prefix
+    // through the same pass driver the worker uses. The stand-in kernel is x' = 1.
+    auto detail_run = [&](const std::shared_ptr<gen::Experiment>& ex, int target, const std::string& resume, int passes) {
+        ex->action = gen::ExperimentAction::Detail;
+        ex->checkpoint = checkpoint;
+        auto& detail = ex->detail.emplace();
+        detail.source_width = detail.source_height = 64;
+        detail.selection = {8, 11, 20, 18};
+        detail.target = target;
+        detail.resume_path = resume;
+        auto r = f.req(64, 64);
+        r->steps = baseline_steps;
+        r->seed = 72;
+        r->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+        r->experiment = ex;
+        auto t = r->ticket;
+        REQUIRE_EQ(f.drv.prepare_experiment(*r, &why), RAD_OK);
+        REQUIRE_EQ(f.drv.submit(std::move(r), &why), RAD_OK);
+        int count = 0;
+        const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!t->finished() && std::chrono::steady_clock::now() < timeout) {
+            const auto* b = f.drv.next(0);
+            if (!b) { std::this_thread::yield(); continue; }
+            if (b->gen == RAD_GEN_PASS_DENOISE) {
+                ++count;
+                REQUIRE_EQ(f.drv.uploads().size(), size_t(1));
+                const auto& upload = f.drv.uploads().front();
+                const auto* latent = static_cast<const uint16_t*>(upload.host);
+                const auto& reads = f.drv.readbacks();
+                REQUIRE_EQ(reads.size(), count == passes ? size_t(2) : size_t(1));
+                for (size_t k = 0; k < reads.size(); ++k) {
+                    REQUIRE_EQ(reads[k].bytes, upload.bytes);
+                    const float from = b->gen_b->sigma[0], to = k == 0 ? b->gen_b->sigma_next[0] : 0;
+                    auto* rows = static_cast<uint16_t*>(reads[k].host);
+                    for (int64_t i = 0; i < upload.bytes / 2; ++i)
+                        rows[i] = rad_f32_to_bf16(rad_bf16_to_f32(latent[i]) + (to - from));
+                }
+            } else if (b->gen == RAD_GEN_PASS_DECODE) {
+                for (const auto& rd : f.drv.readbacks()) std::memset(rd.host, 0, size_t(rd.bytes));
+            }
+            CHECK_EQ(f.drv.done(), RAD_OK);
+        }
+        REQUIRE(t->finished());
+        REQUIRE_EQ(t->status(), RAD_OK);
+        CHECK_EQ(count, passes);
+        CHECK_EQ(ex->result.detail_tile.w, detail.selection.width);
+        CHECK_EQ(ex->result.detail_tile.h, detail.selection.height);
+        CHECK_EQ(ex->result.step, target);
+    };
+    auto prefix = std::make_shared<gen::Experiment>();
+    auto extended = std::make_shared<gen::Experiment>();
+    auto direct = std::make_shared<gen::Experiment>();
+    prefix->checkpoint_stage_path = radtest::tmp_path("detail/checkpoint.bin");
+    std::filesystem::create_directory(std::filesystem::path(prefix->checkpoint_stage_path).parent_path());
+    detail_run(prefix, 1, "", 1);
+    detail_run(extended, 3, prefix->checkpoint_stage_path, 2);
+    detail_run(direct, 3, "", 3);
+    CHECK(!prefix->result.conditioning_cache_hit);
+    CHECK(extended->result.conditioning_cache_hit);
+    REQUIRE(!extended->result.checkpoint.empty());
+    CHECK(extended->result.checkpoint == direct->result.checkpoint);
+    CHECK(extended->result.tensor_digest == direct->result.tensor_digest);
+
     // Legacy metadata is still readable after a deployment and recipe change.
     auto legacy = checkpoint;
     constexpr size_t metadata_offset = 24, metadata_length_offset = 20;
