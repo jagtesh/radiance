@@ -41,6 +41,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <chrono>
 #include <charconv>
 #include <cmath>
@@ -206,6 +207,39 @@ bool parse_experiment_noise(const json& j, gen::ExperimentNoise& out) {
     return true;
 }
 
+bool parse_experiment_detail(const json& in, gen::ExperimentDetail& out) {
+    if (!in.is_object()) return false;
+    auto& s = out.selection;
+    for (const auto& [name, dest] : {std::pair{"x", &s.x}, {"y", &s.y}, {"width", &s.width},
+         {"height", &s.height}, {"source_width", &out.source_width}, {"source_height", &out.source_height},
+         {"step", &out.target}}) {
+        const auto n = in.find(name);
+        if (n == in.end() || !n->is_number_integer() || *n < 0 ||
+            *n > std::numeric_limits<int32_t>::max()) return false;
+        *dest = n->get<int>();
+    }
+    if (!s.width || !s.height || !out.target || int64_t(s.x) + s.width > out.source_width ||
+        int64_t(s.y) + s.height > out.source_height) return false;
+    if (const auto m = in.find("mask_b64"); m != in.end() && !m->is_null()) {
+        if (!m->is_string()) return false;
+        const auto& base64 = m->get_ref<const std::string&>();
+        if (!base64_decode(base64, &out.mask) || out.mask.size() != size_t(s.width) * s.height ||
+            base64 != base64_encode(out.mask.data(), out.mask.size())) return false;
+    }
+    if (const auto r = in.find("resume_path"); r != in.end() && !r->is_null()) {
+        if (!r->is_string() || r->get_ref<const std::string&>().empty()) return false;
+        out.resume_path = r->get<std::string>();
+    }
+    if (const auto layers = in.find("layers"); layers != in.end()) {
+        if (!layers->is_array()) return false;
+        for (const auto& layer : *layers) {
+            if (!layer.is_string()) return false;
+            out.layers.push_back(layer.get<std::string>());
+        }
+    }
+    return true;
+}
+
 json resolved_experiment_noise(const gen::ExperimentNoise& noise, float sigma) {
     json mask = nullptr;
     if (noise.mask) {
@@ -249,14 +283,24 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
                 available.push_back({{"mode", info.mode}, {"sampler", "flow_euler"}});
         }
         return HttpResponse::json_body(200, json_dump({{"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA}, {"modes", available},
-            {"preview_content_type", "image/png"}, {"checkpoint_content_type", "application/octet-stream"}}));
+            {"preview_content_type", "image/png"}, {"checkpoint_content_type", "application/octet-stream"},
+            {"detail", !available.empty()}}));
     }
     const bool initial = experiment.action == "initial";
     if (initial) experiment.job->action = gen::ExperimentAction::Initial;
     else if (experiment.action == "advance") experiment.job->action = gen::ExperimentAction::Advance;
     else if (experiment.action == "noise_preview") experiment.job->action = gen::ExperimentAction::NoisePreview;
     else if (experiment.action == "reference") experiment.job->action = gen::ExperimentAction::Reference;
-    else return error_response(err_bad("action", "expected initial, advance, noise_preview or reference"), req.peer);
+    else if (experiment.action == "detail") experiment.job->action = gen::ExperimentAction::Detail;
+    else return error_response(err_bad("action", "expected initial, advance, noise_preview, reference or detail"), req.peer);
+    const bool detail = experiment.job->action == gen::ExperimentAction::Detail;
+    if (detail) {
+        const auto params = body.find("detail");
+        if (params == body.end() || !parse_experiment_detail(*params, experiment.job->detail.emplace()))
+            return error_response(err_bad("detail", "expected source dimensions, a canvas rect, step and optional raw alpha mask or saved layers"), req.peer);
+        if (!body.contains("checkpoint_stage_path"))
+            return error_response(err_bad("checkpoint_stage_path", "detail requires a private staging path"), req.peer);
+    }
     const bool reference = experiment.job->action == gen::ExperimentAction::Reference;
     if (const auto opening = body.find("opening_steps"); opening != body.end()) {
         if (!opening->is_number_integer() || (*opening != 2 && *opening != 5 && *opening != 6))
@@ -275,7 +319,7 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
             return error_response(err_bad("checkpoint_b64", "expected a canonical base64 checkpoint"), req.peer);
     }
     if (const auto stage = body.find("checkpoint_stage_path"); stage != body.end()) {
-        if ((!initial && experiment.job->action != gen::ExperimentAction::Advance) || !stage->is_string())
+        if ((!initial && !detail && experiment.job->action != gen::ExperimentAction::Advance) || !stage->is_string())
             return error_response(err_bad("checkpoint_stage_path", "expected a checkpoint staging path for this action"), req.peer);
         experiment.job->checkpoint_stage_path = stage->get<std::string>();
         if (experiment.job->checkpoint_stage_path.empty())
@@ -283,7 +327,7 @@ HttpResponse Server::handle_image_experiment(const HttpRequest& req) {
     }
     if (const auto noise = body.find("noise"); noise != body.end() && !noise->is_null()) {
         gen::ExperimentNoise parsed{};
-        if (initial || reference || !parse_experiment_noise(*noise, parsed))
+        if (initial || reference || detail || !parse_experiment_noise(*noise, parsed))
             return error_response(err_bad("noise", "expected seed, strength 0..2, grain 1..32 and an optional normalized rectangle"), req.peer);
         experiment.job->noise = parsed;
     }
@@ -984,6 +1028,20 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
                 return std::string();
             return base64_encode(bytes.data(), bytes.size());
         };
+        if (job.detail) {
+            auto tile = png(result.detail_tile);
+            if (tile.empty()) return error_response(err_internal("could not encode the detail tile"), req.peer);
+            const auto& detail = *job.detail;
+            const auto& s = detail.selection;
+            metrics_.observe_http(200);
+            return HttpResponse::json_body(200, json_dump({{"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA},
+                {"step", result.step}, {"steps", result.steps}, {"seed", detail.seed},
+                {"x", s.x}, {"y", s.y}, {"width", s.width}, {"height", s.height},
+                {"tile_b64", std::move(tile)},
+                {"denoiser_evaluations", result.denoiser_evaluations},
+                {"tensor_digest", result.tensor_digest}, {"lane_ms", result.lane_ms.value_or(0)},
+                {"checkpoint_write_ms", result.checkpoint_write_ms.value_or(0)}}));
+        }
         std::string preview = png(result.preview);
         if (preview.empty()) return error_response(err_internal("could not encode the boundary preview"), req.peer);
         const char* kind = nullptr;

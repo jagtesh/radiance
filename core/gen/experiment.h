@@ -3,17 +3,19 @@
 
 #include "gen.h"
 #include "experiment_noise.h"
+#include "experiment_detail.h"
 
 namespace rad::gen {
 
-enum class ExperimentAction { Initial, Advance, NoisePreview, Reference };
+enum class ExperimentAction { Initial, Advance, NoisePreview, Reference, Detail };
 enum class PreviewKind { InitialNoise, CleanEstimate, FinalImage, RefinedImage, ProposedNoise };
 
 struct ExperimentBoundary {
     int32_t step = 0, steps = 0;
+    int64_t denoiser_evaluations = 0;
     PreviewKind preview_kind = PreviewKind::InitialNoise;
     std::vector<uint8_t> checkpoint;
-    Image preview, mask;
+    Image preview, mask, detail_tile;
     std::optional<float> noise_sigma;
     std::optional<double> lane_ms;
     std::optional<double> checkpoint_write_ms;
@@ -27,6 +29,7 @@ struct Experiment {
     std::string checkpoint_stage_path;
     std::vector<uint8_t> checkpoint;
     std::optional<ExperimentNoise> noise;
+    std::optional<ExperimentDetail> detail;
     ExperimentBoundary result;
 };
 
