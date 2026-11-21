@@ -11,8 +11,8 @@ import {
 /** @typedef {{treeId: string, nodes: CanvasNode[], focusedId: string|null, comparisonId: string|null, placements?: Placement[]}} CanvasState */
 /** @typedef {{preview?: boolean, detail?: boolean, compare?: boolean, continuation?: boolean, continuationLabel?: string, fork?: boolean, forkLabel?: string, copy?: boolean, noise?: boolean}} NodeActions */
 /** @typedef {"preview"|"detail"|"compare"|"continuation"|"fork"|"copy"|"noise"} NodeAction */
-/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, onDetail?: (id: string) => void, onContinue?: (id: string) => void, onCopy?: (id: string) => void, onNoise?: (id: string) => void, actions?: (id: string) => NodeActions, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
-/** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, toggle: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string, thumbnailKey?: string}} MountedCard */
+/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string, thumbnail?: Blob) => void, onDetail?: (id: string) => void, onContinue?: (id: string) => void, onCopy?: (id: string) => void, onNoise?: (id: string) => void, actions?: (id: string) => NodeActions, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
+/** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, toggle: HTMLButtonElement|null, controller?: AbortController, url?: string, thumbnail?: Blob, requested?: boolean, nodeId: string, thumbnailKey?: string}} MountedCard */
 /** @typedef {{x: number, y: number}} Point */
 
 const minimumZoom = 0.001;
@@ -259,13 +259,17 @@ export function createBranchCanvas(host, options) {
       options.onCompare(id);
       return;
     }
-    const handler = {
-      preview: options.onEnlarge, detail: options.onDetail, continuation: options.onContinue, fork: options.onFork,
-      copy: options.onCopy, noise: options.onNoise,
-    }[key];
     if (actionTray.contains(document.activeElement)) focusActionAnchor(id);
     closeActions();
-    handler?.(id);
+    if (key === "preview") {
+      enlargeCard(id);
+    } else {
+      const handler = {
+        detail: options.onDetail, continuation: options.onContinue, fork: options.onFork,
+        copy: options.onCopy, noise: options.onNoise,
+      }[key];
+      handler?.(id);
+    }
   }
 
   function invokeGhostContinuation() {
@@ -541,12 +545,32 @@ export function createBranchCanvas(host, options) {
   }
 
   /** @param {MountedCard} card */
-  function cleanCard(card) {
+  function clearThumbnail(card) {
     card.controller?.abort();
+    card.controller = undefined;
+    card.requested = false;
+    card.thumbnail = undefined;
     if (card.url) URL.revokeObjectURL(card.url);
+    card.url = undefined;
+    card.image.removeAttribute("src");
+  }
+
+  /** @param {MountedCard} card */
+  function cleanCard(card) {
+    clearThumbnail(card);
     card.button.remove();
     card.move?.remove();
     card.toggle?.remove();
+  }
+
+  /** @param {string} id */
+  function enlargeCard(id) {
+    const card = display.forNode.get(id);
+    const entry = card && mounted.get(card.id);
+    const node = layout.byId.get(id)?.node;
+    const thumbnail = entry?.nodeId === id && entry.thumbnailKey === node?.thumbnailKey
+      ? entry.thumbnail : undefined;
+    options.onEnlarge?.(id, thumbnail);
   }
 
   function updateDisplay() {
@@ -694,7 +718,7 @@ export function createBranchCanvas(host, options) {
           if (capabilities(id).compare) options.onCompare(id);
         } else {
           options.onFocus(id);
-          if (capabilities(id).preview) options.onEnlarge?.(id);
+          if (capabilities(id).preview) enlargeCard(id);
         }
       });
       let move = null;
@@ -720,8 +744,7 @@ export function createBranchCanvas(host, options) {
       if (previouslyFocused) entry[previouslyFocused]?.focus({preventScroll: true});
     }
     if (entry.thumbnailKey !== node.thumbnailKey) {
-      entry.controller?.abort();
-      entry.requested = false;
+      clearThumbnail(entry);
       entry.thumbnailKey = node.thumbnailKey;
     }
     const {button, move, toggle} = entry;
@@ -775,6 +798,7 @@ export function createBranchCanvas(host, options) {
       Promise.resolve().then(() => options.loadThumbnail(entry.nodeId, controller.signal)).then(blob => {
         if (controller.signal.aborted) return;
         if (entry.url) URL.revokeObjectURL(entry.url);
+        entry.thumbnail = blob;
         entry.url = URL.createObjectURL(blob);
         entry.image.src = entry.url;
         entry.image.classList.remove("is-missing");
@@ -846,7 +870,7 @@ export function createBranchCanvas(host, options) {
     if (event.key === "Enter" && target instanceof HTMLElement && target.classList.contains("is-stack")) return;
     if (event.key === "Enter" && current && capabilities(current.node.id).preview &&
         (target === viewport || target instanceof HTMLElement && target.classList.contains("branch-card"))) {
-      options.onEnlarge?.(current.node.id);
+      enlargeCard(current.node.id);
     } else if (event.key === "+" || event.key === "=") zoomAt(scale * 1.25, center());
     else if (event.key === "-") zoomAt(scale / 1.25, center());
     else if (event.key.toLowerCase() === "c" && current) options.onCompare(current.node.id);
@@ -997,6 +1021,9 @@ export function createBranchCanvas(host, options) {
       scheduleRender();
     },
     fit,
+    clearThumbnails() {
+      for (const entry of mounted.values()) clearThumbnail(entry);
+    },
     refreshActions: scheduleRender,
     cameraVersion: () => cameraVersion,
     /** @param {string} id */
