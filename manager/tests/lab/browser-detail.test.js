@@ -57,10 +57,22 @@ test("a painted detail can be previewed, applied, and reopened on the same check
         const preview = previews.find(p => p.id === command.preview_id);
         assert.ok(preview && command.idempotency_key);
         assert.equal(command.expected_version, state.version);
-        state.layers = [{...preview, id: "l1", name: "Detail 1", visible: true, stale: false}];
+        const n = state.layers.length + 1;
+        const id = "l" + n;
+        state.layers.push({...preview, id, name: "Detail " + n, visible: true, stale: false});
         state.version++;
-        revision.detail = {version:state.version, layer_count:1, canvas:baseImage};
-        return route.fulfill({json:{...state, command_layer:"l1"}});
+        revision.detail = {version:state.version, layer_count:state.layers.length, canvas:baseImage};
+        return route.fulfill({json:{...state, command_layer:id}});
+      }
+      if (path === detail + "/reorder") {
+        const command = route.request().postDataJSON();
+        assert.equal(command.expected_version, state.version);
+        assert.ok(command.idempotency_key);
+        assert.equal(command.layer_ids.length, state.layers.length);
+        state.layers = command.layer_ids.map(id => state.layers.find(layer => layer.id === id));
+        state.version++;
+        revision.detail.version = state.version;
+        return route.fulfill({json:state});
       }
       return route.fulfill({status:404, json:{message:"Unexpected fixture route " + path}});
     });
@@ -73,19 +85,22 @@ test("a painted detail can be previewed, applied, and reopened on the same check
     await editor.waitFor();
     await page.waitForFunction(() => document.querySelector("#detail-image").naturalWidth === 384 ||
       document.querySelector("#detail-before").naturalWidth === 384);
-    const image = await page.locator("#detail-image-plane").boundingBox();
-    const x = image.x + image.width * 0.5, y = image.y + image.height * 0.5;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + image.width / 10, y + image.height / 10, {steps:5});
-    await page.mouse.up();
-    await page.locator("#detail-steps").evaluate(slider => {
-      slider.value = "1";
-      slider.dispatchEvent(new Event("input", {bubbles:true}));
-      slider.dispatchEvent(new Event("change", {bubbles:true}));
-    });
-    await page.locator("#detail-apply").click();
-    await page.waitForFunction(() => document.querySelector("#detail-layers")?.querySelector("li")?.querySelector("button"));
+    async function paintLayer() {
+      const image = await page.locator("#detail-image-plane").boundingBox();
+      const x = image.x + image.width * 0.5, y = image.y + image.height * 0.5;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + image.width / 10, y + image.height / 10, {steps:5});
+      await page.mouse.up();
+      await page.locator("#detail-steps").evaluate(slider => {
+        slider.value = "1";
+        slider.dispatchEvent(new Event("input", {bubbles:true}));
+        slider.dispatchEvent(new Event("change", {bubbles:true}));
+      });
+      await page.locator("#detail-apply").click();
+      await page.getByText("Layers saved.", {exact:true}).waitFor();
+    }
+    await paintLayer();
     assert.equal(state.layers.length, 1);
     assert.equal(tree.revisions.length, 1);
     const {selection, step} = state.layers[0];
@@ -93,6 +108,54 @@ test("a painted detail can be previewed, applied, and reopened on the same check
     assert.ok(selection.width > 0 && selection.width < 384 && selection.height < 192);
     assert.ok(selection.x < 192 && selection.x + selection.width > 192, "mask uses source-pixel coordinates");
     assert.ok(selection.mask_b64.length > 0);
+    await paintLayer();
+    assert.deepEqual(state.layers.map(layer => layer.id), ["l1", "l2"]);
+
+    const hold = page.locator("#detail-hold-compare");
+    const result = page.locator("#detail-result");
+    const source = page.locator("#detail-before");
+    await hold.hover();
+    await page.mouse.down();
+    await source.waitFor();
+    await result.waitFor({state:"hidden"});
+    await hold.evaluate(button => button.dispatchEvent(new PointerEvent("pointercancel")));
+    await result.waitFor();
+    await page.mouse.up();
+    await hold.focus();
+    await page.keyboard.down("Space");
+    await source.waitFor();
+    await page.keyboard.up("Space");
+    await result.waitFor();
+
+    const second = page.getByRole("button", {name:"Reorder Detail 2"});
+    const first = page.getByRole("button", {name:"Reorder Detail 1"});
+    await first.hover();
+    const destination = await second.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(destination.x + destination.width / 2, destination.y + destination.height / 2, {steps:5});
+    await page.locator('[data-layer-id="l2"][data-drop-edge="before"]').waitFor();
+    await page.mouse.up();
+    await page.getByText("Layers saved.", {exact:true}).waitFor();
+    assert.deepEqual(state.layers.map(layer => layer.id), ["l2", "l1"]);
+    await first.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.getByText("Layers saved.", {exact:true}).waitFor();
+    assert.deepEqual(state.layers.map(layer => layer.id), ["l1", "l2"]);
+
+    for (const [width, height] of [[390, 844], [320, 740]]) {
+      await page.setViewportSize({width, height});
+      await editor.evaluate(dialog => { dialog.scrollTop = 0; });
+      const [exportButton, doneButton, stepSlider, brushSize, viewport] = await Promise.all([
+        page.locator("#detail-export").boundingBox(), page.locator("#detail-close").boundingBox(),
+        page.locator("#detail-steps").boundingBox(), page.locator("#detail-size").boundingBox(),
+        page.locator("#detail-viewport").boundingBox(),
+      ]);
+      assert.equal(exportButton.y, doneButton.y, "mobile header actions share one row");
+      assert.ok(stepSlider.y > viewport.y + viewport.height && stepSlider.y + stepSlider.height < height,
+        "the image and steps fit together on a phone");
+      assert.ok(stepSlider.y < brushSize.y, "steps precede brush settings on a phone");
+    }
+    await page.setViewportSize({width:1280, height:900});
     await page.locator("#detail-close").click();
     await page.reload();
     await card.click();

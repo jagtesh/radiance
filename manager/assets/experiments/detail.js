@@ -38,6 +38,7 @@ export function createDetailEditor(options) {
   const size = get("size", "input");
   const feather = get("feather", "input");
   const compare = get("compare", "select");
+  const holdCompare = get("hold-compare", "button");
   const wipe = get("wipe", "input");
   const showMask = get("show-mask", "input");
   const status = get("status", "p");
@@ -67,6 +68,7 @@ export function createDetailEditor(options) {
   let mutating = false;
   let layerAction = false;
   let dragSlider = false;
+  let holdingCompare = false;
   let liveSamples = [];
   let tool = "brush";
   let scale = 1;
@@ -80,6 +82,8 @@ export function createDetailEditor(options) {
   /** @type {{center:Point,distance:number}} */
   let pinch;
   let pan = false;
+  /** @type {{pointer:number, source:HTMLElement, destination:HTMLElement}|undefined} */
+  let draggingLayer;
 
   const active = session => controller === session && !session.signal.aborted;
   const stable = () => Boolean(state && !mutating && !layerAction);
@@ -95,6 +99,7 @@ export function createDetailEditor(options) {
     get("more-steps", "button").hidden = !selection || shown === 0 || shown !== target || shown !== Number(slider.max);
     get("more-steps", "button").disabled = busy || loading;
     get("export", "button").disabled = busy;
+    holdCompare.disabled = !state;
     get("close", "button").disabled = mutating;
     apply.disabled = busy || loading || !selection || target === 0 || target !== shown || !previews.has(target);
     apply.textContent = editing ? "Update layer" : "Apply layer";
@@ -183,12 +188,38 @@ export function createDetailEditor(options) {
   }
 
   function comparison() {
-    result.hidden = compare.value === "before";
-    source.hidden = compare.value === "after";
+    result.hidden = holdingCompare || compare.value === "before";
+    source.hidden = !holdingCompare && compare.value === "after";
     result.style.clipPath = compare.value === "wipe" ? `inset(0 0 0 ${wipe.value}%)` : "";
     wipe.hidden = compare.value !== "wipe";
-    overlay.hidden = (!showMask.checked && !stroke) || compare.value !== "after";
+    overlay.hidden = holdingCompare || (!showMask.checked && !stroke) || compare.value !== "after";
+    holdCompare.setAttribute("aria-pressed", String(holdingCompare));
   }
+
+  function holdSource(pressed) {
+    holdingCompare = pressed;
+    comparison();
+  }
+
+  holdCompare.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    holdCompare.setPointerCapture(event.pointerId);
+    holdSource(true);
+  });
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+    holdCompare.addEventListener(end, () => holdSource(false));
+  }
+  holdCompare.addEventListener("keydown", event => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    holdSource(true);
+  });
+  holdCompare.addEventListener("keyup", event => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    holdSource(false);
+  });
+  window.addEventListener("blur", () => holdSource(false));
 
   async function display(paths, session, bounds = undefined) {
     const version = ++displayVersion;
@@ -621,6 +652,7 @@ export function createDetailEditor(options) {
 
   async function mutate(action, body, message) {
     if (!stable()) return;
+    clearLayerDrag();
     const session = controller;
     mutating = true;
     controls();
@@ -678,7 +710,73 @@ export function createDetailEditor(options) {
     }
   }
 
+  function clearLayerDrag() {
+    if (!draggingLayer) return;
+    delete draggingLayer.source.dataset.dragOrigin;
+    delete draggingLayer.destination.dataset.dropEdge;
+    draggingLayer = undefined;
+  }
+
+  function reorderLayer(id, position) {
+    const ids = state.layers.map(layer => layer.id);
+    const current = ids.indexOf(id);
+    if (current < 0 || position < 0 || position >= ids.length || current === position) return;
+    ids.splice(current, 1);
+    ids.splice(position, 0, id);
+    return mutate("reorder", {layer_ids:ids}, "Reordering layers…");
+  }
+
+  function dragHandle(layer, item, position) {
+    const handle = document.createElement("button");
+    handle.type = "button";
+    handle.className = "quiet detail-layer-drag";
+    handle.textContent = "⠿";
+    handle.title = "Drag to reorder or use the arrow keys";
+    handle.setAttribute("aria-label", "Reorder " + (layer.name ?? "detail layer"));
+    handle.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown");
+    handle.toggleAttribute("data-boundary", state.layers.length < 2);
+    handle.addEventListener("pointerdown", event => {
+      if (!stable() || draggingLayer || event.button !== 0) return;
+      handle.setPointerCapture(event.pointerId);
+      draggingLayer = {pointer:event.pointerId, source:item, destination:item};
+      item.dataset.dragOrigin = "";
+    });
+    handle.addEventListener("pointermove", event => {
+      if (draggingLayer?.pointer !== event.pointerId) return;
+      const rows = [...layers.children];
+      const destination = /** @type {HTMLElement} */ (rows.find(row => {
+        const rect = row.getBoundingClientRect();
+        return event.clientY <= rect.bottom;
+      }) ?? rows.at(-1));
+      delete draggingLayer.destination.dataset.dropEdge;
+      draggingLayer.destination = destination;
+      const index = Number(destination.dataset.layerPosition);
+      if (index !== position) destination.dataset.dropEdge = index > position ? "before" : "after";
+    });
+    handle.addEventListener("pointerup", event => {
+      if (draggingLayer?.pointer !== event.pointerId) return;
+      const destination = Number(draggingLayer.destination.dataset.layerPosition);
+      clearLayerDrag();
+      reorderLayer(layer.id, destination);
+    });
+    for (const end of ["pointercancel", "lostpointercapture"]) {
+      handle.addEventListener(end, (/** @type {PointerEvent} */ event) => {
+        if (draggingLayer?.pointer === event.pointerId) clearLayerDrag();
+      });
+    }
+    handle.addEventListener("keydown", async event => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      await reorderLayer(layer.id, position + (event.key === "ArrowUp" ? 1 : -1));
+      const row = [...layers.children].find(entry =>
+        entry instanceof HTMLElement && entry.dataset.layerId === layer.id);
+      row?.querySelector("button")?.focus();
+    });
+    return handle;
+  }
+
   function paintLayers() {
+    clearLayerDrag();
     const count = state?.layers.length ?? 0;
     get("layer-count", "span").textContent = String(count);
     layers.replaceChildren();
@@ -694,9 +792,12 @@ export function createDetailEditor(options) {
       const position = count - index - 1;
       const item = document.createElement("li");
       item.className = "detail-layer";
+      item.dataset.layerId = layer.id;
+      item.dataset.layerPosition = String(position);
       item.toggleAttribute("data-editing", layer.id === editing?.id);
       const heading = document.createElement("div");
       heading.className = "detail-layer-heading-row";
+      heading.append(dragHandle(layer, item, position));
       if (layer.patch) {
         const thumbnail = document.createElement("img");
         thumbnail.className = "detail-layer-thumbnail";
@@ -732,11 +833,6 @@ export function createDetailEditor(options) {
         control.addEventListener("click", () => Promise.resolve().then(handler).catch(showError));
         actions.append(control);
       };
-      function move(delta) {
-        const ids = stack.map(entry => entry.id);
-        [ids[position], ids[position + delta]] = [ids[position + delta], ids[position]];
-        return mutate("reorder", {layer_ids:ids}, "Reordering layers…");
-      }
       button("Edit", () => edit(layer));
       button("Rename", () => {
         const existing = item.querySelector("form");
@@ -762,8 +858,8 @@ export function createDetailEditor(options) {
         item.append(form);
         input.select();
       });
-      button("↑", () => move(1), position === count - 1, "Move layer up");
-      button("↓", () => move(-1), position === 0, "Move layer down");
+      button("↑", () => reorderLayer(layer.id, position + 1), position === count - 1, "Move layer up");
+      button("↓", () => reorderLayer(layer.id, position - 1), position === 0, "Move layer down");
       button("Delete", () => mutate("delete", {layer_id:layer.id}, "Deleting layer…"));
       heading.append(title);
       item.append(heading);
@@ -834,6 +930,8 @@ export function createDetailEditor(options) {
 
   function cleanup() {
     controller?.abort();
+    clearLayerDrag();
+    holdSource(false);
     ++draftVersion;
     ++displayVersion;
     for (const promise of images.values()) promise.then(url => URL.revokeObjectURL(url), () => {});
@@ -851,6 +949,7 @@ export function createDetailEditor(options) {
     source.removeAttribute("src");
     image.removeAttribute("src");
     patch.removeAttribute("src");
+    viewport.style.removeProperty("--detail-aspect");
     for (const canvas of [mask, overlay, strokeMask]) canvas.width = canvas.height = 1;
   }
   dialog.addEventListener("cancel", event => {
@@ -896,6 +995,7 @@ export function createDetailEditor(options) {
       }
       plane.style.width = mask.width + "px";
       plane.style.height = mask.height + "px";
+      viewport.style.setProperty("--detail-aspect", `${mask.width} / ${mask.height}`);
       state = loaded;
       options.changed(checkpoint, state);
       paintLayers();
