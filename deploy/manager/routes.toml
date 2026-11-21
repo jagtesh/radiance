@@ -45,20 +45,20 @@ set = { sampler = "euler_dpmpp_2m" }
 model = "qwen-image"
 
 # -------------------------------------------------------------------------------- size shortcuts
-# ID-lo is 512x512, ID-mid 1536x1536 (1024x1024 for qwen-image) and ID-hi the model's largest
-# square (2048x2048; 1536x1536 for qwen-image),
-# replacing the size the client sent; the plain ID keeps the client's size or the model's default.
-# Kept in groups so /v1/models lists every -lo together, then every -mid, then every -hi.
+# low-ID is 512x512, mid-ID 1536x1536 (1024x1024 for qwen-image) and high-ID the model's largest
+# square (2048x2048; 1536x1536 for qwen-image), replacing the size the client sent; the plain ID
+# keeps the client's size or the model's default. The tier comes first in the name so a client
+# that sorts its model list alphabetically keeps each tier together (high-*, low-*, mid-*).
 
-# ---- lo: 512x512
+# ---- low: 512x512
 
-[krea2-lo]
+[low-krea2]
 model = "krea2"
 name = "Krea 2 · 512"
 description = "Krea 2 at 512x512, whatever size the client sends"
 set = { size = "512x512" }
 
-["krea2-{profile}-lo"]
+["low-krea2-{profile}"]
 model = "krea2"
 for-each = "lora-profile"
 skip = ["default", "base", "edit"]
@@ -67,19 +67,19 @@ description = "Krea 2 Turbo with the {profile} LoRA profile at 512x512, whatever
 set = { size = "512x512" }
 defaults = { lora_profile = "{profile}" }
 
-[kroma-lo]
+[low-kroma]
 model = "kroma"
 name = "Kroma · 512"
 description = "Kroma at 512x512, whatever size the client sends"
 set = { size = "512x512" }
 
-[kroma-031-lo]
+[low-kroma-031]
 model = "kroma-031"
 name = "Kroma 0.3.1 · 512"
 description = "Kroma 0.3.1 at 512x512, whatever size the client sends"
 set = { size = "512x512" }
 
-[qwen-image-lo]
+[low-qwen-image]
 model = "qwen-image"
 name = "Qwen Image · 512"
 description = "Qwen Image at 512x512, whatever size the client sends"
@@ -87,13 +87,13 @@ set = { size = "512x512" }
 
 # ---- mid: 1536x1536 (1024x1024 for qwen-image)
 
-[krea2-mid]
+[mid-krea2]
 model = "krea2"
 name = "Krea 2 · 1536"
 description = "Krea 2 at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
-["krea2-{profile}-mid"]
+["mid-krea2-{profile}"]
 model = "krea2"
 for-each = "lora-profile"
 skip = ["default", "base", "edit"]
@@ -102,33 +102,33 @@ description = "Krea 2 Turbo with the {profile} LoRA profile at 1536x1536, whatev
 set = { size = "1536x1536" }
 defaults = { lora_profile = "{profile}" }
 
-[kroma-mid]
+[mid-kroma]
 model = "kroma"
 name = "Kroma · 1536"
 description = "Kroma at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
-[kroma-031-mid]
+[mid-kroma-031]
 model = "kroma-031"
 name = "Kroma 0.3.1 · 1536"
 description = "Kroma 0.3.1 at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
-[qwen-image-mid]
+[mid-qwen-image]
 model = "qwen-image"
 name = "Qwen Image · 1024"
 description = "Qwen Image at 1024x1024, whatever size the client sends"
 set = { size = "1024x1024" }
 
-# ---- hi: the largest square
+# ---- high: the largest square
 
-[krea2-hi]
+[high-krea2]
 model = "krea2"
 name = "Krea 2 · 2048"
 description = "Krea 2 at 2048x2048, whatever size the client sends"
 set = { size = "2048x2048" }
 
-["krea2-{profile}-hi"]
+["high-krea2-{profile}"]
 model = "krea2"
 for-each = "lora-profile"
 skip = ["default", "base", "edit"]
@@ -137,19 +137,19 @@ description = "Krea 2 Turbo with the {profile} LoRA profile at 2048x2048, whatev
 set = { size = "2048x2048" }
 defaults = { lora_profile = "{profile}" }
 
-[kroma-hi]
+[high-kroma]
 model = "kroma"
 name = "Kroma · 2048"
 description = "Kroma at 2048x2048, whatever size the client sends"
 set = { size = "2048x2048" }
 
-[kroma-031-hi]
+[high-kroma-031]
 model = "kroma-031"
 name = "Kroma 0.3.1 · 2048"
 description = "Kroma 0.3.1 at 2048x2048, whatever size the client sends"
 set = { size = "2048x2048" }
 
-[qwen-image-hi]
+[high-qwen-image]
 model = "qwen-image"
 name = "Qwen Image · 1536"
 description = "Qwen Image at 1536x1536, whatever size the client sends"
