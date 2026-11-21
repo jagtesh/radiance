@@ -493,12 +493,25 @@ In progress
   fusion also changed greedy output at rounding level, so it was reverted and not committed. A
   one-block-a-row kernel is slower than the chain it replaces (42 and 38 ms a step): it reaches
   only as many compute units as rows.
-  Next: the vocabulary work (7.7 ms of the step). The other text models store an fp8 or
-  vocabulary-weighted head (logits_gemm_vocab runs about 0.65 ms at 8 tokens); Inkling's is bf16.
-  Needs the head requantised: the source checkpoint is no longer on disk (19.5 GB download) and
-  rad-convert does not read .rad. Then rows a verification: each extra row costs about 1.06 ms of
-  expert reads, and half the seven drafted rows are rejected. Accepted tokens a step (3.4-3.5 on
-  the long coding prompt, Swift 6.65) is separate drafter work.
+  Vocabulary head at 8 bits (E4M3, 128x128 tiles), measured 2026-11-21: the two logits_gemm
+  passes went from 6.31 to 1.55 ms profiled. Eight neural-only greedy prompts, 256 tokens each:
+  28.4 ms a step and 112.6 tok/s against 32.2 ms and 98.1 tok/s with the bf16 head; accepted
+  drafts 31.8% against 31.3%, 3.20 against 3.16 tokens a step, five of eight outputs identical.
+  The arch reads either head (the stored codes pick the kernel). Both archives are on disk
+  (models/inkling-2-mini/inkling-2-mini-m2xfp4-head8.rad is the 8-bit one; the checkpoint is
+  back under source/). radiance.conf still serves the bf16-head archive at the user's request
+  (their worry was fewer accepted drafts, which the measurement does not show); the recipe's
+  8-bit rule is uncommitted until they choose.
+  Next: rows a verification (each extra row costs about 1.06 ms of expert reads, and half the
+  seven drafted rows are rejected); whether moe_gemm_q reads each active expert once across the
+  rows; a draft vocabulary shortlist (the draft's own vocabulary pass and inkling_markov, about
+  2.2 ms). Accepted tokens a step (3.2-3.4, Swift 6.65) is separate drafter work; ideas from
+  github.com/ShinMegamiBoson/lookatmyquant (MIT, serves this model on Metal): train the drafter
+  on the target's own greedy output, pause drafting below break-even acceptance.
+- [x] m2xfp4 scale search on the card (2026-11-21): rad-convert --gpus 0 runs it in
+  libquant/lq_m2xfp_gpu.hip, the host's bytes (quant_m2xfp_gpu_test_card). The Inkling conversion
+  wrote 11.1 GB in 40 s with it; on the host it took 42 minutes for 15.1 GB. Not checked: a
+  whole archive converted both ways compared byte for byte (no disk for a second copy).
 - [ ] Parked idea (2026-11-21, user): a planner-level fusion pass in place of hand-fusing every new
   model. Its premise (launch overhead) did not hold on Inkling: see the finding above before
   spending time on it; it needs a model where launch count is shown to cost unprofiled time. The arch's declared op list is the input; fuse runs of row-wise ops and generate one
