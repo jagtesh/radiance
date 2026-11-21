@@ -499,9 +499,8 @@ In progress
   drafts 31.8% against 31.3%, 3.20 against 3.16 tokens a step, five of eight outputs identical.
   The arch reads either head (the stored codes pick the kernel). Both archives are on disk
   (models/inkling-2-mini/inkling-2-mini-m2xfp4-head8.rad is the 8-bit one; the checkpoint is
-  back under source/). radiance.conf still serves the bf16-head archive at the user's request
-  (their worry was fewer accepted drafts, which the measurement does not show); the recipe's
-  8-bit rule is uncommitted until they choose.
+  back under source/). radiance.conf serves the 8-bit one since 2026-11-21 and the recipe
+  writes it; the user's worry about fewer accepted drafts did not show in the measurement.
   Next: rows a verification (each extra row costs about 1.06 ms of expert reads, and half the
   seven drafted rows are rejected); whether moe_gemm_q reads each active expert once across the
   rows; a draft vocabulary shortlist (the draft's own vocabulary pass and inkling_markov, about
