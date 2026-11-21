@@ -441,7 +441,11 @@ struct Decoder {
                   praw(batch->ctx_lens, RAD_I32, batch->n_seq), rows(out),
                   m.drafting && batch->phase == RAD_PHASE_DECODE
                       ? praw(batch->num_accepted, RAD_I32, batch->n_seq)
-                      : RAD_NONE);
+                      : RAD_NONE,
+                  m.draft.parents && batch->phase == RAD_PHASE_DECODE && batch->spec_parent
+                      ? praw(batch->spec_parent, RAD_I32, T) : RAD_NONE,
+                  m.draft.parents && batch->phase == RAD_PHASE_DECODE && batch->spec_path
+                      ? praw2(batch->spec_path, RAD_I32, batch->n_seq, batch->spec_path_w) : RAD_NONE);
     }
     void layer(int l, bool feedback) {
         if (m.drafting) {
@@ -491,7 +495,9 @@ struct Decoder {
                   kv_cache(a.kv, visit),
                   praw2(kv->block_table, RAD_I32, batch->n_seq, kv->block_table_pitch),
                   praw(kv->seqused, RAD_I32, batch->n_seq),
-                  praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1), rows(m.heads.x));
+                  praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1), rows(m.heads.x),
+                  m.draft.parents && batch->phase == RAD_PHASE_DECODE && batch->spec_parent
+                      ? praw(batch->spec_parent, RAD_I32, T) : RAD_NONE);
         RAD_ISSUE(c, m.sigmoid, rows(m.gate), rows(m.gate));
         RAD_ISSUE(c, m.mul, rows(m.heads.x), rows(m.gate), rows(m.heads.x));
         m.head_quant.step(c, T);
@@ -561,7 +567,8 @@ static void step(RadCtx* c, const RadBatch* batch) {
         model.draft.step(c, batch, model);
         return;
     }
-    if ((batch->n_mm_rows && !model.media_rows.op) || batch->draft_pass || batch->spec_parent) {
+    if ((batch->n_mm_rows && !model.media_rows.op) || batch->draft_pass ||
+        (batch->spec_parent && !model.draft.parents)) {
         rad_step_fail(c, "Inkling decoder received an unsupported pass");
         return;
     }

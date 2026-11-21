@@ -126,6 +126,50 @@ template <int block> bool verify_conv() {
     return true;
 }
 
+// Commit an off-spine path, then the root alone, then another branch. Compare each
+// output against a scalar convolution over committed tokens and its own ancestors.
+bool tree_conv(bool dynamic) {
+    constexpr int T = 8, W = 4;
+    int parent[T] = {-1,0,0,2,1,2,5,3}, path[T-1]{}, used = 0, keep = 1, slot = 0, cu[] = {0,T};
+    B cache[W][2+T]{}, x[T][W], y[T][W], weights[4*W], taps[T][4];
+    std::vector<int> history;
+    for (int j = 0; j < 4*W; ++j) weights[j] = b((j+1)*.125f);
+    for (int destination : {6,0,7,4}) {
+        for (int t=0; t<T; ++t)
+            for (int c=0; c<W; ++c) {
+                x[t][c] = b(used*9+t+c);
+                taps[t][c] = b((t-c)*.0625f);
+            }
+        if (dispatch(r4d_rad_inkling_conv,
+                     {tensor(x,RAD_BF16,{T,W}), tensor(weights,RAD_BF16,{4,W}),
+                      dynamic ? tensor(taps,RAD_BF16,{T,4}) : RadTensor{},
+                      tensor(cache,RAD_BF16,{1,W,T+2}),tensor(cu,RAD_I32,{2}),
+                      tensor(&slot,RAD_I32,{1}),tensor(&used,RAD_I32,{1}),tensor(y,RAD_BF16,{T,W}),
+                      tensor(&keep,RAD_I32,{1}),tensor(parent,RAD_I32,{T}),tensor(path,RAD_I32,{1,T-1})},
+                     {integer("n",W),integer("dim",W)}) != RAD_OK) return false;
+        for (int t=0; t<T; ++t)
+            for (int c=0; c<W; ++c) {
+                float z=f(x[t][c]);
+                int n=t;
+                for (int j=0; j<4; ++j) {
+                    float sample = n>=0 ? f(x[n][c]) : used+n>=0 ? history[used+n]+c : 0;
+                    z += sample*(f(weights[dynamic ? j*W+c : c*4+3-j]) + (dynamic ? f(taps[t][j]) : 0));
+                    n = n>=0 ? parent[n] : n-1;
+                }
+                if (y[t][c]!=b(z*(dynamic ? 1.f/3.f : .4472135954999579f))) return false;
+            }
+        std::vector<int> accepted;
+        for (int n=destination; n>=0; n=parent[n]) accepted.push_back(n);
+        std::reverse(accepted.begin(),accepted.end());
+        std::fill_n(path,T-1,0);
+        std::copy(accepted.begin()+1,accepted.end(),path);
+        for (int n:accepted) history.push_back(used*9+n);
+        keep=accepted.size();
+        used+=keep;
+    }
+    return true;
+}
+
 template <int block> bool draft_mix() {
     constexpr int T = block + 4, W = 4;
     B taps[4][T][W], fuse[4][4]{}, gain[W], ring[block][W]{};
@@ -334,7 +378,7 @@ bool attention(int window) {
 // Check the split merge and the matrix prefill against the same scalar oracle.
 // A non-aligned prefix, a missing physical page and a partial last tile make
 // stale values, window off-by-ones and counting the sink twice visible.
-bool attention_fast(int rows, int window) {
+bool attention_fast(int rows, int window, bool tree = false) {
     constexpr int H = 2, D = 128, R = 16, extent = 21, page = 32, pages = 4;
     int used = 97, cu[] = {0, rows}, blocks[] = {2, -1, 1, 0};
     std::vector<B> q(rows * H * D), rel(rows * H * R), sink(rows * H), table(R * extent),
@@ -354,6 +398,12 @@ bool attention_fast(int rows, int window) {
                               tensor(&used, RAD_I32, {1}),
                               tensor(cu, RAD_I32, {2}),
                               tensor(out.data(), RAD_BF16, {rows, H * D})};
+    std::vector<int> parents(rows);
+    if (tree) {
+        parents[0] = -1;
+        for (int t = 1; t < rows; ++t) parents[t] = (t-1)/2;
+        ts.push_back(tensor(parents.data(), RAD_I32, {rows}));
+    }
     RadParam params[] = {integer("heads", H), integer("rel", R), integer("extent", extent),
                          integer("window", window)};
     RadArgs args{};
@@ -369,9 +419,12 @@ bool attention_fast(int rows, int window) {
         return false;
     for (int t = 0; t < rows; ++t)
         for (int h = 0; h < H; ++h) {
-            int last = used - rows + t;
+            std::vector<int> visible;
+            for (int n=t; n>=0; n=tree ? parents[n] : n-1) visible.push_back(used-rows+n);
+            for (int n=used-rows-1; n>=0; --n) visible.push_back(n);
             double den = std::exp(f(sink[t * H + h])), values[D]{};
-            for (int k = window ? std::max(0, last - window + 1) : 0; k <= last; ++k) {
+            for (int dist = 0; dist < int(visible.size()) && (!window || dist < window); ++dist) {
+                const int k = visible[dist];
                 if (blocks[k / page] < 0)
                     continue;
                 const B* kv = cache.data() + (blocks[k / page] * page + k % page) * 2 * D;
@@ -379,10 +432,10 @@ bool attention_fast(int rows, int window) {
                 for (int c = 0; c < D; ++c)
                     dot += double(f(q[(t * H + h) * D + c])) * f(kv[c]);
                 dot /= std::sqrt(double(D));
-                if (last - k < extent)
+                if (dist < extent)
                     for (int d = 0; d < R; ++d)
                         dot +=
-                            double(f(rel[(t * H + h) * R + d])) * f(table[d * extent + last - k]);
+                            double(f(rel[(t * H + h) * R + d])) * f(table[d * extent + dist]);
                 double prob = std::exp(dot);
                 den += prob;
                 for (int c = 0; c < D; ++c)
@@ -441,7 +494,8 @@ bool vision_stem() {
 }
 } // namespace
 int main() {
-    bool ok = draft_embedding<8>() && draft_embedding<16>() && draft_attention<4, 16>(0) &&
+    bool ok = tree_conv(false) && tree_conv(true) && attention_fast(8, 0, true) &&
+              attention_fast(16, 3, true) && draft_embedding<8>() && draft_embedding<16>() && draft_attention<4, 16>(0) &&
               draft_attention<16, 16>(2) && draft_attention<4>(0) && draft_attention<16>(0) &&
               draft_attention<16>(2) && draft_mix<8>() && draft_mix<16>() && draft_markov<8>() &&
               draft_markov<16>() && draft_markov<8, 16>() && verify_conv<8>() &&

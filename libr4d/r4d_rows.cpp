@@ -2203,13 +2203,13 @@ static const RadOperandSpec oInklingBlockAttn[] = {
 };
 static const RadParamSpec pInklingMarkov[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("vocab"), P_F64("cap") };
 static const RadOperandSpec oInklingDraftMix[] = {
-    { "t0", RAD_OPD_IN, 0 }, { "t1", RAD_OPD_IN, 0 }, { "t2", RAD_OPD_IN, 0 }, { "t3", RAD_OPD_IN, 0 }, { "fuse", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "positions", RAD_OPD_IN, 1 }, { "y", RAD_OPD_OUT, 0 }
+    { "t0", RAD_OPD_IN, 0 }, { "t1", RAD_OPD_IN, 0 }, { "t2", RAD_OPD_IN, 0 }, { "t3", RAD_OPD_IN, 0 }, { "fuse", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "positions", RAD_OPD_IN, 1 }, { "y", RAD_OPD_OUT, 0 }, { "slots", RAD_OPD_IN, 1 }
 };
 static const RadOperandSpec oInklingDraftEmbed[] = {
     { "ids", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "mask", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }
 };
 static const RadOperandSpec oInklingMarkov[] = {
-    { "hidden", RAD_OPD_IN, 0 }, { "context", RAD_OPD_IN, 0 }, { "base", RAD_OPD_IN, 0 }, { "positions", RAD_OPD_IN, 0 }, { "ids", RAD_OPD_IN, 0 }, { "w1", RAD_OPD_WEIGHT, 0 }, { "proj", RAD_OPD_WEIGHT, 0 }, { "bias", RAD_OPD_WEIGHT, 0 }, { "fold", RAD_OPD_WEIGHT, 0 }, { "fold_bias", RAD_OPD_WEIGHT, 0 }, { "tokens", RAD_OPD_OUT, 0 }
+    { "hidden", RAD_OPD_IN, 0 }, { "context", RAD_OPD_IN, 0 }, { "base", RAD_OPD_IN, 0 }, { "positions", RAD_OPD_IN, 0 }, { "ids", RAD_OPD_IN, 0 }, { "w1", RAD_OPD_WEIGHT, 0 }, { "proj", RAD_OPD_WEIGHT, 0 }, { "bias", RAD_OPD_WEIGHT, 0 }, { "fold", RAD_OPD_WEIGHT, 0 }, { "fold_bias", RAD_OPD_WEIGHT, 0 }, { "tokens", RAD_OPD_OUT, 0 }, { "parents", RAD_OPD_OUT, 1 }
 };
 static const RadParamSpec pInklingMix[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("query") };
 static const RadOperandSpec oInklingMix[] = {
@@ -2225,11 +2225,11 @@ static const RadOperandSpec oInklingControl[] = {
 };
 static const RadParamSpec pInklingConv[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim") };
 static const RadOperandSpec oInklingConv[] = {
-    { "x", RAD_OPD_IN, 0 }, { "taps", RAD_OPD_WEIGHT, 0 }, { "dynamic", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 }, { "cu", RAD_OPD_IN, 0 }, { "slots", RAD_OPD_IN, 0 }, { "ctx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "num_accepted", RAD_OPD_IN, 1 }
+    { "x", RAD_OPD_IN, 0 }, { "taps", RAD_OPD_WEIGHT, 0 }, { "dynamic", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 }, { "cu", RAD_OPD_IN, 0 }, { "slots", RAD_OPD_IN, 0 }, { "ctx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "num_accepted", RAD_OPD_IN, 1 }, { "parents", RAD_OPD_IN, 1 }, { "accepted_path", RAD_OPD_IN, 1 }
 };
 static const RadParamSpec pInklingAttention[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("heads"), P_INT("rel"), P_INT("extent"), P_INT("window"), P_INT("block_size") };
 static const RadOperandSpec oInklingAttention[] = {
-    { "q", RAD_OPD_IN, 0 }, { "r", RAD_OPD_IN, 0 }, { "sink", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 }, { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
+    { "q", RAD_OPD_IN, 0 }, { "r", RAD_OPD_IN, 0 }, { "sink", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 }, { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "parents", RAD_OPD_IN, 1 }
 };
 static const RadParamSpec pSitu[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64("gate_cap"), P_F64("up_cap") };
 static const RadOperandSpec oSitu[] = {

@@ -1748,9 +1748,10 @@ int Engine::declare() {
         if (query == 0)
             query = rad_meta_geti(&meta_, inkling ? "mtp_config.block_size"
                                                  : "draft.dflash_config.block_size", 0);
-        if ((!inkling && drafter_name_ != "dflash2") || drafter_.block != query ||
-            drafter_.depth != query - 1 || p0.drafter_tree) {
-            RAD_ERR("--draft-ngram-max requires a linear block drafter that preserves "
+        const int64_t block = inkling && p0.drafter_tree ? rad_meta_geti(&meta_, "mtp_config.block_size", 0) : query;
+        if ((!inkling && drafter_name_ != "dflash2") || drafter_.block != block ||
+            drafter_.depth != query - 1 || (!inkling && p0.drafter_tree)) {
+            RAD_ERR("--draft-ngram-max requires a block drafter that preserves "
                     "the independent query block (requested %lld, declared %lld)",
                     (long long)query, (long long)drafter_.block);
             return RAD_E_UNSUPPORTED;

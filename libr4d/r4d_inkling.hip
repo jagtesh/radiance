@@ -136,6 +136,40 @@ __global__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_str
     for (int lag = 1; lag < 4; ++lag)
         cache[(3 - lag) * time_stride] = f32_to_bf16(history[lag]);
 }
+// In a tree, the speculative window stores inputs by physical node row. Rebuild the
+// three committed inputs from the previous path before reusing that window.
+__global__ void conv_tree(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
+                          long chan_stride, long time_stride, const int* cu, const int* slots,
+                          int pitch, const int* ctx, Rows out, int width, int hd,
+                          const int* accepted, const int* parents, const int* path, int path_pitch) {
+    int c = blockIdx.x * blockDim.x + threadIdx.x, s = blockIdx.y;
+    if (c >= width || slots[s * pitch] < 0) return;
+    B* cache = state + slots[s * pitch] * slot_stride + c * chan_stride;
+    const int* previous = path ? path + s * path_pitch : nullptr;
+    float prior[3];
+    for (int i = 0; i < 3; ++i) {
+        int index = accepted[s] - 1 + i;
+        if (index > 2 && previous && previous[0] > 0)
+            index = 2 + previous[index - 3];
+        prior[i] = ctx[s] ? bf16_to_f32(cache[index * time_stride]) : 0.f;
+    }
+    cache[0] = f32_to_bf16(prior[1]);
+    cache[time_stride] = f32_to_bf16(prior[2]);
+    const int start = cu[s];
+    for (int t = start; t < cu[s + 1]; ++t) {
+        int node = t - start;
+        float v = get(x, t, c);
+        cache[(2 + node) * time_stride] = f32_to_bf16(v);
+        for (int lag = 0; lag < 4; ++lag) {
+            float sample = node < 0 ? prior[3 + node] : bf16_to_f32(cache[(2 + node) * time_stride]);
+            float tap = bf16_to_f32(weights[dyn.p ? lag * width + c : c * 4 + 3 - lag]);
+            if (dyn.p) tap += get(dyn, t, (c / hd) * 4 + lag);
+            v += sample * tap;
+            node = node < 0 || !parents || parents[start + node] == -2 ? node - 1 : parents[start + node];
+        }
+        put(out, t, c, v * (dyn.p ? 1.f / 3.f : 0.4472135954999579f));
+    }
+}
 // For a chunked prefill, waves own different times of the same channels.
 // Snapshot the prior state before writing the last three inputs. Short and
 // empty sequences in a mixed batch preserve the same history as decode.
@@ -285,14 +319,22 @@ using F8 = float __attribute__((ext_vector_type(8)));
 __device__ F8 attn_mma(B8 a, B8 b, F8 acc) {
     return __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12(a, b, acc);
 }
-template <bool Draft = false, bool Split = Draft>
+template <bool Draft = false, bool Split = Draft, bool Tree = false>
 __global__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, const B* cache,
                                   long block_stride, long head_stride, const int* blocks,
                                   const int* used, Rows out, int count, int ratio, int extent,
-                                  int window, int page_size, Partial* partial) {
+                                  int window, int page_size, Partial* partial, const int* parents) {
     int h = blockIdx.x, lane = threadIdx.x, col = lane % 16, half = lane / 16;
     int t0 = int(blockIdx.y) * 16, t = min(t0 + col, count - 1);
     int past = used[0] - count, last = past + t;
+    // KV rows after past are stored by physical row. Each query's mask gives its
+    // visible nodes; their ordinal on the path gives their true relative distance.
+    unsigned ancestors = 0;
+    if constexpr (Tree) {
+        for (int row = t; row >= 0; row = parents[row] == -2 ? row-1 : parents[row])
+            ancestors |= 1u << row;
+        last = past + __builtin_popcount(ancestors) - 1;
+    }
     int first = window ? max(0, last - window + 1) : 0;
     int oldest = window ? max(0, past + t0 - window + 1) : 0;
     if constexpr (Draft) {
@@ -331,12 +373,21 @@ __global__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, 
         float m = peak;
         for (int j = 0; j < 8; ++j) {
             int key = page * 16 + half * 8 + j, dist = last - key;
+            bool visible = key >= first && key <= last;
+            if constexpr (Tree) {
+                if (key >= past) {
+                    const int row = key - past;
+                    visible = row < count && ((ancestors >> row) & 1u);
+                    dist = visible ? __builtin_popcount(ancestors >> (row + 1)) : 0;
+                    if (window && dist >= window) visible = false;
+                }
+            }
             float dot = scores[j] * 0.08838834764831844f;
             if (!Draft && dist >= 0 && dist < extent) {
                 for (int d = 0; d < 16; ++d)
                     dot += rv[d] * bf16_to_f32(table[d * extent + dist]);
             }
-            scores[j] = key >= first && key <= last ? dot : -INFINITY;
+            scores[j] = visible ? dot : -INFINITY;
             m = fmaxf(m, scores[j]);
         }
         m = fmaxf(m, __shfl_xor(m, 16, 32));
@@ -458,6 +509,22 @@ extern "C" int r4d_rad_inkling_conv(const RadArgs* a, RadStream s) {
     auto* accepted = r4d_opt(a, 8);
     if (accepted && (!ints(accepted) || r4d_numel(accepted) < ns))
         return RAD_E_SHAPE;
+    auto* parent = r4d_opt(a, 9);
+    auto* path = r4d_opt(a, 10);
+    if (parent || path) {
+        if (!accepted || ns != 1 || st->shape[2] < x->shape[0] + 2 ||
+            (parent && (!ints(parent) || r4d_numel(parent) != x->shape[0])) ||
+            (path && (!ints(path) || path->rank != 2 || path->shape[0] != ns ||
+                      path->shape[1] < st->shape[2] - 3)))
+            return RAD_E_SHAPE;
+        hipLaunchKernelGGL(conv_tree, dim3((n + 127)/128, ns), dim3(128), 0, (hipStream_t)s,
+                           rows(x), (const B*)w->data, rows(d), (B*)st->data, st->stride[0],
+                           st->stride[1], st->stride[2], (const int*)cu->data, (const int*)idx->data,
+                           int(r4d_numel(idx)/ns), (const int*)ctx->data, rows(y), n, hd,
+                           (const int*)accepted->data, parent ? (const int*)parent->data : nullptr,
+                           path ? (const int*)path->data : nullptr, path ? int(path->shape[1]) : 0);
+        return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+    }
     const bool parallel = !accepted && x->shape[0] >= 16 && x->data != y->data;
     const int channels = parallel ? 32 : 128;
     auto kernel = parallel ? conv_prefill : conv;
@@ -486,13 +553,16 @@ extern "C" int r4d_rad_inkling_attention(const RadArgs* a, RadStream s) {
         !bt || bt->dtype != RAD_I32 || bt->rank != 2 || !ints(cu) || !ints(used) ||
         r4d_numel(cu) != r4d_numel(used) + 1)
         return RAD_E_SHAPE;
+    const auto* parents = r4d_opt(a, 9);
+    if (parents && (!ints(parents) || r4d_numel(parents) != q->shape[0] || q->shape[0] > 16 ||
+                    r4d_numel(used) != 1 || rd != 16 || kv->shape[2] % 16)) return RAD_E_SHAPE;
     int window = r4d_geti_or(a, "window", 0), splits = 1;
     if (q->shape[0] >= 32 && r4d_numel(used) == 1 && kv->shape[2] > 0 && kv->shape[2] % 16 == 0 && rd == 16) {
         hipLaunchKernelGGL((attention_prefill<false>), dim3(h, (q->shape[0] + 15) / 16), dim3(32),
                            0, (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
                            (const B*)kv->data, kv->stride[0], kv->stride[1], (const int*)bt->data,
                            (const int*)used->data, rows(y), int(q->shape[0]), h / int(kv->shape[1]),
-                           extent, window, int(kv->shape[2]), nullptr);
+                           extent, window, int(kv->shape[2]), nullptr, nullptr);
         return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
     }
     if (q->shape[0] <= split_rows && a->scratch) {
@@ -507,13 +577,16 @@ extern "C" int r4d_rad_inkling_attention(const RadArgs* a, RadStream s) {
     // A verify has up to sixteen consecutive queries. Matrix cores reuse a
     // key/value tile across these rows; independent stripes fill the GPU
     // even for a single sequence. Only stripe zero owns the attention sink.
-    if (q->shape[0] >= 5 && q->shape[0] <= split_rows && r4d_numel(used) == 1 && kv->shape[2] % 16 == 0 &&
-        rd == 16 && partial) {
-        hipLaunchKernelGGL((attention_prefill<false, true>), dim3(h, 1, splits), dim3(32), 0,
+    if (parents || (q->shape[0] >= 5 && q->shape[0] <= split_rows && r4d_numel(used) == 1 &&
+                    kv->shape[2] % 16 == 0 && rd == 16 && partial)) {
+        auto kernel = parents ? attention_prefill<false, true, true> : attention_prefill<false, true>;
+        hipLaunchKernelGGL(kernel, dim3(h, 1, splits), dim3(32), 0,
                            (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
                            (const B*)kv->data, kv->stride[0], kv->stride[1], (const int*)bt->data,
                            (const int*)used->data, rows(y), int(q->shape[0]), h / int(kv->shape[1]),
-                           extent, window, int(kv->shape[2]), partial);
+                           extent, window, int(kv->shape[2]), partial, parents ? (const int*)parents->data : nullptr);
+        if (hipGetLastError() != hipSuccess) return RAD_E_DEVICE;
+        if (!partial) return RAD_OK;
         hipLaunchKernelGGL(merge_attention, dim3(h, q->shape[0]), dim3(128), 0, (hipStream_t)s,
                            partial, rows(y), splits);
         return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
