@@ -68,6 +68,9 @@
   padding: .4rem;
 }
 .detail-layer[data-editing] { border-color: var(--accent); }
+.detail-layer-heading-row { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.detail-layer-heading-row label { overflow-wrap: anywhere; }
+.detail-layer-thumbnail { object-fit: contain; border-radius: .2rem; background: var(--surface); }
 .detail-layer .check { margin: 0; }
 .detail-layer button { min-height: 2rem; padding: .24rem .5rem; font-size: .8rem; }
 .detail-layer .detail-actions { margin-top: .35rem; }

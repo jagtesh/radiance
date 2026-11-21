@@ -74,7 +74,7 @@ export function createDetailEditor(options) {
   let offset = {x:0, y:0};
   /** @type {Map<number, Point>} */
   const pointers = new Map();
-  /** @type {{id:number,tool:string,points:Point[]}} */
+  /** @type {{id:number,tool:string,points:Point[],left:number,top:number,right:number,bottom:number,size:number,feather:number,outline:number}} */
   let stroke;
   // Distance and center are kept in viewport pixels while the mask uses source pixels.
   /** @type {{center:Point,distance:number}} */
@@ -215,23 +215,26 @@ export function createDetailEditor(options) {
   const baseComparisonPath = () => selection || editing ? baselinePath() : state.baseline;
 
   function pruneImages(paths) {
+    const retained = new Set([...paths, ...state.layers.map(layer => layer.patch)]);
     for (const [path, task] of images) {
-      if (paths.includes(path)) continue;
+      if (retained.has(path)) continue;
       images.delete(path);
       task.then(url => URL.revokeObjectURL(url), () => {});
     }
   }
 
-  function paintMask() {
+  function paintMask(bounds = undefined) {
     comparison();
-    overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
-    overlayCtx.drawImage(mask, 0, 0);
+    const {x, y, width, height} = bounds ?? {x:0, y:0, width:overlay.width, height:overlay.height};
+    if (width <= 0 || height <= 0) return;
+    overlayCtx.clearRect(x, y, width, height);
+    overlayCtx.drawImage(mask, x, y, width, height, x, y, width, height);
     if (!stroke) return;
     if (stroke.tool === "lasso") {
       const [first, ...rest] = stroke.points;
       overlayCtx.save();
       overlayCtx.strokeStyle = MASK_COLOR;
-      overlayCtx.lineWidth = 2 / scale;
+      overlayCtx.lineWidth = stroke.outline;
       overlayCtx.beginPath();
       overlayCtx.moveTo(first.x, first.y);
       for (const {x, y} of rest) overlayCtx.lineTo(x, y);
@@ -240,13 +243,13 @@ export function createDetailEditor(options) {
       return;
     }
     overlayCtx.globalCompositeOperation = stroke.tool === "erase" ? "destination-out" : "source-over";
-    overlayCtx.drawImage(strokeMask, 0, 0);
+    overlayCtx.drawImage(strokeMask, x, y, width, height, x, y, width, height);
     overlayCtx.globalCompositeOperation = "source-over";
   }
 
   function stamp({x, y}) {
-    const radius = Number(size.value) / 2;
-    const soft = Math.min(Number(feather.value), radius * .98);
+    const radius = stroke.size / 2;
+    const soft = Math.min(stroke.feather, radius * .98);
     if (soft) {
       const gradient = strokeCtx.createRadialGradient(x, y, radius - soft, x, y, radius);
       gradient.addColorStop(0, MASK_COLOR);
@@ -263,18 +266,34 @@ export function createDetailEditor(options) {
   function extendStroke(next) {
     const previous = stroke.points.at(-1);
     stroke.points.push(next);
+    stroke.left = Math.min(stroke.left, next.x);
+    stroke.top = Math.min(stroke.top, next.y);
+    stroke.right = Math.max(stroke.right, next.x);
+    stroke.bottom = Math.max(stroke.bottom, next.y);
     if (stroke.tool === "lasso") return;
     const distance = Math.hypot(next.x - previous.x, next.y - previous.y);
-    const count = Math.max(1, Math.ceil(distance / Math.max(1, Number(size.value) * .16)));
+    const count = Math.max(1, Math.ceil(distance / Math.max(1, stroke.size * .16)));
     for (let i = 1; i <= count; i++) {
       stamp({x:previous.x + (next.x - previous.x) * i / count,
         y:previous.y + (next.y - previous.y) * i / count});
     }
   }
 
-  function encodeSelection() {
-    const {width, height} = mask;
-    const rgba = maskCtx.getImageData(0, 0, width, height).data;
+  function strokeBounds(previousSelection = undefined) {
+    const pad = (stroke.tool === "lasso"
+      ? Math.max(stroke.feather * 4 / 3, stroke.outline / 2) : stroke.size / 2) + 2;
+    const x = Math.max(0, Math.floor(Math.min(previousSelection?.x ?? Infinity, stroke.left - pad)));
+    const y = Math.max(0, Math.floor(Math.min(previousSelection?.y ?? Infinity, stroke.top - pad)));
+    const right = Math.min(mask.width, Math.ceil(Math.max(
+      previousSelection ? previousSelection.x + previousSelection.width : 0, stroke.right + pad)));
+    const bottom = Math.min(mask.height, Math.ceil(Math.max(
+      previousSelection ? previousSelection.y + previousSelection.height : 0, stroke.bottom + pad)));
+    return {x, y, width:right - x, height:bottom - y};
+  }
+
+  function encodeSelection({x:originX, y:originY, width, height}) {
+    if (width <= 0 || height <= 0) return undefined;
+    const rgba = maskCtx.getImageData(originX, originY, width, height).data;
     let left = width, top = height, right = 0, bottom = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -286,6 +305,10 @@ export function createDetailEditor(options) {
       }
     }
     if (left === width) return undefined;
+    left += originX;
+    right += originX;
+    top += originY;
+    bottom += originY;
     const png = document.createElement("canvas");
     png.width = right - left;
     png.height = bottom - top;
@@ -321,12 +344,14 @@ export function createDetailEditor(options) {
   function finishStroke(commit) {
     if (!stroke) return;
     if (stroke.tool === "lasso" && stroke.points.length < 3) commit = false;
+    const bounds = strokeBounds();
+    const {x, y, width, height} = bounds;
     if (commit) {
       rememberSelection();
       maskCtx.save();
       if (stroke.tool === "lasso" && stroke.points.length >= 3) {
         const [first, ...rest] = stroke.points;
-        if (Number(feather.value)) maskCtx.filter = `blur(${Number(feather.value) / 3}px)`;
+        if (stroke.feather) maskCtx.filter = `blur(${stroke.feather / 3}px)`;
         maskCtx.fillStyle = MASK_COLOR;
         maskCtx.beginPath();
         maskCtx.moveTo(first.x, first.y);
@@ -335,17 +360,15 @@ export function createDetailEditor(options) {
         maskCtx.fill();
       } else if (stroke.tool !== "lasso") {
         maskCtx.globalCompositeOperation = stroke.tool === "erase" ? "destination-out" : "source-over";
-        maskCtx.drawImage(strokeMask, 0, 0);
+        maskCtx.drawImage(strokeMask, x, y, width, height, x, y, width, height);
       }
       maskCtx.restore();
+      selection = encodeSelection(strokeBounds(selection));
     }
     stroke = undefined;
-    strokeCtx.clearRect(0, 0, strokeMask.width, strokeMask.height);
-    paintMask();
-    if (commit) {
-      selection = encodeSelection();
-      resetPreview(selection ? target : 0).catch(showError);
-    }
+    strokeCtx.clearRect(x, y, width, height);
+    paintMask(bounds);
+    if (commit) resetPreview(selection ? target : 0).catch(showError);
   }
 
   function measurePinch() {
@@ -368,10 +391,11 @@ export function createDetailEditor(options) {
     } else {
       const at = imagePoint(position);
       if (!inside(at)) return;
-      stroke = {id:event.pointerId, tool, points:[at]};
+      stroke = {id:event.pointerId, tool, points:[at], left:at.x, top:at.y, right:at.x, bottom:at.y,
+        size:Number(size.value), feather:Number(feather.value), outline:2 / scale};
       compare.value = "after";
       if (tool !== "lasso") stamp(at);
-      paintMask();
+      paintMask(strokeBounds());
     }
     drawCursor(event);
     viewport.dataset.dragging = pan ? "pan" : "paint";
@@ -395,7 +419,7 @@ export function createDetailEditor(options) {
       arrange();
     } else if (stroke?.id === event.pointerId) {
       extendStroke(imagePoint(next));
-      paintMask();
+      paintMask(strokeBounds());
     }
   });
   viewport.addEventListener("pointerleave", () => { cursor.hidden = true; });
@@ -671,6 +695,19 @@ export function createDetailEditor(options) {
       const item = document.createElement("li");
       item.className = "detail-layer";
       item.toggleAttribute("data-editing", layer.id === editing?.id);
+      const heading = document.createElement("div");
+      heading.className = "detail-layer-heading-row";
+      if (layer.patch) {
+        const thumbnail = document.createElement("img");
+        thumbnail.className = "detail-layer-thumbnail";
+        thumbnail.alt = "";
+        thumbnail.width = thumbnail.height = 40;
+        const session = controller;
+        localImage(layer.patch, session).then(url => {
+          if (active(session) && thumbnail.isConnected) thumbnail.src = url;
+        }).catch(() => {});
+        heading.append(thumbnail);
+      }
       const title = document.createElement("label");
       title.className = "check";
       const visibility = document.createElement("input");
@@ -728,7 +765,8 @@ export function createDetailEditor(options) {
       button("↑", () => move(1), position === count - 1, "Move layer up");
       button("↓", () => move(-1), position === 0, "Move layer down");
       button("Delete", () => mutate("delete", {layer_id:layer.id}, "Deleting layer…"));
-      item.append(title);
+      heading.append(title);
+      item.append(heading);
       if (layer.stale) {
         const warning = document.createElement("p");
         warning.className = "help";
