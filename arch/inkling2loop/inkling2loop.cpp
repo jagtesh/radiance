@@ -21,6 +21,7 @@ struct Layer {
     bool local = false;
     LinearFP8 q, k, v, gate, rel, out;
     OpWeight sink, dynamic[2], conv[4], mix[3], ffmix, msg[4], norm[3];
+    NormQuantFP8 prep[3];
     Controller ctrl[4];
     rad_op qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
     rad_weight qscale = 0, rscale = 0, bias = 0;
@@ -274,6 +275,10 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
             a.norm[j] = a.local && j
                             ? a.norm[0]
                             : norm(w(a.local ? "attn_norm.weight" : norms[j], RAD_BF16, {E}), E, T);
+        // The input norm and its quantiser share a launch; the BF16 row stays
+        // available to the sink and dynamic-tap projections.
+        for (int j = 0; j < 3; ++j)
+            RAD_ARCH_TRY(a.prep[j].declare(b, g, a.norm[j].w, m.mixed[j], m.act[j], E));
         if (l >= m.start && l < m.end) {
             const char* sites[] = {"attn", "k", "v", "mlp"};
             for (int j = 0; j < 4; ++j) {
@@ -472,8 +477,7 @@ struct Decoder {
                 mix(a.msg[j], prior, m.prev_out, m.message);
                 control(a, j, m.mixed[j]);
             }
-            weighted(a.norm[j], m.mixed[j], m.act[j].x);
-            m.quant[j].step(c, T);
+            a.prep[j].step(c, T);
         }
         a.q.step(c, m.act[0], m.q, T);
         a.k.step(c, m.act[shared ? 0 : 1], m.k, T);
