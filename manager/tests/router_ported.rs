@@ -1401,6 +1401,12 @@ fn detail_stack_freezes_inputs_and_commits_cached_previews() {
         409
     );
     assert_eq!(manager.get(applied["canvas"].as_str().unwrap()).body, preview_png);
+    let thumbnail_url = applied["thumbnail"].as_str().unwrap();
+    let thumbnail = manager.get(thumbnail_url);
+    assert_eq!(thumbnail.status, 200);
+    let thumbnail_header = png::Decoder::new(std::io::Cursor::new(&thumbnail.body)).read_info().unwrap();
+    assert!(thumbnail_header.info().width.max(thumbnail_header.info().height) <= 192);
+    assert_eq!(manager.get(thumbnail_url).body, thumbnail.body);
     assert_eq!(post("export", json!({"expected_version":1})).body, preview_png);
     assert_eq!(post("export", json!({"expected_version":0})).status, 409);
 
