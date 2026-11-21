@@ -123,7 +123,9 @@ test("viewer opens on a thumbnail while the full PNG is pending and keeps the la
     await gates.get("middle").settled.promise;
     await title.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.match(await title.textContent(), /^R@2 ·/);
-    assert.equal(await viewer.locator("#enlarged-image").evaluate(image => image.naturalWidth), 960);
+    const image = viewer.locator("#enlarged-image");
+    assert.equal(await image.evaluate(image => image.naturalWidth), 960);
+    const decodedUrl = await image.getAttribute("src");
     await page.keyboard.press("Escape");
     await viewer.waitFor({state: "hidden"});
 
@@ -131,6 +133,7 @@ test("viewer opens on a thumbnail while the full PNG is pending and keeps the la
     await waitForImage(page, 960);
     assert.match(await title.textContent(), /^R@2 ·/);
     assert.equal(requests.get("end"), 1, "reopening uses the completed full PNG");
+    assert.equal(await image.getAttribute("src"), decodedUrl, "reopening reuses the decoded full image URL");
     assert.equal(requests.get("start"), 1);
     assert.deepEqual(errors, []);
   } finally {
