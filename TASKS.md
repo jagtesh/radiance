@@ -498,6 +498,11 @@ In progress
   substantially worse in real use (LoRA stacks; the comparison was no-LoRA only). Open: what
   makes 2048x2048 faster without that loss. Kroma and Qwen -hi IDs are
   unstaged: the driver stages Krea text to image only.
+- [x] krea2 decodes with the plain Qwen-Image (Wan 2.1) VAE (2026-11-21, user's choice after
+  results/eye-artifacts: same latent, the 2x upscaling decoder draws scratchy lashes and ink-like
+  iris strokes on small faces, the plain one is soft but natural). Container
+  models/krea2/krea2-edit-vae1x.rad; pictures are now the requested size, not twice it. Kroma
+  still has the 2x decoder appended (not asked).
 - [x] Size shortcut IDs (2026-11-21): NAME-lo (512x512) and NAME-hi (2048x2048; qwen-image-hi is
   1536x1536, its limit) for krea2, kroma, kroma-031 and qwen-image in deploy/manager/routes.toml;
   they replace the client's size. Every krea2 LoRA profile ID has both too (krea2-PROFILE-lo/-hi,
