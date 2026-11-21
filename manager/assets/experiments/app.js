@@ -795,7 +795,14 @@ async function loadImage(name, revision, generation, signal) {
     el("enlarge-" + name).hidden = false;
     el(name + "-empty").hidden = true;
     if (name === "current") {
-      el("placement-image").src = localUrl;
+      let placementUrl = localUrl;
+      if (imagePath(revision) !== revision.preview) {
+        const checkpoint = await previewBlob(revision.preview, signal).catch(() => null);
+        if (generation !== renderGeneration || !checkpoint) return;
+        placementUrl = URL.createObjectURL(checkpoint);
+        imageUrls.push(placementUrl);
+      }
+      el("placement-image").src = placementUrl;
       el("placement-image").hidden = false;
       updateControls();
     }
@@ -1520,7 +1527,7 @@ function enlargementGuard() {
 }
 
 async function enlargePlacement() {
-  const source = el("current-image");
+  const source = el("placement-image");
   if (!source.getAttribute("src")) return;
   enlargementController?.abort();
   enlargedHistory = undefined;
