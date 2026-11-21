@@ -1039,6 +1039,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit, ImageExper
                 {"x", s.x}, {"y", s.y}, {"width", s.width}, {"height", s.height},
                 {"tile_b64", std::move(tile)},
                 {"denoiser_evaluations", result.denoiser_evaluations},
+                {"conditioning_cache_hit", result.conditioning_cache_hit},
                 {"tensor_digest", result.tensor_digest}, {"lane_ms", result.lane_ms.value_or(0)},
                 {"checkpoint_write_ms", result.checkpoint_write_ms.value_or(0)}}));
         }
