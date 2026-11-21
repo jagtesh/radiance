@@ -7,12 +7,14 @@
   <title>Krea2 Denoising Lab · Radiance</title>
   <link rel="stylesheet" href="/v1/experiments/ui/styles.css">
   <link rel="stylesheet" href="/v1/experiments/ui/canvas.css">
+  <link rel="stylesheet" href="/v1/experiments/ui/detail.css">
   <script src="/v1/experiments/ui/app.js" type="module"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="app-title"><span class="brand"><span class="brand-mark" aria-hidden="true">✦</span> Radiance</span><h1>Krea2 <span class="app-title-detail">Denoising </span>Lab</h1></div>
     <div class="toolbar">
+      <a href="/v1/experiments/ui/inversion">Image inversion</a>
       <button type="button" id="workspaces" class="quiet" aria-haspopup="dialog" aria-controls="workspace-picker" popovertarget="workspace-picker"><span class="workspace-tiles" aria-hidden="true"></span><span id="workspace-title">Workspaces</span><span class="workspace-chevron" aria-hidden="true"></span></button>
       <button type="button" id="new-tree" class="primary"><span class="new-tree-plus" aria-hidden="true">+ </span>New tree</button>
       <button type="button" id="refresh" class="quiet nav-icon" title="Refresh" aria-label="Refresh" disabled>
@@ -81,6 +83,7 @@
           </dl>
         </details>
         <div class="actions revision-actions" id="revision-actions" hidden>
+          <button type="button" id="refine-detail" class="quiet" hidden>Refine area</button>
           <button type="button" id="copy-tree" class="quiet">Copy settings to new tree</button>
           <button type="button" id="compare-current" class="quiet">Pin for comparison</button>
         </div>
@@ -237,7 +240,10 @@
   <dialog id="enlarged" aria-labelledby="enlarged-title">
     <div class="panel-heading">
       <h2 id="enlarged-title" aria-live="polite">Preview</h2>
-      <button type="button" id="close-enlarged" class="quiet" autofocus>Close</button>
+      <div class="detail-actions">
+        <button type="button" id="enlarged-detail" class="quiet" hidden>Refine area</button>
+        <button type="button" id="close-enlarged" class="quiet" autofocus>Close</button>
+      </div>
     </div>
     <div id="enlarged-frame">
       <img id="enlarged-image" alt="">
@@ -246,6 +252,86 @@
       <div id="enlarged-outline" hidden aria-hidden="true"></div>
     </div>
     <p class="help" id="enlarged-mask-help" hidden>Drag on the image to place the noise rectangle.</p>
+  </dialog>
+  <dialog id="detail-editor" aria-labelledby="detail-title">
+    <header class="detail-header">
+      <div>
+        <h2 id="detail-title">Refine area</h2>
+        <p id="detail-checkpoint" class="help"></p>
+      </div>
+      <div class="detail-actions">
+        <button id="detail-export" class="quiet" type="button">Export PNG</button>
+        <button id="detail-close" class="quiet" type="button" autofocus>Done</button>
+      </div>
+    </header>
+    <div class="detail-workspace">
+      <div class="detail-viewer">
+        <div class="detail-actions detail-tools">
+          <div class="detail-actions" role="group" aria-label="Selection tools">
+            <button class="quiet" data-detail-tool="brush" aria-pressed="true" type="button">Brush</button>
+            <button class="quiet" data-detail-tool="lasso" aria-pressed="false" type="button">Lasso</button>
+            <button class="quiet" data-detail-tool="erase" aria-pressed="false" type="button">Erase</button>
+            <button class="quiet" data-detail-tool="pan" aria-pressed="false" type="button">Pan</button>
+          </div>
+          <div class="detail-actions" role="group" aria-label="Zoom">
+            <button id="detail-zoom-out" class="quiet" aria-label="Zoom out" type="button">−</button>
+            <button id="detail-fit" class="quiet" aria-label="Fit image" type="button">Fit</button>
+            <button id="detail-zoom-in" class="quiet" aria-label="Zoom in" type="button">+</button>
+          </div>
+        </div>
+        <div id="detail-viewport" aria-label="Detail refinement image">
+          <div id="detail-image-plane">
+            <img id="detail-before" alt="Refinement source" draggable="false">
+            <div id="detail-result">
+              <img id="detail-image" alt="Refinement result" draggable="false">
+              <img id="detail-patch" alt="" draggable="false" hidden>
+            </div>
+            <canvas id="detail-mask" aria-hidden="true"></canvas>
+          </div>
+          <div id="detail-cursor" aria-hidden="true" hidden></div>
+        </div>
+        <div class="detail-actions detail-compare">
+          <label for="detail-compare">View</label>
+          <select id="detail-compare">
+            <option value="after">Result</option><option value="before">Source</option><option value="wipe">Split comparison</option>
+          </select>
+          <input id="detail-wipe" type="range" min="0" max="100" value="50" aria-label="Split position" hidden>
+          <label class="check"><input id="detail-show-mask" type="checkbox" checked>Show mask</label>
+        </div>
+      </div>
+      <aside class="detail-controls">
+        <div class="detail-section-heading">
+          <h3 id="detail-selection-heading">Selection</h3>
+          <div class="detail-actions">
+            <button id="detail-undo" class="quiet" type="button" title="Undo selection (Ctrl or ⌘ + Z)">Undo</button>
+            <button id="detail-clear" class="quiet" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="detail-sliders">
+          <label for="detail-size">Brush size <output id="detail-size-value" for="detail-size"></output></label>
+          <input id="detail-size" type="range" min="4" max="220" value="42">
+          <label for="detail-feather">Feather <output id="detail-feather-value" for="detail-feather"></output></label>
+          <input id="detail-feather" type="range" min="0" max="80" value="24">
+        </div>
+        <div class="detail-steps-control">
+          <label for="detail-steps">Additional steps <output id="detail-steps-value" for="detail-steps">+0</output></label>
+          <input id="detail-steps" type="range" min="0" max="12" value="0" step="1">
+          <p id="detail-scrub-mode" class="help">Unseen previews render on release.</p>
+          <button id="detail-more-steps" class="quiet" type="button" hidden>Extend by 12 steps</button>
+        </div>
+        <div class="detail-actions">
+          <button id="detail-apply" class="primary" type="button">Apply layer</button>
+          <button id="detail-cancel-edit" class="quiet" type="button" hidden>Cancel edit</button>
+        </div>
+        <p id="detail-status" class="help" role="status"></p>
+        <p id="detail-error" class="help" role="alert"></p>
+        <div class="detail-section-heading detail-layer-heading">
+          <h3>Layers</h3>
+          <span id="detail-layer-count"></span>
+        </div>
+        <ul id="detail-layers" aria-label="Detail layers"></ul>
+      </aside>
+    </div>
   </dialog>
   <dialog id="auth">
     <form id="auth-form">

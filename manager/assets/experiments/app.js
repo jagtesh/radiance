@@ -1,4 +1,5 @@
 import {createBranchCanvas} from "./canvas.js";
+import {createDetailEditor} from "./detail.js";
 import {loadOperations, operationId, randomSeed, readLink, saveOperations, workspaceLink} from "./workspace.js";
 
 const root = "/v1/experiments";
@@ -112,7 +113,7 @@ async function api(path = "", {body, blob = false, signal} = {}) {
     const data = await response.json().catch(() => null);
     const detail = typeof data?.error === "string" ? data.error : data?.error?.message ?? data?.message;
     throw Object.assign(new Error(detail || `Request failed (HTTP ${response.status}).`),
-      {type: data?.error?.type});
+      {type: data?.error?.type, status:response.status});
   }
   return blob ? response.blob() : response.json();
 }
@@ -369,7 +370,8 @@ function checkpointActions(entry) {
     (!injecting || Boolean(noiseProposal));
   return {
     canBranch, canAdvance, changed, injecting, seedScreenEdited, lockedSeedChanged, inFlight,
-    preview: Boolean(revision.preview), compare: true, copy: Boolean(models.length) && canSwitchInspector,
+    preview: Boolean(revision.preview), detail: canRefineArea(revision),
+    compare: true, copy: Boolean(models.length) && canSwitchInspector,
     continuation: canAdvance && ready, fork: ready,
     forkLabel: refining ? "Fork & refine" : "Fork & advance",
     noise: canBranch && !inFlight && !seedScreenEdited && (editing || canSwitchInspector),
@@ -515,6 +517,11 @@ function receiveTree(value) {
   if (!headRevision(value)) throw new Error("The saved tree has no current revision.");
   const old = trees.get(value.id);
   if (old && (old.revisions.length > value.revisions.length || (old.locked && !value.locked))) return old;
+  const revisions = new Map(old?.revisions.map(revision => [revision.id, revision.detail]));
+  for (const revision of value.revisions) {
+    const latest = revisions.get(revision.id);
+    if ((latest?.version ?? 0) > (revision.detail?.version ?? 0)) revision.detail = latest;
+  }
   trees.set(value.id, value);
   if (tree?.id === value.id) {
     tree = value;
@@ -538,6 +545,31 @@ function treeName(value) {
   return `Tree ${index + 1} · ${prompt.length > 48 ? prompt.slice(0, 47) + "…" : prompt}`;
 }
 
+const canRefineArea = revision => ["final", "refined_image"].includes(revision?.preview_kind);
+const imagePath = revision => revision.detail?.canvas ?? revision.preview;
+const detail = createDetailEditor({
+  request: api,
+  image: previewBlob,
+  changed: ({id}, state) => {
+    const entry = revisionEntry(id);
+    if (!entry || (entry.revision.detail?.version ?? 0) >= state.version) return;
+    entry.revision.detail = {version:state.version, layer_count:state.layers.length, canvas:state.canvas};
+    renderCanvas();
+    if (selected?.id === id || selected?.parent === id || comparisonId === id) renderRevision().catch(showError);
+    const history = enlargedHistory;
+    if (history?.items[history.requested]?.id === id) showEnlargedCheckpoint(history, history.requested).catch(showError);
+  },
+});
+
+function refineArea(id) {
+  const entry = revisionEntry(id);
+  if (!canRefineArea(entry?.revision)) return;
+  return detail.open({
+    id, label: `${treeName(entry.tree)} · ${stepLabel(entry.revision)}`,
+    path: treePath(entry.tree.id) + "/detail/" + encodeURIComponent(id),
+  });
+}
+
 const canvas = createBranchCanvas(el("branch-canvas"), {
   onFocus: id => selected?.id === id ? expandInspector(true) : openRevision(id),
   onCompare: id => setComparison(id),
@@ -545,6 +577,7 @@ const canvas = createBranchCanvas(el("branch-canvas"), {
   onContinue: id => safely(() => checkpointCommand(id, "continue")),
   onFork: id => safely(() => checkpointCommand(id, "fork")),
   onEnlarge: id => safely(() => previewCheckpoint(id)),
+  onDetail: id => safely(() => refineArea(id)),
   onCopy: id => safely(() => {
     const entry = revisionEntry(id);
     if (checkpointActions(entry).copy) beginDraft(entry);
@@ -553,7 +586,7 @@ const canvas = createBranchCanvas(el("branch-canvas"), {
   onPlace: (id, x, y) => safely(() => placeTree(id, x, y)),
   loadThumbnail: (id, signal) => {
     const {revision} = revisionEntry(id);
-    return previewBlob(revision.thumbnail ?? revision.preview, signal);
+    return previewBlob(revision.detail?.canvas ?? revision.thumbnail ?? revision.preview, signal);
   },
 });
 
@@ -588,6 +621,8 @@ function renderCanvas() {
       address: revision.address ?? stepLabel(revision), action: revision.action,
       treeId: value.id, independent: revision.action === "restart" || revision.action === "fork-restart",
       rootTitle: revision.parent ? undefined : treeName(value),
+      thumbnailKey: revision.detail?.canvas ?? revision.thumbnail ?? revision.preview,
+      layerCount: revision.detail?.layer_count ?? 0,
       incomingEdit: edgeEdit(revision, revisions.get(revision.parent)),
     }));
   });
@@ -691,6 +726,7 @@ async function renderRevision() {
   el("manager-sha256").textContent = provenance?.manager_sha256 ?? "Unavailable";
   el("engine-sha256").textContent = provenance?.engine_sha256 ?? "Unavailable";
   el("revision-actions").hidden = false;
+  el("refine-detail").hidden = !canRefineArea(selected);
   el("used-seed").textContent = selected.settings.seed;
   el("used-resolution").textContent = resolutionLabel(selected.settings.size) || "Model default";
   const openingSteps = selected.settings.opening_steps ?? standardOpeningSteps;
@@ -747,7 +783,7 @@ function previewBlob(path, signal) {
 async function loadImage(name, revision, generation, signal) {
   if (!revision) return;
   try {
-    const blob = await previewBlob(revision.preview, signal);
+    const blob = await previewBlob(imagePath(revision), signal);
     if (generation !== renderGeneration) return;
     const localUrl = URL.createObjectURL(blob);
     imageUrls.push(localUrl);
@@ -1522,6 +1558,7 @@ function paintEnlargementNavigation() {
   const prev = el("enlarged-prev");
   const next = el("enlarged-next");
   prev.hidden = next.hidden = !history || history.items.length < 2;
+  el("enlarged-detail").hidden = !canRefineArea(history?.items[history.requested]);
   prev.setAttribute("aria-disabled", String(!history || history.requested === 0));
   next.setAttribute("aria-disabled", String(!history || history.requested === history.items.length - 1));
 }
@@ -1537,7 +1574,7 @@ async function showEnlargedCheckpoint(history, index) {
   let url;
   let shown = false;
   try {
-    const blob = await previewBlob(revision.preview, controller.signal);
+    const blob = await previewBlob(imagePath(revision), controller.signal);
     if (!isCurrent()) return;
     url = URL.createObjectURL(blob);
     const label = previewLabel(revision);
@@ -1638,6 +1675,9 @@ el("enlarge-before").addEventListener("click", () => safely(() => {
   return previewCheckpoint(pinned?.revision.id ?? selected?.parent);
 }));
 el("enlarge-current").addEventListener("click", () => safely(() => previewCheckpoint(selected?.id)));
+el("refine-detail").addEventListener("click", () => safely(() => refineArea(selected?.id)));
+el("enlarged-detail").addEventListener("click", () => safely(() =>
+  refineArea(enlargedHistory?.items[enlargedHistory.index]?.id)));
 el("enlarge-placement").addEventListener("click", () => safely(enlargePlacement));
 
 el("comparison").addEventListener("change", () => setComparison(el("comparison").value));

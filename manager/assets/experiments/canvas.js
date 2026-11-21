@@ -9,10 +9,10 @@ import {
 /** @typedef {import("./canvas-layout.js").Placement} Placement */
 /** @typedef {import("./canvas-layout.js").CanvasCard} CanvasCard */
 /** @typedef {{treeId: string, nodes: CanvasNode[], focusedId: string|null, comparisonId: string|null, placements?: Placement[]}} CanvasState */
-/** @typedef {{preview?: boolean, compare?: boolean, continuation?: boolean, continuationLabel?: string, fork?: boolean, forkLabel?: string, copy?: boolean, noise?: boolean}} NodeActions */
-/** @typedef {"preview"|"compare"|"continuation"|"fork"|"copy"|"noise"} NodeAction */
-/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, onContinue?: (id: string) => void, onCopy?: (id: string) => void, onNoise?: (id: string) => void, actions?: (id: string) => NodeActions, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
-/** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, toggle: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string}} MountedCard */
+/** @typedef {{preview?: boolean, detail?: boolean, compare?: boolean, continuation?: boolean, continuationLabel?: string, fork?: boolean, forkLabel?: string, copy?: boolean, noise?: boolean}} NodeActions */
+/** @typedef {"preview"|"detail"|"compare"|"continuation"|"fork"|"copy"|"noise"} NodeAction */
+/** @typedef {{onFocus: (id: string) => void, onCompare: (id: string) => void, onFork: (id: string) => void, onEnlarge?: (id: string) => void, onDetail?: (id: string) => void, onContinue?: (id: string) => void, onCopy?: (id: string) => void, onNoise?: (id: string) => void, actions?: (id: string) => NodeActions, loadThumbnail: (id: string, signal: AbortSignal) => Promise<Blob>, onPlace?: (treeId: string, x: number, y: number) => void}} CanvasOptions */
+/** @typedef {{button: HTMLButtonElement, image: HTMLImageElement, move: HTMLButtonElement|null, toggle: HTMLButtonElement|null, controller?: AbortController, url?: string, requested?: boolean, nodeId: string, thumbnailKey?: string}} MountedCard */
 /** @typedef {{x: number, y: number}} Point */
 
 const minimumZoom = 0.001;
@@ -90,6 +90,7 @@ export function createBranchCanvas(host, options) {
   /** @type {Record<NodeAction, HTMLButtonElement>} */
   const actionButtons = {
     preview: toolbarButton("Preview", () => invokeAction("preview")),
+    detail: toolbarButton("Refine area", () => invokeAction("detail")),
     compare: toolbarButton("Pin for compare", () => invokeAction("compare")),
     continuation: toolbarButton("Continue", () => invokeAction("continuation")),
     fork: toolbarButton("Fork & advance", () => invokeAction("fork")),
@@ -203,6 +204,7 @@ export function createBranchCanvas(host, options) {
     const requested = options.actions?.(id);
     return {
       preview: Boolean(options.onEnlarge && (requested?.preview ?? !requested)),
+      detail: Boolean(options.onDetail && requested?.detail),
       compare: requested?.compare ?? !requested,
       continuation: Boolean(options.onContinue && requested?.continuation),
       continuationLabel: requested?.continuationLabel ?? "Continue",
@@ -258,7 +260,7 @@ export function createBranchCanvas(host, options) {
       return;
     }
     const handler = {
-      preview: options.onEnlarge, continuation: options.onContinue, fork: options.onFork,
+      preview: options.onEnlarge, detail: options.onDetail, continuation: options.onContinue, fork: options.onFork,
       copy: options.onCopy, noise: options.onNoise,
     }[key];
     if (actionTray.contains(document.activeElement)) focusActionAnchor(id);
@@ -710,12 +712,17 @@ export function createBranchCanvas(host, options) {
         toggle.className = "branch-row-toggle";
         toggle.dataset.rowId = origin.rowId;
       }
-      entry = {button, image, move, toggle, nodeId: node.id};
+      entry = {button, image, move, toggle, nodeId: node.id, thumbnailKey: node.thumbnailKey};
       mounted.set(card.id, entry);
       cardsLayer.append(button);
       if (move) cardsLayer.append(move);
       if (toggle) cardsLayer.append(toggle);
       if (previouslyFocused) entry[previouslyFocused]?.focus({preventScroll: true});
+    }
+    if (entry.thumbnailKey !== node.thumbnailKey) {
+      entry.controller?.abort();
+      entry.requested = false;
+      entry.thumbnailKey = node.thumbnailKey;
     }
     const {button, move, toggle} = entry;
     button.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
@@ -748,7 +755,8 @@ export function createBranchCanvas(host, options) {
     const rootTitle = !origin.parentId && origin.node.rootTitle;
     const operation = card.operation;
     const operationStatus = operation?.failure ?? (operation?.pending ? "Generating…" : "");
-    const detail = [rootTitle, description, operationStatus].filter(Boolean).join(" · ");
+    const layerCount = node.layerCount ? `${node.layerCount} detail ${node.layerCount === 1 ? "layer" : "layers"}` : "";
+    const detail = [layerCount, rootTitle, description, operationStatus].filter(Boolean).join(" · ");
     if (button.children[1].textContent !== address) button.children[1].textContent = address;
     if (button.children[2].textContent !== detail) button.children[2].textContent = detail;
     button.title = `${address} · ${detail}`;
@@ -766,8 +774,10 @@ export function createBranchCanvas(host, options) {
       entry.controller = controller;
       Promise.resolve().then(() => options.loadThumbnail(entry.nodeId, controller.signal)).then(blob => {
         if (controller.signal.aborted) return;
+        if (entry.url) URL.revokeObjectURL(entry.url);
         entry.url = URL.createObjectURL(blob);
         entry.image.src = entry.url;
+        entry.image.classList.remove("is-missing");
       }).catch(() => {
         if (!controller.signal.aborted) entry.image.classList.add("is-missing");
       }).finally(() => {
