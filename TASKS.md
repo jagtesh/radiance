@@ -498,6 +498,22 @@ In progress
   substantially worse in real use (LoRA stacks; the comparison was no-LoRA only). Open: what
   makes 2048x2048 faster without that loss. Kroma and Qwen -hi IDs are
   unstaged: the driver stages Krea text to image only.
+- [ ] MOSS-Image in the engine at M2XFP4 (asked 2026-11-21; in progress). Nothing native existed.
+  Facts found: weights OpenMOSS-Team/MOSS-Image-SFT in models/moss-image-sft/ (bf16 shards, VAE,
+  pipeline_moss_image.py is the reference); the Mac serves its Qwen3.5-9B encoder at :8202
+  (/encode, positive.cond [1,T,4096] plus an attention mask) and the FLUX.2 VAE at /vae.
+  Model: 42 single-stream blocks, dim 3072, 24 heads, ffn 8192, 128-value tokens (16 px), joint
+  [text|image], shared 6-row modulation in the order rms_mod reads (shift, scale, gate, shift,
+  scale, gate), plain RMS norms (eps 1e-6), SiTU feed-forward (`situ` op, gate_cap 4, up_cap 25,
+  buffer [gate|up] while the checkpoint's ffn_up_gate is [up|gate]: map_rows swaps), rotary =
+  qk_norm_rope mode `axial`, sections "16 16 16 16", theta 10000, planes (0, text index, row,
+  column) with the image centred ((H-1)/2, (W-1)/2) and text at index i - T, image at 0; text
+  embedder = Linear(4096, 3072) + two biased text blocks run once at COND; time MLP uses SiLU;
+  sampler flow Euler, shift 5 static, 50 steps, CFG 3 as uncond + s (cond - uncond), block 22
+  skipped in the negative branch. Plan: arch/mossimage (krea2 is the template, LinearFP8 serves
+  m2xfp4), a rope layout style in core/gen for the centred planes, the Krea external path
+  generalised to 128 channels and one 4096-wide state, a moss pipeline client, rad-convert with
+  the m2xfp4 quantiser, [model:moss] in radiance.conf, compare against the reference pipeline.
 - [x] krea2 decodes with the plain Qwen-Image (Wan 2.1) VAE (2026-11-21, user's choice after
   results/eye-artifacts: same latent, the 2x upscaling decoder draws scratchy lashes and ink-like
   iris strokes on small faces, the plain one is soft but natural). Container
