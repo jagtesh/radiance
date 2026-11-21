@@ -499,7 +499,9 @@ In progress
   `stages`.
 - [x] Size shortcut IDs (2026-11-21): NAME-lo (512x512) and NAME-hi (2048x2048; qwen-image-hi is
   1536x1536, its limit) for krea2, kroma, kroma-031 and qwen-image in deploy/manager/routes.toml;
-  they replace the client's size. Not made for the krea2 LoRA profile IDs or the edit IDs.
+  they replace the client's size. Every krea2 LoRA profile ID has both too (krea2-PROFILE-lo/-hi,
+  one for-each entry each), and the file keeps all -lo in one group and all -hi in the next so
+  /v1/models lists them together. Not made for the edit IDs.
 - [x] Local VAE for the other image models and `stages` in the MCP tool (2026-11-20, late).
   kroma, kroma-031, qwen-image (decode and, for qwen-edit, reference encode) and the krea2
   identity edit's decode run on the card; the Qwen 2.1 VAE and the upscale2x decoder were appended

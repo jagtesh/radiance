@@ -38,8 +38,18 @@ name = "Krea 2 · dual sampler"
 description = "Experimental: text-only generation switching from Euler to DPM++ 2M halfway through one schedule"
 set = { sampler = "euler_dpmpp_2m" }
 
-# Size shortcuts: NAME-lo is 512x512 and NAME-hi the model's largest square, replacing the size
-# the client sent; the plain NAME keeps the client's size or the model's default.
+
+# ------------------------------------------------------------------------------------- qwen-image
+
+[qwen-edit]
+model = "qwen-image"
+
+# -------------------------------------------------------------------------------- size shortcuts
+# ID-lo is 512x512 and ID-hi the model's largest square (2048x2048; 1536x1536 for qwen-image),
+# replacing the size the client sent; the plain ID keeps the client's size or the model's default.
+# Kept in two groups so /v1/models lists every -lo together, then every -hi.
+
+# ---- lo: 512x512
 
 [krea2-lo]
 model = "krea2"
@@ -47,13 +57,14 @@ name = "Krea 2 · 512"
 description = "Krea 2 at 512x512, whatever size the client sends"
 set = { size = "512x512" }
 
-[krea2-hi]
+["krea2-{profile}-lo"]
 model = "krea2"
-name = "Krea 2 · 2048"
-description = "Krea 2 at 2048x2048, whatever size the client sends"
-set = { size = "2048x2048" }
-
-# ------------------------------------------------------------------------------------------ kroma
+for-each = "lora-profile"
+skip = ["default", "base", "edit"]
+name = "Krea 2 · {profile} · 512"
+description = "Krea 2 Turbo with the {profile} LoRA profile at 512x512, whatever size the client sends"
+set = { size = "512x512" }
+defaults = { lora_profile = "{profile}" }
 
 [kroma-lo]
 model = "kroma"
@@ -61,28 +72,11 @@ name = "Kroma · 512"
 description = "Kroma at 512x512, whatever size the client sends"
 set = { size = "512x512" }
 
-[kroma-hi]
-model = "kroma"
-name = "Kroma · 2048"
-description = "Kroma at 2048x2048, whatever size the client sends"
-set = { size = "2048x2048" }
-
 [kroma-031-lo]
 model = "kroma-031"
 name = "Kroma 0.3.1 · 512"
 description = "Kroma 0.3.1 at 512x512, whatever size the client sends"
 set = { size = "512x512" }
-
-[kroma-031-hi]
-model = "kroma-031"
-name = "Kroma 0.3.1 · 2048"
-description = "Kroma 0.3.1 at 2048x2048, whatever size the client sends"
-set = { size = "2048x2048" }
-
-# ------------------------------------------------------------------------------------- qwen-image
-
-[qwen-edit]
-model = "qwen-image"
 
 [qwen-image-lo]
 model = "qwen-image"
@@ -90,10 +84,39 @@ name = "Qwen Image · 512"
 description = "Qwen Image at 512x512, whatever size the client sends"
 set = { size = "512x512" }
 
+# ---- hi: the largest square
+
+[krea2-hi]
+model = "krea2"
+name = "Krea 2 · 2048"
+description = "Krea 2 at 2048x2048, whatever size the client sends"
+set = { size = "2048x2048" }
+
+["krea2-{profile}-hi"]
+model = "krea2"
+for-each = "lora-profile"
+skip = ["default", "base", "edit"]
+name = "Krea 2 · {profile} · 2048"
+description = "Krea 2 Turbo with the {profile} LoRA profile at 2048x2048, whatever size the client sends"
+set = { size = "2048x2048" }
+defaults = { lora_profile = "{profile}" }
+
+[kroma-hi]
+model = "kroma"
+name = "Kroma · 2048"
+description = "Kroma at 2048x2048, whatever size the client sends"
+set = { size = "2048x2048" }
+
+[kroma-031-hi]
+model = "kroma-031"
+name = "Kroma 0.3.1 · 2048"
+description = "Kroma 0.3.1 at 2048x2048, whatever size the client sends"
+set = { size = "2048x2048" }
+
 [qwen-image-hi]
 model = "qwen-image"
 name = "Qwen Image · 1536"
-description = "Qwen Image at 1536x1536, whatever size the client sends (the largest this model takes)"
+description = "Qwen Image at 1536x1536, whatever size the client sends"
 set = { size = "1536x1536" }
 
 # ----------------------------------------------------------------------------------------- Swift
