@@ -3579,6 +3579,16 @@ TEST(the_placement_flags_find_their_tables_by_what_reads_them) {
     CHECK(is_ngram_table(f.prog, 5));
     CHECK(!is_ngram_table(f.prog, 1));
 
+    // The native DSpark head also looks up the anchor in the target's table.
+    const auto gain = f.weight("embed_norm", 4096, RAD_ACCESS_PER_TOKEN, -1, -1);
+    const auto mask = f.weight("mask_embed", 4096, RAD_ACCESS_PER_TOKEN, -1, -1);
+    f.op("inkling_draft_embed", {1, gain, mask}, false);
+    CHECK(is_embedding_table(f.prog, 1));
+    CHECK(!is_embedding_table(f.prog, gain));
+    CHECK(!is_embedding_table(f.prog, mask));
+    f.op("logits_gemm", {1}, false);
+    CHECK(!is_embedding_table(f.prog, 1));
+
     /* A head tied to the table: one weight read by both the lookup and the logits GEMM. */
     Fixture t;
     const rad_weight m = t.weight("token_embd.weight", 1 * MiB, RAD_ACCESS_VOCAB, -1, -1);
