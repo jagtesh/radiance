@@ -3,7 +3,11 @@
 
 Usage: python3 tools/inkling_dspark_weights.py target.rad mtp.safetensors output.rad
 The output includes both the target and the BF16 drafter. Fold the recurrent
-output projection in FP64 against the exact target vocabulary stored in RAD.
+output projection in FP64 against the target's BF16 output table: the archive's
+when it stores the table plain, else the checkpoint's (--unembed, the
+safetensors shard holding model.llm.unembed.weight), since a recipe may store
+the table as 8-bit codes. --consume-target appends to the target and renames
+it, for a filesystem that cannot clone a 17 GB archive.
 """
 import argparse
 import json
@@ -28,19 +32,44 @@ def as_bf16(values):
     return ((words + 0x7fff + ((words >> 16) & 1)) >> 16).astype('<u2')
 
 
-def fold(target, mtp, destination):
+def safetensors(mm):
+    size, = struct.unpack_from('<Q', mm)
+    return size, json.loads(mm[8:8 + size])
+
+
+def fold(target, mtp, destination, unembed=None):
+    name = 'model.llm.unembed.weight'
+    shape = (200058, 2304)
     archive = RadFile(target)
+    source = source_map = None
     try:
         entry = next(e for e in (archive.entry(i) for i in range(archive.dir_count))
-                     if e['name'] == 'model.llm.unembed.weight')
+                     if e['name'] == name)
         encoding = archive.encoding(entry['enc'])
-        if (encoding['scheme'] != 'plain' or len(encoding['planes']) != 1 or
-                encoding['planes'][0]['dtype'] != 3):
-            raise ValueError('Inkling requires a plain BF16 target output table')
         vocab, hidden = entry['shape']
-        offset, length = archive.plane(entry, 0)
-        if (vocab, hidden) != (200058, 2304) or length != 2 * vocab * hidden:
+        if (vocab, hidden) != shape:
             raise ValueError('unexpected Inkling 2 Mini target vocabulary or width')
+        if (encoding['scheme'] == 'plain' and len(encoding['planes']) == 1 and
+                encoding['planes'][0]['dtype'] == 3):
+            offset, length = archive.plane(entry, 0)
+            if length != 2 * vocab * hidden:
+                raise ValueError('unexpected Inkling 2 Mini target output table size')
+            table_map, table_offset = archive.mm, offset
+        elif unembed is None:
+            raise ValueError('the target output table is not plain BF16: pass --unembed with '
+                             'the checkpoint shard that holds ' + name)
+        else:
+            source = open(unembed, 'rb')
+            source_map = mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ)
+            size, directory = safetensors(source_map)
+            t = directory[name]
+            a, b = t['data_offsets']
+            # The checkpoint pads the table past the vocabulary; the target reads its first rows.
+            rows, width = t['shape']
+            if t['dtype'] != 'BF16' or rows < vocab or width != hidden or b - a != 2 * rows * width:
+                raise ValueError(name + ' must be BF16 with at least ' + str(shape) + ' in ' +
+                                 str(unembed))
+            table_map, table_offset = source_map, 8 + size + a
         with open(mtp, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
             size, = struct.unpack_from('<Q', mm)
             directory = json.loads(mm[8:8 + size])
@@ -60,7 +89,7 @@ def fold(target, mtp, destination):
             projection = weight('markov_head.hidden_out.weight', (hidden, rank))
             bias = weight('markov_head.hidden_out.bias', (hidden,))
             matrix = np.column_stack((projection, bias)).astype(np.float64)
-            table = np.ndarray((vocab, hidden), '<u2', archive.mm, offset)
+            table = np.ndarray((vocab, hidden), '<u2', table_map, table_offset)
             weights = np.empty((vocab, rank), '<u2')
             biases = np.empty((vocab,), '<u2')
             for start in range(0, vocab, 1024):
@@ -84,17 +113,29 @@ def fold(target, mtp, destination):
                 tensor.tofile(out)
     finally:
         archive.close()
+        if source_map is not None:
+            source_map.close()
+        if source is not None:
+            source.close()
 
 
-def package(target, mtp, destination, rad_add):
+def package(target, mtp, destination, rad_add, unembed=None, consume=False):
     if destination.exists():
         raise FileExistsError(destination)
+    if consume:
+        with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+            derived = Path(tmp, 'fold.safetensors')
+            fold(target, mtp, derived, unembed)
+            subprocess.run([rad_add, target, '--add', mtp, '--add', derived,
+                            '--set', 'inkling.drafter=rnn_hidden'], check=True)
+        os.rename(target, destination)
+        return
     # Keep the existing target usable throughout the append. A hard link
     # publishes the completed archive without overwriting a concurrent build.
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         private = Path(tmp, 'model.rad')
         derived = Path(tmp, 'fold.safetensors')
-        fold(target, mtp, derived)
+        fold(target, mtp, derived, unembed)
         subprocess.run(['cp', '--reflink=auto', '--sparse=always', '--', target, private], check=True)
         subprocess.run([rad_add, private, '--add', mtp, '--add', derived,
                         '--set', 'inkling.drafter=rnn_hidden'], check=True)
@@ -107,5 +148,10 @@ if __name__ == '__main__':
         parser.add_argument(arg, type=Path)
     parser.add_argument('--rad-add', type=Path,
                         default=Path(__file__).resolve().parents[1] / 'build/bin/rad-add')
+    parser.add_argument('--unembed', type=Path,
+                        help='checkpoint shard holding model.llm.unembed.weight')
+    parser.add_argument('--consume-target', action='store_true',
+                        help='append to the target and rename it to the destination')
     args = parser.parse_args()
-    package(args.target, args.mtp, args.destination, args.rad_add)
+    package(args.target, args.mtp, args.destination, args.rad_add, args.unembed,
+            args.consume_target)

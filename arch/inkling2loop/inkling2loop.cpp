@@ -380,7 +380,13 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         RAD_ARCH_TRY(bind(l));
     m.finalmix = mix(weight("model.llm.attn_res.output_query", RAD_F32, {E}, -1), 0);
     m.finalnorm = norm(weight("model.llm.norm.weight", RAD_BF16, {E}, -1), E, m.drafting ? T : O);
-    auto hw = edge("model.llm.unembed.weight");
+    /* The output table is read whole twice a step (the draft's base scores, then the target's
+     * rows), so a recipe may store it as 8-bit codes; logits_gemm takes the kernel the stored
+     * codes name. */
+    const char* hname = "model.llm.unembed.weight";
+    map_rows(b, hname, {{hname, 0, g.n_vocab}});
+    auto hw = decl_w(b, hname, weight_codes_dtype(b, hname, RAD_BF16), {g.n_vocab, E},
+                     RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
     m.head = {RAD_OP(b, "logits_gemm",
                      RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n_vocab", g.n_vocab),
                                 RAD_INT("n_embd", E), RAD_STR("dtype", g.dtype)),
