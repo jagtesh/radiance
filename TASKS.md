@@ -494,7 +494,9 @@ In progress
   yet), non-square sizes and LoRA stacks compared by eye, and the user's own look at
   results/staged-resolution/ (499 MB, not in git). Krea2 Lab trees made before the model line
   changed pin the old container. 2026-11-21: the user turned the default plan off, then
-  back on the same day for 2048x2048 and larger (every krea2*-hi ID). Kroma and Qwen -hi IDs are
+  back on for 2048x2048 and larger, then off again: the user found the staged pictures
+  substantially worse in real use (LoRA stacks; the comparison was no-LoRA only). Open: what
+  makes 2048x2048 faster without that loss. Kroma and Qwen -hi IDs are
   unstaged: the driver stages Krea text to image only.
 - [x] Size shortcut IDs (2026-11-21): NAME-lo (512x512) and NAME-hi (2048x2048; qwen-image-hi is
   1536x1536, its limit) for krea2, kroma, kroma-031 and qwen-image in deploy/manager/routes.toml;

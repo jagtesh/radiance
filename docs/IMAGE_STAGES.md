@@ -30,9 +30,10 @@ once it is repeated over several boundaries.
   requests of at least `image-gen-stages-min-pixels` (default 4 194 304, 2048×2048) that name no
   stages. Each entry ends at its cumulative share of the steps, so the plan holds at any step
   count. The plan measured below is `0.25:12.5,0.375:12.5,0.5:12.5,0.75:12.5`: at 8 steps, 512,
-  768, 1024, 1536, then four steps at 2048. It is `krea2`'s default for requests of 2048×2048 and larger, which
-  is what every `krea2*-hi` ID asks for (deploy/manager/routes.toml); smaller requests, and the
-  other models, run every step at the request's size.
+  768, 1024, 1536, then four steps at 2048. It is off (commented out in `[model:krea2]`): on 2026-11-21 the user
+  judged staged 2048×2048 pictures substantially worse in real use, with LoRA stacks, which the
+  comparison below (no LoRA, five prompts) did not cover. Every step runs at the request's size
+  unless a request sends `stages`.
 - Krea text to image with flow Euler only: one image, no mask, no references, no variations, no
   sampler switch. A default plan is skipped for requests it cannot serve; an explicit `stages`
   on one is refused.
