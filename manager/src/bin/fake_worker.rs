@@ -467,7 +467,7 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                         writer.write_image_data(&[target as u8, layers.len() as u8, 100]).unwrap();
                     }
                     return full(json!({
-                        "schema_version":EXPERIMENT_SCHEMA, "step": target,
+                        "schema_version":EXPERIMENT_SCHEMA, "step": target, "seed": 97,
                         "x":detail["x"], "y":detail["y"],
                         "width":detail["width"], "height":detail["height"],
                         "tile_b64": STANDARD.encode(tile), "denoiser_evaluations": target - completed,

@@ -1361,6 +1361,7 @@ fn detail_stack_freezes_inputs_and_commits_cached_previews() {
     let zero = preview(0, 0);
     assert_eq!(manager.get(zero["canvas"].as_str().unwrap()).body, baseline);
     assert!(zero["patch"].is_null());
+    assert!(zero["provenance"].is_null());
     assert_eq!(post("apply", json!({
         "expected_version":0,"preview_id":zero["id"],"idempotency_key":"zero",
     })).status, 400);
@@ -1370,6 +1371,18 @@ fn detail_stack_freezes_inputs_and_commits_cached_previews() {
 
     let first = preview(0, 1);
     assert_eq!(first["denoiser_evaluations"], 1);
+    assert_eq!(first["seed"], 97);
+    let provenance = &first["provenance"];
+    assert!(provenance["generated_at"].as_str().unwrap().ends_with('Z'));
+    assert_eq!(provenance["manager_sha256"].as_str().unwrap().len(), 64);
+    assert_eq!(provenance["engine_sha256"].as_str().unwrap().len(), 64);
+    let patch = manager.get(first["patch"].as_str().unwrap()).body;
+    let png = png::Decoder::new(std::io::Cursor::new(patch)).read_info().unwrap();
+    for key in ["generated_at", "manager_sha256", "engine_sha256"] {
+        assert!(png.info().uncompressed_latin1_text.iter().any(|chunk| {
+            chunk.keyword == format!("radiance.{key}") && chunk.text == provenance[key].as_str().unwrap()
+        }));
+    }
     assert_eq!(preview(0, 3)["denoiser_evaluations"], 2);
     let cached = preview(0, 1);
     assert_eq!(cached["id"], first["id"]);
@@ -1380,6 +1393,8 @@ fn detail_stack_freezes_inputs_and_commits_cached_previews() {
     });
     let applied = good("apply", apply_first.clone());
     assert_eq!(applied["version"], 1);
+    assert_eq!(applied["layers"][0]["seed"], first["seed"]);
+    assert_eq!(applied["layers"][0]["provenance"], first["provenance"]);
     assert_eq!(good("apply", apply_first.clone())["version"], 1);
     assert_eq!(
         post("apply", json!({"expected_version":1,"preview_id":first["id"],"idempotency_key":"apply-first"})).status,

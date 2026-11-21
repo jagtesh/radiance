@@ -57,6 +57,10 @@ struct Sample {
     id: String,
     input: InputSnapshot,
     step: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    provenance: Option<GenerationProvenance>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -356,6 +360,7 @@ impl Store {
             layers.push(json!({
                 "id": layer.id, "name":layer.name, "visible": layer.visible, "selection": sample.input.selection,
                 "stale": sample.input.lower != state.lower(index), "step":sample.step,
+                "seed":sample.seed, "provenance":sample.provenance,
                 "patch":self.artifact_url(&sample.id, "patch.png"),
                 "context": self.context_url(&sample.input.lower)
             }));
@@ -370,6 +375,7 @@ impl Store {
             result["preview"] = json!({
                 "id":preview.id, "layer_id":preview.layer_id, "selection":sample.input.selection,
                 "step":sample.step, "denoiser_evaluations":preview.evaluations,
+                "seed":sample.seed, "provenance":sample.provenance,
                 "patch":(sample.step > 0).then(|| self.artifact_url(&sample.id, "patch.png")),
                 "context":context,
                 "canvas":if sample.step == 0 { context } else { self.artifact_url(&preview.id, "canvas.png") },
@@ -455,6 +461,8 @@ struct WorkerResult {
     height: u32,
     tile_b64: String,
     denoiser_evaluations: u32,
+    #[serde(default)]
+    seed: Value,
 }
 
 async fn sample_step(
@@ -482,6 +490,8 @@ async fn sample_step(
             id: id.clone(),
             input,
             step,
+            seed: None,
+            provenance: None,
         });
         return Ok((id, 0));
     }
@@ -547,6 +557,10 @@ async fn sample_step(
         )
         .await;
         let status = response.status();
+        let engine = response
+            .extensions()
+            .get::<provenance::WorkerExecutable>()
+            .cloned();
         let body = Limited::new(response.into_body(), MAX_WORKER_REPLY)
             .collect()
             .await
@@ -575,8 +589,16 @@ async fn sample_step(
             width: output.width,
             height: output.height,
         };
-        let patch =
+        let mut patch =
             detail_pixels::masked_patch(&decode_png(&output.tile_b64)?, tile, rect, &alpha)?;
+        let provenance =
+            tokio::task::spawn_blocking(move || GenerationProvenance::capture(engine.as_ref()))
+                .await
+                .ok()
+                .flatten();
+        if let Some(provenance) = &provenance {
+            png_metadata::insert(&mut patch, provenance);
+        }
         let id = random_id()?;
         if fs::metadata(stage.path()).map_err(Failure::storage)?.len() == 0 {
             return Err(Failure::worker(
@@ -588,6 +610,8 @@ async fn sample_step(
             id,
             input: input.clone(),
             step: target,
+            seed: output.seed.as_u64(),
+            provenance,
         };
         state.samples.push(sample.clone());
         previous = Some(sample);
