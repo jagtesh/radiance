@@ -1,8 +1,10 @@
 import {createBranchCanvas} from "./canvas.js";
 import {createDetailEditor} from "./detail.js";
+import {createPreviewCache} from "./preview-cache.js";
 import {loadOperations, operationId, randomSeed, readLink, saveOperations, workspaceLink} from "./workspace.js";
 
 const root = "/v1/experiments";
+const previews = createPreviewCache((path, signal) => api(path, {blob: true, signal}));
 const tokenKey = "radiance-experiment-token";
 const lastWorkspaceKey = "radiance-experiment-last-workspace";
 const standardOpeningSteps = 2;
@@ -75,6 +77,7 @@ const queued = new Set();
 const failures = new Map();
 
 function setToken(value) {
+  if (token !== value) previews.clear();
   token = value;
   if (token) sessionStorage.setItem(tokenKey, token);
   else sessionStorage.removeItem(tokenKey);
@@ -494,7 +497,7 @@ function openRevision(id, writeLink = true) {
   updateResolved();
   renderCanvas();
   paintOperations();
-  return renderRevision().catch(showError);
+  renderRevision().catch(showError);
 }
 
 function writeWorkspaceLink() {
@@ -547,13 +550,15 @@ function treeName(value) {
 
 const canRefineArea = revision => ["final", "refined_image"].includes(revision?.preview_kind);
 const imagePath = revision => revision.detail?.canvas ?? revision.preview;
+const thumbnailPath = revision => revision.detail?.thumbnail ?? revision.thumbnail ?? revision.preview;
 const detail = createDetailEditor({
   request: api,
   image: previewBlob,
   changed: ({id}, state) => {
     const entry = revisionEntry(id);
     if (!entry || (entry.revision.detail?.version ?? 0) >= state.version) return;
-    entry.revision.detail = {version:state.version, layer_count:state.layers.length, canvas:state.canvas};
+    entry.revision.detail = {version:state.version, layer_count:state.layers.length,
+      canvas:state.canvas, thumbnail:state.thumbnail};
     renderCanvas();
     if (selected?.id === id || selected?.parent === id || comparisonId === id) renderRevision().catch(showError);
     const history = enlargedHistory;
@@ -586,7 +591,7 @@ const canvas = createBranchCanvas(el("branch-canvas"), {
   onPlace: (id, x, y) => safely(() => placeTree(id, x, y)),
   loadThumbnail: (id, signal) => {
     const {revision} = revisionEntry(id);
-    return previewBlob(revision.detail?.canvas ?? revision.thumbnail ?? revision.preview, signal);
+    return previewBlob(thumbnailPath(revision), signal);
   },
 });
 
@@ -621,7 +626,7 @@ function renderCanvas() {
       address: revision.address ?? stepLabel(revision), action: revision.action,
       treeId: value.id, independent: revision.action === "restart" || revision.action === "fork-restart",
       rootTitle: revision.parent ? undefined : treeName(value),
-      thumbnailKey: revision.detail?.canvas ?? revision.thumbnail ?? revision.preview,
+      thumbnailKey: thumbnailPath(revision),
       layerCount: revision.detail?.layer_count ?? 0,
       incomingEdit: edgeEdit(revision, revisions.get(revision.parent)),
     }));
@@ -773,10 +778,18 @@ async function renderRevision() {
   ]);
 }
 
-function previewBlob(path, signal) {
+function previewPath(path) {
   const url = new URL(path, location.origin);
   if (url.origin !== location.origin || !url.pathname.startsWith(root + "/")) throw new Error("Invalid preview URL.");
-  return api(url.pathname.slice(root.length) + url.search, {blob: true, signal});
+  return url.pathname.slice(root.length) + url.search;
+}
+
+function previewBlob(path, signal) {
+  return previews.get(previewPath(path), signal);
+}
+
+function cachedPreviewBlob(path) {
+  return path ? previews.peek(previewPath(path)) : undefined;
 }
 
 /** @param {"before" | "current"} name */

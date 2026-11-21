@@ -7,7 +7,7 @@ const MASK_COLOR = "#60ccff";
 /** @typedef {Point & {width:number,height:number,mask_b64?:string}} Selection */
 /** @typedef {{id:string,step:number,selection:Selection,context:string,canvas:string,patch?:string,denoiser_evaluations?:number}} Preview */
 /** @typedef {Preview & {name?:string,visible:boolean,stale?:boolean}} Layer */
-/** @typedef {{version:number,baseline:string,canvas?:string,layers:Layer[],preview?:Preview}} State */
+/** @typedef {{version:number,baseline:string,canvas?:string,thumbnail?:string,layers:Layer[],preview?:Preview}} State */
 /** @typedef {{path:string,label:string,id:string}} Checkpoint */
 /** @typedef {{request:(path:string, options?:{body?:unknown,blob?:boolean,signal?:AbortSignal})=>Promise<any>,
  *   image:(path:string,signal:AbortSignal)=>Promise<Blob>,
