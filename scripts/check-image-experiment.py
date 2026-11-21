@@ -56,7 +56,8 @@ class Manager:
     def request(self, path, data=None, *, binary=False):
         headers = self.headers.copy()
         if path == EXPERIMENTS or path.startswith(EXPERIMENTS + "/"):
-            path = TEST_STORE + path[len(EXPERIMENTS):]
+            if path != TEST_STORE and not path.startswith(TEST_STORE + "/"):
+                path = TEST_STORE + path[len(EXPERIMENTS):]
             headers[TEST_RUN_HEADER] = self.test_run
         req = Request(self.address + path, headers=headers,
                       data=None if data is None else json.dumps(data).encode())
@@ -203,6 +204,109 @@ def qualify(manager, args):
     return receipt
 
 
+def qualify_detail(manager, args):
+    """Exercise the live worker and layer store using a soft mask with a hole."""
+    from PIL import Image, ImageChops, ImageDraw
+
+    def pixels(data):
+        with Image.open(io.BytesIO(data)) as image:
+            return image.convert("RGBA")
+
+    def png(image):
+        buf = io.BytesIO()
+        image.save(buf, format="PNG")
+        return buf.getvalue()
+
+    tree = manager.request(EXPERIMENTS, dict(model="krea2", stack=args.profile, seed=args.seed,
+        prompt="a ceramic teapot with small blue flowers painted on its side",
+        size=args.size, steps=args.steps, idempotency_key=uuid.uuid4().hex))
+    tree_path = f"{EXPERIMENTS}/{tree['id']}"
+    for _ in range(tree["revisions"][0]["total_steps"]):
+        tree = manager.request(tree_path + "/continue", dict(expected_revision=tree["head"],
+            idempotency_key=uuid.uuid4().hex))
+    revision = tree["revisions"][-1]
+    detail_path = tree_path + "/detail/" + revision["id"]
+    state = manager.request(detail_path)
+    base_png = manager.request(revision["preview"], binary=True)
+    base = pixels(base_png)
+    require(state["version"] == 0 and not state["layers"], "new detail stack must be empty")
+    x, y = base.width // 3, base.height // 3
+    w, h = min(192, base.width // 3), min(160, base.height // 3)
+    mask = Image.new("L", (w, h))
+    draw = ImageDraw.Draw(mask)
+    for inset, alpha in ((0, 48), (3, 128), (6, 255)):
+        draw.ellipse((inset, inset, w-1-inset, h-1-inset), fill=alpha)
+    draw.ellipse((w//3, h//3, w//2, h//2), fill=0)
+    selection = dict(x=x, y=y, width=w, height=h, mask_b64=base64.b64encode(png(mask)).decode())
+
+    def view(step, version=0, **kw):
+        start = time.monotonic()
+        result = manager.request(detail_path + "/preview", dict(expected_version=version,
+            selection=selection, step=step, **kw))
+        proposal = result["preview"]
+        require(proposal["step"] == step, "worker returned the wrong detail step")
+        patch = manager.request(proposal["patch"], binary=True)
+        return proposal, pixels(patch), round(1000 * (time.monotonic()-start), 1)
+
+    def edit(action, **changes):
+        nonlocal state
+        state = manager.request(detail_path + "/" + action, dict(expected_version=state["version"],
+            idempotency_key=uuid.uuid4().hex, **changes))
+
+    def exported():
+        return pixels(manager.request(detail_path + "/export", {"expected_version":state["version"]}, binary=True))
+
+    first, patch1, first_ms = view(1)
+    second, patch2, next_ms = view(2)
+    again, cached, cached_ms = view(1)
+    require(cached.tobytes() == patch1.tobytes(), "scrubbing back changed a preview")
+    require(patch1.size == (w,h) and patch2.size == (w,h), "worker patch is in the wrong coordinates")
+    edit("apply", preview_id=second["id"])
+    require(len(state["layers"]) == 1, "Apply must save exactly one layer")
+    layer = state["layers"][0]["id"]
+    expected = base.copy()
+    expected.alpha_composite(patch2, dest=(x,y))
+    result = exported()
+    require(result.tobytes() == expected.tobytes(), "export and displayed preview differ")
+    changed = ImageChops.difference(base.convert("RGB"), result.convert("RGB"))
+    require(changed.getbbox(), "local denoising left all pixels unchanged")
+    unselected = Image.new("L",base.size,255)
+    unselected.paste(mask.point(lambda a: 0 if a else 255),(x,y))
+    require(not Image.composite(changed, Image.new("RGB",base.size), unselected).getbbox(),
+            "detail refinement changed pixels outside the painted mask")
+    edit("toggle", layer_id=layer, visible=False)
+    require(exported().tobytes() == base.tobytes(), "hiding the layer did not restore the source")
+    edit("toggle", layer_id=layer, visible=True)
+    require(exported().tobytes() == result.tobytes(), "restoring a layer changed its pixels")
+    require(manager.request(detail_path)["version"] == state["version"], "saved layer stack not readable")
+    updated, _, _ = view(1, state["version"], layer_id=layer)
+    edit("apply", preview_id=updated["id"])
+    require(len(state["layers"]) == 1 and state["layers"][0]["id"] == layer, "edit duplicated layer")
+    # A second pass samples the visible lower layer. Editing a lower layer later
+    # must keep the upper pixels until the user explicitly updates that input.
+    upper, _, _ = view(1, state["version"])
+    edit("apply", preview_id=upper["id"])
+    upper_layer = state["layers"][-1]["id"]
+    require(upper_layer != layer and len(state["layers"]) == 2, "second pass was not independent")
+    stack_png = exported().tobytes()
+    edit("reorder", layer_ids=[upper_layer,layer])
+    edit("reorder", layer_ids=[layer,upper_layer])
+    require(exported().tobytes() == stack_png, "round-trip reordering changed either layer")
+    edit("toggle", layer_id=layer, visible=False)
+    edit("rebase", layer_id=upper_layer)
+    require(state["layers"][-1]["id"] == upper_layer, "updating from below replaced the layer")
+    edit("delete", layer_id=upper_layer)
+    edit("delete", layer_id=layer)
+    require(not state["layers"] and exported().tobytes() == base.tobytes(), "delete changed the baseline")
+    require(manager.request(revision["preview"], binary=True) == base_png, "base revision was modified")
+    latest_tree = manager.request(tree_path)
+    require(latest_tree["head"] == revision["id"] and len(latest_tree["revisions"]) == len(tree["revisions"]),
+            "refining a layer changed the generation tree")
+    return {"tree":tree["id"], "revision":revision["id"], "output_pixels":base.size, "mask_pixels":[w,h],
+            "preview_request_and_patch_ms":{"first":first_ms,"incremental":next_ms,"cached":cached_ms},
+            "pixel_preservation":True, "saved_preview_matches_export":True}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=manager_client.ROOT / "radiance.conf",
@@ -210,6 +314,7 @@ def main():
     parser.add_argument("--manager", default="http://127.0.0.1:8000",
                         help="manager URL on this host's loopback interface")
     parser.add_argument("--key-file", type=Path, help="manager API key file, or set RADIANCE_API_KEY")
+    parser.add_argument("--detail", action="store_true", help="qualify localized refinement and layer editing")
     parser.add_argument("--profile", default="base")
     parser.add_argument("--size", default="768x768")
     parser.add_argument("--steps", type=int, choices=range(2, 33), default=4, metavar="2..32")
@@ -241,7 +346,7 @@ def main():
         # A manager that predates test stores cannot serve this endpoint.
         probe = manager.request(EXPERIMENTS)
         require(probe.get("test_run") == test_run, "manager did not confirm the isolated test store")
-        receipt = qualify(manager, args)
+        receipt = qualify_detail(manager, args) if args.detail else qualify(manager, args)
         receipt["test_run"] = test_run
     receipt["elapsed_seconds"] = round(time.monotonic() - start, 3)
     print(json.dumps(receipt, indent=2))
