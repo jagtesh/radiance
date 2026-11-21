@@ -520,6 +520,11 @@ In progress
   (Swift's drafter was not trained on Swift's weights) and the 8-bit head left acceptance
   unchanged. Open: adaptive node budget (agent patch in a worktree, unbuilt), tree with
   several coupled draws a node, a drafter trained on the target's own output.
+  Draft vocabulary shortlist (agent patch, branch worktree-agent-a802eeef3ac0b38ad, commit
+  6d2fcf41, unbuilt and unmeasured on the card): estimated to save about 1.7 ms a step at 32k
+  tokens and to lose 5-7% of accepted drafts, so about break-even; not merged. Token ids are
+  not frequency ordered (space-prefixed words sit at 149859-199997), so it needs an id list,
+  and most misses are identifiers copied from the prompt.
 - [x] m2xfp4 scale search on the card (2026-11-21): rad-convert --gpus 0 runs it in
   libquant/lq_m2xfp_gpu.hip, the host's bytes (quant_m2xfp_gpu_test_card). The Inkling conversion
   wrote 11.1 GB in 40 s with it; on the host it took 42 minutes for 15.1 GB. Not checked: a
