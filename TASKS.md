@@ -496,6 +496,9 @@ In progress
   emits C-style kernel source, so not linkable as a library: the candidates are running it offline
   as a build-time kernel generator, or borrowing its fusion design. Unchecked: whether HIP's
   runtime compiler works on this ROCm. Use the hand-fused Inkling kernels as the reference.
+  Smallest demo (user, 2026-11-21): one fusable chain from a model that already runs here (an
+  Inkling layer visit's mix, control, norm, quantize run), written in tinygrad, its emitted AMD
+  kernel compared with the hand-fused one for equal output and launch time. No engine changes.
 - [x] Staged-resolution denoising and local decode for Krea2 (2026-11-20, user-authorised
   exclusive GPU; radiance-manager was stopped for the runs). docs/IMAGE_STAGES.md has the
   measurements. A plain 2048x2048 krea2 request went from 43.3 s to 21.4 s: the opening steps run
