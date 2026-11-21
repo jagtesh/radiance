@@ -2201,7 +2201,7 @@ static const RadOperandSpec oInklingBlockAttn[] = {
     { "q", RAD_OPD_IN, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 },
     { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
 };
-static const RadParamSpec pInklingMarkov[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("vocab"), P_F64("cap") };
+static const RadParamSpec pInklingMarkov[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("vocab"), P_F64("cap"), P_F64O("q_temp") };
 static const RadOperandSpec oInklingDraftMix[] = {
     { "t0", RAD_OPD_IN, 0 }, { "t1", RAD_OPD_IN, 0 }, { "t2", RAD_OPD_IN, 0 }, { "t3", RAD_OPD_IN, 0 }, { "fuse", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "positions", RAD_OPD_IN, 1 }, { "y", RAD_OPD_OUT, 0 }, { "slots", RAD_OPD_IN, 1 }
 };
@@ -2209,7 +2209,8 @@ static const RadOperandSpec oInklingDraftEmbed[] = {
     { "ids", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "gain", RAD_OPD_WEIGHT, 0 }, { "mask", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }
 };
 static const RadOperandSpec oInklingMarkov[] = {
-    { "hidden", RAD_OPD_IN, 0 }, { "context", RAD_OPD_IN, 0 }, { "base", RAD_OPD_IN, 0 }, { "positions", RAD_OPD_IN, 0 }, { "ids", RAD_OPD_IN, 0 }, { "w1", RAD_OPD_WEIGHT, 0 }, { "proj", RAD_OPD_WEIGHT, 0 }, { "bias", RAD_OPD_WEIGHT, 0 }, { "fold", RAD_OPD_WEIGHT, 0 }, { "fold_bias", RAD_OPD_WEIGHT, 0 }, { "tokens", RAD_OPD_OUT, 0 }, { "parents", RAD_OPD_OUT, 1 }
+    { "hidden", RAD_OPD_IN, 0 }, { "context", RAD_OPD_IN, 0 }, { "base", RAD_OPD_IN, 0 }, { "positions", RAD_OPD_IN, 0 }, { "ids", RAD_OPD_IN, 0 }, { "w1", RAD_OPD_WEIGHT, 0 }, { "proj", RAD_OPD_WEIGHT, 0 }, { "bias", RAD_OPD_WEIGHT, 0 }, { "fold", RAD_OPD_WEIGHT, 0 }, { "fold_bias", RAD_OPD_WEIGHT, 0 }, { "tokens", RAD_OPD_OUT, 0 }, { "parents", RAD_OPD_OUT, 1 },
+    { "seq_ids", RAD_OPD_IN, 1 }, { "draws", RAD_OPD_IN, 1 }, { "state", RAD_OPD_OUT, 1 }
 };
 static const RadParamSpec pInklingMix[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("query") };
 static const RadOperandSpec oInklingMix[] = {
@@ -3405,7 +3406,12 @@ static const RadOpSchema kSchemas[] = {
            "expects a defined buffer: a wire shared across layers cannot be zeroed once a step."),
     SCHEMA("inkling_draft_mix", pInklingMix, oInklingDraftMix, "DFlare layer-specific mixture and RMS normalization of the four target visits."),
     SCHEMA("inkling_draft_embed", pMnDtype, oInklingDraftEmbed, "Normalized target anchor embedding followed by seven learned mask rows."),
-    SCHEMA("inkling_markov", pInklingMarkov, oInklingMarkov, "Seven recurrent full-vocabulary greedy proposals with BF16 softcapping."),
+    SCHEMA("inkling_markov", pInklingMarkov, oInklingMarkov,
+           "Seven recurrent full-vocabulary greedy proposals with BF16 softcapping. With `draws` "
+           "and `state` (and no `parents`) the chain is the coupled walk of abi/rad_spechub.h: "
+           "position l is round l + 1, its token drawn from the FP64 softmax at `q_temp` of the "
+           "best eight scores and its law written to `state` [rounds, 1, state words]; "
+           "`seq_ids` is the row's card."),
     SCHEMA("inkling_block_attn", pInklingBlockAttn, oInklingBlockAttn, "Bidirectional draft block with a shared window anchored before its first row."),
     SCHEMA("inkling_mix", pInklingMix, oInklingMix,
            "RMS-normalise the residuals and combine them using a learned depth query."),
