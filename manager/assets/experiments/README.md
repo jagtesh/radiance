@@ -55,6 +55,20 @@ Open **Generation details** in the inspector to see the selected checkpoint’s 
 
 For one-click sign-in, append `#connect=<percent-encoded-key>` to the lab URL. Encode the key with `encodeURIComponent`. The lab removes the fragment before making API requests and keeps the key for this browser tab. Keep the sign-in link private and use the resulting tree URL when bookmarking.
 
+## Refine part of a finished image
+
+1. Click a finished image on the branch canvas and choose **Refine area**. You can also open the editor on a later whole-image refinement. The image and its detail layers travel together when you reopen that checkpoint.
+2. Zoom into a detail. Paint with **Brush**, outline a region with **Lasso**, or use **Erase** to remove part of the selection. Adjust the brush size and feathering before drawing. Use **Undo** to take back a stroke. Scroll to zoom around the pointer or use two fingers to pan and zoom on a touchscreen.
+3. Move **Additional steps** from **+0** to **+1**. Compare the result with its source using **View** or the split comparison. Previously viewed steps are cached. New steps initially render when you release the slider. The editor enables live scrubbing when its recent uncached previews consistently display in under a second. After reaching the end of the current slider range you can extend it.
+4. Choose **Apply layer** to keep the displayed pass. Toggle the layer to compare it with the underlying image, or edit its mask and step count. Layers are ordered from top to bottom in the editor. Changing a lower layer leaves the upper layer's saved pixels intact. Choose **Update from layers below** to sample it again using the layers currently visible beneath it.
+5. Choose **Export PNG** for a full-resolution copy of the visible composition. The original generation and its continuation checkpoint stay available. The graph shows the composite on the existing card.
+
+To qualify this path on a running host, the following command uses an isolated test tree, checks that a soft selection with a hole preserves every unselected pixel, compares the saved image with the preview, and exercises layer edits and ordering. Its reported times cover API requests and patch downloads.
+
+```sh
+python3 scripts/check-image-experiment.py --detail --size 512x512 --steps 2 --key-file runtime/manager/api-keys
+```
+
 ## Run the GPU parity check
 
 The qualification script compares final pixels and continuation digests with uninterrupted generation, then exercises prompt edits, restarts, and noise replay. It runs GPU inference and stores the test trees, artifacts, and idempotency records in one temporary directory under the configured `experiment-store/.test-runs`. The script removes its own directory when it exits and prints the run ID, test tree IDs, and measured timings.
