@@ -493,7 +493,10 @@ In progress
   the scheduled sigma breaks the picture. Open: the same for kroma (its containers have no decoder
   yet), non-square sizes and LoRA stacks compared by eye, and the user's own look at
   results/staged-resolution/ (499 MB, not in git). Krea2 Lab trees made before the model line
-  changed pin the old container.
+  changed pin the old container. 2026-11-21: the user turned the default plan off (the
+  `image-gen-stages` line in [model:krea2] is commented out), so every krea2 step runs at the
+  request's size again (about 35 s at 2048x2048 with local decode); a request can still send
+  `stages`.
 - [x] Local VAE for the other image models and `stages` in the MCP tool (2026-11-20, late).
   kroma, kroma-031, qwen-image (decode and, for qwen-edit, reference encode) and the krea2
   identity edit's decode run on the card; the Qwen 2.1 VAE and the upscale2x decoder were appended
