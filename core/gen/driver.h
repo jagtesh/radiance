@@ -103,6 +103,14 @@ private:
         bool discrete() const { return decl.train_steps > 0; }
     };
     std::vector<Mode> modes_;
+    struct DetailConditioning {
+        std::weak_ptr<krea::Pipeline> pipeline;
+        std::string prompt, negative;
+        std::array<krea::ConditioningRows, 2> rows;
+        int64_t bound = 0;
+        bool has_negative = false;
+    };
+    std::optional<DetailConditioning> detail_conditioning_;  // Under mu_ while serving.
     struct Cond {
         Layout   lay;
         uint64_t seq = 0;          /* the KV manager's key */

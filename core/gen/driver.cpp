@@ -245,6 +245,7 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
 }
 
 void Driver::fini() {
+    detail_conditioning_.reset();
     auxiliary_.reset();
     for (Mode& md : modes_) { md.krea.reset(); md.edit.reset(); md.kroma.reset(); }
     uploads_.clear();
@@ -429,22 +430,39 @@ int Driver::prepare_external(Job& j) {
                     throw std::invalid_argument("Krea edit reference exceeds the configured pass capacity");
                 j.external_initial = krea::edit_noise(r.seed, {r.width, r.height});
                 r.auxiliary->references.clear();
-            } else if (!j.krea_preparing.valid()) {
-                auto pipeline = M.krea;
-                auto input = r.auxiliary;
-                auto ticket = r.ticket;
-                const bool has_negative = r.has_neg;
-                const int64_t bound = std::min<int64_t>(M.decl.cond_rows, max_tok_);
-                j.krea_preparing = std::async(std::launch::async,
-                    [pipeline,input,ticket,has_negative,bound] {
-                        return pipeline->prepare(input->prompt,input->negative,has_negative,
-                                                 bound,ticket->cancel);
-                    });
-                return 1;
             } else {
-                if (j.krea_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-                    return 1;
-                prepared = j.krea_preparing.get();
+                const auto& input = r.auxiliary;
+                const int64_t bound = std::min<int64_t>(M.decl.cond_rows, max_tok_);
+                const bool detail = r.experiment && r.experiment->detail;
+                auto& cache = detail_conditioning_;
+                const std::string_view negative = r.has_neg ? std::string_view(input->negative) : std::string_view{};
+                if (detail && cache && !j.krea_preparing.valid() &&
+                    cache->pipeline.lock() == M.krea && cache->bound == bound &&
+                    cache->has_negative == r.has_neg && cache->prompt == input->prompt && cache->negative == negative) {
+                    prepared = cache->rows;
+                    r.experiment->result.conditioning_cache_hit = true;
+                } else {
+                    if (!j.krea_preparing.valid()) {
+                        auto pipeline = M.krea;
+                        auto ticket = r.ticket;
+                        const bool has_negative = r.has_neg;
+                        j.krea_preparing = std::async(std::launch::async,
+                            [pipeline,input,ticket,has_negative,bound] {
+                                return pipeline->prepare(input->prompt,input->negative,has_negative,
+                                                         bound,ticket->cancel);
+                            });
+                        return 1;
+                    }
+                    if (j.krea_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                        return 1;
+                    prepared = j.krea_preparing.get();
+                    if (r.ticket->cancel.load()) return RAD_E_CANCELLED;
+                    constexpr size_t max_cached_elements = (32u << 20) / sizeof(uint16_t);
+                    if (detail && prepared[0].bf16.size() + prepared[1].bf16.size() <= max_cached_elements) {
+                        // Rebalance can mutate every row. Store only the provider response.
+                        cache = DetailConditioning{M.krea, input->prompt, std::string(negative), prepared, bound, r.has_neg};
+                    }
+                }
             }
             for (int i = 0; i < (r.has_neg ? 2 : 1); ++i) {
                 krea::rebalance(prepared[i], r.cond_opts);
@@ -1086,6 +1104,7 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
 void Driver::shutdown(const char* why, int status) {
     std::lock_guard<std::mutex> lk(mu_);
     closed_ = true;
+    detail_conditioning_.reset();
     closed_why_ = why ? why : "the engine stopped";
     closed_status_ = status;
     for (auto& j : jobs_) {

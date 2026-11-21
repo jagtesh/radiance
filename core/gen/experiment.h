@@ -13,6 +13,7 @@ enum class PreviewKind { InitialNoise, CleanEstimate, FinalImage, RefinedImage, 
 struct ExperimentBoundary {
     int32_t step = 0, steps = 0;
     int64_t denoiser_evaluations = 0;
+    bool conditioning_cache_hit = false;
     PreviewKind preview_kind = PreviewKind::InitialNoise;
     std::vector<uint8_t> checkpoint;
     Image preview, mask, detail_tile;
