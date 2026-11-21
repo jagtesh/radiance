@@ -1022,7 +1022,7 @@ int Engine::read_container_metadata() {
     }
     if (cfg_.draft_ngram_max > 0) {
         // Runtime-only metadata: preserve the requested neural block while target history grows.
-        meta_kv_k_.push_back("radiance.dflash2.query_block");
+        meta_kv_k_.push_back("radiance.draft.query_block");
         meta_kv_v_.push_back(std::to_string(cfg_.n_spec < 0 ? 0 : cfg_.n_spec + 1));
     }
     /* --model-meta: the operator's values replace the container's, before the plugin reads any. */
@@ -1435,7 +1435,7 @@ int Engine::declare() {
     }
     if (cfg_.draft_ngram_max > 0) {
         if (cfg_.n_spec <= 0) {
-            RAD_ERR("--draft-ngram-max needs a model with a DFlash2 head");
+            RAD_ERR("--draft-ngram-max needs a model with a block drafter");
             return RAD_E_INVAL;
         }
         const int neural = cfg_.n_spec;
@@ -1741,11 +1741,16 @@ int Engine::declare() {
     drafter_.name  = drafter_name_.c_str();
     if (cfg_.n_spec <= 0) drafter_ = RadDrafterDecl{};
     if (cfg_.draft_ngram_max > 0) {
-        int64_t query = rad_meta_geti(&meta_, "radiance.dflash2.query_block", 0);
-        if (query == 0) query = rad_meta_geti(&meta_, "draft.dflash_config.block_size", 0);
-        if (drafter_name_ != "dflash2" || drafter_.block != query ||
+        const bool inkling = drafter_name_ == "inkling-dspark";
+        int64_t query = rad_meta_geti(&meta_, "radiance.draft.query_block", 0);
+        if (drafter_name_ == "dflash2")
+            query = rad_meta_geti(&meta_, "radiance.dflash2.query_block", query);
+        if (query == 0)
+            query = rad_meta_geti(&meta_, inkling ? "mtp_config.block_size"
+                                                 : "draft.dflash_config.block_size", 0);
+        if ((!inkling && drafter_name_ != "dflash2") || drafter_.block != query ||
             drafter_.depth != query - 1 || p0.drafter_tree) {
-            RAD_ERR("--draft-ngram-max needs a linear DFlash2 architecture that preserves "
+            RAD_ERR("--draft-ngram-max requires a linear block drafter that preserves "
                     "the independent query block (requested %lld, declared %lld)",
                     (long long)query, (long long)drafter_.block);
             return RAD_E_UNSUPPORTED;

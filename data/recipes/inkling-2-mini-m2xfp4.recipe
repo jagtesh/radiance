@@ -1,6 +1,9 @@
 # thinkingmachines/Inkling-2-Mini. Decode each published expert before
 # searching the M2XFP4 subgroup scales. Preserve the depth queries, relative
 # tables, controllers and embedding edges at their checkpoint precision.
+# For the integrated DSpark head, convert the target with --max-spec 0,
+# then run tools/inkling_dspark_weights.py TARGET.rad mtp.safetensors OUTPUT.rad.
+# The BF16 draft shares the target's embedding and output table.
 blk.*.ffn_gate_up_exps.*.weight    m2xfp4 adaptive=1 wide=1
 blk.*.ffn_down_exps.*.weight       m2xfp4 adaptive=1 wide=1
 model.llm.layers.*.attn.w*.weight m2xfp4 adaptive=1 wide=1

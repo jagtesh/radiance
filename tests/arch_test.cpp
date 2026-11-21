@@ -13431,4 +13431,42 @@ TEST(inkling_physical_weights_and_independent_visit_state) {
         CHECK_EQ(b.binds[v*5].first,v);
         CHECK_EQ(b.binds[v*5].second,(rad_kvgroup)((v+1)%6?2:1));
     }
+    RadArchProbe probe{};
+    CHECK_EQ(inkling2loop::probe(&meta, &probe), RAD_OK);
+    CHECK_EQ(probe.draft_depth, 0);
+    MetaKV draft(meta);
+    draft.set("inkling.drafter", "rnn_hidden")
+        .set("mtp_config.block_size", "8")
+        .set("mtp_config.num_hidden_layers", "3")
+        .set("mtp_config.hidden_size", "2304")
+        .set("mtp_config.intermediate_size", "9216")
+        .set("mtp_config.head_dim", "128")
+        .set("mtp_config.num_attention_heads", "24")
+        .set("mtp_config.num_key_value_heads", "8")
+        .set("mtp_config.markov_rank", "256")
+        .set("mtp_config.markov_head_type", "rnn_hidden")
+        .set("mtp_config.rope_theta", "1000000")
+        .set("mtp_config.rms_norm_eps", "1e-6")
+        .set("mtp_config.local_layer_ids", "0 2")
+        .set("mtp_config.target_layer_ids", "5 23 41 48")
+        .set("mtp_config.sliding_window_size", "1024")
+        .set("text_config.vocab_size", "201024");
+    CHECK_EQ(inkling2loop::probe(draft.meta(), &probe), RAD_OK);
+    CHECK_EQ(probe.draft_depth, 7);
+    CHECK_EQ(probe.draft_depth_fixed, 0);
+    for (auto [depth, capacity] : {std::pair{7, 7}, std::pair{15, 15}, std::pair{7, 15}}) {
+        RadBuilder with_draft;
+        with_draft.encs = b.encs;
+        ctx.max_spec = capacity;
+        draft.set("radiance.draft.query_block", depth == 7 ? "8" : "16");
+        ctx.max_seqs = 1;
+        REQUIRE(inkling2loop::declare(&with_draft, draft.meta(), &ctx) == RAD_OK);
+        CHECK_EQ(with_draft.kv_groups.size(), size_t(7));
+        CHECK_EQ(with_draft.binds.size(), size_t(48 * 5 + 3));
+        CHECK_EQ(count_op(with_draft, "inkling_draft_mix"), 4);
+        CHECK_EQ(count_op(with_draft, "inkling_block_attn"), 3);
+        CHECK_EQ(count_op(with_draft, "inkling_markov"), 1);
+        CHECK_EQ(find_b(with_draft, "dspark.conditioning")->d.shape[0], capacity + 1);
+        CHECK_EQ(find_b(with_draft, "dspark.base_logits")->d.shape[0], depth);
+    }
 }

@@ -252,7 +252,7 @@ static const Flag g_flags[] = {
     { "--draft-ngram-first",  "MODE",   "CPU prompt lookup before the block drafter (chain or tree): on | off (default);\n"
                                          "                                    serializes commit, lookup and drafting; experimental" },
     { "--draft-ngram-max",    "N",      "CPU-first draft capacity (3..63); 0 follows neural depth.\n"
-                                         "                                    Target history grows; DFlash2 query length stays unchanged" },
+                                         "                                    Target history grows; the neural query length stays unchanged" },
     { "--draft-short-from",   "N",      "a block drafter that also serves a shorter block runs it\n"
                                         "from N decoding sequences on (0 never): the long block pays\n"
                                         "at one sequence, the short one at many. auto (the default):\n"

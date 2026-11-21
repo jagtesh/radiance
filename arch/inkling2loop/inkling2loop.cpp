@@ -13,6 +13,7 @@ struct OpWeight {
     rad_op op = 0;
     rad_weight w = 0;
 };
+#include "dspark.h"
 struct Controller {
     OpWeight down, gain, forget;
 };
@@ -44,6 +45,8 @@ struct Model {
     MoeFP8::Wire mw;
     MediaRows media_rows;
     Vision vision;
+    DSpark draft;
+    bool drafting = false;
 };
 static Model model;
 static int probe(const RadModelMeta* meta, RadArchProbe* out) {
@@ -51,17 +54,23 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
         return RAD_E_INVAL;
     out->shape_probe_ok = 1;
     out->enc_merge = 4;
+    const bool draft = !strcmp(rad_meta_gets(meta, "inkling.drafter", ""), "rnn_hidden");
+    out->draft_depth = draft ? DSpark::trained_block - 1 : 0;
+    out->draft_depth_fixed = 0;
     return RAD_OK;
 }
 
 static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx) {
     if (!b || !meta || !ctx)
         return RAD_E_INVAL;
-    if (ctx->world_size != 1 || ctx->max_spec || rad_kv_cache_dtype(ctx, RAD_BF16) != RAD_BF16)
+    if (ctx->world_size != 1 || rad_kv_cache_dtype(ctx, RAD_BF16) != RAD_BF16)
         return RAD_E_UNSUPPORTED;
     Model scratch;
     Model& m = ctx->shape_probe ? scratch : model;
     m = Model{};
+    m.drafting = ctx->max_spec > 0;
+    if (m.drafting && strcmp(rad_meta_gets(meta, "inkling.drafter", ""), "rnn_hidden"))
+        return RAD_E_UNSUPPORTED;
     m.nm = Names(ctx->scope);
     RAD_ARCH_TRY(geom_from(m.g, meta, ctx, "bf16", RAD_BF16));
     auto& g = m.g;
@@ -365,7 +374,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     for (int l = m.end; l < g.n_layer; ++l)
         RAD_ARCH_TRY(bind(l));
     m.finalmix = mix(weight("model.llm.attn_res.output_query", RAD_F32, {E}, -1), 0);
-    m.finalnorm = norm(weight("model.llm.norm.weight", RAD_BF16, {E}, -1), E, O);
+    m.finalnorm = norm(weight("model.llm.norm.weight", RAD_BF16, {E}, -1), E, m.drafting ? T : O);
     auto hw = edge("model.llm.unembed.weight");
     m.head = {RAD_OP(b, "logits_gemm",
                      RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n_vocab", g.n_vocab),
@@ -384,6 +393,8 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         RAD_ARCH_TRY(m.media_rows.declare(b, T, E, m.x));
         RAD_ARCH_TRY(m.vision.declare(b, nm, meta, ctx, E));
     }
+    if (m.drafting)
+        return m.draft.declare(b, meta, ctx, m);
     return RAD_OK;
 }
 
@@ -427,9 +438,20 @@ struct Decoder {
                   dynamic ? rows(m.dyn) : RAD_NONE, kv_cache(group, visit),
                   praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1),
                   praw2(hist->state_index, RAD_I32, batch->n_seq, pitch),
-                  praw(batch->ctx_lens, RAD_I32, batch->n_seq), rows(out));
+                  praw(batch->ctx_lens, RAD_I32, batch->n_seq), rows(out),
+                  m.drafting && batch->phase == RAD_PHASE_DECODE
+                      ? praw(batch->num_accepted, RAD_I32, batch->n_seq)
+                      : RAD_NONE);
     }
     void layer(int l, bool feedback) {
+        if (m.drafting) {
+            if (visit == 5)
+                copy(m.x, m.draft.taps[0]);
+            if (visit == 23)
+                copy(m.x, m.draft.taps[1]);
+            if (visit == 41)
+                copy(m.x, m.draft.taps[2]);
+        }
         Layer& a = m.layers[l];
         Bank prior;
         if (feedback)
@@ -513,13 +535,19 @@ struct Decoder {
         for (int l = m.end; l < m.g.n_layer; ++l)
             layer(l, false);
         auto O = batch->n_out;
-        if (!O)
+        if (!O && !m.drafting)
             return;
         mix(m.finalmix, blocks, m.x, m.mlp_input);
-        RAD_ISSUE_N(c, m.gather, O, rows(m.mlp_input), praw(batch->out_ids, RAD_I32, O),
-                    brows(m.gathered, O));
-        RAD_ISSUE_N(c, m.finalnorm.op, O, brows(m.gathered, O), RAD_W(m.finalnorm.w),
-                    brows(m.gathered, O));
+        if (m.drafting) {
+            weighted(m.finalnorm, m.mlp_input, m.draft.taps[3]);
+            if (!O)
+                return;
+        }
+        RAD_ISSUE_N(c, m.gather, O, rows(m.drafting ? m.draft.taps[3] : m.mlp_input),
+                    praw(batch->out_ids, RAD_I32, O), brows(m.gathered, O));
+        if (!m.drafting)
+            RAD_ISSUE_N(c, m.finalnorm.op, O, brows(m.gathered, O), RAD_W(m.finalnorm.w),
+                        brows(m.gathered, O));
         RAD_ISSUE_N(c, m.head.op, O, brows(m.gathered, O), RAD_W(m.head.w), brows(m.logits, O));
         RAD_ISSUE_N(c, m.cap, O, brows(m.logits, O), brows(m.logits, O));
     }
@@ -527,6 +555,10 @@ struct Decoder {
 static void step(RadCtx* c, const RadBatch* batch) {
     if (batch->enc) {
         model.vision.step(c, batch);
+        return;
+    }
+    if (model.drafting && batch->draft_pass) {
+        model.draft.step(c, batch, model);
         return;
     }
     if ((batch->n_mm_rows && !model.media_rows.op) || batch->draft_pass || batch->spec_parent) {

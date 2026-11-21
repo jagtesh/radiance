@@ -101,16 +101,25 @@ __global__ void situ(Rows gu, Rows out, int width, float gc, float uc) {
 // starts at zero. All four convolution sites have distinct state groups.
 __global__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
                      long chan_stride, long time_stride, const int* cu, const int* slots, int pitch,
-                     const int* ctx, Rows out, int width, int head_dim) {
+                     const int* ctx, Rows out, int width, int head_dim, const int* accepted,
+                     int depth) {
     int c = blockIdx.x * blockDim.x + threadIdx.x, s = blockIdx.y;
     if (c >= width || slots[s * pitch] < 0)
         return;
     B* cache = state + slots[s * pitch] * slot_stride + c * chan_stride;
     float history[4] = {};
+    const int offset = accepted ? min(max(accepted[s] - 1, 0), depth - 3) : 0;
     for (int lag = 1; lag < 4; ++lag)
-        history[lag] = ctx[s] ? bf16_to_f32(cache[(3 - lag) * time_stride]) : 0;
+        history[lag] = ctx[s] ? bf16_to_f32(cache[(offset + 3 - lag) * time_stride]) : 0;
+    if (accepted) {
+        // Slot k-1 begins the three inputs after accepting k rows of this verify.
+        cache[0] = f32_to_bf16(history[2]);
+        cache[time_stride] = f32_to_bf16(history[1]);
+    }
     for (int t = cu[s]; t < cu[s + 1]; ++t) {
         history[0] = get(x, t, c);
+        if (accepted && t - cu[s] + 2 < depth)
+            cache[(t - cu[s] + 2) * time_stride] = f32_to_bf16(history[0]);
         float v = history[0];
         for (int lag = 0; lag < 4; ++lag) {
             float tap = bf16_to_f32(weights[dyn.p ? lag * width + c : c * 4 + 3 - lag]);
@@ -122,6 +131,8 @@ __global__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_str
         for (int lag = 3; lag; --lag)
             history[lag] = history[lag - 1];
     }
+    if (accepted)
+        return;
     for (int lag = 1; lag < 4; ++lag)
         cache[(3 - lag) * time_stride] = f32_to_bf16(history[lag]);
 }
@@ -130,7 +141,8 @@ __global__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_str
 // empty sequences in a mixed batch preserve the same history as decode.
 __global__ void conv_prefill(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
                              long chan_stride, long time_stride, const int* cu, const int* slots,
-                             int pitch, const int* ctx, Rows out, int width, int head_dim) {
+                             int pitch, const int* ctx, Rows out, int width, int head_dim,
+                             const int*, int) {
     int lane = threadIdx.x & 31, wave = threadIdx.x >> 5;
     int c = blockIdx.x * 32 + lane, s = blockIdx.y, slot = slots[s * pitch];
     if (slot < 0)
@@ -165,11 +177,11 @@ __global__ void conv_prefill(Rows x, const B* weights, Rows dyn, B* state, long 
 }
 // Each wave accumulates a disjoint stripe of keys. Merge the online softmax
 // states at a common maximum. Only the first stripe includes the learned sink.
-constexpr int attn_waves = 4, split_cap = 32, split_rows = 4;
+constexpr int attn_waves = 4, split_cap = 32, split_rows = 16;
 struct Partial {
     float value[128], peak, den;
 };
-template<bool Cooperate>
+template <bool Cooperate, bool Draft = false>
 __global__ void attention(Rows q, Rows rel, Rows sinks, const B* table, const B* cache,
                           long block_stride, long head_stride, const int* blocks, int pitch,
                           const int* used, const int* cu, int seqs, Rows out, int window, int hd,
@@ -178,12 +190,17 @@ __global__ void attention(Rows q, Rows rel, Rows sinks, const B* table, const B*
     while (s + 1 < seqs && cu[s + 1] <= t)
         ++s;
     int last = used[s] - (cu[s + 1] - t), first = window ? max(0, last - window + 1) : 0;
+    if constexpr (Draft) {
+        last = used[s] - 1;
+        first = window ? max(0, used[s] - (cu[s + 1] - cu[s]) - window) : 0;
+    }
     float query[4], acc[4] = {};
     for (int i = 0; i < 4; ++i)
         query[i] = get(q, t, h * hd + 32 * i + lane);
-    float rv = lane < rd ? get(rel, t, h * rd + lane) : 0, peak = get(sinks, t, h), den = 0;
+    float rv = lane < rd ? get(rel, t, h * rd + lane) : 0,
+          peak = Draft ? -INFINITY : get(sinks, t, h), den = 0;
     // A finite initial maximum matters only once a stripe has a contribution.
-    if (!Cooperate || (blockIdx.z == 0 && wave == 0))
+    if (!Draft && (!Cooperate || (blockIdx.z == 0 && wave == 0)))
         den = 1;
     else
         peak = -INFINITY;
@@ -268,27 +285,36 @@ using F8 = float __attribute__((ext_vector_type(8)));
 __device__ F8 attn_mma(B8 a, B8 b, F8 acc) {
     return __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12(a, b, acc);
 }
+template <bool Draft = false, bool Split = Draft>
 __global__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, const B* cache,
                                   long block_stride, long head_stride, const int* blocks,
                                   const int* used, Rows out, int count, int ratio, int extent,
-                                  int window, int page_size) {
+                                  int window, int page_size, Partial* partial) {
     int h = blockIdx.x, lane = threadIdx.x, col = lane % 16, half = lane / 16;
     int t0 = int(blockIdx.y) * 16, t = min(t0 + col, count - 1);
     int past = used[0] - count, last = past + t;
     int first = window ? max(0, last - window + 1) : 0;
     int oldest = window ? max(0, past + t0 - window + 1) : 0;
+    if constexpr (Draft) {
+        last = used[0] - 1;
+        first = oldest = window ? max(0, past - window) : 0;
+    }
     int begin = oldest / 16;
     int newest = past + min(t0 + 15, count - 1);
+    if constexpr (Draft)
+        newest = last;
     int end = newest / 16;
     B8 query[8];
     float rv[16];
     F8 values[8] = {};
     for (int i = 0; i < 8; ++i)
         __builtin_memcpy(&query[i], q.p + t * q.ld + h * 128 + i * 16 + half * 8, 16);
-    for (int d = 0; d < 16; ++d)
-        rv[d] = get(rel, t, h * 16 + d);
-    float peak = get(sinks, t, h), den = 1;
-    for (int page = begin; page <= end; ++page) {
+    if constexpr (!Draft)
+        for (int d = 0; d < 16; ++d)
+            rv[d] = get(rel, t, h * 16 + d);
+    const bool sink = !Draft && (!Split || blockIdx.z == 0);
+    float peak = sink ? get(sinks, t, h) : -INFINITY, den = sink ? 1 : 0;
+    for (int page = begin + blockIdx.z; page <= end; page += gridDim.z) {
         int key0 = page * 16;
         int physical = blocks[key0 / page_size];
         if (physical < 0)
@@ -306,7 +332,7 @@ __global__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, 
         for (int j = 0; j < 8; ++j) {
             int key = page * 16 + half * 8 + j, dist = last - key;
             float dot = scores[j] * 0.08838834764831844f;
-            if (dist >= 0 && dist < extent) {
+            if (!Draft && dist >= 0 && dist < extent) {
                 for (int d = 0; d < 16; ++d)
                     dot += rv[d] * bf16_to_f32(table[d * extent + dist]);
             }
@@ -314,10 +340,10 @@ __global__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, 
             m = fmaxf(m, scores[j]);
         }
         m = fmaxf(m, __shfl_xor(m, 16, 32));
-        float scale = expf(peak - m), sum = 0;
+        float scale = Split && den == 0 ? 0 : expf(peak - m), sum = 0;
         B8 high, low;
         for (int j = 0; j < 8; ++j) {
-            float prob = expf(scores[j] - m);
+            float prob = Split && m == -INFINITY ? 0 : expf(scores[j] - m);
             sum += prob;
             high[j] = f32_to_bf16(prob);
             low[j] = f32_to_bf16(prob - bf16_to_f32(high[j]));
@@ -335,10 +361,24 @@ __global__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, 
             values[i] = attn_mma(v, high, values[i] * scale + prod);
         }
     }
-    if (t0 + col < count)
-        for (int i = 0; i < 8; ++i)
-            for (int j = 0; j < 8; ++j)
-                put(out, t, h * 128 + i * 16 + half * 8 + j, values[i][j] / den);
+    if (t0 + col >= count)
+        return;
+    if constexpr (Split) {
+        if (partial) {
+            Partial& p = partial[(t * gridDim.x + h) * gridDim.z + blockIdx.z];
+            if (!half) {
+                p.peak = peak;
+                p.den = den;
+            }
+            for (int i = 0; i < 8; ++i)
+                for (int j = 0; j < 8; ++j)
+                    p.value[i * 16 + half * 8 + j] = values[i][j];
+            return;
+        }
+    }
+    for (int i = 0; i < 8; ++i)
+        for (int j = 0; j < 8; ++j)
+            put(out, t, h * 128 + i * 16 + half * 8 + j, values[i][j] / den);
 }
 bool matrix(const RadTensor* t, int n) {
     return t && t->dtype == RAD_BF16 && t->rank == 2 && t->shape[0] > 0 && t->shape[1] == n &&
@@ -415,13 +455,18 @@ extern "C" int r4d_rad_inkling_conv(const RadArgs* a, RadStream s) {
     int ns = r4d_numel(cu) - 1;
     if (ns <= 0 || r4d_numel(idx) < ns || r4d_numel(ctx) < ns)
         return RAD_E_SHAPE;
-    const bool parallel = x->shape[0] >= 16 && x->data != y->data;
+    auto* accepted = r4d_opt(a, 8);
+    if (accepted && (!ints(accepted) || r4d_numel(accepted) < ns))
+        return RAD_E_SHAPE;
+    const bool parallel = !accepted && x->shape[0] >= 16 && x->data != y->data;
     const int channels = parallel ? 32 : 128;
     auto kernel = parallel ? conv_prefill : conv;
-    hipLaunchKernelGGL(kernel, dim3((n + channels - 1) / channels, ns), dim3(parallel ? 256 : 128), 0, (hipStream_t)s, rows(x),
-                       (const B*)w->data, rows(d), (B*)st->data, st->stride[0], st->stride[1],
-                       st->stride[2], (const int*)cu->data, (const int*)idx->data,
-                       int(r4d_numel(idx) / ns), (const int*)ctx->data, rows(y), n, hd);
+    hipLaunchKernelGGL(kernel, dim3((n + channels - 1) / channels, ns), dim3(parallel ? 256 : 128),
+                       0, (hipStream_t)s, rows(x), (const B*)w->data, rows(d), (B*)st->data,
+                       st->stride[0], st->stride[1], st->stride[2], (const int*)cu->data,
+                       (const int*)idx->data, int(r4d_numel(idx) / ns), (const int*)ctx->data,
+                       rows(y), n, hd, accepted ? (const int*)accepted->data : nullptr,
+                       int(st->shape[2]));
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 extern "C" int64_t r4d_rad_inkling_attention_scratch(const RadArgs* a) {
@@ -443,11 +488,11 @@ extern "C" int r4d_rad_inkling_attention(const RadArgs* a, RadStream s) {
         return RAD_E_SHAPE;
     int window = r4d_geti_or(a, "window", 0), splits = 1;
     if (q->shape[0] >= 32 && r4d_numel(used) == 1 && kv->shape[2] > 0 && kv->shape[2] % 16 == 0 && rd == 16) {
-        hipLaunchKernelGGL(attention_prefill, dim3(h, (q->shape[0] + 15) / 16), dim3(32), 0,
-                           (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
+        hipLaunchKernelGGL((attention_prefill<false>), dim3(h, (q->shape[0] + 15) / 16), dim3(32),
+                           0, (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
                            (const B*)kv->data, kv->stride[0], kv->stride[1], (const int*)bt->data,
                            (const int*)used->data, rows(y), int(q->shape[0]), h / int(kv->shape[1]),
-                           extent, window, int(kv->shape[2]));
+                           extent, window, int(kv->shape[2]), nullptr);
         return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
     }
     if (q->shape[0] <= split_rows && a->scratch) {
@@ -459,6 +504,20 @@ extern "C" int r4d_rad_inkling_attention(const RadArgs* a, RadStream s) {
             splits = 1;
     }
     auto* partial = splits > 1 ? static_cast<Partial*>(a->scratch) : nullptr;
+    // A verify has up to sixteen consecutive queries. Matrix cores reuse a
+    // key/value tile across these rows; independent stripes fill the GPU
+    // even for a single sequence. Only stripe zero owns the attention sink.
+    if (q->shape[0] >= 5 && q->shape[0] <= split_rows && r4d_numel(used) == 1 && kv->shape[2] % 16 == 0 &&
+        rd == 16 && partial) {
+        hipLaunchKernelGGL((attention_prefill<false, true>), dim3(h, 1, splits), dim3(32), 0,
+                           (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
+                           (const B*)kv->data, kv->stride[0], kv->stride[1], (const int*)bt->data,
+                           (const int*)used->data, rows(y), int(q->shape[0]), h / int(kv->shape[1]),
+                           extent, window, int(kv->shape[2]), partial);
+        hipLaunchKernelGGL(merge_attention, dim3(h, q->shape[0]), dim3(128), 0, (hipStream_t)s,
+                           partial, rows(y), splits);
+        return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+    }
     bool cooperate = q->shape[0] < 32;
     auto kernel = cooperate ? attention<true> : attention<false>;
     hipLaunchKernelGGL(kernel, dim3(h, q->shape[0], splits), dim3(cooperate ? 32 * attn_waves : 32),
@@ -574,3 +633,5 @@ extern "C" int r4d_rad_scaled_residual(const RadArgs* a, RadStream s) {
                        (hipStream_t)s, rows(x), rows(d), (const B*)w->data, n);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
+
+#include "r4d_inkling_dspark.cuh"
