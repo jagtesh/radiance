@@ -507,6 +507,19 @@ In progress
   2.2 ms). Accepted tokens a step (3.2-3.4, Swift 6.65) is separate drafter work; ideas from
   github.com/ShinMegamiBoson/lookatmyquant (MIT, serves this model on Metal): train the drafter
   on the target's own greedy output, pause drafting below break-even acceptance.
+- [ ] Inkling accepted tokens a step (2026-11-21, the user's first priority). Measured, eight
+  prompts, 256 tokens, neural drafts only: greedy 3.2 a step (code about 5 of the block's 8,
+  prose 2-2.5); temperature 1 with the seven-node tree 2.61 a step, 28.0 ms, 93.2 tok/s.
+  Coupled chain (draft-coupling = on, draft-tree = off, kernels = libr4d,spechub; inkling_markov
+  draws each position from the softmax of the best eight scores and records the law): 2.74 a
+  step, 29.6 ms, 92.6 tok/s -- no gain in speed, and seed-to-seed spread on one prompt is as
+  large as the difference. Left off in radiance.conf. Not done: a statistical check that the
+  coupled output follows the target's distribution; where the extra 1.6 ms a step goes.
+  Reading: the limit is the published drafter's accuracy (first drafted token right in about
+  73% of greedy rounds), not the verification rule. Quantisation was ruled out by the user
+  (Swift's drafter was not trained on Swift's weights) and the 8-bit head left acceptance
+  unchanged. Open: adaptive node budget (agent patch in a worktree, unbuilt), tree with
+  several coupled draws a node, a drafter trained on the target's own output.
 - [x] m2xfp4 scale search on the card (2026-11-21): rad-convert --gpus 0 runs it in
   libquant/lq_m2xfp_gpu.hip, the host's bytes (quant_m2xfp_gpu_test_card). The Inkling conversion
   wrote 11.1 GB in 40 s with it; on the host it took 42 minutes for 15.1 GB. Not checked: a
