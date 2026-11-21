@@ -735,7 +735,7 @@ the board's arbiter off. (3) Host-store segments in manager memfds. (4) Remove t
 `GRANT <id> <bytes> <rounds> <exits> <freed> <why>` or `REFUSE <id> <shortfall> <why>`; it sends
 `DONE <id>` once the memory is committed. The manager (`manager/src/arbiter.rs`) runs the board
 arbiter's loop from its own table of pushed extents (`EVENT extents`, which now carries the
-engine's epoch): one claim at a time; the need net of the card's free memory (sysfs, the claimer's
+engine's epoch): one claim at a time; the need net of the card's free memory (sysfs, capped by what the compute driver will still give, AMDKFD_IOC_AVAILABLE_MEMORY; the claimer's
 `--mem-device`), the reserve and the claims granted and not committed; the ladder with the slack as
 hysteresis only (`policy.rs`, held to the C++ by the vectors); park orders in parallel and exits one
 by one, with the bodies a board arbiter sends to `/admin/mem/park` and `/admin/mem/exit` on the

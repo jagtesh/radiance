@@ -498,13 +498,11 @@ In progress
   substantially worse in real use (LoRA stacks; the comparison was no-LoRA only). Open: what
   makes 2048x2048 faster without that loss. Kroma and Qwen -hi IDs are
   unstaged: the driver stages Krea text to image only.
-- [ ] krea2 cannot start while radiance-inkling-2-mini is loaded (found 2026-11-21, 503 "startup
-  stopped: out of memory"). Inkling holds 15.6 GiB and parks only 0.72 GiB; Swift at its minimum.
-  The manager grants krea2's 13.57 GiB startup claim from sysfs free VRAM (14.1 GiB), but the
-  engine's commits are gated by the driver's figure (AMDKFD_IOC_AVAILABLE_MEMORY, 12.2 GiB, a
-  1.9 GiB gap), and the start fails with 3.7 GiB still free by sysfs. To do: the arbiter measures
-  the driver's available figure, and an idle text model exits when parking cannot cover a claim.
-  Waiting on the user: whether to stop the idle Inkling worker now.
+- [x] krea2 could not start while radiance-inkling-2-mini was loaded (2026-11-21, 503 "startup
+  stopped: out of memory"). The manager granted the startup claim from sysfs free VRAM, but an
+  engine's allocations are refused on the driver's figure (AMDKFD_IOC_AVAILABLE_MEMORY), about
+  1.9 GiB lower. Fixed: the arbiter's free VRAM is the lesser of the two (`arbiter::vram`,
+  `driver_available`). Checked: Inkling, then Swift, then krea2 all start and answer.
 - [x] MOSS-Image in the engine at M2XFP4 (2026-11-21): model `moss`, arch/mossimage, container
   models/moss-image-sft/moss-image-sft-m2xfp4.rad (3.10 GiB; the bf16 one is 9.47 GiB beside it).
   Converted from OpenMOSS-Team/MOSS-Image-SFT with `rad-convert models/moss-image-sft --arch
