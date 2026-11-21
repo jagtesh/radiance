@@ -71,6 +71,7 @@ let renderController;
 let enlargementVersion = 0;
 let enlargementController;
 let enlargedPreviewUrl;
+let lastDecodedEnlargement;
 let enlargedHistory;
 const operations = loadOperations(sessionStorage);
 const running = new Set();
@@ -83,6 +84,7 @@ function setToken(value) {
     canvas.clearThumbnails();
     releaseImages();
     if (el("enlarged").open) closeEnlargement();
+    clearDecodedEnlargement();
     if (selected) {
       emptyImage("before", "Loading preview…");
       emptyImage("current", "Loading preview…");
@@ -1544,8 +1546,15 @@ async function decodeEnlargement(source) {
 }
 
 function releaseEnlargedPreview() {
-  if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
+  if (enlargedPreviewUrl && enlargedPreviewUrl !== lastDecodedEnlargement?.image.src) {
+    URL.revokeObjectURL(enlargedPreviewUrl);
+  }
   enlargedPreviewUrl = undefined;
+}
+
+function clearDecodedEnlargement() {
+  if (lastDecodedEnlargement) URL.revokeObjectURL(lastDecodedEnlargement.image.src);
+  lastDecodedEnlargement = undefined;
 }
 
 function enlargementGuard() {
@@ -1618,6 +1627,15 @@ async function showEnlargedCheckpoint(history, index, fallback) {
   if (!retain) releaseEnlargedPreview();
   paintEnlargementNavigation();
 
+  const path = imagePath(revision);
+  if (lastDecodedEnlargement?.path === path) {
+    enlargedPreviewUrl = lastDecodedEnlargement.image.src;
+    imageViewer.present(lastDecodedEnlargement.image);
+    imageViewer.message("");
+    enlargementController = undefined;
+    return;
+  }
+
   let fullReady = false;
   async function present(blob, full) {
     if (!isCurrent() || fullReady) return;
@@ -1629,6 +1647,8 @@ async function showEnlargedCheckpoint(history, index, fallback) {
       imageViewer.present(decoded);
       enlargedPreviewUrl = url;
       if (full) {
+        clearDecodedEnlargement();
+        lastDecodedEnlargement = {path, image: decoded};
         fullReady = true;
         imageViewer.message("");
       }
@@ -1637,17 +1657,17 @@ async function showEnlargedCheckpoint(history, index, fallback) {
     }
   }
 
-  const path = imagePath(revision);
+  const cachedFull = cachedPreviewBlob(path);
   const thumbnail = thumbnailPath(revision);
-  const still = !retain && (cachedPreviewBlob(path) ?? (fallback instanceof Blob ? fallback : cachedPreviewBlob(thumbnail)));
-  const visibleImage = !retain && fallback instanceof HTMLImageElement && fallback.naturalWidth;
-  if (visibleImage) imageViewer.present(fallback);
-  if (still && !visibleImage) void present(still, false).catch(() => {});
-  else if (thumbnail && thumbnail !== path && !retain && !visibleImage) {
-    void previewBlob(thumbnail, controller.signal).then(blob => present(blob, false)).catch(() => {});
+  if (!retain && fallback instanceof HTMLImageElement && fallback.naturalWidth) {
+    imageViewer.present(fallback);
+  } else if (!retain && !cachedFull && thumbnail && thumbnail !== path) {
+    const still = fallback instanceof Blob ? fallback : cachedPreviewBlob(thumbnail);
+    const awaitingThumbnail = still ?? previewBlob(thumbnail, controller.signal);
+    void Promise.resolve(awaitingThumbnail).then(blob => present(blob, false)).catch(() => {});
   }
   try {
-    await present(await previewBlob(path, controller.signal), true);
+    await present(cachedFull ?? await previewBlob(path, controller.signal), true);
   } catch (error) {
     if (!isCurrent()) return;
     imageViewer.message(error instanceof Error ? error.message : "Full image could not be loaded.");
