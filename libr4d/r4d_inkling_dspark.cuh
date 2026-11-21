@@ -230,7 +230,10 @@ extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
         using namespace inkling_tree;
         const int nodes = int(r4d_numel(out));
         const float temp = r4d_getf(a, "tree_temp", 2.0f);
-        if (n != E || v != V || steps != Depth || cap != 30.f || !(temp > 0) ||
+        // tree_floor: the least path probability a node past the first is proposed at; 0 is off.
+        const float keep = r4d_getf(a, "tree_floor", 0.0f);
+        const float least = keep > 0 ? logf(keep) : -INFINITY;
+        if (n != E || v != V || steps != Depth || cap != Cap || !(temp > 0) || !(keep >= 0 && keep < 1) ||
             nodes < 1 || nodes > Nodes || !ints(parents) || r4d_numel(parents) != nodes ||
             !r4d_contig(hidden) || !r4d_contig(context) || !r4d_contig(logits))
             return RAD_E_SHAPE;
@@ -244,9 +247,10 @@ extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
                                (const int*)pos->data, int(context->shape[0]));
             hipLaunchKernelGGL(inkling_tree::gate, dim3(1), dim3(R), 0, stream, w, i);
             hipLaunchKernelGGL(inkling_tree::score, dim3(Groups), dim3(256), 0, stream, w,
-                               (const B*)fold->data, (const B*)fb->data, (const float*)logits->data, i);
+                               (const B*)fold->data, (const B*)fb->data, (const float*)logits->data, i,
+                               keep > 0);
             hipLaunchKernelGGL(inkling_tree::choose, dim3(1), dim3(Groups), 0, stream, w, i,
-                               1.f/temp, (int*)out->data, (int*)parents->data);
+                               1.f/temp, (int*)out->data, (int*)parents->data, least);
         }
         return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
     }

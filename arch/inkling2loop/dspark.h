@@ -172,13 +172,24 @@ struct DSpark {
             const double v = std::atof(e);
             if (v > 0.0 && v <= 100.0) q_temp = v;
         }
-        markov = RAD_OP(
-            b, "inkling_markov",
-            RAD_PARAMS(
-                RAD_RANGE("M", 1, depth), RAD_INT("n", E), RAD_INT("vocab", g.n_vocab),
-                RAD_F64("cap", rad_meta_getf(meta, "text_config.final_logit_softcapping", 0)),
-                RAD_F64("q_temp", q_temp), RAD_STR("dtype", "bf16")),
-            RAD_WEIGHTS(emb, proj, bias, fold, fold_bias));
+        // --draft-tree-floor reaches declare through the environment, as --draft-q-temp does
+        // (RadBuildCtx has no field for it): the least path probability, under the drafter's own
+        // full softmax, at which a tree node past the first is proposed. With neither option
+        // the op is declared with its five parameters, exactly as before.
+        double floor = 0;
+        if (tree)
+            if (const char* e = std::getenv("RADIANCE_DRAFT_TREE_FLOOR")) floor = std::strtod(e, nullptr);
+        if (!(floor >= 0 && floor < 1))
+            return RAD_E_INVAL;
+        RadParam markov_params[7] = {
+            RAD_RANGE("M", 1, depth), RAD_INT("n", E), RAD_INT("vocab", g.n_vocab),
+            RAD_F64("cap", rad_meta_getf(meta, "text_config.final_logit_softcapping", 0)),
+            RAD_STR("dtype", "bf16")};
+        int n_markov = 5;
+        if (coupled) markov_params[n_markov++] = RAD_F64("q_temp", q_temp);
+        if (floor > 0) markov_params[n_markov++] = RAD_F64("tree_floor", floor);
+        const rad_weight markov_weights[] = {emb, proj, bias, fold, fold_bias};
+        markov = rad_decl_op(b, "inkling_markov", markov_params, n_markov, markov_weights, 5);
         RadDrafterDecl d{};
         d.name = "inkling-dspark";
         d.kind = RAD_DRAFT_BLOCK;

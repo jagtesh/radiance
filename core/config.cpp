@@ -270,6 +270,10 @@ static const Flag g_flags[] = {
     "                                    as a tree: auto where the model's plugin measured a gain, on\n"
     "                                    wherever it can grow one. Exact either way; not with\n"
     "                                    --draft-coupling on" },
+    { "--draft-tree-floor",   "P",      "0 (default, off) .. below 1 -- a tree drafter proposes, past its\n"
+    "                                    first node, only nodes whose path probability under its own\n"
+    "                                    softmax is at least P: an unsure step verifies fewer rows.\n"
+    "                                    Needs --draft-ngram-first on; Inkling's DSpark tree only" },
     { "--loop-guard",         "MODE",   "off | escape | end_thinking (default) -- when a reply repeats\n"
     "                                    itself: escape samples the next stretch exactly under DRY;\n"
     "                                    end_thinking closes a reasoning block instead (escape outside one)" },
@@ -1318,6 +1322,13 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             else if (!std::strcmp(v, "on")) c->draft_tree = 1;
             else { RAD_ERR("--draft-tree takes auto, on or off, not '%s'", v); return RAD_E_INVAL; }
         }
+        else if (S("--draft-tree-floor")) {
+            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->draft_tree_floor)) return RAD_E_INVAL;
+            if (!(c->draft_tree_floor >= 0.0 && c->draft_tree_floor < 1.0)) {
+                RAD_ERR("--draft-tree-floor takes a probability from 0 (off) to below 1, not '%s'", v);
+                return RAD_E_INVAL;
+            }
+        }
         else if (S("--loop-guard")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!std::strcmp(v, "off")) c->loop_guard = 0;
@@ -1827,6 +1838,12 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
                 "a neural head and --draft-window fixed");
         return RAD_E_INVAL;
     }
+    /* A step issued ahead is planned at the drafter's full count before the proposal exists; only
+     * the CPU-first cascade stages the verify after reading it. */
+    if (c->draft_tree_floor > 0 && (!c->draft_ngram_first || c->draft_tree == 0)) {
+        RAD_ERR("--draft-tree-floor requires --draft-ngram-first on and a tree (--draft-tree auto or on)");
+        return RAD_E_INVAL;
+    }
 
     /* Prompt lookup alone: the window is its K, stated once. */
     if (c->spec_ngram_min > c->spec_ngram_max) {
@@ -2114,6 +2131,8 @@ const ShowRow kShow[] = {
     { "--draft-leniency",     [](const Config& c) { return std::to_string(c.draft_leniency); } },
     { "--draft-tree",         [](const Config& c) {
           return std::string(c.draft_tree > 0 ? "on" : c.draft_tree == 0 ? "off" : "auto"); } },
+    { "--draft-tree-floor",   [](const Config& c) {
+          return c.draft_tree_floor > 0 ? std::to_string(c.draft_tree_floor) : std::string("0 (off)"); } },
     { "--loop-guard",         [](const Config& c) {
           return std::string(c.loop_guard == 2 ? "end_thinking" : c.loop_guard == 1 ? "escape" : "off"); } },
     { "--draft-q-temp",       [](const Config& c) {

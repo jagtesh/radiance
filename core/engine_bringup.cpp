@@ -1183,6 +1183,11 @@ RadBuildCtx Engine::build_ctx(int rank, int64_t max_tok) const {
      * field for it, and the plugin already reads this name. */
     if (cfg_.draft_q_temp > 0)
         setenv("RADIANCE_DRAFT_QTEMP", std::to_string(cfg_.draft_q_temp).c_str(), 1);
+    /* And --draft-tree-floor the same way; off, the name is cleared so no inherited value acts. */
+    if (cfg_.draft_tree_floor > 0)
+        setenv("RADIANCE_DRAFT_TREE_FLOOR", fmt("%.9g", cfg_.draft_tree_floor).c_str(), 1);
+    else
+        unsetenv("RADIANCE_DRAFT_TREE_FLOOR");
     bc.tp_wire_min_bytes = cfg_.tp_wire_min_kb * 1024;
     bc.expert_file_tier = cfg_.weights_disk_tier ? 1 : 0;
     bc.scope      = "";

@@ -3,6 +3,9 @@
 namespace inkling_tree {
 constexpr int Depth = 7, Nodes = 15, Width = 4, Groups = 256;
 constexpr int E = 2304, R = 256, V = 200058;
+// Scores are softcapped into [-Cap, Cap], so exp(score - Cap) neither overflows nor, for any
+// token that matters, underflows: the softmax needs no running maximum.
+constexpr float Cap = 30.f;
 using B = uint16_t;
 struct Candidate { float score; int token; };
 using List = Candidate[Width];
@@ -10,9 +13,12 @@ struct Work {
     float raw[3 * R];
     B state[Nodes + 1][R], latent[R];
     List partial[Groups];
+    float mass[Groups];   // each group's sum of exp(score - Cap), temperature 1
     Candidate frontier[Nodes][Width];
     int token[Nodes + 1], parent[Nodes + 1], depth[Nodes + 1];
-    float logp[Nodes + 1];
+    // logp ranks the expansions (top four, tree temperature). q is the drafter's own path
+    // log-probability over the whole vocabulary at temperature 1, read only by the floor.
+    float logp[Nodes + 1], q[Nodes + 1], frontier_q[Nodes][Width];
 };
 
 __device__ float rounded(float x) { return bf16_to_f32(f32_to_bf16(x)); }
@@ -69,15 +75,19 @@ __global__ void gate(Work* w, int node) {
 }
 
 // Same accumulation and BF16 ties as the chain. Keep four candidates while the
-// complete folded vocabulary matrix is resident in this pass.
-__global__ void score(Work* w, const B* fold, const B* bias, const float* base, int node) {
+// complete folded vocabulary matrix is resident in this pass. With `mass`, also
+// each group's softmax denominator over the same scores (the floor's normaliser).
+__global__ void score(Work* w, const B* fold, const B* bias, const float* base, int node,
+                      bool mass) {
     const int depth = node ? w->depth[node] : 0;
     if (depth == Depth) return;
     const int lane = threadIdx.x % 32, wave = threadIdx.x / 32;
     __shared__ List wave_best[8];
+    __shared__ float wave_mass[8];
     uint4 x = reinterpret_cast<const uint4*>(w->latent)[lane];
     List best;
     for (auto& c : best) c = empty();
+    float total = 0;
     for (int t = blockIdx.x * 8 + wave; t < V; t += Groups * 8) {
         uint4 row = reinterpret_cast<const uint4*>(fold + t * R)[lane];
         float dot = 0;
@@ -88,19 +98,32 @@ __global__ void score(Work* w, const B* fold, const B* bias, const float* base, 
         for (int d = 16; d; d >>= 1) dot += __shfl_xor(dot, d, 32);
         if (!lane) {
             float s = rounded(rounded(base[depth * V + t]) + rounded(dot + bf16_to_f32(bias[t])));
-            insert(best, {rounded(30.f * tanhf(s / 30.f)), t});
+            const float capped = rounded(Cap * tanhf(s / Cap));
+            insert(best, {capped, t});
+            if (mass) total += expf(capped - Cap);
         }
     }
     if (!lane) for (int i = 0; i < Width; ++i) wave_best[wave][i] = best[i];
+    if (!lane) wave_mass[wave] = total;
     __syncthreads();
     if (!threadIdx.x) {
         for (int j = 1; j < 8; ++j)
             for (auto c : wave_best[j]) insert(best, c);
         for (int i = 0; i < Width; ++i) w->partial[blockIdx.x][i] = best[i];
+        if (mass) {
+            for (int j = 1; j < 8; ++j) total += wave_mass[j];
+            w->mass[blockIdx.x] = total;
+        }
     }
 }
 
-__global__ void choose(Work* w, int node, float inverse_temperature, int* tokens, int* parents) {
+// `least` (a log-probability; -inf is off) is the floor: past the first node, the tree grows
+// best-first among the candidates whose q reaches it, up to the node budget, and stops where
+// none does. A child's q is never above its parent's, so a candidate under the floor has no
+// descendant over it and is dropped with its whole subtree. Parent -1 ends the proposal.
+__global__ void choose(Work* w, int node, float inverse_temperature, int* tokens, int* parents,
+                       float least) {
+    const bool floored = least > -INFINITY;
     const int tid = threadIdx.x, lane = tid % 32, wave = tid / 32;
     __shared__ List wave_best[8], children;
     if (!node || w->depth[node] < Depth) {
@@ -126,27 +149,47 @@ __global__ void choose(Work* w, int node, float inverse_temperature, int* tokens
                 w->frontier[node][i] = {
                     (node ? w->logp[node] : 0.f) + (children[i].score - children[0].score) * inverse_temperature - normalizer,
                     children[i].token};
+            if (floored) {
+                float total = 0;
+                for (float m : w->mass) total += m;
+                const float lse = Cap + logf(total);
+                for (int i = 0; i < Width; ++i)
+                    w->frontier_q[node][i] = (node ? w->q[node] : 0.f) + children[i].score - lse;
+            }
         }
     } else if (!tid) {
         for (auto& c : w->frontier[node]) c = empty();
     }
-    // Earlier insertion wins equal path scores. The parent row is already in the tree.
+    // Earlier insertion wins equal path scores. The parent row is already in the tree. Under a
+    // floor, only a candidate whose q reaches it may be taken (the first node always may).
     if (!tid) {
         float high = -INFINITY;
         int parent = 0, child = 0;
         for (int p = 0; p <= node; ++p)
             for (int j = 0; j < Width; ++j)
-                if (w->frontier[p][j].score > high) {
+                if (w->frontier[p][j].score > high &&
+                    (!floored || !node || w->frontier_q[p][j] >= least)) {
                     high = w->frontier[p][j].score;
                     parent = p;
                     child = j;
                 }
+        if (floored && high == -INFINITY) {
+            // Nothing left reaches the floor: the proposal ends here. Marked at the last depth,
+            // the node is never expanded, so the passes after it read no vocabulary.
+            w->parent[node+1] = 0;
+            w->depth[node+1] = Depth;
+            tokens[node] = w->token[node+1] = 0;
+            parents[node] = -1;
+            w->logp[node+1] = w->q[node+1] = -INFINITY;
+            return;
+        }
         auto& c = w->frontier[parent][child];
         w->parent[node+1] = parent;
         w->depth[node+1] = 1 + (parent ? w->depth[parent] : 0);
         tokens[node] = w->token[node+1] = c.token;
         parents[node] = parent;
         w->logp[node+1] = high;
+        if (floored) w->q[node+1] = w->frontier_q[parent][child];
         c = empty();
     }
 }

@@ -806,6 +806,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--draft-leniency", { "64", "--draft-coupling", "on" } },
         { "--loop-guard", { "escape" } }, { "--draft-tree", { "on" } },
         { "--draft-q-temp", { "0.3", "--draft-coupling", "on" } },
+        { "--draft-tree-floor", { "0.1", "--draft-ngram-first", "on" } },
         { "--draft-ngram-first", { "on" } },
         { "--draft-ngram-max", { "0" } },
         { "--host", { "127.0.0.1" } }, { "--port", { "8001" } }, { "--api-key", { "k" } },

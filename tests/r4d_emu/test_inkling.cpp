@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -327,6 +328,116 @@ template <int block, int ring = block> bool draft_markov() {
     return true;
 }
 
+// The tree at full size with only the base logits live, so every expansion at a depth sees one
+// distribution. Under a floor the tree grows best-first among nodes whose path probability under
+// the full softmax reaches it (the first node always), up to the budget, and parent -1 ends it.
+template <int nodes> bool tree_floor() {
+    constexpr int D = 7, V = 200058, E = 2304, R = 256, K = 2 * (E + R);
+    std::vector<B> hidden(D * E), context(8 * E), embed(size_t(V) * R), fold(size_t(V) * R),
+        proj(3 * R * K), bias(3 * R), fb(V);
+    std::vector<float> logits(size_t(D) * V);
+    int pos = 9, anchor = 5;
+    // Depth d: tokens 10 + d, 20 + d and 30 + d stand out; every other token scores 0.
+    auto logit = [](int d, int t) {
+        return t == 10 + d ? 12.f - .5f * d : t == 20 + d ? 10.f + .25f * d : t == 30 + d ? 9.f : 0.f;
+    };
+    auto capped = [](float s) { return f(b(30.f * std::tanh(f(b(f(b(s)) + f(b(0.f)))) / 30.f))); };
+    std::vector<double> lse(D);
+    for (int d = 0; d < D; ++d) {
+        double sum = 0;
+        for (int t = 0; t < V; ++t) {
+            logits[size_t(d) * V + t] = logit(d, t);
+            sum += std::exp(double(capped(logit(d, t))));
+        }
+        lse[d] = std::log(sum);
+    }
+    auto run = [&](double floor, int* tokens, int* parents) {
+        std::vector<RadTensor> t = {tensor(hidden.data(), RAD_BF16, {D, E}),
+                                    tensor(context.data(), RAD_BF16, {8, E}),
+                                    tensor(logits.data(), RAD_F32, {D, V}),
+                                    tensor(&pos, RAD_I32, {1}),
+                                    tensor(&anchor, RAD_I32, {1}),
+                                    tensor(embed.data(), RAD_BF16, {V, R}),
+                                    tensor(proj.data(), RAD_BF16, {3 * R, K}),
+                                    tensor(bias.data(), RAD_BF16, {3 * R}),
+                                    tensor(fold.data(), RAD_BF16, {V, R}),
+                                    tensor(fb.data(), RAD_BF16, {V}),
+                                    tensor(tokens, RAD_I32, {1, nodes}),
+                                    tensor(parents, RAD_I32, {1, nodes})};
+        RadParam p[] = {integer("vocab", V), integer("n", E), {}, {}};
+        p[2].key = "cap";
+        p[2].kind = RAD_P_F64;
+        p[2].dval = 30;
+        p[3].key = "tree_floor";
+        p[3].kind = RAD_P_F64;
+        p[3].dval = floor;
+        RadArgs args{};
+        args.t = t.data();
+        args.n_t = t.size();
+        args.p = p;
+        args.n_p = floor > 0 ? 4 : 3;
+        args.scratch_bytes = r4d_rad_inkling_markov_scratch(&args);
+        std::vector<uint64_t> work((args.scratch_bytes + 7) / sizeof(uint64_t));
+        args.scratch = work.data();
+        return r4d_rad_inkling_markov(&args, nullptr) == RAD_OK;
+    };
+    // Every expansion at depth d offers the same four children: the three standouts and token 0,
+    // the lowest of the ties at 0. Path log-probabilities of every node of that complete tree.
+    std::vector<double> all;
+    auto grow = [&](auto&& self, int d, double q) -> void {
+        if (d == D) return;
+        for (int t : {10 + d, 20 + d, 30 + d, 0}) {
+            const double c = q + capped(logit(d, t)) - lse[d];
+            if (c < -12) continue;   // far under any floor below
+            all.push_back(c);
+            self(self, d + 1, c);
+        }
+    };
+    grow(grow, 0, 0);
+    std::sort(all.rbegin(), all.rend());
+    // A floor under nothing that matters, then floors between neighbouring path probabilities:
+    // some keep fewer nodes than the budget, some would keep more.
+    std::vector<double> floors{1e-6};
+    for (size_t i = 1; i + 1 < all.size() && floors.size() < 4; i += 5)
+        if (all[i] - all[i + 1] > .01)
+            floors.push_back(std::exp((all[i] + all[i + 1]) / 2));
+    if (floors.size() < 3)
+        return false;
+    int tokens[nodes], parents[nodes];
+    if (!run(0, tokens, parents))
+        return false;
+    for (double floor : floors) {
+        int got[nodes], up[nodes], depth[nodes + 1] = {0}, kept = 0;
+        double q[nodes + 1] = {0};
+        if (!run(floor, got, up))
+            return false;
+        // A prefix of passing nodes, each under an earlier node, then the end.
+        while (kept < nodes && up[kept] >= 0) {
+            const int i = kept + 1, p = up[kept];
+            if (p >= i)
+                return false;
+            depth[i] = depth[p] + 1;
+            q[i] = q[p] + capped(logit(depth[i] - 1, got[kept])) - lse[depth[i] - 1];
+            if (i > 1 && q[i] < std::log(floor))
+                return false;
+            ++kept;
+        }
+        for (int i = kept; i < nodes; ++i)
+            if (up[i] != -1)
+                return false;
+        // As many as pass, up to the budget: best-first reaches every passing node.
+        const int pass = int(std::count_if(all.begin(), all.end(),
+                                           [&](double c) { return c >= std::log(floor); }));
+        if (kept != std::max(1, std::min(nodes, pass)))
+            return false;
+        // Under a floor nothing reaches, the tree is the ungated one.
+        if (floor == floors[0] && !(std::equal(got, got + nodes, tokens) &&
+                                    std::equal(up, up + nodes, parents)))
+            return false;
+    }
+    return true;
+}
+
 bool attention(int window) {
     // Two sequences, 2:1 GQA, nonidentity block table, past context for
     // sequence 0. Distances outside the learned table contribute zero bias.
@@ -493,7 +604,14 @@ bool vision_stem() {
     return true;
 }
 } // namespace
-int main() {
+int main(int argc, char** argv) {
+    // The tree floor runs the proposer at its full vocabulary, minutes on the emulator: a case of
+    // its own (ctest r4d_emu_inkling_tree_floor, label slow).
+    if (argc > 1 && !std::strcmp(argv[1], "tree-floor")) {
+        const bool ok = tree_floor<7>() && tree_floor<15>();
+        std::puts(ok ? "Inkling tree floor passed" : "Inkling tree floor mismatch");
+        return ok ? 0 : 1;
+    }
     bool ok = tree_conv(false) && tree_conv(true) && attention_fast(8, 0, true) &&
               attention_fast(16, 3, true) && draft_embedding<8>() && draft_embedding<16>() && draft_attention<4, 16>(0) &&
               draft_attention<16, 16>(2) && draft_attention<4>(0) && draft_attention<16>(0) &&
