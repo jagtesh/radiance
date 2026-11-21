@@ -1308,3 +1308,126 @@ fn experiment_continues_after_engine_options_and_asset_changes() {
     assert_eq!(replayed.json()["command_revision"], resumed["id"]);
     assert_eq!(worker_requests(&manager), 5);
 }
+
+#[test]
+fn detail_stack_freezes_inputs_and_commits_cached_previews() {
+    const API: &str = "/v1/experiments";
+    let setup = Setup::new("experiment-detail");
+    std::fs::write(setup.dir.join("routes.toml"), "").unwrap();
+    for path in ["home/architectures", "home/kernels", "home/quantizers", "adapters"] {
+        std::fs::create_dir_all(setup.dir.join(path)).unwrap();
+    }
+    for path in ["home/architectures/krea2.so", "model.rad"] {
+        std::fs::write(setup.dir.join(path), b"fake fixture").unwrap();
+    }
+    std::fs::write(setup.dir.join("aux.json"), "{}").unwrap();
+    std::fs::write(setup.dir.join("lora.conf"), "[krea2]\n").unwrap();
+    setup.write_conf(
+        "[model:krea2]\nuse = image\nmodel = model.rad\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\n",
+        "radiance-home = home\nexperiment-store = experiments\n",
+    );
+    let mut manager = setup.start();
+    let root = manager.post(API, json!({
+        "model":"krea2","prompt":"ceramic teapot","seed":10,"steps":3,"idempotency_key":"new",
+    }));
+    assert_eq!(root.status, 200, "{}", root.json());
+    let mut tree = root.json();
+    let route = format!("{API}/{}", tree["id"].as_str().unwrap());
+    let detail_route = |tree: &Value| format!("{route}/detail/{}", tree["head"].as_str().unwrap());
+    assert_eq!(manager.get(&detail_route(&tree)).status, 409);
+    for step in 1..=3 {
+        let advance = manager.post(&format!("{route}/advance"), json!({
+            "expected_revision":tree["head"], "idempotency_key":format!("pass-{step}")
+        }));
+        assert_eq!(advance.status, 200, "{}", advance.json());
+        tree = advance.json();
+    }
+    let detail = detail_route(&tree);
+    let post = |action: &str, body: Value| manager.post(&format!("{detail}/{action}"), body);
+    let good = |action: &str, body: Value| {
+        let response = post(action, body);
+        assert_eq!(response.status, 200, "{}", response.json());
+        response.json()
+    };
+    let selection = json!({"x":0,"y":0,"width":1,"height":1});
+    let snapshot = manager.get(&detail).json();
+    assert_eq!(snapshot["version"], 0);
+    assert_eq!(snapshot["layers"], json!([]));
+    assert_eq!(request(manager.port, "GET", &detail, &[], b"").status, 401);
+    let baseline = manager.get(snapshot["baseline"].as_str().unwrap()).body;
+    let preview = |version, step| good("preview", json!({
+        "expected_version":version,"selection":selection,"step":step
+    }))["preview"].clone();
+    let zero = preview(0, 0);
+    assert_eq!(manager.get(zero["canvas"].as_str().unwrap()).body, baseline);
+    assert!(zero["patch"].is_null());
+    assert_eq!(post("apply", json!({
+        "expected_version":0,"preview_id":zero["id"],"idempotency_key":"zero",
+    })).status, 400);
+    assert_eq!(post("preview", json!({
+        "expected_version":0,"selection":selection,"step":13
+    })).status, 400);
+
+    let first = preview(0, 1);
+    assert_eq!(first["denoiser_evaluations"], 1);
+    assert_eq!(preview(0, 3)["denoiser_evaluations"], 2);
+    let cached = preview(0, 1);
+    assert_eq!(cached["id"], first["id"]);
+    assert_eq!(cached["denoiser_evaluations"], 0);
+    let preview_png = manager.get(first["canvas"].as_str().unwrap()).body;
+    let apply_first = json!({
+        "expected_version":0,"preview_id":first["id"],"idempotency_key":"apply-first"
+    });
+    let applied = good("apply", apply_first.clone());
+    assert_eq!(applied["version"], 1);
+    assert_eq!(good("apply", apply_first.clone())["version"], 1);
+    assert_eq!(
+        post("apply", json!({"expected_version":1,"preview_id":first["id"],"idempotency_key":"apply-first"})).status,
+        409
+    );
+    assert_eq!(manager.get(applied["canvas"].as_str().unwrap()).body, preview_png);
+    assert_eq!(post("export", json!({"expected_version":1})).body, preview_png);
+    assert_eq!(post("export", json!({"expected_version":0})).status, 409);
+
+    let a = &applied["layers"][0]["id"];
+    let second = preview(1, 2);
+    let applied = good("apply", json!({
+        "expected_version":1,"preview_id":second["id"],"idempotency_key":"apply-second"
+    }));
+    let b = &applied["layers"][1]["id"];
+    let hidden = good("toggle", json!({
+        "expected_version":2,"layer_id":a,"visible":false,"idempotency_key":"hide-a"
+    }));
+    assert_eq!(hidden["layers"][0]["visible"], false);
+    assert_eq!(hidden["layers"][1]["stale"], true);
+    let edit = good("preview", json!({
+        "expected_version":3,"layer_id":b,"step":3
+    }));
+    assert_eq!(edit["preview"]["denoiser_evaluations"], 1);
+    assert_eq!(edit["preview"]["context"], second["context"]);
+    assert_eq!(manager.get(edit["preview"]["context"].as_str().unwrap()).body, preview_png);
+
+    let rebased = good("rebase", json!({
+        "expected_version":3,"layer_id":b,"idempotency_key":"rebase"
+    }));
+    assert_eq!(rebased["layers"][1]["stale"], false);
+    assert_eq!(rebased["layers"][1]["step"], 2);
+    let renamed = good("rename", json!({
+        "expected_version":4,"layer_id":b,"name":"Glaze","idempotency_key":"rename"
+    }));
+    assert_eq!(renamed["layers"][1]["name"], "Glaze");
+    assert_eq!(renamed["canvas"], rebased["canvas"]);
+    let reordered = good("reorder", json!({
+        "expected_version":5,"layer_ids":[b,a],"idempotency_key":"reorder"
+    }));
+    assert_eq!(reordered["layers"][0]["id"], *b);
+    let deleted = good("delete", json!({
+        "expected_version":6,"layer_id":a,"idempotency_key":"delete"
+    }));
+    assert_eq!(deleted["layers"].as_array().unwrap().len(), 1);
+    assert_eq!(manager.get(&route).json()["revisions"][3]["detail"]["layer_count"], 1);
+    manager.stop();
+    let manager = setup.start();
+    assert_eq!(manager.get(&detail).json()["layers"], deleted["layers"]);
+    assert_eq!(manager.get(deleted["canvas"].as_str().unwrap()).status, 200);
+}

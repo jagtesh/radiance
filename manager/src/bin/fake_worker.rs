@@ -440,6 +440,39 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                     boundary["mask_b64"] = json!(png);
                     return full(boundary);
                 }
+                (Some("detail"), Some(current)) if current >= steps => {
+                    let detail = &request["detail"];
+                    let target = detail["step"].as_u64().unwrap();
+                    let layers = detail["layers"].as_array().unwrap();
+                    for layer in layers {
+                        assert!(std::path::Path::new(layer.as_str().unwrap()).is_file());
+                    }
+                    let completed = detail["resume_path"].as_str().map_or(0, |path| {
+                        let saved: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                        assert_eq!(&saved["layers"], &detail["layers"]);
+                        saved["step"].as_u64().unwrap()
+                    });
+                    assert!((1..=12).contains(&(target - completed)));
+                    let stage = std::path::Path::new(request["checkpoint_stage_path"].as_str().unwrap());
+                    let mut resume = std::fs::OpenOptions::new().write(true).create_new(true)
+                        .mode(0o600).open(stage).unwrap();
+                    write!(resume, "{}", json!({"step":target,"layers":layers})).unwrap();
+                    resume.sync_all().unwrap();
+
+                    let mut tile = Vec::new();
+                    {
+                        let mut encoder = png::Encoder::new(&mut tile, 1, 1);
+                        encoder.set_color(png::ColorType::Rgb);
+                        let mut writer = encoder.write_header().unwrap();
+                        writer.write_image_data(&[target as u8, layers.len() as u8, 100]).unwrap();
+                    }
+                    return full(json!({
+                        "schema_version":EXPERIMENT_SCHEMA, "step": target,
+                        "x":detail["x"], "y":detail["y"],
+                        "width":detail["width"], "height":detail["height"],
+                        "tile_b64": STANDARD.encode(tile), "denoiser_evaluations": target - completed,
+                    }));
+                }
                 (Some("advance"), Some(current)) => {
                     tokio::time::sleep(Duration::from_millis(75)).await;
                     current + 1
