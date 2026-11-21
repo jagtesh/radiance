@@ -1,5 +1,6 @@
 import {createBranchCanvas} from "./canvas.js";
 import {createDetailEditor} from "./detail.js";
+import {createImageViewer} from "./image-viewer.js";
 import {createPreviewCache} from "./preview-cache.js";
 import {loadOperations, operationId, randomSeed, readLink, saveOperations, workspaceLink} from "./workspace.js";
 
@@ -581,7 +582,7 @@ const canvas = createBranchCanvas(el("branch-canvas"), {
   actions: id => checkpointActions(revisionEntry(id)),
   onContinue: id => safely(() => checkpointCommand(id, "continue")),
   onFork: id => safely(() => checkpointCommand(id, "fork")),
-  onEnlarge: id => safely(() => previewCheckpoint(id)),
+  onEnlarge: (id, source) => safely(() => previewCheckpoint(id, source)),
   onDetail: id => safely(() => refineArea(id)),
   onCopy: id => safely(() => {
     const entry = revisionEntry(id);
@@ -1487,7 +1488,7 @@ async function proposeNoise() {
   }
 }
 
-function drawRectangle(surface, enabled) {
+function drawRectangle(surface, enabled, canStart = event => true) {
   let drag;
   function position(event) {
     const bounds = surface.getBoundingClientRect();
@@ -1497,7 +1498,7 @@ function drawRectangle(surface, enabled) {
     ];
   }
   surface.addEventListener("pointerdown", event => {
-    if (!enabled() || event.button !== 0 || drag) return;
+    if (!enabled() || !canStart(event) || event.button !== 0 || drag) return;
     surface.setPointerCapture(event.pointerId);
     drag = {id: event.pointerId, start: position(event)};
   });
@@ -1515,22 +1516,24 @@ function drawRectangle(surface, enabled) {
 }
 
 drawRectangle(el("placement-preview"), () => !parentAction() && !el("placement-image").hidden);
-drawRectangle(el("enlarged-frame"), () => !parentAction() && !el("enlarged-outline").hidden);
+drawRectangle(el("enlarged-content"), () => !parentAction() && !el("enlarged-outline").hidden,
+  event => !event.shiftKey && event.isPrimary);
 
-async function presentEnlargement(source, title, alt, draw, isCurrent) {
-  const decoded = new Image();
-  decoded.src = source;
-  await decoded.decode();
-  if (!isCurrent()) return false;
-  const image = el("enlarged-image");
+const imageViewer = createImageViewer(el, {
+  close: closeEnlargement,
+  move: delta => safely(() => moveEnlargement(delta)),
+});
+
+async function decodeEnlargement(source) {
+  const image = new Image();
   image.src = source;
-  image.alt = alt;
-  el("enlarged-title").textContent = title;
-  el("enlarged-frame").classList.toggle("mask-drawing", draw);
-  el("enlarged-outline").hidden = !draw;
-  el("enlarged-mask-help").hidden = !draw;
-  if (!el("enlarged").open) el("enlarged").showModal();
-  return true;
+  await image.decode();
+  return image;
+}
+
+function releaseEnlargedPreview() {
+  if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
+  enlargedPreviewUrl = undefined;
 }
 
 function enlargementGuard() {
@@ -1545,7 +1548,12 @@ async function enlargePlacement() {
   enlargementController?.abort();
   enlargedHistory = undefined;
   paintEnlargementNavigation();
-  await presentEnlargement(source.src, "Place noise rectangle", source.alt, true, enlargementGuard());
+  const isCurrent = enlargementGuard();
+  imageViewer.show({title: "Place noise rectangle", alt: source.alt, draw: true});
+  releaseEnlargedPreview();
+  imageViewer.present(source);
+  const decoded = await decodeEnlargement(source.src);
+  if (isCurrent()) imageViewer.present(decoded);
 }
 
 function checkpointHistory({tree: target, revision}) {
@@ -1583,46 +1591,64 @@ function paintEnlargementNavigation() {
   next.setAttribute("aria-disabled", String(!history || history.requested === history.items.length - 1));
 }
 
-async function showEnlargedCheckpoint(history, index) {
+async function showEnlargedCheckpoint(history, index, fallback) {
   enlargementController?.abort();
   const controller = new AbortController();
   enlargementController = controller;
   const isCurrent = enlargementGuard();
+  const retain = enlargedHistory === history && history.requested === index;
+  enlargedHistory = history;
   history.requested = index;
-  if (enlargedHistory === history) paintEnlargementNavigation();
   const revision = history.items[index];
-  let url;
-  let shown = false;
-  try {
-    const blob = await previewBlob(imagePath(revision), controller.signal);
-    if (!isCurrent()) return;
-    url = URL.createObjectURL(blob);
-    const label = previewLabel(revision);
-    shown = await presentEnlargement(url, `${stepLabel(revision)} · ${label}`,
-      `${label} at step ${revision.step}`, false, isCurrent);
-    if (shown) {
-      if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
+  const label = previewLabel(revision);
+  imageViewer.show({title: `${stepLabel(revision)} · ${label}`,
+    alt: `${label} at step ${revision.step}`, retain});
+  if (!retain) releaseEnlargedPreview();
+  paintEnlargementNavigation();
+
+  let fullReady = false;
+  async function present(blob, full) {
+    if (!isCurrent() || fullReady) return;
+    const url = URL.createObjectURL(blob);
+    try {
+      const decoded = await decodeEnlargement(url);
+      if (!isCurrent() || fullReady) return;
+      releaseEnlargedPreview();
+      imageViewer.present(decoded);
       enlargedPreviewUrl = url;
-      history.index = index;
-      enlargedHistory = history;
-      paintEnlargementNavigation();
+      if (full) {
+        fullReady = true;
+        imageViewer.message("");
+      }
+    } finally {
+      if (enlargedPreviewUrl !== url) URL.revokeObjectURL(url);
     }
+  }
+
+  const path = imagePath(revision);
+  const thumbnail = thumbnailPath(revision);
+  const still = !retain && (cachedPreviewBlob(path) ?? (fallback instanceof Blob ? fallback : cachedPreviewBlob(thumbnail)));
+  const visibleImage = !retain && fallback instanceof HTMLImageElement && fallback.naturalWidth;
+  if (visibleImage) imageViewer.present(fallback);
+  if (still && !visibleImage) void present(still, false).catch(() => {});
+  else if (thumbnail && thumbnail !== path && !retain && !visibleImage) {
+    void previewBlob(thumbnail, controller.signal).then(blob => present(blob, false)).catch(() => {});
+  }
+  try {
+    await present(await previewBlob(path, controller.signal), true);
   } catch (error) {
     if (!isCurrent()) return;
-    history.requested = history.index;
-    paintEnlargementNavigation();
-    throw error;
+    imageViewer.message(error instanceof Error ? error.message : "Full image could not be loaded.");
   } finally {
-    if (!shown && url) URL.revokeObjectURL(url);
     if (enlargementController === controller) enlargementController = undefined;
   }
 }
 
-async function previewCheckpoint(id) {
+async function previewCheckpoint(id, source) {
   const entry = revisionEntry(id);
   if (!entry?.revision.preview) return;
   const history = checkpointHistory(entry);
-  await showEnlargedCheckpoint(history, history.index);
+  await showEnlargedCheckpoint(history, history.index, source);
 }
 
 function moveEnlargement(delta) {
@@ -1636,10 +1662,8 @@ function closeEnlargement() {
   ++enlargementVersion;
   enlargementController?.abort();
   enlargedHistory = undefined;
-  el("enlarged").close();
-  el("enlarged-image").removeAttribute("src");
-  if (enlargedPreviewUrl) URL.revokeObjectURL(enlargedPreviewUrl);
-  enlargedPreviewUrl = undefined;
+  imageViewer.reset();
+  releaseEnlargedPreview();
   paintEnlargementNavigation();
 }
 
@@ -1663,41 +1687,16 @@ function expandInspector(expanded) {
 el("toggle-inspector").addEventListener("click", () =>
   expandInspector(el("toggle-inspector").getAttribute("aria-expanded") !== "true"));
 
-el("close-enlarged").addEventListener("click", closeEnlargement);
 el("enlarged-prev").addEventListener("click", () => safely(() => moveEnlargement(-1)));
 el("enlarged-next").addEventListener("click", () => safely(() => moveEnlargement(1)));
-const enlargedDialog = el("enlarged");
-enlargedDialog.addEventListener("cancel", event => {
-  event.preventDefault();
-  closeEnlargement();
-});
-enlargedDialog.addEventListener("keydown", event => {
-  if (!enlargedHistory || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  event.preventDefault();
-  safely(() => moveEnlargement(event.key === "ArrowLeft" ? -1 : 1));
-});
-/** @param {MouseEvent} event */
-function enlargedBackdrop(event) {
-  if (event.target !== enlargedDialog) return false;
-  const bounds = enlargedDialog.getBoundingClientRect();
-  return event.clientX < bounds.left || event.clientX >= bounds.right ||
-    event.clientY < bounds.top || event.clientY >= bounds.bottom;
-}
-let backdropPress = false;
-enlargedDialog.addEventListener("pointerdown", event => { backdropPress = enlargedBackdrop(event); });
-enlargedDialog.addEventListener("click", event => {
-  if (backdropPress && enlargedBackdrop(event)) closeEnlargement();
-  backdropPress = false;
-});
 el("enlarge-before").addEventListener("click", () => safely(() => {
   const pinned = comparisonId === selected?.id ? undefined : revisionEntry(comparisonId);
-  return previewCheckpoint(pinned?.revision.id ?? selected?.parent);
+  return previewCheckpoint(pinned?.revision.id ?? selected?.parent, el("before-image"));
 }));
-el("enlarge-current").addEventListener("click", () => safely(() => previewCheckpoint(selected?.id)));
+el("enlarge-current").addEventListener("click", () => safely(() => previewCheckpoint(selected?.id, el("current-image"))));
 el("refine-detail").addEventListener("click", () => safely(() => refineArea(selected?.id)));
 el("enlarged-detail").addEventListener("click", () => safely(() =>
-  refineArea(enlargedHistory?.items[enlargedHistory.index]?.id)));
+  refineArea(enlargedHistory?.items[enlargedHistory.requested]?.id)));
 el("enlarge-placement").addEventListener("click", () => safely(enlargePlacement));
 
 el("comparison").addEventListener("change", () => setComparison(el("comparison").value));

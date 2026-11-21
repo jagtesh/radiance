@@ -548,6 +548,10 @@ pub(crate) fn ui(path: &str) -> Option<Resp> {
             include_str!("../assets/experiments/workspace.js"),
             "text/javascript; charset=utf-8",
         ),
+        "/v1/experiments/ui/image-viewer.js" => (
+            include_str!("../assets/experiments/image-viewer.js"),
+            "text/javascript; charset=utf-8",
+        ),
         "/v1/experiments/ui/detail.js" => (
             include_str!("../assets/experiments/detail.js"),
             "text/javascript; charset=utf-8",

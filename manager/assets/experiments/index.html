@@ -237,20 +237,29 @@
     </form>
   </div>
   <dialog id="enlarged" aria-labelledby="enlarged-title">
-    <div class="panel-heading">
+    <div class="enlarged-toolbar">
       <h2 id="enlarged-title" aria-live="polite">Preview</h2>
       <div class="detail-actions">
+        <button type="button" id="enlarged-fit" class="quiet" aria-pressed="true">Fit</button>
+        <button type="button" id="enlarged-actual" class="quiet" aria-pressed="false">100%</button>
+        <button type="button" id="enlarged-zoom-out" class="quiet" aria-label="Zoom out">−</button>
+        <button type="button" id="enlarged-zoom-in" class="quiet" aria-label="Zoom in">+</button>
+        <output id="enlarged-scale" aria-label="Zoom level">—</output>
         <button type="button" id="enlarged-detail" class="quiet" hidden>Refine area</button>
+        <button type="button" id="enlarged-fullscreen" class="quiet" aria-pressed="false" hidden>Fullscreen</button>
         <button type="button" id="close-enlarged" class="quiet" autofocus>Close</button>
       </div>
     </div>
     <div id="enlarged-frame">
-      <img id="enlarged-image" alt="">
+      <div id="enlarged-content" hidden>
+        <img id="enlarged-image" alt="" draggable="false">
+        <div id="enlarged-outline" hidden aria-hidden="true"></div>
+      </div>
       <button type="button" id="enlarged-prev" class="enlarged-nav" aria-label="Previous image" hidden>‹</button>
       <button type="button" id="enlarged-next" class="enlarged-nav" aria-label="Next image" hidden>›</button>
-      <div id="enlarged-outline" hidden aria-hidden="true"></div>
+      <p id="enlarged-status" role="status" hidden></p>
     </div>
-    <p class="help" id="enlarged-mask-help" hidden>Drag on the image to place the noise rectangle.</p>
+    <p class="help" id="enlarged-mask-help" hidden>Drag on the image to place the noise rectangle. Hold Shift and drag to pan.</p>
   </dialog>
   <dialog id="detail-editor" aria-labelledby="detail-title">
     <header class="detail-header">

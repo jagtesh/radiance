@@ -186,11 +186,29 @@ body:has(#workspace-picker:popover-open) #workspaces {
 .revision-actions { display: flex; flex-wrap: wrap; }
 .image-button { width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .image-button:focus-visible { outline-offset: -4px; }
-#enlarged { width: fit-content; max-width: calc(100% - 2rem); }
-#enlarged-frame { position: relative; width: fit-content; max-width: 100%; }
-#enlarged-image { display: block; height: auto; width: auto; max-width: min(88vw, 75rem); max-height: 74vh; }
-#enlarged-frame:has(.enlarged-nav:not([hidden])) { min-width: 7rem; }
-#enlarged-frame:has(.enlarged-nav:not([hidden])) #enlarged-image { margin-inline: auto; }
+#enlarged {
+  position: fixed; inset: 0; box-sizing: border-box; margin: 0; padding: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  background: #101214; border: 0; border-radius: 0; overflow: hidden;
+}
+#enlarged[open] { display: flex; flex-direction: column; }
+.enlarged-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .5rem 1rem; padding: .55rem .8rem; background: var(--panel);
+}
+#enlarged-title { margin: 0; font-size: 1rem; }
+#enlarged-scale { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+#enlarged-frame { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; }
+#enlarged-content { position: absolute; top: 0; left: 0; user-select: none; cursor: zoom-in; }
+#enlarged-frame[data-zoomed] #enlarged-content { cursor: grab; }
+#enlarged-frame.mask-drawing #enlarged-content { cursor: crosshair; }
+#enlarged-frame[data-panning] #enlarged-content { cursor: grabbing; }
+#enlarged-image { display: block; width: 100%; height: 100%; }
+#enlarged-status {
+  position: absolute; inset: auto 0 .75rem; width: fit-content; margin: auto;
+  padding: .35rem .65rem; background: #16191de0; border-radius: .35rem;
+  pointer-events: none;
+}
 .enlarged-nav {
   position: absolute; top: 50%; transform: translateY(-50%);
   width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%;
@@ -201,9 +219,8 @@ body:has(#workspace-picker:popover-open) #workspaces {
 .enlarged-nav[aria-disabled="true"] { opacity: .45; cursor: default; }
 #enlarged-prev { left: .5rem; }
 #enlarged-next { right: .5rem; }
-#enlarged-frame.mask-drawing { cursor: crosshair; touch-action: none; }
-#enlarged-image { pointer-events: none; }
-#enlarged-outline { position: absolute; pointer-events: none; border: 2px solid var(--accent); box-shadow: 0 0 0 1px #000; }
+#enlarged-outline { box-sizing: border-box; position: absolute; pointer-events: none; border: 2px solid var(--accent); box-shadow: 0 0 0 1px #000; }
+#enlarged-mask-help { margin: 0; padding: .45rem .8rem; background: var(--panel); }
 #used-action { overflow-wrap: anywhere; }
 
 /* The camera occupies the workspace. Only the inspector's contents scroll. */
