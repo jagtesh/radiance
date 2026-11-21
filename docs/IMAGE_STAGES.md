@@ -29,8 +29,11 @@ once it is repeated over several boundaries.
 - A model: `image-gen-stages = SCALE:PERCENT[,...]` in its `[model:NAME]` section, applied to
   requests of at least `image-gen-stages-min-pixels` (default 4 194 304, 2048×2048) that name no
   stages. Each entry ends at its cumulative share of the steps, so the plan holds at any step
-  count. `krea2` runs `0.25:12.5,0.375:12.5,0.5:12.5,0.75:12.5`: at 8 steps, 512, 768, 1024, 1536,
-  then four steps at 2048.
+  count. The plan measured below is `0.25:12.5,0.375:12.5,0.5:12.5,0.75:12.5`: at 8 steps, 512,
+  768, 1024, 1536, then four steps at 2048. It was `krea2`'s default on 2026-11-20 and was turned
+  off on 2026-11-21 (the line is commented out in `[model:krea2]`): no model stages by default
+  now, every step runs at the request's size, and staging happens only when a request sends
+  `stages`.
 - Krea text to image with flow Euler only: one image, no mask, no references, no variations, no
   sampler switch. A default plan is skipped for requests it cannot serve; an explicit `stages`
   on one is refused.
@@ -61,7 +64,7 @@ full-size step it keeps.
 | 2048 ×8 (unstaged) | 32.3 s | reference |
 | 512 ×3, 2048 ×5 | 20.7 s | as detailed as the reference |
 | 512, 768, 1024, 2048 ×5 | 21.4 s | as detailed as the reference |
-| **512, 768, 1024, 1536, 2048 ×4** | **19.1 s** | as detailed as the reference; the default |
+| **512, 768, 1024, 1536, 2048 ×4** | **19.1 s** | as detailed as the reference; the best plan found |
 | 512, 640, 832, 1088, 1440, 2048 ×3 | 15.3 s | slightly less crisp, spindly detail on one prompt |
 | 512 ×2, 1024 ×2, 1536 ×2, 2048 ×2 | 13.3 s | clean but visibly softer at full zoom |
 | 512 → 2048 in eight geometric steps | 9.8 s | soft, grainy streaks in fine texture |
@@ -80,7 +83,7 @@ Findings:
   size for the second. A ramp that reaches the full size only at the last step is the cheapest
   and the worst.
 - The starting size (512, 768 or 1024) changes the composition the seed gives, not the quality:
-  all three were clean. 512 is the cheapest, so the default starts there.
+  all three were clean. 512 is the cheapest, so the plan starts there.
 
 ## Local VAE
 
@@ -157,9 +160,9 @@ edit's references still go to the Mac's VAE encoder: arch/krea2 has no encoder.
 | Setup | Time |
 | --- | --- |
 | Before: unstaged, Mac decode | 43.3 s |
-| Unstaged, local decode | 34.7 s |
-| Staged (default plan), Mac decode | 30.0 s |
-| Staged (default plan), local decode | 21.4 s |
+| Unstaged, local decode (what `krea2` runs since 2026-11-21) | 34.7 s |
+| Staged (512, 768, 1024, 1536, 2048 ×4), Mac decode | 30.0 s |
+| Staged (512, 768, 1024, 1536, 2048 ×4), local decode | 21.4 s |
 | Staged 512 ×2, 1024 ×2, 1536 ×2, 2048 ×2, local decode | 16.0 s |
 
 ## Not done
