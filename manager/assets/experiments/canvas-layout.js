@@ -6,7 +6,7 @@ export const COLUMN_PITCH = 190;
 export const ROW_PITCH = 178;
 const TREE_GAP = 72;
 
-/** @typedef {{id: string, parentId: string|null, step: number, address: string, action?: string, independent?: boolean, treeId?: string, rootTitle?: string, incomingEdit?: import("./edge-notes.js").EdgeNote, pending?: boolean, failure?: string}} CanvasNode */
+/** @typedef {{id: string, parentId: string|null, step: number, address: string, action?: string, independent?: boolean, treeId?: string, rootTitle?: string, incomingEdit?: import("./edge-notes.js").EdgeNote, pending?: boolean, failure?: string, thumbnailKey?: string, layerCount?: number}} CanvasNode */
 /** @typedef {{id: string, x: number, y: number}} Placement */
 /** @typedef {{x: number, y: number, width: number, height: number}} Rect */
 /** @typedef {{node: CanvasNode, rootId: string, treeId: string, row: number, rowId: string, parentId: string|null, children: string[], x: number, y: number}} PositionedNode */
