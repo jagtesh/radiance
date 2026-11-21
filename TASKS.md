@@ -520,6 +520,14 @@ In progress
   (Swift's drafter was not trained on Swift's weights) and the 8-bit head left acceptance
   unchanged. Open: adaptive node budget (agent patch in a worktree, unbuilt), tree with
   several coupled draws a node, a drafter trained on the target's own output.
+  Confidence gate (draft-tree-floor, 2026-11-21): tree nodes past the first are proposed only
+  at path probability >= P under the drafter's full softmax, so unsure steps verify fewer
+  rows. Eight prompts, neural drafts only, tok/s greedy / temperature 1 (a repeated baseline
+  reproduced to 0.2%): off 112.4 / 93.0; 0.05 112.9 / 93.8; 0.1 111.9 / 91.4; 0.2 119.8 / 94.9;
+  0.3 119.7 / 91.5; 0.4 118.9 / 91.4; 0.5 118.0 / 92.5; 15-node ceiling 0.1 106.7 / 89.4 and
+  0.3 117.9 / 90.3. Serving at 0.2. It trades tokens a step (3.20 to 3.10 greedy) for step
+  time (28.4 to 25.9 ms). Not done: the per-step adaptive floor from measured step cost; the
+  slow emulator case r4d_emu_inkling_tree_floor has only been run by the agent, off-tree.
   Draft vocabulary shortlist (agent patch, branch worktree-agent-a802eeef3ac0b38ad, commit
   6d2fcf41, unbuilt and unmeasured on the card): estimated to save about 1.7 ms a step at 32k
   tokens and to lose 5-7% of accepted drafts, so about break-even; not merged. Token ids are
