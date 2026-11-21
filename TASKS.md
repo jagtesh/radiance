@@ -481,6 +481,21 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
+- [ ] Inkling 2 Mini decode step time (2026-11-21). A per-op profile of the live worker (eight
+  rows, neural tree, short context, 36.0 ms a step unprofiled) splits a verification step into
+  about 14.3 ms of expert projections (bandwidth-bound, the real MoE cost; Swift's dense pass is
+  about 22 ms), about 7.7 ms of vocabulary-sized work (two logits_gemm passes over the same 0.92 GB
+  unembed at 3.15 ms each plus inkling_markov at 1.4 ms) and about 14 ms of launch overhead in
+  roughly 2,540 small kernels (2,637 launches a step). Doing now: one shared vocabulary pass for
+  target and draft, then hand-fusing each layer visit's small-op chains. Target about 21 ms a
+  step. Accepted tokens a step (3.45 on the long coding prompt, Swift 6.65) is separate drafter
+  work.
+- [ ] Parked idea (2026-11-21, user): a planner-level fusion pass in place of hand-fusing every new
+  model. The arch's declared op list is the input; fuse runs of row-wise ops and generate one
+  kernel a run. Explore reusing tinygrad first (long-standing AMD support). It is Python that
+  emits C-style kernel source, so not linkable as a library: the candidates are running it offline
+  as a build-time kernel generator, or borrowing its fusion design. Unchecked: whether HIP's
+  runtime compiler works on this ROCm. Use the hand-fused Inkling kernels as the reference.
 - [x] Staged-resolution denoising and local decode for Krea2 (2026-11-20, user-authorised
   exclusive GPU; radiance-manager was stopped for the runs). docs/IMAGE_STAGES.md has the
   measurements. A plain 2048x2048 krea2 request went from 43.3 s to 21.4 s: the opening steps run
