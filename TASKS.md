@@ -498,22 +498,22 @@ In progress
   substantially worse in real use (LoRA stacks; the comparison was no-LoRA only). Open: what
   makes 2048x2048 faster without that loss. Kroma and Qwen -hi IDs are
   unstaged: the driver stages Krea text to image only.
-- [ ] MOSS-Image in the engine at M2XFP4 (asked 2026-11-21; in progress). Nothing native existed.
-  Facts found: weights OpenMOSS-Team/MOSS-Image-SFT in models/moss-image-sft/ (bf16 shards, VAE,
-  pipeline_moss_image.py is the reference); the Mac serves its Qwen3.5-9B encoder at :8202
-  (/encode, positive.cond [1,T,4096] plus an attention mask) and the FLUX.2 VAE at /vae.
-  Model: 42 single-stream blocks, dim 3072, 24 heads, ffn 8192, 128-value tokens (16 px), joint
-  [text|image], shared 6-row modulation in the order rms_mod reads (shift, scale, gate, shift,
-  scale, gate), plain RMS norms (eps 1e-6), SiTU feed-forward (`situ` op, gate_cap 4, up_cap 25,
-  buffer [gate|up] while the checkpoint's ffn_up_gate is [up|gate]: map_rows swaps), rotary =
-  qk_norm_rope mode `axial`, sections "16 16 16 16", theta 10000, planes (0, text index, row,
-  column) with the image centred ((H-1)/2, (W-1)/2) and text at index i - T, image at 0; text
-  embedder = Linear(4096, 3072) + two biased text blocks run once at COND; time MLP uses SiLU;
-  sampler flow Euler, shift 5 static, 50 steps, CFG 3 as uncond + s (cond - uncond), block 22
-  skipped in the negative branch. Plan: arch/mossimage (krea2 is the template, LinearFP8 serves
-  m2xfp4), a rope layout style in core/gen for the centred planes, the Krea external path
-  generalised to 128 channels and one 4096-wide state, a moss pipeline client, rad-convert with
-  the m2xfp4 quantiser, [model:moss] in radiance.conf, compare against the reference pipeline.
+- [x] MOSS-Image in the engine at M2XFP4 (2026-11-21): model `moss`, arch/mossimage, container
+  models/moss-image-sft/moss-image-sft-m2xfp4.rad (3.10 GiB; the bf16 one is 9.47 GiB beside it).
+  Converted from OpenMOSS-Team/MOSS-Image-SFT with `rad-convert models/moss-image-sft --arch
+  mossimage --recipe arch/mossimage/m2xfp4.recipe` (7 m 45 s); the directory needs tokenizer/ and
+  a stub text_encoder/ (config.json with the DiT's dimensions and an empty model.safetensors) so
+  the container carries typed dimensions. Measured: 1024x1024, 50 steps, guidance 3: 38 s at
+  M2XFP4 (denoise 34.7 s, text encoder at the Mac 0.7-0.9 s for both prompts, VAE at the Mac
+  2.5 s), 57.6 s at bf16 (denoise 52.0 s). 512x512, 20 steps: 7.6 s. Core changes: rope layout
+  style 2 (centred planes), the Krea external path takes 128-value tokens and one 4096-wide
+  state (core/gen/moss_aux), `max-num-seqs = 2` for the guided step (with 1 a guided request
+  waits forever with no error: worth a refusal). Open: the text encoder and the VAE are still the
+  Mac's (the VAE weights are in the source directory; no FLUX.2 decoder in the engine yet); the
+  sigma schedule is the engine's (ends at 1/steps before the shift, the reference's ends near
+  0.005); the two text blocks stay bf16 (about 450 MiB); no LoRA names; no parity run against
+  pipeline_moss_image.py; chan_affine holds 64 channels, so the latent goes to the VAE service
+  as it is.
 - [x] krea2 decodes with the plain Qwen-Image (Wan 2.1) VAE (2026-11-21, user's choice after
   results/eye-artifacts: same latent, the 2x upscaling decoder draws scratchy lashes and ink-like
   iris strokes on small faces, the plain one is soft but natural). Container

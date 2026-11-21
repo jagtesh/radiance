@@ -329,9 +329,13 @@ int Driver::enable_kroma_enhance(const Program& p, std::unique_ptr<kroma_enhance
  * theirs need (an enhancement the preview latent, an edit the reference rows, text to image and
  * an edit the denormalised decode rows). */
 int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool needs_refs, bool needs_preview) {
-    if (!joint() || auxiliary_ ||
-        decl_.latent_channels != 64 || decl_.latent_scale != 16 || decl_.pixel_channels != 3 ||
-        decl_.cond_rows <= 0)
+    /* 64-value tokens with Krea's twelve 2560-wide taps a row, or MOSS-Image's 128-value tokens
+     * with one 4096-wide state a row (text to image only). */
+    const int64_t lc = decl_.latent_channels;
+    const bool moss = lc == 128;
+    if (!joint() || auxiliary_ || (lc != 64 && !moss) || decl_.latent_scale != 16 ||
+        decl_.pixel_channels != 3 || decl_.cond_rows <= 0 ||
+        (moss && (needs_state || needs_refs || needs_preview)))
         return RAD_E_UNSUPPORTED;
     auto find = [&](const char* name, int64_t width, int64_t rows) -> rad_buf {
         for (size_t i = 1; i < p.buffers.size(); ++i) {
@@ -341,15 +345,16 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
         }
         return 0;
     };
-    if (!external_state_) external_state_ = find("lat_state", 64, decl_.max_tokens * decl_.max_lanes);
-    if (!external_preview_) external_preview_ = find("lat_preview", 64, decl_.max_tokens * decl_.max_lanes);
-    if (!external_cond_) external_cond_ = find("te.taps", 2560, store_rows_ * 12);
+    if (!external_state_) external_state_ = find("lat_state", lc, decl_.max_tokens * decl_.max_lanes);
+    if (!external_preview_) external_preview_ = find("lat_preview", lc, decl_.max_tokens * decl_.max_lanes);
+    if (!external_cond_)
+        external_cond_ = moss ? find("te.taps", 4096, store_rows_) : find("te.taps", 2560, store_rows_ * 12);
     if (!external_cond_) return RAD_E_UNSUPPORTED;
     if (needs_preview) {
-        if (!external_preview_) external_preview_ = find("lat_preview", 64, decl_.max_tokens * decl_.max_lanes);
+        if (!external_preview_) external_preview_ = find("lat_preview", lc, decl_.max_tokens * decl_.max_lanes);
         if (!external_preview_) return RAD_E_UNSUPPORTED;
     } else {
-        if (!external_decode_) external_decode_ = find("vdec.lat2", 64, decl_.max_tokens);
+        if (!external_decode_) external_decode_ = find("vdec.lat2", lc, decl_.max_tokens);
         if (!external_decode_) return RAD_E_UNSUPPORTED;
     }
     /* The plugin's own decoder (its first image buffer) beside the external pipeline: text to
@@ -362,7 +367,7 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
         if (own) local_decode_scale_ = have >= 4 * px ? 2 : 1;
     }
     if (needs_state && !external_state_) {
-        external_state_ = find("lat_state", 64, decl_.max_tokens * decl_.max_lanes);
+        external_state_ = find("lat_state", lc, decl_.max_tokens * decl_.max_lanes);
         if (!external_state_) return RAD_E_UNSUPPORTED;
         try { (void)torch_cpu_noise_bchw(0, 16); }
         catch (const std::exception&) { return RAD_E_UNSUPPORTED; }
@@ -375,7 +380,7 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
         if (!external_refs_) return RAD_E_UNSUPPORTED;
         external_ref_rows_ = p.buffers[external_refs_].decl.shape[0];
     }
-    external_decoded_.resize(size_t(decl_.max_tokens) * 64);
+    external_decoded_.resize(size_t(decl_.max_tokens) * lc);
     return RAD_OK;
 }
 
@@ -1024,6 +1029,12 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
                        r->inp_src.h != r->height))
         return no("the mask's picture is not at the size being made");
     if (r->previews < 0 || r->previews > 3) return no("partial_images must be 0..3");
+    /* The Lab's advances, stages, variations and the dual sampler read and write 64-value latent
+     * rows on the host; a model with another token width (MOSS-Image) runs plain generation. */
+    if (decl_.latent_channels != 64 && r->auxiliary && joint() &&
+        (r->experiment || r->advance || !r->stages.empty() || r->variations > 1 ||
+         r->sampler_switch_step || r->inpaint))
+        return no("this model serves plain text to image only");
     if (M.discrete() && (r->sampler < 0 || r->sampler >= RAD_GEN_SAMPLER_COUNT ||
                        !(d.samplers & (1u << r->sampler)) || r->scheduler < 0 ||
                        r->scheduler >= RAD_GEN_SCHED_COUNT))
@@ -1253,7 +1264,7 @@ int Driver::admit_locked() {
                 const int s = r.auxiliary && !joint()
                     ? (j.cond[b].lay = j.external[b].layout, RAD_OK) : joint()
                     ? build_joint_layout(b ? r.neg : r.pos, md.pad_multiple,
-                                         md.rope_hw_scale, md.rope_text_l != 0, j.ref_hw,
+                                         md.rope_hw_scale, md.rope_text_l, j.ref_hw,
                                          &j.cond[b].lay, &why)
                     : build_layout(b ? r.neg : r.pos, md.slot_rows, j.ref_hw, &j.cond[b].lay,
                                    &why);
@@ -1375,7 +1386,8 @@ void Driver::set_stage_geometry(Job& j, int32_t h_lat, int32_t w_lat) const {
         Cond& c = j.cond[b];
         if (joint()) {
             c.rope_img_f.assign((size_t)(4 * j.tokens), 0.0f);
-            grid_rope_f(md.rope_hw_scale, 0.0f, j.h_lat, j.w_lat, c.rope_img_f.data(), j.tokens);
+            if (md.rope_text_l == 2) centred_rope_f(j.h_lat, j.w_lat, c.rope_img_f.data(), j.tokens);
+            else grid_rope_f(md.rope_hw_scale, 0.0f, j.h_lat, j.w_lat, c.rope_img_f.data(), j.tokens);
             if (j.req->experiment && j.req->experiment->detail) {
                 const auto& g = j.req->experiment->detail->grid;
                 for (int64_t i = 0; i < j.tokens; ++i) {
@@ -2213,7 +2225,7 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
         rb_.assign(1, Readback{preview ? external_preview_ : external_state_, j->tokens * 64 * 2,
                                external_decoded_.data(), int64_t(l) * decl_.max_tokens * 64 * 2});
     else if (j->req->auxiliary)
-        rb_.assign(1, Readback{external_decode_,j->tokens*64*2,external_decoded_.data()});
+        rb_.assign(1, Readback{external_decode_,j->tokens*decl_.latent_channels*2,external_decoded_.data()});
     if (j->req->experiment && j->req->experiment->detail) {
         const auto& pixels = j->req->advance->output;
         uploads_.push_back({external_state_, int64_t(l) * decl_.max_tokens * 64 * 2,
@@ -2379,7 +2391,7 @@ int Driver::done() {
                 } else if (M.krea) {
                     auto pipeline = M.krea;
                     std::vector<uint16_t> rows(external_decoded_.begin(),
-                                               external_decoded_.begin() + j->tokens * 64);
+                                               external_decoded_.begin() + j->tokens * decl_.latent_channels);
                     const int32_t h = j->h_lat, w = j->w_lat;
                     ln.external_decoding = std::async(std::launch::async,
                         [pipeline,ticket,rows=std::move(rows),h,w] {

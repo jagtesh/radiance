@@ -1020,6 +1020,8 @@ typedef struct RadGeneratorDecl {
      * the plugin keeps `cond_rows` rows a lane a branch, and a longer prompt is refused. */
     int64_t     cond_rows;
     double      rope_hw_scale;
+    /* 0: text at the origin; 1: text token i at component 3 = i; 2: the centred four-plane layout
+     * (0, text index, row, column), core/gen/gen.h centred_rope_f. */
     int32_t     rope_text_l;
     int32_t     pad_multiple;
     int32_t     pad_token;

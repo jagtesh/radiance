@@ -225,11 +225,16 @@ void image_rope(int32_t pos, int32_t h, int32_t w, int32_t* planes, int64_t n_to
  * tokens. `src` is the prompt row behind a text row -- a padding row's is past the prompt's last,
  * where the COND pass appends the padding tokens -- or -(1 + i) for reference latent row i. One
  * text segment (causal) and a segment per picture (bidirectional). */
-int build_joint_layout(const Branch& b, int32_t pad_multiple, double hw_scale, bool text_l,
+int build_joint_layout(const Branch& b, int32_t pad_multiple, double hw_scale, int text_l,
                        const std::vector<std::pair<int32_t, int32_t>>& ref_hw, Layout* out,
                        std::string* why);
 /* The f32 positions (0, s h, s w, l) of an h x w grid: [4, h * w] component-major. */
 void grid_rope_f(double hw_scale, float l, int32_t h, int32_t w, float* planes, int64_t n_total);
+/* RadGeneratorDecl::rope_text_l 2 (MOSS-Image): planes (0, text index, row, column), the image
+ * centred -- token (r, c) at (0, 0, r - (h - 1) / 2, c - (w - 1) / 2) -- and text token i of T at
+ * (0, i - T, 0, 0): the reference's (0, T, ...) and (0, i, 0, 0) moved by -T on the text axis,
+ * which a rotary does not see. */
+void centred_rope_f(int32_t h, int32_t w, float* planes, int64_t n_total);
 
 /* A prompt's pictures for the vision tower of a conditioning pass (RadBatch::enc_*, mm_rows), the
  * image and the video drivers': every item's patches in prompt order at `patch_dim` bf16 each, their
