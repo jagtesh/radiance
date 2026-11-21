@@ -290,40 +290,43 @@
           <div id="detail-cursor" aria-hidden="true" hidden></div>
         </div>
         <div class="detail-actions detail-compare">
-          <label for="detail-compare">View</label>
+          <button id="detail-hold-compare" class="quiet" type="button" aria-pressed="false" title="Hold to show the source">Hold to compare</button>
+          <label class="sr-only" for="detail-compare">View</label>
           <select id="detail-compare">
-            <option value="after">Result</option><option value="before">Source</option><option value="wipe">Split comparison</option>
+            <option value="after">Result</option><option value="before">Source</option><option value="wipe">Split</option>
           </select>
           <input id="detail-wipe" type="range" min="0" max="100" value="50" aria-label="Split position" hidden>
           <label class="check"><input id="detail-show-mask" type="checkbox" checked>Show mask</label>
         </div>
       </div>
       <aside class="detail-controls">
-        <div class="detail-section-heading">
-          <h3 id="detail-selection-heading">Selection</h3>
-          <div class="detail-actions">
-            <button id="detail-undo" class="quiet" type="button" title="Undo selection (Ctrl or ⌘ + Z)">Undo</button>
-            <button id="detail-clear" class="quiet" type="button">Clear</button>
+        <div class="detail-selection">
+          <div class="detail-section-heading">
+            <h3 id="detail-selection-heading">Selection</h3>
+            <div class="detail-actions">
+              <button id="detail-undo" class="quiet" type="button" title="Undo selection (Ctrl or ⌘ + Z)">Undo</button>
+              <button id="detail-clear" class="quiet" type="button">Clear</button>
+            </div>
           </div>
-        </div>
-        <div class="detail-sliders">
-          <label for="detail-size">Brush size <output id="detail-size-value" for="detail-size"></output></label>
-          <input id="detail-size" type="range" min="4" max="220" value="42">
-          <label for="detail-feather">Feather <output id="detail-feather-value" for="detail-feather"></output></label>
-          <input id="detail-feather" type="range" min="0" max="80" value="24">
+          <div class="detail-sliders">
+            <label for="detail-size">Brush size <output id="detail-size-value" for="detail-size"></output></label>
+            <input id="detail-size" type="range" min="4" max="220" value="42">
+            <label for="detail-feather">Feather <output id="detail-feather-value" for="detail-feather"></output></label>
+            <input id="detail-feather" type="range" min="0" max="80" value="24">
+          </div>
         </div>
         <div class="detail-steps-control">
           <label for="detail-steps">Additional steps <output id="detail-steps-value" for="detail-steps">+0</output></label>
           <input id="detail-steps" type="range" min="0" max="12" value="0" step="1">
           <p id="detail-scrub-mode" class="help">Unseen previews render on release.</p>
           <button id="detail-more-steps" class="quiet" type="button" hidden>Extend by 12 steps</button>
+          <div class="detail-actions">
+            <button id="detail-apply" class="primary" type="button">Apply layer</button>
+            <button id="detail-cancel-edit" class="quiet" type="button" hidden>Cancel edit</button>
+          </div>
+          <p id="detail-status" class="help" role="status"></p>
+          <p id="detail-error" class="help" role="alert"></p>
         </div>
-        <div class="detail-actions">
-          <button id="detail-apply" class="primary" type="button">Apply layer</button>
-          <button id="detail-cancel-edit" class="quiet" type="button" hidden>Cancel edit</button>
-        </div>
-        <p id="detail-status" class="help" role="status"></p>
-        <p id="detail-error" class="help" role="alert"></p>
         <div class="detail-section-heading detail-layer-heading">
           <h3>Layers</h3>
           <span id="detail-layer-count"></span>
