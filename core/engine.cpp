@@ -8,6 +8,7 @@
 #include "mempress/agent.h"
 #include "mempress/exec.h"
 #include "gen/lora_conf.h"
+#include "gen/moss_aux.h"
 #include <filesystem>
 #include "gen/lora_profiles.h"
 #include "gen/driver.h"
@@ -2255,6 +2256,11 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
                             RAD_TRY(d->enable_krea_auxiliary(gp,
                                         std::make_unique<gen::krea::Pipeline>(std::move(krea)), {}, (int)mi));
                     }
+                } else if (meta_.arch_id && !std::strcmp(meta_.arch_id, "mossimage")) {
+                    gen::krea::Settings moss{settings.conditioning, settings.vae.http,
+                                             settings.vae.expected_sha256, false};
+                    RAD_TRY(d->enable_krea_auxiliary(gp,
+                                std::make_unique<gen::moss::Pipeline>(std::move(moss)), {}, 0));
                 } else {
                     auto pipeline = std::make_unique<gen::qwen::AuxiliaryPipeline>(std::move(settings));
                     RAD_TRY(d->enable_auxiliary(ranks_[0]->program,std::move(pipeline)));
@@ -3346,7 +3352,9 @@ int Engine::run_server() {
             in.mode = gs.mode;
             in.mode_index = (int32_t)mi;
             in.external_auxiliary = !cfg_.image_aux_config.empty();
-            in.external_krea = in.external_auxiliary && meta_.arch_id && !std::strcmp(meta_.arch_id, "krea2");
+            /* MOSS-Image runs on the Krea text-to-image path (core/gen/moss_aux.h). */
+            in.external_krea = in.external_auxiliary && meta_.arch_id &&
+                               (!std::strcmp(meta_.arch_id, "krea2") || !std::strcmp(meta_.arch_id, "mossimage"));
             /* Some plugins retain their fixed allocation. HTTP admission still enforces the
              * configured bounds below, independently of that allocation. */
             const int64_t px = gd.max_tokens * gd.latent_scale * gd.latent_scale;

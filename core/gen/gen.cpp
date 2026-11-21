@@ -250,7 +250,18 @@ void grid_rope_f(double hw_scale, float l, int32_t h, int32_t w, float* planes, 
         }
 }
 
-int build_joint_layout(const Branch& b, int32_t pad_multiple, double hw_scale, bool text_l,
+void centred_rope_f(int32_t h, int32_t w, float* planes, int64_t n_total) {
+    int64_t k = 0;
+    for (int32_t r = 0; r < h; ++r)
+        for (int32_t c = 0; c < w; ++c, ++k) {
+            planes[k] = 0.0f;
+            planes[n_total + k] = 0.0f;
+            planes[2 * n_total + k] = (float)r - (float)(h - 1) / 2.0f;
+            planes[3 * n_total + k] = (float)c - (float)(w - 1) / 2.0f;
+        }
+}
+
+int build_joint_layout(const Branch& b, int32_t pad_multiple, double hw_scale, int text_l,
                        const std::vector<std::pair<int32_t, int32_t>>& ref_hw, Layout* out,
                        std::string* why) {
     *out = Layout{};
@@ -276,7 +287,8 @@ int build_joint_layout(const Branch& b, int32_t pad_multiple, double hw_scale, b
     out->rope_f.assign((size_t)(4 * rows), 0.0f);
     for (int64_t i = 0; i < padded; ++i) {
         out->src[(size_t)i] = (int32_t)(b.n_drop + i);
-        if (text_l) out->rope_f[(size_t)(3 * rows + i)] = (float)i;
+        if (text_l == 2) out->rope_f[(size_t)(rows + i)] = (float)(i - padded);
+        else if (text_l) out->rope_f[(size_t)(3 * rows + i)] = (float)i;
     }
     out->seg.push_back(0);
     out->bidi.push_back(0);

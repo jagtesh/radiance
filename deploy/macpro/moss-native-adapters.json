@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "adapters": {
+    "conditioning": {
+      "provider": "remote",
+      "origin": "http://192.0.2.249:8202",
+      "path": "/encode"
+    },
+    "vae": {
+      "provider": "remote",
+      "origin": "http://192.0.2.249:8199",
+      "path": "/vae",
+      "expected_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
+    }
+  },
+  "transport": {
+    "connect_ms": 10000,
+    "operation_ms": 600000,
+    "idle_ms": 600000,
+    "payload_bytes": 268435456,
+    "header_bytes": 1048576
+  }
+}
