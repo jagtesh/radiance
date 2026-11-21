@@ -4,6 +4,8 @@
 struct DSpark {
     static constexpr int trained_block = 8, first = 48, rank = 256;
     int block = trained_block, depth = trained_block - 1, ring = trained_block;
+    int nodes = 0;
+    rad_buf parents = 0;
     struct Layer {
         OpWeight ck, cv, cn, an, fn, q, k, v, qn, kn, out, gate, up, down;
         rad_weight gain = 0;
@@ -27,11 +29,13 @@ struct DSpark {
         block = rad_meta_geti(meta, "radiance.draft.query_block", ctx->max_spec + 1);
         if (!block)
             block = trained_block;
+        nodes = block - 1;
+        if (ctx->draft_tree) block = trained_block;
         depth = block - 1;
         // The verifier can accept a longer CPU lookup than the neural query.
         // Keep conditioning for every possible committed prefix of that verify.
         ring = ctx->max_spec < trained_block ? trained_block : 16;
-        if ((block != trained_block && block != 16) || depth > ctx->max_spec ||
+        if (nodes < depth || nodes > ctx->max_spec || (block != trained_block && block != 16) || depth > ctx->max_spec ||
             ctx->max_spec >= ring || ctx->max_seqs != 1 || T < ring)
             return RAD_E_UNSUPPORTED;
         if (E != 2304 || D != 128 || F <= 0 || window <= 0 || padded < g.n_vocab || g.theta <= 0 ||
@@ -80,7 +84,9 @@ struct DSpark {
         gate = buf("dspark.gate", F, block);
         up = buf("dspark.up", F, block);
         base_logits = decl_b(b, "dspark.base_logits", RAD_F32, {depth, g.n_vocab}, RAD_BUF_PERSIST);
-        tokens = decl_b(b, "dspark.tokens", RAD_I32, {1, depth}, RAD_BUF_PERSIST);
+        tokens = decl_b(b, "dspark.tokens", RAD_I32, {1, nodes}, RAD_BUF_PERSIST);
+        if (ctx->draft_tree)
+            parents = decl_b(b, "dspark.parents", RAD_I32, {1, nodes}, RAD_BUF_PERSIST);
         g.n_layer = 3;
         // A full paged group allows local and global layers to share block tables.
         // The two local attention ops enforce their trained window at the block anchor.
@@ -153,11 +159,12 @@ struct DSpark {
         d.name = "inkling-dspark";
         d.kind = RAD_DRAFT_BLOCK;
         d.block = block;
-        d.depth = depth;
+        d.depth = nodes;
         d.proposal = tokens;
-        d.proposal_pitch = depth;
+        d.proposal_pitch = nodes;
         d.mask_token = 0; // Mask positions embed the learned vector independently of token ID.
-        return rad_declare_drafter(b, &d);
+        RAD_ARCH_TRY(rad_declare_drafter(b, &d));
+        return parents ? rad_drafter_tree(b, parents) : RAD_OK;
     }
 
     template <class M> void step(RadCtx* c, const RadBatch* batch, M& m) const {
@@ -178,9 +185,10 @@ struct DSpark {
         };
         auto pos = praw(batch->positions, RAD_I32, T);
         auto ids = praw(batch->token_ids, RAD_I32, T);
-        auto mix = [&](rad_op op, rad_weight gain, RadOperand positions, RadOperand out) {
+        auto mix = [&](rad_op op, rad_weight gain, RadOperand positions, RadOperand out,
+                       RadOperand slots = RAD_NONE) {
             RAD_ISSUE_N(c, op, T, rows(taps[0]), rows(taps[1]), rows(taps[2]), rows(taps[3]),
-                        RAD_W(fuse), RAD_W(gain), positions, out);
+                        RAD_W(fuse), RAD_W(gain), positions, out, slots);
         };
         auto* kbatch = kv_batch(batch, kv);
         if (query)
@@ -218,7 +226,8 @@ struct DSpark {
             RAD_ISSUE_N(c, m.add, T, rows(m.x), rows(m.delta), rows(m.x));
         }
         if (!query) {
-            mix(recurrent_mix, recurrent_gain, pos, brows(conditioning, ring));
+            mix(recurrent_mix, recurrent_gain, pos, brows(conditioning, ring),
+                parents ? praw(kbatch->slot_mapping, RAD_I32, T) : RAD_NONE);
             return;
         }
         apply(norm, m.x, m.mixed[0]);
@@ -228,6 +237,6 @@ struct DSpark {
                     brows(base_logits, depth));
         RAD_ISSUE_N(c, markov, depth, brows(m.gathered, depth), brows(conditioning, ring),
                     brows(base_logits, depth), pos, ids, RAD_W(emb), RAD_W(proj), RAD_W(bias),
-                    RAD_W(fold), RAD_W(fold_bias), brows(tokens, 1));
+                    RAD_W(fold), RAD_W(fold_bias), brows(tokens, 1), parents ? brows(parents, 1) : RAD_NONE);
     }
 };

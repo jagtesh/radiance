@@ -1,13 +1,14 @@
 // Included by r4d_inkling.hip. The checkpoint has four target features,
 // seven predicting rows and a 256-wide recurrent state, at TP1.
+#include "r4d_inkling_tree.cuh"
 namespace {
 bool draft_width(int rows) { return rows == 8 || rows == 16; }
 constexpr int rank_rnn = 256, score_groups = 256;
 
 __global__ void draft_mix(Bank taps, const B* fuse, const B* gain, Rows dst, int width, int layer,
-                          const int* positions, int count, int ring) {
+                          const int* positions, int count, int ring, const int* slots) {
     int row = blockIdx.x, lane = threadIdx.x;
-    if (positions && row + ring < count)
+    if ((slots && slots[row] < 0) || (positions && row + ring < count))
         return;
     __shared__ float scratch[threads], coeff[4], mixed[2304];
     if (lane < 4) {
@@ -163,16 +164,19 @@ extern "C" int r4d_rad_inkling_draft_mix(const RadArgs* a, RadStream s) {
         bank.state[j] = rows(t);
     }
     auto *fuse = r4d_opt(a, 4), *gain = r4d_opt(a, 5), *pos = r4d_opt(a, 6), *dst = r4d_opt(a, 7);
+    auto* slots = r4d_opt(a, 8);
+    if (slots && (!ints(slots) || r4d_numel(slots) != count)) return RAD_E_SHAPE;
     if (!bweight(fuse, 16) || !bweight(gain, n) || !matrix(dst, n) ||
         (pos && (!ints(pos) || r4d_numel(pos) != count)) ||
         (pos ? !draft_width(dst->shape[0]) : dst->shape[0] != count))
         return RAD_E_SHAPE;
     hipLaunchKernelGGL(draft_mix, dim3(count), dim3(threads), 0, (hipStream_t)s, bank,
                        (const B*)fuse->data, (const B*)gain->data, rows(dst), n, layer,
-                       pos ? (const int*)pos->data : nullptr, count, dst->shape[0]);
+                       pos ? (const int*)pos->data : nullptr, count, dst->shape[0],
+                       slots ? (const int*)slots->data : nullptr);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
-extern "C" int64_t r4d_rad_inkling_markov_scratch(const RadArgs*) { return sizeof(RecurrentWork); }
+extern "C" int64_t r4d_rad_inkling_markov_scratch(const RadArgs*) { return std::max(sizeof(RecurrentWork), sizeof(inkling_tree::Work)); }
 extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
     auto *hidden = r4d_opt(a, 0), *context = r4d_opt(a, 1), *logits = r4d_opt(a, 2),
          *pos = r4d_opt(a, 3), *ids = r4d_opt(a, 4), *embed = r4d_opt(a, 5), *proj = r4d_opt(a, 6),
@@ -189,6 +193,30 @@ extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
         !bweight(bias, 3 * rank_rnn) || !bweight(fold, int64_t(v) * rank_rnn) || !bweight(fb, v) ||
         !ints(out) || r4d_numel(out) < steps)
         return RAD_E_SHAPE;
+    if (auto* parents = r4d_opt(a, 11)) {
+        using namespace inkling_tree;
+        const int nodes = int(r4d_numel(out));
+        const float temp = r4d_getf(a, "tree_temp", 2.0f);
+        if (n != E || v != V || steps != Depth || cap != 30.f || !(temp > 0) ||
+            nodes < 1 || nodes > Nodes || !ints(parents) || r4d_numel(parents) != nodes ||
+            !r4d_contig(hidden) || !r4d_contig(context) || !r4d_contig(logits))
+            return RAD_E_SHAPE;
+        if (!a->scratch || a->scratch_bytes < int64_t(sizeof(Work))) return RAD_E_NOMEM;
+        auto* w = static_cast<Work*>(a->scratch);
+        const auto stream = (hipStream_t)s;
+        for (int i = 0; i < nodes; ++i) {
+            hipLaunchKernelGGL(inkling_tree::project, dim3(3*R/8), dim3(256), 0, stream, w,
+                               (const B*)hidden->data, (const B*)context->data, (const B*)embed->data,
+                               (const B*)proj->data, (const B*)bias->data, i, (const int*)ids->data,
+                               (const int*)pos->data, int(context->shape[0]));
+            hipLaunchKernelGGL(inkling_tree::gate, dim3(1), dim3(R), 0, stream, w, i);
+            hipLaunchKernelGGL(inkling_tree::score, dim3(Groups), dim3(256), 0, stream, w,
+                               (const B*)fold->data, (const B*)fb->data, (const float*)logits->data, i);
+            hipLaunchKernelGGL(inkling_tree::choose, dim3(1), dim3(Groups), 0, stream, w, i,
+                               1.f/temp, (int*)out->data, (int*)parents->data);
+        }
+        return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+    }
     if (!a->scratch || a->scratch_bytes < int64_t(sizeof(RecurrentWork)))
         return RAD_E_NOMEM;
     auto* work = static_cast<RecurrentWork*>(a->scratch);
@@ -250,7 +278,7 @@ extern "C" int r4d_rad_inkling_block_attn(const RadArgs* a, RadStream s) {
                            (hipStream_t)s, rows(q), Rows{}, Rows{}, nullptr, (const B*)kv->data,
                            kv->stride[0], kv->stride[1], (const int*)bt->data,
                            (const int*)used->data, rows(y), block, h / int(kv->shape[1]), 0, window,
-                           int(kv->shape[2]), partial);
+                           int(kv->shape[2]), partial, nullptr);
     } else {
         hipLaunchKernelGGL((attention<true, true>), dim3(h, block, splits), dim3(128), 0,
                            (hipStream_t)s, rows(q), Rows{}, Rows{}, nullptr, (const B*)kv->data,
