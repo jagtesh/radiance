@@ -59,9 +59,11 @@ std::shared_ptr<const LoraSet> LoraProfileSource::current() {
     } catch (const std::exception& e) {
         why = std::string("does not load (") + e.what() + ")";
     }
-    if (!why.empty() && why != refused_)
+    if (!why.empty() && why != refused_) {
         RAD_WARN("lora: %s changed, but %s; still serving the previous %zu profiles", what.c_str(), why.c_str(),
                  set_->stacks.size());
+        if (on_refused_) on_refused_(why);
+    }
     refused_ = std::move(why);
     return set_;
 }
