@@ -34,40 +34,94 @@ struct Bank {
 };
 // One 128-thread group per depth entry computes its two statistics. The
 // subsequent channel pass reuses all entries' scores across the block.
-__device__ __forceinline__ void mix(Bank bank, int count, const float* query, Rows out, int width) {
+//
+// A thread's loads are issued a batch at a time, before the first is used: read one a column, a
+// lane waits out a memory round trip per column, eighteen of them at 2304 channels, and the
+// kernel took 12 to 18 us against a 4 us launch. The arithmetic and its order are unchanged
+// (lane l still sums columns l, l + 128, ... in order, then the tree). N is the entry count, so
+// the channel pass loads exactly N rows a column.
+template <int N>
+__device__ __forceinline__ void mix(Bank bank, const float* query, Rows out, int width) {
+    constexpr int U = 18, V = 5;
     int row = blockIdx.x, tid = threadIdx.x, lane = tid % threads, j = tid / threads;
-    __shared__ float tmp[5][threads], inv[5], score[5];
+    __shared__ float tmp[N][threads], tmq[N][threads], inv[N], score[N];
     float sq = 0, dot = 0;
-    for (int c = lane; c < width; c += threads) {
-        float v = get(bank.state[j], row, c);
-        sq += v * v;
-        if (count > 1)
-            dot += v * query[c];
+    const B* src = bank.state[j].p + row * bank.state[j].ld;
+    for (int c0 = lane; c0 < width; c0 += U * threads) {
+        B raw[U];
+        float qv[U];
+#pragma unroll
+        for (int u = 0; u < U; ++u) {
+            const int c = c0 + u * threads < width ? c0 + u * threads : c0;
+            raw[u] = src[c];
+            qv[u] = N > 1 ? query[c] : 0.f;
+        }
+#pragma unroll
+        for (int u = 0; u < U; ++u)
+            if (c0 + u * threads < width) {
+                float v = bf16_to_f32(raw[u]);
+                sq += v * v;
+                if (N > 1)
+                    dot += v * qv[u];
+            }
     }
-    float norm = rsqrtf(reduce(sq, tmp[j]) / width + 1e-6f);
-    if (count == 1) {
-        for (int c = lane; c < width; c += threads)
-            put(out, row, c, get(bank.state[0], row, c) * norm);
+    // Both sums behind one barrier, each folded as reduce() folds it.
+    tmp[j][lane] = sq;
+    tmq[j][lane] = dot;
+    __syncthreads();
+    const int l = lane & 31;
+    float ssq = (tmp[j][l] + tmp[j][l + 64]) + (tmp[j][l + 32] + tmp[j][l + 96]);
+    float sdot = (tmq[j][l] + tmq[j][l + 64]) + (tmq[j][l + 32] + tmq[j][l + 96]);
+    for (int d = 16; d; d /= 2) {
+        ssq += __shfl_xor(ssq, d, 32);
+        sdot += __shfl_xor(sdot, d, 32);
+    }
+    float norm = rsqrtf(ssq / width + 1e-6f);
+    if (N == 1) {
+        B* dst = out.p + row * out.ld;
+        for (int c0 = lane; c0 < width; c0 += U * threads) {
+            B raw[U];
+#pragma unroll
+            for (int u = 0; u < U; ++u)
+                raw[u] = src[c0 + u * threads < width ? c0 + u * threads : c0];
+#pragma unroll
+            for (int u = 0; u < U; ++u)
+                if (c0 + u * threads < width)
+                    dst[c0 + u * threads] = f32_to_bf16(bf16_to_f32(raw[u]) * norm);
+        }
         return;
     }
-    float logit = reduce(dot, tmp[j]) * norm * rsqrtf(float(width));
+    float logit = sdot * norm * rsqrtf(float(width));
     if (!lane) {
         inv[j] = norm;
         score[j] = logit;
     }
     __syncthreads();
-    float peak = score[0], total = 0, probs[5];
-    for (int i = 1; i < count; ++i)
+    float peak = score[0], total = 0, probs[N];
+    for (int i = 1; i < N; ++i)
         peak = fmaxf(peak, score[i]);
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; i < N; ++i) {
         probs[i] = expf(score[i] - peak);
         total += probs[i];
     }
-    for (int c = tid; c < width; c += blockDim.x) {
-        float v = 0;
-        for (int i = 0; i < count; ++i)
-            v += get(bank.state[i], row, c) * inv[i] * probs[i];
-        put(out, row, c, v / total);
+    const int step = blockDim.x;
+    for (int c0 = tid; c0 < width; c0 += V * step) {
+        B raw[V][N];
+#pragma unroll
+        for (int u = 0; u < V; ++u) {
+            const int c = c0 + u * step < width ? c0 + u * step : c0;
+#pragma unroll
+            for (int i = 0; i < N; ++i)
+                raw[u][i] = bank.state[i].p[row * bank.state[i].ld + c];
+        }
+#pragma unroll
+        for (int u = 0; u < V; ++u)
+            if (c0 + u * step < width) {
+                float v = 0;
+                for (int i = 0; i < N; ++i)
+                    v += bf16_to_f32(raw[u][i]) * inv[i] * probs[i];
+                put(out, row, c0 + u * step, v / total);
+            }
     }
 }
 __device__ __forceinline__ void clip(Rows x, const B* gain, const int* pos, int heads, int dim, float clip_norm,
@@ -455,8 +509,17 @@ extern "C" int r4d_rad_inkling_mix(const RadArgs* a, RadStream stream) {
     if (!count)
         return RAD_E_SHAPE;
     const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(y->shape[0]);
-    R4dKernel<&mix>::launch(chain, dim3(y->shape[0]), dim3(count * threads), (hipStream_t)stream, bank, count,
-                       (const float*)q->data + qr * n, rows(y), n);
+#define R4D_INKLING_MIX(N)                                                                          \
+    R4dKernel<&mix<N>>::launch(chain, dim3(y->shape[0]), dim3(N * threads), (hipStream_t)stream,     \
+                               bank, (const float*)q->data + qr * n, rows(y), n)
+    switch (count) {
+    case 1: R4D_INKLING_MIX(1); break;
+    case 2: R4D_INKLING_MIX(2); break;
+    case 3: R4D_INKLING_MIX(3); break;
+    case 4: R4D_INKLING_MIX(4); break;
+    default: R4D_INKLING_MIX(5); break;
+    }
+#undef R4D_INKLING_MIX
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 extern "C" int r4d_rad_inkling_clip(const RadArgs* a, RadStream s) {
@@ -523,12 +586,16 @@ extern "C" int r4d_rad_inkling_conv(const RadArgs* a, RadStream s) {
             (path && (!ints(path) || path->rank != 2 || path->shape[0] != ns ||
                       path->shape[1] < st->shape[2] - 3)))
             return RAD_E_SHAPE;
-        R4dKernel<&conv_tree>::launch(chain, dim3((n + 127)/128, ns), dim3(128), (hipStream_t)s,
-                           rows(x), (const B*)w->data, rows(d), (B*)st->data, st->stride[0],
-                           st->stride[1], st->stride[2], (const int*)cu->data, (const int*)idx->data,
-                           int(r4d_numel(idx)/ns), (const int*)ctx->data, rows(y), n, hd,
-                           (const int*)accepted->data, parent ? (const int*)parent->data : nullptr,
-                           path ? (const int*)path->data : nullptr, path ? int(path->shape[1]) : 0);
+#define R4D_INKLING_CONV_TREE(body)                                                                 \
+    R4dKernel<&body>::launch(chain, dim3((n + 127) / 128, ns), dim3(128), (hipStream_t)s, rows(x),   \
+                             (const B*)w->data, rows(d), (B*)st->data, st->stride[0], st->stride[1], \
+                             st->stride[2], (const int*)cu->data, (const int*)idx->data,             \
+                             int(r4d_numel(idx) / ns), (const int*)ctx->data, rows(y), n, hd,        \
+                             (const int*)accepted->data,                                             \
+                             parent ? (const int*)parent->data : nullptr,                            \
+                             path ? (const int*)path->data : nullptr, path ? int(path->shape[1]) : 0)
+        R4D_INKLING_CONV_TREE(conv_tree);
+#undef R4D_INKLING_CONV_TREE
         return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
     }
     const bool parallel = !accepted && x->shape[0] >= 16 && x->data != y->data;
