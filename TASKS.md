@@ -633,6 +633,10 @@ In progress
   inkling_front (MoeFP8::step's `normed`); the key's clip, the value's norm and the KV store
   as one launch (inkling_kv_finish); the feedback controllers a stage across the attention's
   sites (inkling_front's `stage`). RADIANCE_INKLING_FUSE's bits select each.
+  At temperature 1 (the served default; eight prompts x seeds 1,2,3, same bytes at each seed,
+  2.26 tokens a step): 18.22 to 17.47 ms a step, 124.0 to 129.4 tok/s, about 4% for this
+  stretch, not the greedy figure. The target is judged here: not reached yet. Two of four
+  runs of the previous two-lane path read 21.2 and 21.9 ms (the join's slow mode, unconfirmed).
   Findings. (1) Lane joins are fragile: the packet processor takes 5 us to notice an event
   at best and about 40 us in a mode that most runs fell into once the MLP site was fused (all
   three ordered packets a visit, 23.3 ms a step against 19.5; it could flip to the fast mode
