@@ -20,7 +20,7 @@ def digest(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=Path('deploy/radiance-update/glimmer/inputs.json'))
+    parser.add_argument('--config', type=Path, default=Path('models/glimmer/inputs.json'))
     parser.add_argument('--download', action='store_true')
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--plan', action='store_true', help='Run native conversion declaration only')

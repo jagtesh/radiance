@@ -671,9 +671,12 @@ In progress
   deploy/manager/routes.toml). The per-model adapter JSONs (deploy/macpro/*-native-adapters.json,
   `image-aux-config`) became [model:NAME] keys: image-encoder-url, image-vae-url, image-vae-sha256,
   lora-profile, image-edit-lora, image-edit-lora-profile, image-edit-reference (2026-11-22).
-- [ ] deploy/ still holds unused material to decide on: compose/ (68 files, README only),
-  radiance-update/, radiance-swift*.service and swift-abliterated.conf (inactive units, old launcher
-  scripts). Chat templates stay in deploy/chat-templates (data, named by radiance.conf).
+- [x] Removed the unused deploy/radiance-update/ (its Glimmer input manifest is now
+  models/glimmer/inputs.json), scripts/build-radiance-update.py and the standalone
+  radiance-swift*.service units (2026-11-22). compose/ kept by decision.
+- [ ] Still there, unused by the manager: deploy/swift-abliterated.conf with
+  scripts/serve-swift-abliterated.sh, and the disabled radiance-swift*.service copies in
+  /etc/systemd/system.
 - [x] krea2 LoRA routes gone from /v1/models (2026-11-22): the user deleted the realism and darkbrush
   LoRA files, every character stack named realism, so the manager left all their routes out.
   lora.conf no longer names either; profiles realism and darkbrush removed; stacks are now
