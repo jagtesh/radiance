@@ -40,25 +40,29 @@ std::shared_ptr<const LoraSet> LoraProfileSource::current() {
     const auto now = std::chrono::steady_clock::now();
     if (now < next_look_) return set_;
     next_look_ = now + look_every_;
+    /* A refused set is read again at every look, not only when the settings file changes: what
+     * it lacked may be a LoRA's file, which arrives without the settings changing. The reason is
+     * reported once. */
     auto s = stamp();
-    if (s == seen_) return set_;
-    seen_ = std::move(s);   /* a set that fails is reported once, until the files change again */
+    if (s == seen_ && refused_.empty()) return set_;
+    seen_ = std::move(s);
     const std::string what = watch_.empty() ? std::string("the LoRA settings") : watch_.front();
+    std::string why;
     try {
         auto next = std::make_shared<LoraSet>(load_());
-        const std::string why = why_not(*next);
-        if (!why.empty()) {
-            RAD_WARN("lora: %s changed, but %s; still serving the previous %zu profiles", what.c_str(), why.c_str(),
-                     set_->stacks.size());
-            return set_;
+        why = why_not(*next);
+        if (why.empty()) {
+            RAD_INFO("lora: %s re-read: %zu profiles, %zu named LoRAs (were %zu, %zu)", what.c_str(), next->stacks.size(),
+                     next->files.size(), set_->stacks.size(), set_->files.size());
+            set_ = std::move(next);
         }
-        RAD_INFO("lora: %s re-read: %zu profiles, %zu named LoRAs (were %zu, %zu)", what.c_str(), next->stacks.size(),
-                 next->files.size(), set_->stacks.size(), set_->files.size());
-        set_ = std::move(next);
     } catch (const std::exception& e) {
-        RAD_WARN("lora: %s changed, but does not load (%s); still serving the previous %zu profiles", what.c_str(),
-                 e.what(), set_->stacks.size());
+        why = std::string("does not load (") + e.what() + ")";
     }
+    if (!why.empty() && why != refused_)
+        RAD_WARN("lora: %s changed, but %s; still serving the previous %zu profiles", what.c_str(), why.c_str(),
+                 set_->stacks.size());
+    refused_ = std::move(why);
     return set_;
 }
 

@@ -51,6 +51,7 @@ private:
     std::mutex mu_;
     std::shared_ptr<const LoraSet> set_;
     std::vector<std::pair<int64_t, int64_t>> seen_;
+    std::string refused_;   /* why the last read was refused; empty when it was taken. Retried at every look */
     std::chrono::steady_clock::time_point next_look_{};
 };
 
