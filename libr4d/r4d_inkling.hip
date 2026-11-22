@@ -353,16 +353,39 @@ __device__ __forceinline__ void attention(Rows q, Rows rel, Rows sinks, const B*
             put(out, t, h * hd + 32 * i + lane, sum[i] / den);
     }
 }
+// A thread's loads go out a batch at a time: read one stripe after another, each waited for the
+// one before it. The sums run over the stripes in the same order.
 __device__ __forceinline__ void merge_attention(const Partial* partial, Rows out, int splits) {
+    constexpr int U = 8;
     int t = blockIdx.y, h = blockIdx.x, c = threadIdx.x;
     const Partial* src = partial + (t * gridDim.x + h) * splits;
     float peak = src[0].peak, sum = 0, den = 0;
-    for (int j = 1; j < splits; ++j)
-        peak = fmaxf(peak, src[j].peak);
-    for (int j = 0; j < splits; ++j) {
-        float scale = expf(src[j].peak - peak);
-        sum += scale * src[j].value[c];
-        den += scale * src[j].den;
+    for (int j0 = 1; j0 < splits; j0 += U) {
+        float p[U];
+#pragma unroll
+        for (int u = 0; u < U; ++u)
+            p[u] = src[j0 + u < splits ? j0 + u : 0].peak;
+#pragma unroll
+        for (int u = 0; u < U; ++u)
+            if (j0 + u < splits)
+                peak = fmaxf(peak, p[u]);
+    }
+    for (int j0 = 0; j0 < splits; j0 += U) {
+        float p[U], v[U], d[U];
+#pragma unroll
+        for (int u = 0; u < U; ++u) {
+            const Partial& part = src[j0 + u < splits ? j0 + u : 0];
+            p[u] = part.peak;
+            v[u] = part.value[c];
+            d[u] = part.den;
+        }
+#pragma unroll
+        for (int u = 0; u < U; ++u)
+            if (j0 + u < splits) {
+                float scale = expf(p[u] - peak);
+                sum += scale * v[u];
+                den += scale * d[u];
+            }
     }
     put(out, t, h * 128 + c, sum / den);
 }
