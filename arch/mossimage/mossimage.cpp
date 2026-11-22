@@ -6,7 +6,7 @@
  *
  *   Conditioning network: Qwen3.5-9B over the prompt in its chat template with thinking on; the
  *   generator reads the last hidden state of every token, 4096 wide. It is not in the container:
- *   the rows come from the image-aux-config's encoder into `te.taps` (core/gen).
+ *   the rows come from the --image-encoder-url service into `te.taps` (core/gen).
  *
  *   Denoiser: a 4.8B single-stream diffusion transformer, 42 blocks at width 3072, 24 heads,
  *   feed-forward 8192. The text first goes through `text_embedder`: a linear to the DiT's width and
@@ -27,7 +27,7 @@
  *
  *   Decoder: FLUX.2's VAE, 32 latent channels at 8x, a token 2 x 2 of its pixels (128 values) under
  *   the VAE's batch-norm statistics. Not in this plugin: the DECODE pass hands the latent as it is
- *   to the driver, which sends it to the image-aux-config's VAE.
+ *   to the driver, which sends it to the --image-vae-url service.
  *
  * Sampling: flow Euler at a fixed shift of 5, 50 steps, guidance 3 as uncond + s (cond - uncond)
  * with an empty negative prompt, and the negative branch run without block 22

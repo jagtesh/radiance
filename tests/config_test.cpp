@@ -772,7 +772,10 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
     static const std::map<std::string, std::vector<std::string>> v = {
         { "--disabled-model-reason", { "pending", "--served-model-name", "model" } },
         { "--model", { "/m/y.rad" } }, { "--download-dir", { "/d" } },
-        { "--image-aux-config", { "/config/qwen-http.json" } },
+        { "--image-encoder-url", { "http://h:1/encode" } }, { "--image-vae-url", { "http://h:1/vae" } },
+        { "--image-vae-sha256", { std::string(64, 'a') } }, { "--lora-profile", { "default" } },
+        { "--image-edit-lora", { "identity:1" } }, { "--image-edit-lora-profile", { "edit" } },
+        { "--image-edit-reference", { "beside" } },
         { "--image-decode", { "local" } },
         { "--image-gen-stages", { "0.25:62" } }, { "--image-gen-stages-min-pixels", { "1048576" } },
         { "--model-revision", { "v1.2" } },
@@ -1912,10 +1915,11 @@ TEST(wide_ngram_capacity_requires_the_fixed_cpu_first_cascade) {
 
 TEST(image_http_auxiliary_configuration_is_an_explicit_native_flag) {
     Config c;
-    CHECK_OK(parse({"--image-aux-config","/config/qwen-http.json"},&c));
-    CHECK_EQ(c.image_aux_config,std::string("/config/qwen-http.json"));
-    CHECK(parse_fresh({"--image-aux-config"}) < 0);
-    CHECK(parse_fresh({"--image-aux-config",""}) < 0);
+    CHECK_OK(parse({"--image-encoder-url","http://h:1/encode"},&c));
+    CHECK_EQ(c.image_encoder_url,std::string("http://h:1/encode"));
+    CHECK(parse_fresh({"--image-encoder-url"}) < 0);
+    CHECK(parse_fresh({"--image-encoder-url",""}) < 0);
+    CHECK(parse_fresh({"--image-edit-reference","above"}) < 0);
     CHECK_OK(parse({"--image-gen-stages","0.25:40,0.5:30","--image-gen-stages-min-pixels","1048576"},&c));
     CHECK_EQ(c.image_gen_stages,std::string("0.25:40,0.5:30"));
     CHECK_EQ(c.image_gen_stages_min_pixels,int64_t(1048576));

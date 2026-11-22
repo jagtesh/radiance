@@ -22,6 +22,9 @@ struct Settings {
 };
 Settings parse_settings(const std::string& json);
 Settings load_settings(const std::string& path);
+// The engine's settings: radiance.conf's image-encoder-url, image-vae-url, image-vae-sha256,
+// lora-profile and image-edit-* options. Throws on a bad value.
+Settings settings_from_config(const Config& cfg);
 
 struct Canvas { int32_t width = 0, height = 0; };
 struct Prepared {

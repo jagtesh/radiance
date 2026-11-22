@@ -307,7 +307,7 @@ static const Flag g_flags[] = {
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
     { "--image-decode", "WHERE",        "remote | local: where an image model with external auxiliaries runs its\n"
-      "                              VAE. remote (default) is --image-aux-config's VAE service; local is\n"
+      "                              VAE. remote (default) is --image-vae-url's service; local is\n"
       "                              this engine, with the VAE the container carries\n"
       "                              (scripts/add-vae-decoder.py): Krea and Kroma text to image, Qwen Image\n"
       "                              generation and, with its encoder, reference pictures" },
@@ -317,7 +317,17 @@ static const Flag g_flags[] = {
       "                              image; a request's `stages` overrides it. Default: none" },
     { "--image-gen-stages-min-pixels", "N", "the smallest image --image-gen-stages applies to, in pixels\n"
       "                              (default 4194304: 2048 x 2048)" },
-    { "--image-aux-config", "PATH", "native image HTTP conditioning/VAE configuration; no local auxiliary fallback" },
+    { "--image-encoder-url", "URL",     "an image model's text encoder service, http://HOST:PORT/PATH. Giving it\n"
+      "                              makes the model use external auxiliaries (with --image-vae-url and\n"
+      "                              --image-vae-sha256); there is no local fallback" },
+    { "--image-vae-url", "URL",         "the VAE service of a model with external auxiliaries, http://HOST:PORT/PATH" },
+    { "--image-vae-sha256", "HEX",      "the SHA256 that VAE service must report for its weights (lowercase)" },
+    { "--lora-profile", "NAME",         "image generators: the lora.conf stack a request that names none gets" },
+    { "--image-edit-lora", "NAME",      "the identity edit: the LoRA it always applies; NAME:STRENGTH sets its\n"
+      "                              strength, 1 when left out" },
+    { "--image-edit-lora-profile", "NAME", "the identity edit: the lora.conf stack it serves by default" },
+    { "--image-edit-reference", "WHERE", "aligned | beside: where the identity edit puts the reference picture\n"
+      "                              (default aligned)" },
     { "--generation-config",  "PATH",   "a generation_config.json whose sampler settings become the default\n"
     "                                    for requests that send none. Without it a <model>.generation.json\n"
     "                                    beside the container is used, then the container's own\n"
@@ -1415,9 +1425,17 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (!(v = need(i)) || !parse_int(a.c_str(), v, 256, INT64_MAX, &c->image_gen_max_pixels))
                 return RAD_E_INVAL;
         }
-        else if (S("--image-aux-config")) {
-            if (!(v = need(i)) || !*v) return RAD_E_INVAL;
-            c->image_aux_config = v;
+        else if (S("--image-encoder-url"))      { if (!(v = need(i)) || !*v) return RAD_E_INVAL; c->image_encoder_url = v; }
+        else if (S("--image-vae-url"))          { if (!(v = need(i)) || !*v) return RAD_E_INVAL; c->image_vae_url = v; }
+        else if (S("--image-vae-sha256"))       { if (!(v = need(i)) || !*v) return RAD_E_INVAL; c->image_vae_sha256 = v; }
+        else if (S("--lora-profile"))           { if (!(v = need(i)) || !*v) return RAD_E_INVAL; c->image_lora_profile = v; }
+        else if (S("--image-edit-lora"))        { if (!(v = need(i)) || !*v) return RAD_E_INVAL; c->image_edit_lora = v; }
+        else if (S("--image-edit-lora-profile")) { if (!(v = need(i)) || !*v) return RAD_E_INVAL; c->image_edit_lora_profile = v; }
+        else if (S("--image-edit-reference")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (!std::strcmp(v, "beside")) c->image_edit_reference_beside = true;
+            else if (!std::strcmp(v, "aligned")) c->image_edit_reference_beside = false;
+            else { RAD_ERR("--image-edit-reference takes aligned or beside"); return RAD_E_INVAL; }
         }
         else if (S("--image-decode")) {
             if (!(v = need(i))) return RAD_E_INVAL;
@@ -2160,7 +2178,13 @@ const ShowRow kShow[] = {
     { "--served-model-name",  [](const Config& c) { return or_none(c.served_model_name, "the container's name"); } },
     { "--mm-max-patches",     [](const Config& c) { return c.mm_max_patches < 0 ? std::string("auto") : num(c.mm_max_patches); } },
     { "--image-gen-max-pixels", [](const Config& c) { return c.image_gen_max_pixels > 0 ? num(c.image_gen_max_pixels) : std::string("the model's"); } },
-    { "--image-aux-config", [](const Config& c) { return or_none(c.image_aux_config, "local auxiliaries"); } },
+    { "--image-encoder-url", [](const Config& c) { return or_none(c.image_encoder_url, "local auxiliaries"); } },
+    { "--image-vae-url", [](const Config& c) { return or_none(c.image_vae_url, "none"); } },
+    { "--image-vae-sha256", [](const Config& c) { return or_none(c.image_vae_sha256, "none"); } },
+    { "--lora-profile", [](const Config& c) { return or_none(c.image_lora_profile, "none"); } },
+    { "--image-edit-lora", [](const Config& c) { return or_none(c.image_edit_lora, "none"); } },
+    { "--image-edit-lora-profile", [](const Config& c) { return or_none(c.image_edit_lora_profile, "none"); } },
+    { "--image-edit-reference", [](const Config& c) { return std::string(c.image_edit_reference_beside ? "beside" : "aligned"); } },
     { "--image-decode", [](const Config& c) { return std::string(c.image_decode_local ? "local" : "remote"); } },
     { "--image-gen-stages", [](const Config& c) { return or_none(c.image_gen_stages, "none"); } },
     { "--image-gen-stages-min-pixels", [](const Config& c) { return num(c.image_gen_stages_min_pixels); } },

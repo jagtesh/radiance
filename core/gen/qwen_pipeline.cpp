@@ -241,6 +241,38 @@ Settings load_settings(const std::string& path) {
     return parse_settings(j.dump());
 }
 
+Settings settings_from_config(const Config& cfg) {
+    /* URL -> origin and path, checked by parse_settings like the rest. */
+    auto endpoint = [](const std::string& url, const char* option) {
+        const size_t slash = url.rfind("http://", 0) == 0 ? url.find('/', 7) : std::string::npos;
+        if (slash == std::string::npos) bad(std::string(option) + " must be http://HOST:PORT/PATH");
+        return json{{"provider", "remote"}, {"origin", url.substr(0, slash)}, {"path", url.substr(slash)}};
+    };
+    if (cfg.image_vae_url.empty() || cfg.image_vae_sha256.empty())
+        bad("--image-encoder-url needs --image-vae-url and --image-vae-sha256");
+    json j{{"schema_version", 1}};
+    j["adapters"]["conditioning"] = endpoint(cfg.image_encoder_url, "--image-encoder-url");
+    j["adapters"]["vae"] = endpoint(cfg.image_vae_url, "--image-vae-url");
+    j["adapters"]["vae"]["expected_sha256"] = cfg.image_vae_sha256;
+    if (!cfg.image_lora_profile.empty()) j["default_lora_profile"] = cfg.image_lora_profile;
+    if (!cfg.image_edit_lora.empty()) {
+        /* NAME:STRENGTH, the strength 1 when left out. */
+        const size_t colon = cfg.image_edit_lora.rfind(':');
+        double weight = 1;
+        if (colon != std::string::npos) {
+            char* end = nullptr;
+            weight = std::strtod(cfg.image_edit_lora.c_str() + colon + 1, &end);
+            if (end == cfg.image_edit_lora.c_str() + colon + 1 || *end) bad("--image-edit-lora is NAME or NAME:STRENGTH");
+        }
+        j["identity_edit"]["required_lora"] = {{"name", cfg.image_edit_lora.substr(0, colon)}, {"weight", weight}};
+        if (!cfg.image_edit_lora_profile.empty()) j["identity_edit"]["default_lora_profile"] = cfg.image_edit_lora_profile;
+        j["identity_edit"]["reference_position"] = cfg.image_edit_reference_beside ? "beside" : "aligned";
+    } else if (!cfg.image_edit_lora_profile.empty() || cfg.image_edit_reference_beside) {
+        bad("--image-edit-lora-profile and --image-edit-reference need --image-edit-lora");
+    }
+    return parse_settings(j.dump());
+}
+
 Canvas reference_canvas(int32_t width, int32_t height, double resolution) {
     if (width <= 0 || height <= 0 || width > 16384 || height > 16384 ||
         !std::isfinite(resolution) || resolution < 32 || resolution > 1536)

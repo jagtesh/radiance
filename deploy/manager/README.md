@@ -16,7 +16,7 @@ systemd -> radiance-manager.service -> build/bin/radiance-manager   :8000, keys,
 | What | Where |
 | --- | --- |
 | Every option: engines (`[global]`, `[text]`, `[image]`, `[model:NAME]`) and the manager (`[manager]`, `[manager:NAME]`) | `radiance.conf` (checked in); defaults and comments in `radiance.defaults.conf` |
-| Public IDs besides the models (krea2-<profile>, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/routes.toml` |
+| Public IDs besides the models (krea2-<profile>, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `routes.conf` |
 | API keys (one a line, 0600) | `runtime/manager/api-keys` (not in git) |
 | Each engine's self-reported card data (`context_length` on `/v1/models`), kept across restarts | `runtime/manager/model-meta.json` (`model-meta-file`) |
 | Each image model's LoRAs and named stacks (re-read when it changes; `scripts/lora-profile.py` edits it) | `lora.conf` |

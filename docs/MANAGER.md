@@ -128,7 +128,7 @@ recomputed by a script. llama-swap's profile scripts and its generated `active.y
 with it on 2026-11-16.
 
 The public IDs besides the models (aliases, parameter sets, one ID per LoRA profile) live in
-`deploy/manager/routes.toml`, named by `routes` in `[manager]` (section 3.2). API keys are secrets, so they
+`routes.conf`, named by `routes` in `[manager]` (section 3.2). API keys are secrets, so they
 are not in the checked-in file: `api-keys-file` names a file (one key per line, mode 0600,
 `runtime/manager/api-keys`, outside version control).
 
@@ -143,7 +143,7 @@ when that section drifts from its option table).
 | --- | --- | --- |
 | `listen` | 0.0.0.0:8000 | address:port the manager serves (clients, keys, routing) |
 | `api-keys-file` | (none) | one API key per line (mode 0600, outside version control); empty: no key needed. Sent as Authorization: Bearer, x-api-key or a Basic password |
-| `routes` | (none) | TOML file of the public IDs besides the models (`deploy/manager/routes.toml`, below): each `[ID]` names its model, the request fields it sets and its `/v1/models` text; an ID with `{profile}` and `for-each = "lora-profile"` is one per LoRA profile of its model |
+| `routes` | (none) | TOML file of the public IDs besides the models (`routes.conf`, below): each `[ID]` names its model, the request fields it sets and its `/v1/models` text; an ID with `{profile}` and `for-each = "lora-profile"` is one per LoRA profile of its model |
 | `worker-binary` | (none) | the engine the workers run; empty: the radiance beside this executable (build/bin/radiance) |
 | `radiance-home` | (none) | RADIANCE_HOME of the workers; empty: radiance_home beside bin/ (build/radiance_home) |
 | `worker-port-base` | 18600 | first loopback port for workers; each model has a slot from here, the next free port if it is taken |
@@ -186,7 +186,7 @@ when that section drifts from its option table).
 | `preload` | off | start at manager start instead of on the first request |
 | `start-requests` | on | off: a request never starts this worker (only `/manager/start`); for a model that must never evict another by accident |
 
-`deploy/manager/routes.toml` (`manager/src/routes_file.rs`) holds every public ID that is not a
+`routes.conf` (`manager/src/routes_file.rs`) holds every public ID that is not a
 model's own name, one table an ID, in the order `/v1/models` lists them (after the models):
 
 ```toml
@@ -288,8 +288,7 @@ From the repository inventory (key values never printed). Every in-repo client s
 
 Not carried over: `/api/performance`, `/metrics` (llama-swap's own; each engine has `/metrics`,
 reachable as `/upstream/<id>/metrics`), `/ui/`, the activity store. No client in the repository
-uses them. The stale fork routes in `deploy/macpro/krea-adapters.json` and `native-routes.json`
-(`/encode`, `/vae` on :8000) were already gone under upstream llama-swap.
+uses them. The stale fork routes (`/encode`, `/vae` on :8000) were already gone under upstream llama-swap.
 
 ### 4.2 LiteLLM compatibility
 

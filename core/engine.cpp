@@ -2234,13 +2234,13 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
         for (const auto& gs : gp.gen_mode_str) mode_names.push_back(gs.name);
         const bool kroma_enhance =
             std::find(mode_names.begin(), mode_names.end(), "kroma-enhance") != mode_names.end();
-        if (kroma_enhance && cfg_.image_aux_config.empty()) {
-            RAD_ERR("Kroma enhancement requires --image-aux-config");
+        if (kroma_enhance && cfg_.image_encoder_url.empty()) {
+            RAD_ERR("Kroma enhancement requires --image-encoder-url");
             return RAD_E_INVAL;
         }
-        if (!cfg_.image_aux_config.empty()) {
+        if (!cfg_.image_encoder_url.empty()) {
             try {
-                auto settings = gen::qwen::load_settings(cfg_.image_aux_config);
+                auto settings = gen::qwen::settings_from_config(cfg_);
                 if (meta_.arch_id && !std::strcmp(meta_.arch_id, "krea2")) {
                     /* One external pipeline a mode, all on the same encoder and VAE endpoints. */
                     for (size_t mi = 0; mi < mode_names.size(); ++mi) {
@@ -3351,7 +3351,7 @@ int Engine::run_server() {
             server::ImageGenInfo& in = image_bridge.mode_infos[mi];
             in.mode = gs.mode;
             in.mode_index = (int32_t)mi;
-            in.external_auxiliary = !cfg_.image_aux_config.empty();
+            in.external_auxiliary = !cfg_.image_encoder_url.empty();
             /* MOSS-Image runs on the Krea text-to-image path (core/gen/moss_aux.h). */
             in.external_krea = in.external_auxiliary && meta_.arch_id &&
                                (!std::strcmp(meta_.arch_id, "krea2") || !std::strcmp(meta_.arch_id, "mossimage"));
@@ -3399,18 +3399,13 @@ int Engine::run_server() {
             (void)gen::parse_stage_spec(cfg_.image_gen_stages, &in.default_stages);
             in.stages_min_pixels = cfg_.image_gen_stages_min_pixels;
             if (in.external_krea) {
-                const auto settings=gen::qwen::load_settings(cfg_.image_aux_config);
+                const auto settings=gen::qwen::settings_from_config(cfg_);
                 in.lora_profiles=settings.lora_profiles;
                 in.default_lora_profile=settings.default_lora_profile;
                 /* The edit mode serves its own default stack (identity_edit.default_lora_profile). */
                 std::string default_profile = settings.default_lora_profile;
                 if (in.name == "krea2-edit" && !settings.identity_default_lora_profile.empty())
                     default_profile = settings.identity_default_lora_profile;
-                if (!cfg_.lora.conf.empty() && !settings.lora_profiles.empty()) {
-                    RAD_ERR("%s writes lora_profiles and --lora-conf names lora.conf: keep the profiles in one place",
-                            cfg_.image_aux_config.c_str());
-                    return RAD_E_INVAL;
-                }
                 if (!cfg_.lora.conf.empty() && !cfg_.lora.enabled()) {
                     RAD_ERR("--lora-conf needs LoRA slots: give this model --lora-dir or --max-loras");
                     return RAD_E_INVAL;
@@ -3448,13 +3443,13 @@ int Engine::run_server() {
                 in.size_multiple = 8;
                 in.default_width = 840;
                 in.default_height = 1256;
-                const auto settings = gen::qwen::load_settings(cfg_.image_aux_config);
+                const auto settings = gen::qwen::settings_from_config(cfg_);
                 in.identity_required_lora = settings.identity_required_lora;
                 if (!settings.identity_default_lora_profile.empty())
                     in.default_lora_profile = settings.identity_default_lora_profile;
                 in.identity_default_loras = settings.identity_default_loras;
                 if (in.identity_required_lora.first.empty() || !cfg_.lora.enabled()) {
-                    RAD_ERR("krea2-edit: configure identity_edit.required_lora and enable LoRA adapters");
+                    RAD_ERR("krea2-edit: set --image-edit-lora and enable LoRA adapters");
                     return RAD_E_INVAL;
                 }
                 const auto available = gen_lora_names();

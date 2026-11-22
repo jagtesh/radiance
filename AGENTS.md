@@ -53,11 +53,13 @@ by the same build.
   and `radiance-manager --print-config` show the resolved options and their sources;
   `radiance.defaults.conf` lists every option of both with its default
   (`scripts/gen-defaults-conf.py`).
-- Other configuration that a model or the manager needs at launch (adapter/aux JSON,
-  the public IDs besides the models in `deploy/manager/routes.toml`, policies)
-  lives under `deploy/`, in version control, never inside a build output directory. The
-  image models' LoRAs and named stacks are the exception: `lora.conf` at the top, in
-  radiance.conf's format (`[MODEL]` its LoRAs, `[MODEL:PROFILE]` a stack; re-read when it changes). API keys are in
+- The only configuration files are at the repository root: `radiance.conf` and its siblings
+  `lora.conf` (the image models' LoRAs and named stacks, in radiance.conf's format: `[MODEL]` its
+  LoRAs, `[MODEL:PROFILE]` a stack; re-read when it changes) and `routes.conf` (the public IDs
+  besides the models; TOML). Do not add a configuration file under `deploy/` or anywhere else:
+  put the setting in a `radiance.conf` section, or add a sibling at the root. `deploy/` holds
+  what installs or accompanies the service (the unit, chat templates, dashboards, the Mac's
+  auxiliary services), `runtime/` the machine's state. API keys are in
   `runtime/manager/api-keys`, never in git.
 - Build the whole tree, always: `flock /tmp/radiance-gpu-experiments.lock nice ninja -C build`,
   never one target (`ninja -C build radiance`, a plugin, the manager alone). A partial build

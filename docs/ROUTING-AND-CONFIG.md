@@ -19,9 +19,9 @@ manager's hot cache, and its next start adopts it.
 | Served models and every engine option | `radiance.conf` `[global]`, `[text]`/`[image]`, `[model:NAME]` |
 | Aliases, listing, capabilities, limits, start policy | `radiance.conf` `[manager:NAME]` |
 | The manager's own options (listen, keys, timeouts, the host-RAM pool, VRAM blocks) | `radiance.conf` `[manager]`; defaults in `radiance.defaults.conf` |
-| Public IDs besides the models (krea2-<profile> from the LoRA profiles, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/routes.toml` |
+| Public IDs besides the models (krea2-<profile> from the LoRA profiles, krea2-edit, qwen-edit, radiance-swift-ftp, -ftp-nothink) | `routes.conf` |
 | API keys | `runtime/manager/api-keys` (0600, not in git) |
-| Image models' endpoints and adapters | `deploy/macpro/*-native-adapters.json` (each model's `image-aux-config`) |
+| Image models' endpoints and adapters | `radiance.conf` `[model:NAME]`: `image-encoder-url`, `image-vae-url`, `image-vae-sha256`, `lora-profile`, `image-edit-lora*` |
 | Each image model's LoRAs and named stacks | `lora.conf` (`[krea2]`, `[krea2:PROFILE]`; `scripts/lora-profile.py`) |
 | Calibration the memory plans use | `runtime/mem/calib.json` (`mem-calib`) |
 | Each engine's `context_length` for `/v1/models` | `runtime/manager/model-meta.json` (written by the manager) |
