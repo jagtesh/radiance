@@ -2232,9 +2232,10 @@ static const RadOperandSpec oInklingFront[] = {
     R4D_FRONT_SITE(0), R4D_FRONT_SITE(1),
 };
 #undef R4D_FRONT_SITE
-static const RadParamSpec pInklingClip[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim"), P_F64("cap"), P_F64("alpha"), P_F64("floor") };
+static const RadParamSpec pInklingClip[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim"), P_F64("cap"), P_F64("alpha"), P_F64("floor"), P_INTO("n2"), P_INTO("dim2"), P_F64O("cap2") };
 static const RadOperandSpec oInklingClip[] = {
-    { "x", RAD_OPD_INOUT, 0 }, { "gain", RAD_OPD_WEIGHT, 1 }, { "positions", RAD_OPD_IN, 0 }
+    { "x", RAD_OPD_INOUT, 0 }, { "gain", RAD_OPD_WEIGHT, 1 }, { "positions", RAD_OPD_IN, 0 },
+    { "x2", RAD_OPD_INOUT, 1 }, { "gain2", RAD_OPD_WEIGHT, 1 }
 };
 static const RadParamSpec pInklingControl[] = { P_INT("M"), P_INT("n"), P_STR("dtype") };
 static const RadOperandSpec oInklingControl[] = {
@@ -2242,11 +2243,12 @@ static const RadOperandSpec oInklingControl[] = {
 };
 static const RadParamSpec pInklingConv[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim") };
 static const RadOperandSpec oInklingConv[] = {
-    { "x", RAD_OPD_IN, 0 }, { "taps", RAD_OPD_WEIGHT, 0 }, { "dynamic", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 }, { "cu", RAD_OPD_IN, 0 }, { "slots", RAD_OPD_IN, 0 }, { "ctx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "num_accepted", RAD_OPD_IN, 1 }, { "parents", RAD_OPD_IN, 1 }, { "accepted_path", RAD_OPD_IN, 1 }
+    { "x", RAD_OPD_IN, 0 }, { "taps", RAD_OPD_WEIGHT, 0 }, { "dynamic", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 }, { "cu", RAD_OPD_IN, 0 }, { "slots", RAD_OPD_IN, 0 }, { "ctx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "num_accepted", RAD_OPD_IN, 1 }, { "parents", RAD_OPD_IN, 1 }, { "accepted_path", RAD_OPD_IN, 1 }, { "residual", RAD_OPD_IN, 1 }
 };
 static const RadParamSpec pInklingAttention[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("heads"), P_INT("rel"), P_INT("extent"), P_INT("window"), P_INT("block_size") };
 static const RadOperandSpec oInklingAttention[] = {
-    { "q", RAD_OPD_IN, 0 }, { "r", RAD_OPD_IN, 0 }, { "sink", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 }, { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "parents", RAD_OPD_IN, 1 }
+    { "q", RAD_OPD_IN, 0 }, { "r", RAD_OPD_IN, 0 }, { "sink", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 }, { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "parents", RAD_OPD_IN, 1 },
+    { "gate", RAD_OPD_IN, 1 }, { "q", RAD_OPD_OUT, 1 }, { "scale", RAD_OPD_OUT, 1 }
 };
 static const RadParamSpec pSituQuant[] = { P_INT("M"), P_INT("n"), P_F64("gate_cap"), P_F64("up_cap"),
                                            P_INT("group"), P_STR("dtype") };
@@ -3439,13 +3441,19 @@ static const RadOpSchema kSchemas[] = {
            "and `inkling_control` (up to 16 rows), then `rmsnorm_quant_fp8`. Byte-identical to "
            "that run; one launch without the controller, four with it."),
     SCHEMA("inkling_clip", pInklingClip, oInklingClip,
-           "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling."),
+           "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling. "
+           "With `x2` (`n2`, `dim2`, `cap2`, optional `gain2`) a second tensor is clipped in the "
+           "same launch, with the same position scaling."),
     SCHEMA("inkling_control", pInklingControl, oInklingControl,
            "Apply the cross-pass gain and forget gates to a decoder input."),
     SCHEMA("inkling_conv", pInklingConv, oInklingConv,
-           "Four causal depthwise taps, optional per-head dynamic taps, and a scaled residual."),
+           "Four causal depthwise taps, optional per-head dynamic taps, and a scaled residual. With "
+           "`residual`, y = residual + the BF16-rounded convolution (`add` after it, one launch); "
+           "y may be the residual."),
     SCHEMA("inkling_attention", pInklingAttention, oInklingAttention,
-           "Paged GQA with learned relative-distance bias and a per-query softmax sink."),
+           "Paged GQA with learned relative-distance bias and a per-query softmax sink. With `gate`, "
+           "`q` and `scale`, y is the value times sigmoid(gate) and (q, scale) its `quant_act_fp8`, "
+           "byte-identical to `sigmoid`, `mul` and the quantiser after it."),
     SCHEMA("situ", pSitu, oSitu,
            "Softcap both expert branches, multiplying the gate by sigmoid of its uncapped value."),
     SCHEMA("situ_quant_fp8", pSituQuant, oGatedQuantFp8,
