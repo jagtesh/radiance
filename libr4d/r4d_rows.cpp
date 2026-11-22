@@ -2232,6 +2232,8 @@ static const RadParamSpec pInklingAttention[] = { P_INT("M"), P_INT("n"), P_STR(
 static const RadOperandSpec oInklingAttention[] = {
     { "q", RAD_OPD_IN, 0 }, { "r", RAD_OPD_IN, 0 }, { "sink", RAD_OPD_IN, 0 }, { "table", RAD_OPD_WEIGHT, 0 }, { "cache", RAD_OPD_IN, 0 }, { "blocks", RAD_OPD_IN, 0 }, { "used", RAD_OPD_IN, 0 }, { "cu", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }, { "parents", RAD_OPD_IN, 1 }
 };
+static const RadParamSpec pSituQuant[] = { P_INT("M"), P_INT("n"), P_F64("gate_cap"), P_F64("up_cap"),
+                                           P_INT("group"), P_STR("dtype") };
 static const RadParamSpec pSitu[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64("gate_cap"), P_F64("up_cap") };
 static const RadOperandSpec oSitu[] = {
     { "gate_up", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
@@ -3425,6 +3427,9 @@ static const RadOpSchema kSchemas[] = {
            "Paged GQA with learned relative-distance bias and a per-query softmax sink."),
     SCHEMA("situ", pSitu, oSitu,
            "Softcap both expert branches, multiplying the gate by sigmoid of its uncapped value."),
+    SCHEMA("situ_quant_fp8", pSituQuant, oGatedQuantFp8,
+           "`situ` then `quant_act_fp8` over its product, in one pass: the codes are taken over "
+           "the BF16-ROUNDED product, which `out_bf16` receives when present."),
     SCHEMA("inkling_image_stem", pInklingImageStem, oInklingImageStem,
            "Insert CLS and learned interpolated positions for each image in the batch."),
     SCHEMA("inkling_image_rope", pInklingImageRope, oInklingImageRope,
@@ -5646,6 +5651,10 @@ static const RadConstraint cArGatherHcWrite4[] = {
 static const RadConstraint cGatedQuantFp8[] = {
     C_DIV("n", 4), C_EQ("group", R4D_FP8_BLOCK), C_IN("dtype", "bf16"),
 };
+static const RadConstraint cSituQuant[] = {
+    C_GE("M", 1), C_LE("M", 65535), C_DIV("n", R4D_FP8_BLOCK), C_EQ("group", R4D_FP8_BLOCK),
+    C_IN("dtype", "bf16"),
+};
 static const RadConstraint cSwigluClampedQuant[] = {
     C_GE("M", 1), C_LE("M", 65535), C_DIV("n", 4), C_EQ("group", R4D_FP8_BLOCK),
     C_IN("dtype", "bf16"),
@@ -6891,6 +6900,14 @@ static const RadKernelInfo kKernels[] = {
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
   nullptr, nullptr, r4d_rad_situ },
 
+{ "situ_quant_fp8", "situ_quant_fp8", "inkling",
+  "Inkling's softcapped expert activation and the fp8 activation quantiser in one pass",
+  "n a multiple of 128; the gated operand is [M][2n], gate then up; group 128; pitched rows",
+  "bf16 in, E4M3 out with an f32 scale per (row, 128 columns) and an optional bf16 out; the codes "
+  "are taken over the BF16-ROUNDED product",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cSituQuant), NOTUNE,
+  nullptr, nullptr, r4d_rad_situ_quant_fp8, nullptr, nullptr, nullptr,
+  r4d_shape_gated_quant_fp8 },
 { "inkling_image_stem_bf16", "inkling_image_stem", "inkling",
   "Insert CLS and learned interpolated positions for each image in the batch.", "contiguous channels", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
@@ -11708,7 +11725,7 @@ extern "C" int rad_kernel_chain(int i) {
         /* Inkling's layer visit: the depth mix, the clip, the controllers, the convolutions, the
          * verify attention and its merge, and the expert gate (r4d_inkling.hip, R4dKernel) */
         "inkling_mix_bf16", "inkling_clip_bf16", "inkling_control_bf16", "inkling_conv_bf16",
-        "inkling_attention_bf16", "situ_bf16",
+        "inkling_attention_bf16", "situ_quant_fp8", "situ_bf16",
         /* ...and the shared rows its visit runs between them: the elementwise ops, the bf16 KV
          * store, the quantising norm, the m2xfp4 attention projections at verify heights, the
          * f32 router and its top-k, the routed slots' sort and gather, and the m2xfp4 experts */

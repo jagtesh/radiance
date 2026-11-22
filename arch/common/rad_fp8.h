@@ -607,6 +607,23 @@ inline int GateQuantFP8::declare(RadBuilder* b, const Geom& g, rad_buf gate_up, 
                 return RAD_OK;
             }
         }
+        /* Inkling's activation with the quantiser in one launch, likewise byte-identical. */
+        if (situ_gate_cap > 0 && !bf16 && !a.q8_fed && a.cq() && a.cs() &&
+            n % RAD_FP8_BLOCK == 0 && rad_op_declared(b, "situ_quant_fp8")) {
+            op = RAD_OP(b, "situ_quant_fp8",
+                        RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", n),
+                                   RAD_F64("gate_cap", situ_gate_cap),
+                                   RAD_F64("up_cap", situ_up_cap),
+                                   RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype)),
+                        RAD_NOWEIGHTS);
+            if (op) {
+                const rad_buf wr[3] = { a.cq(), a.cs(), a.x };
+                rad_op_reads(b, op, &gate_up, 1);
+                rad_op_writes(b, op, wr, want_x ? 3 : 2);
+                clamped_fused = true;
+                return RAD_OK;
+            }
+        }
         want_x = true;
         op = rw(b,
                 situ_gate_cap > 0 ? RAD_OP(b, "situ",
