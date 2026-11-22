@@ -623,10 +623,37 @@ In progress
   (a fresh process's first barrier packet is never consumed; standalone HIP programs hang
   too) and it needs a reset from the host. Do not kill a worker whose kernels spin on the
   card and start another: stop, and have the card reset.
-  Next: the tail after the experts as one kernel (gather, conv, add: 18 to about 6 us a
-  visit); the MLP site through inkling_front (its norm is the MoE block's, ext_in); merge,
-  gate and quantise in one launch; the out projection's 12 us; the chained join once the
-  card is back, at a few rows only and with a watchdog on the test.
+  2026-11-22, after the card's reset (same eight prompts, same bytes; unstamped ms a step,
+  tok/s): 19.70, 157.3 to 18.82, 164.6; the managed worker 18.89, 164.0; 2,014 to 1,494
+  launches a pass. Done: a pass of up to 16 rows on ONE lane (RADIANCE_INKLING_LANES), its
+  independent launches issued adjacent so the overlap analysis lets them run together (fronts,
+  then the key, value, query, relative and gate projections, then the convolutions and clips);
+  the query's and relative term's clips as one launch; the attention's merge, gate and
+  quantiser in its epilogue; the residual add inside the convolution; the MLP site through
+  inkling_front (MoeFP8::step's `normed`); the key's clip, the value's norm and the KV store
+  as one launch (inkling_kv_finish); the feedback controllers a stage across the attention's
+  sites (inkling_front's `stage`). RADIANCE_INKLING_FUSE's bits select each.
+  Findings. (1) Lane joins are fragile: the packet processor takes 5 us to notice an event
+  at best and about 40 us in a mode that most runs fell into once the MLP site was fused (all
+  three ordered packets a visit, 23.3 ms a step against 19.5; it could flip to the fast mode
+  mid-run; never seen with the unfused MLP site in seven runs). Unexplained. One lane has no
+  joins. (2) An op issued with fewer operands than its schema lists is opaque to the overlap
+  analysis and ordered on both sides (core/runtime/issue.cpp, haz_note): pad with RAD_NONE.
+  (3) Removing a launch is worth about 2 us only where it shortens the dependency chain:
+  pairing the two convolutions, and the fused sigmoid router with a chained form, changed
+  nothing measurable (both reverted). (4) Launches stall while the card's wave slots are held
+  by chained kernels waiting in their prologue (a visit's 1024-thread front kernels and clips
+  hold most of the 2,048); the next launch starts when one finishes. (5) More split-K
+  workgroups for the projections (fill 96 to 300 at M <= 16) is not faster and changes bytes.
+  (6) Timings need the card to itself: Krea2 jobs beside the run gave 22 to 31 ms a step.
+  Where a feedback visit goes now (stamped, us, 384): tail (gather, routing copy, conv) 11;
+  fronts 23; the five projections and the sink 32 (the query and gate projections take about
+  20 each from launch, not bandwidth); convs, clips and the store 11; attention and its
+  epilogue 6; out projection 14; conv 7; MLP front 13; router, selection, sort 11; experts 255.
+  Next: why a 2304 x 2304 m2xfp4 projection takes 14 to 20 us at eight rows (three of them on
+  the path a visit, about 10% of it); the routing histogram's copy (a launch no op owns, so
+  ordered both sides: have the sort write the core's row); front kernels that hold fewer
+  wave slots while they wait; the join's slow mode, before any two-lane work returns.
   Not mine, seen failing: shipped_plugins_test expects no (esrgan, '') key since 3cfd8ecb.
   Draft vocabulary shortlist (agent patch, branch worktree-agent-a802eeef3ac0b38ad, commit
   6d2fcf41, unbuilt and unmeasured on the card): estimated to save about 1.7 ms a step at 32k
