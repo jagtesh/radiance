@@ -120,13 +120,13 @@ int main() {
     const char* const groups = "moe_mxfp4_fp8_kernel";
     const Case all[] = {
         { "M2 decode with dropped slots and unequal widths", 66, 128, 38, 256, 2, 2,
-          false, false, false, { 2, 1, 0, 1 }, 2, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
+          false, false, false, { 2, 1, 0, 1 }, 2, "(moe_mxfp4_expert_direct_kernel<4>)", true },
         { "M2 decode with mapped expert pointers", 64, 256, 32, 128, 1, 2,
-          true, true, false, { 0, 1, 1, 1 }, 1, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
+          true, true, false, { 0, 1, 1, 1 }, 1, "(moe_mxfp4_expert_direct_kernel<4>)", true },
         { "M2 gate and up with token rows", 64, 128, 32, 256, 2, 2, false, false, false,
-          { 17, 8, 7 }, 2, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
+          { 17, 8, 7 }, 2, "(moe_mxfp4_expert_direct_kernel<4>)", true },
         { "M2 down with expert pointers", 64, 256, 64, 128, 1, 2, true, true, false,
-          { 5, 9, 17 }, 3, "(moe_mxfp4_expert_kernel<4, 128, true>)", true },
+          { 5, 9, 17 }, 3, "(moe_mxfp4_expert_direct_kernel<4>)", true },
         { "gate_up-like, token rows", 128, 384, 128, 384, 2, 4, false, false, false, runs9, 6,
           groups },
         { "odd experts narrower and shorter", 128, 384, 64, 256, 2, 4, false, true, false, runs9,
