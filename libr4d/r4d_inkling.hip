@@ -3,6 +3,12 @@
 #include "r4d_args.h"
 #include "r4d_chain.h"
 #include "r4d_common.h"
+#if defined(__HIP__)
+#include "r4d_gdn_wmma.h"
+#include "r4d_gemm_args.h"
+#include "r4d_q8.h"
+#include <hip/hip_bf16.h>
+#endif
 #include <algorithm>
 #include <cmath>
 
@@ -124,6 +130,9 @@ __device__ __forceinline__ void mix(Bank bank, const float* query, Rows out, int
             }
     }
 }
+#if defined(__HIP__)
+#include "r4d_inkling_front.cuh"
+#endif
 __device__ __forceinline__ void clip(Rows x, const B* gain, const int* pos, int heads, int dim, float clip_norm,
                      float alpha, float floor) {
     int row = blockIdx.y, head = blockIdx.x, off = head * dim, lane = threadIdx.x;
@@ -585,6 +594,143 @@ extern "C" int r4d_rad_inkling_mix(const RadArgs* a, RadStream stream) {
     }
 #undef R4D_INKLING_MIX
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+}
+/* One or two decoder input sites (r4d_inkling_front.cuh). Operands: the residual and up to four
+ * saved blocks, the previous pass's output and block (with the cross-pass controller), then a
+ * site at a time: the depth query, the mixture, the message query, the bottleneck, gain and
+ * forget weights, the message, the controller's [unit pair | bottleneck] row, the input norm's
+ * gain and its bf16 row, codes and scales. */
+extern "C" int r4d_rad_inkling_front(const RadArgs* a, RadStream stream) {
+#if defined(__HIP__)
+    enum { CUR = 0, PREV_OUT = 5, PREV_BLOCK, SITE, PER_SITE = 12 };
+    enum { QUERY = 0, MIXED, MQUERY, WDOWN, WGAIN, WFORGET, MESSAGE, CTL, GAIN, Y, Q, S };
+    if (!a || a->n_t < SITE + PER_SITE)
+        return RAD_E_INVAL;
+    const int n = r4d_geti_or(a, "n", 0), nkb = (n + 127) / 128;
+    const int rank = r4d_geti_or(a, "rank", 0);
+    const auto *po = r4d_opt(a, PREV_OUT), *pb = r4d_opt(a, PREV_BLOCK);
+    const bool fb = po != nullptr;
+    if (n < 16 || n % 16 || r4d_geti_or(a, "group", 128) != 128)
+        return RAD_E_SHAPE;
+    Front f{};
+    int count = 0, sites = 0;
+    long M = 0;
+    for (int i = 0; i < 5; ++i)
+        if (const auto* t = r4d_opt(a, CUR + i)) {
+            if (!matrix(t, n) || (count && t->shape[0] != M))
+                return RAD_E_SHAPE;
+            M = t->shape[0];
+            f.bank.state[count++] = rows(t);
+        }
+    if (count < 2)
+        return RAD_E_SHAPE;
+    if (fb) {
+        /* One row tile of the projections; the controller's rank is four k steps. */
+        if (M > 16 || rank != 64 || !matrix(po, n) || !matrix(pb, n) || po->shape[0] != M ||
+            pb->shape[0] != M)
+            return M > 16 ? RAD_E_UNSUPPORTED : RAD_E_SHAPE;
+        f.prev_out = rows(po);
+        f.prev_block = rows(pb);
+    }
+    for (int k = 0; k < 2; ++k) {
+        const int at = SITE + k * PER_SITE;
+        if (a->n_t < at + PER_SITE || !r4d_opt(a, at + MIXED))
+            break;
+        const auto *query = r4d_opt(a, at + QUERY), *mixed = r4d_opt(a, at + MIXED),
+                   *gain = r4d_opt(a, at + GAIN), *y = r4d_opt(a, at + Y), *q = r4d_opt(a, at + Q),
+                   *sc = r4d_opt(a, at + S);
+        const int qr = r4d_geti_or(a, k ? "query1" : "query0", 0);
+        if (!matrix(mixed, n) || mixed->shape[0] != M || !query || query->dtype != RAD_F32 ||
+            qr < 0 || r4d_numel(query) < (qr + 1) * long(n) || !gain ||
+            (gain->dtype != RAD_F32 && gain->dtype != RAD_BF16) || r4d_numel(gain) != n || !q ||
+            !sc || q->dtype != RAD_F8E4M3 || sc->dtype != RAD_F32 || q->rank != 2 ||
+            sc->rank != 2 || q->shape[0] != M || q->shape[1] != n || sc->shape[0] != M ||
+            sc->shape[1] != nkb || q->stride[1] != 1 || sc->stride[1] != 1 || q->stride[0] < n ||
+            sc->stride[0] < nkb || (y && (!matrix(y, n) || y->shape[0] != M)))
+            return RAD_E_SHAPE;
+        FrontSite& fs = f.site[k];
+        fs.query = (const float*)query->data + long(qr) * n;
+        fs.mixed = rows(mixed);
+        fs.gain = gain->data;
+        fs.gain_f32 = gain->dtype == RAD_F32;
+        fs.y = y ? (B*)y->data : nullptr;
+        fs.y_ld = y ? long(y->stride[0]) : 0;
+        fs.q = (uint8_t*)q->data;
+        fs.q_ld = q->stride[0];
+        fs.s = (float*)sc->data;
+        fs.s_ld = sc->stride[0];
+        if (fb) {
+            const auto *mq = r4d_opt(a, at + MQUERY), *wd = r4d_opt(a, at + WDOWN),
+                       *wg = r4d_opt(a, at + WGAIN), *wf = r4d_opt(a, at + WFORGET),
+                       *msg = r4d_opt(a, at + MESSAGE), *ctl = r4d_opt(a, at + CTL);
+            const int mqr = r4d_geti_or(a, k ? "mquery1" : "mquery0", -1);
+            auto dense = [&](const RadTensor* t, long rows_, long cols) {
+                return t && t->dtype == RAD_BF16 && r4d_contig(t) && r4d_numel(t) == rows_ * cols;
+            };
+            if (!matrix(msg, n) || !matrix(ctl, 2 * n + rank) || msg->shape[0] != M ||
+                ctl->shape[0] != M || ctl->stride[0] % 4 || !mq || mq->dtype != RAD_F32 ||
+                mqr < 0 || r4d_numel(mq) < (mqr + 1) * long(n) || !dense(wd, rank, 2L * n) ||
+                !dense(wg, n, rank) || !dense(wf, n, rank))
+                return RAD_E_SHAPE;
+            fs.mquery = (const float*)mq->data + long(mqr) * n;
+            fs.message = rows(msg);
+            fs.ctl = rows(ctl);
+            fs.wdown = (const B*)wd->data;
+            fs.wgain = (const B*)wg->data;
+            fs.wforget = (const B*)wf->data;
+        }
+        ++sites;
+    }
+    if (!sites)
+        return RAD_E_SHAPE;
+    f.width = n;
+    f.rows = (int)M;
+    f.eps = (float)r4d_getf(a, "eps", 1e-6);
+    f.wadd = (float)r4d_getf(a, "wadd", 0.0);
+    if (fb) {
+        /* The splits gemm_bf16_nt_m64 takes for these two shapes, by the same law. */
+        Cfg down, gate;
+        int rc = cfg_for(a, 2LL * n, M, 16, BR_FLAT, &down, rank / 16);
+        if (rc == RAD_OK)
+            rc = cfg_for(a, rank, M, 16, BR_FLAT, &gate, n / 16);
+        if (rc != RAD_OK)
+            return rc;
+        if (down.wv != 1 || gate.wv != 1 || down.sk > 16 || (2 * n) % (down.sk * 16) ||
+            rank % (gate.sk * 16))
+            return RAD_E_UNSUPPORTED;
+        f.rank = rank;
+        f.skd = down.sk;
+        f.skg = gate.sk;
+    }
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(M);
+    const hipStream_t st = (hipStream_t)stream;
+    const dim3 by_row(M, sites);
+#define R4D_INKLING_FRONT(N)                                                                        \
+    do {                                                                                            \
+        if (fb)                                                                                     \
+            R4dKernel<&front_mix<N, true>>::launch(chain, by_row, dim3(front_threads), st, f);      \
+        else                                                                                        \
+            R4dKernel<&front_mix<N, false>>::launch(chain, by_row, dim3(front_threads), st, f);     \
+    } while (0)
+    switch (count) {
+    case 2: R4D_INKLING_FRONT(2); break;
+    case 3: R4D_INKLING_FRONT(3); break;
+    case 4: R4D_INKLING_FRONT(4); break;
+    default: R4D_INKLING_FRONT(5); break;
+    }
+#undef R4D_INKLING_FRONT
+    if (fb) {
+        R4dKernel<&front_down>::launch(chain, dim3(rank / 16, sites), dim3(f.skd * 32), st, f);
+        R4dKernel<&front_gate>::launch(chain, dim3((n / 16 + front_tiles - 1) / front_tiles, sites),
+                                       dim3(front_tiles * 32), st, f);
+        R4dKernel<&front_norm>::launch(chain, by_row, dim3(front_threads), st, f);
+    }
+    return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+#else
+    (void)a;
+    (void)stream;
+    return RAD_E_UNSUPPORTED;
+#endif
 }
 extern "C" int r4d_rad_inkling_clip(const RadArgs* a, RadStream s) {
     auto *x = r4d_opt(a, 0), *g = r4d_opt(a, 1), *p = r4d_opt(a, 2);

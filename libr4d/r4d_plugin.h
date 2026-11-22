@@ -896,6 +896,7 @@ int r4d_rad_inkling_conv(const RadArgs*, RadStream);
 int64_t r4d_rad_inkling_attention_scratch(const RadArgs*);
 int r4d_rad_inkling_attention(const RadArgs*, RadStream);
 int r4d_rad_situ(const RadArgs*, RadStream);
+int r4d_rad_inkling_front(const RadArgs*, RadStream);
 int r4d_rad_situ_quant_fp8(const RadArgs*, RadStream);
 int r4d_rad_inkling_image_stem(const RadArgs*, RadStream);
 int r4d_rad_inkling_image_rope(const RadArgs*, RadStream);
