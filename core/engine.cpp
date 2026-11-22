@@ -3427,6 +3427,12 @@ int Engine::run_server() {
                         RAD_ERR("--lora-conf: %s", e.what());
                         return RAD_E_INVAL;
                     }
+                    if (cfg_.lora.conf_exit)
+                        lora_set_->on_refused([this, conf](const std::string& why) {
+                            RAD_ERR("lora: %s cannot be served (%s): stopping (--lora-conf-errors exit). "
+                                    "Fix it and the next request starts the model again", conf.c_str(), why.c_str());
+                            request_stop();
+                        });
                     in.lora_source = lora_set_;
                     in.lora_profiles = lora_set_->current()->stacks;
                 } else if (!in.lora_profiles.empty()) {

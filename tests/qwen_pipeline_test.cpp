@@ -215,6 +215,8 @@ TEST(lora_profiles_are_re_read_when_their_file_changes) {
     rad::gen::LoraProfileSource src(load, { path }, "default", check, std::chrono::milliseconds(0));
     CHECK_EQ(src.current()->stacks.size(), size_t(1));
     CHECK(src.current() == src.current());   /* unchanged file: the same set */
+    std::vector<std::string> refusals;       /* what the engine stops on (--lora-conf-errors exit) */
+    src.on_refused([&](const std::string& why) { refusals.push_back(why); });
     // A new profile and LoRA: served.
     write("[krea2]\na = a.safetensors\nx = x.safetensors\n[krea2:default]\na = 1\n[krea2:xara]\nx = 0.8\n");
     const auto two = src.current();
@@ -226,6 +228,9 @@ TEST(lora_profiles_are_re_read_when_their_file_changes) {
     missing = "y";
     write("[krea2]\na = a.safetensors\ny = y.safetensors\n[krea2:default]\na = 1\n[krea2:yara]\ny = 1\n");
     CHECK(src.current() == two);
+    CHECK(src.current() == two);             /* retried, reported once */
+    REQUIRE_EQ(refusals.size(), size_t(1));
+    CHECK_EQ(refusals[0], std::string("no y"));
     // Without the default profile, or malformed: the same.
     write("[krea2]\nx = x.safetensors\n[krea2:xara]\nx = 1\n");
     CHECK(src.current() == two);

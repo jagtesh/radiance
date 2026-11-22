@@ -37,6 +37,10 @@ struct LoraConfig {
      * MOSS are expected to get their own). Off,
      * or a site no path fits, runs the exact path, which is libref's answer. */
     bool fast = true;
+    /* A lora.conf edit that cannot be served (a missing file, a bad line) stops the engine, so the
+     * mistake shows as an error at its next start. false (--lora-conf-errors keep): warn and keep
+     * serving the last good set. */
+    bool conf_exit = true;
     static constexpr int kDefaultRank = 16, kDefaultGenRank = 64;
     int rank(bool generator) const {
         return max_rank > 0 ? max_rank : generator ? kDefaultGenRank : kDefaultRank;

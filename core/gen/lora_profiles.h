@@ -37,6 +37,9 @@ public:
     /* Loads and checks the first set now: throws std::runtime_error when it cannot be served. */
     LoraProfileSource(Load load, std::vector<std::string> watch, std::string default_profile, Check check,
                       std::chrono::milliseconds look_every = std::chrono::seconds(1));
+    /* Called once for each reason a changed set is refused (after the warning), under the source's
+     * lock: the engine's stop when --lora-conf-errors is exit. */
+    void on_refused(std::function<void(const std::string& why)> f) { on_refused_ = std::move(f); }
     /* The current set: re-read first if a watched file changed. Never null. */
     std::shared_ptr<const LoraSet> current();
 
@@ -51,6 +54,7 @@ private:
     std::mutex mu_;
     std::shared_ptr<const LoraSet> set_;
     std::vector<std::pair<int64_t, int64_t>> seen_;
+    std::function<void(const std::string&)> on_refused_;
     std::string refused_;   /* why the last read was refused; empty when it was taken. Retried at every look */
     std::chrono::steady_clock::time_point next_look_{};
 };

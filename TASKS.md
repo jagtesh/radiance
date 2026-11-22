@@ -714,6 +714,11 @@ In progress
   now retried at every look (core/gen/lora_profiles.cpp). A LoRA with full LoKr modules that was
   not in lora.conf when the worker started still needs a worker restart ("not present in the
   declared adapter inventory").
+- [x] A lora.conf edit that cannot be served now stops the engine by default (`lora-conf-errors =
+  exit`; `keep` is the old warn-and-serve-the-last-good-set). The next start fails with the reason
+  in the log until the file is fixed (2026-11-22, checked on krea2).
+- [ ] The 503 a client gets for a failed start says "the reason is said above the startup report"
+  and not the reason itself (here: which LoRA file is missing).
 - [x] Configuration is only at the root: radiance.conf, lora.conf, routes.toml (was
   deploy/manager/routes.toml). The per-model adapter JSONs (deploy/macpro/*-native-adapters.json,
   `image-aux-config`) became [model:NAME] keys: image-encoder-url, image-vae-url, image-vae-sha256,
