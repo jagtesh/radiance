@@ -2237,6 +2237,11 @@ static const RadOperandSpec oInklingClip[] = {
     { "x", RAD_OPD_INOUT, 0 }, { "gain", RAD_OPD_WEIGHT, 1 }, { "positions", RAD_OPD_IN, 0 },
     { "x2", RAD_OPD_INOUT, 1 }, { "gain2", RAD_OPD_WEIGHT, 1 }
 };
+static const RadParamSpec pInklingKvFinish[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim"), P_F64("cap"), P_F64("eps"), P_INT("block_size") };
+static const RadOperandSpec oInklingKvFinish[] = {
+    { "k", RAD_OPD_INOUT, 0 }, { "v", RAD_OPD_INOUT, 0 }, { "slot_mapping", RAD_OPD_IN, 0 },
+    { "kv_cache", RAD_OPD_INOUT, 0 }
+};
 static const RadParamSpec pInklingControl[] = { P_INT("M"), P_INT("n"), P_STR("dtype") };
 static const RadOperandSpec oInklingControl[] = {
     { "x", RAD_OPD_IN, 0 }, { "message", RAD_OPD_IN, 0 }, { "gain", RAD_OPD_IN, 0 }, { "forget", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
@@ -3444,6 +3449,10 @@ static const RadOpSchema kSchemas[] = {
            "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling. "
            "With `x2` (`n2`, `dim2`, `cap2`, optional `gain2`) a second tensor is clipped in the "
            "same launch, with the same position scaling."),
+    SCHEMA("inkling_kv_finish", pInklingKvFinish, oInklingKvFinish,
+           "The key's headwise clip (`inkling_clip`, no gain, no position scaling), the value's "
+           "gainless `rmsnorm` over each head, then `kv_store` of both, in one launch; "
+           "byte-identical to the three."),
     SCHEMA("inkling_control", pInklingControl, oInklingControl,
            "Apply the cross-pass gain and forget gates to a decoder input."),
     SCHEMA("inkling_conv", pInklingConv, oInklingConv,
@@ -6917,6 +6926,10 @@ static const RadKernelInfo kKernels[] = {
   "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling.", "contiguous channels", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
   nullptr, nullptr, r4d_rad_inkling_clip },
+{ "inkling_kv_finish_bf16", "inkling_kv_finish", "inkling",
+  "The key's clip, the value's head norm and the bf16 KV store in one launch.", "head_dim up to 128", "bf16 with fp32 accumulation",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_kv_finish },
 { "inkling_control_bf16", "inkling_control", "inkling",
   "Apply the cross-pass gain and forget gates to a decoder input.", "contiguous channels", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
@@ -11758,7 +11771,7 @@ extern "C" int rad_kernel_chain(int i) {
         "attn_decode_gq_h256_gqa6_bs4_bf16kv",
         /* Inkling's layer visit: the depth mix, the clip, the controllers, the convolutions, the
          * verify attention and its merge, and the expert gate (r4d_inkling.hip, R4dKernel) */
-        "inkling_front_bf16", "inkling_mix_bf16", "inkling_clip_bf16", "inkling_control_bf16", "inkling_conv_bf16",
+        "inkling_front_bf16", "inkling_mix_bf16", "inkling_clip_bf16", "inkling_kv_finish_bf16", "inkling_control_bf16", "inkling_conv_bf16",
         "inkling_attention_bf16", "situ_quant_fp8", "situ_bf16",
         /* ...and the shared rows its visit runs between them: the elementwise ops, the bf16 KV
          * store, the quantising norm, the m2xfp4 attention projections at verify heights, the
