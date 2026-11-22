@@ -181,13 +181,18 @@ struct DSpark {
             if (const char* e = std::getenv("RADIANCE_DRAFT_TREE_FLOOR")) floor = std::strtod(e, nullptr);
         if (!(floor >= 0 && floor < 1))
             return RAD_E_INVAL;
-        RadParam markov_params[7] = {
+        // The tree scores a shortlist taken once from the base scores (tree_short), not the whole
+        // vocabulary for every node; RADIANCE_DRAFT_TREE_SHORT=0 keeps the full scan.
+        bool brief = tree;
+        if (const char* e = std::getenv("RADIANCE_DRAFT_TREE_SHORT")) brief = tree && *e != '0';
+        RadParam markov_params[8] = {
             RAD_RANGE("M", 1, depth), RAD_INT("n", E), RAD_INT("vocab", g.n_vocab),
             RAD_F64("cap", rad_meta_getf(meta, "text_config.final_logit_softcapping", 0)),
             RAD_STR("dtype", "bf16")};
         int n_markov = 5;
         if (coupled) markov_params[n_markov++] = RAD_F64("q_temp", q_temp);
         if (floor > 0) markov_params[n_markov++] = RAD_F64("tree_floor", floor);
+        if (brief) markov_params[n_markov++] = RAD_INT("tree_short", 1);
         const rad_weight markov_weights[] = {emb, proj, bias, fold, fold_bias};
         markov = rad_decl_op(b, "inkling_markov", markov_params, n_markov, markov_weights, 5);
         RadDrafterDecl d{};
