@@ -666,6 +666,11 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
             for (int kb = 0; kb < KB; ++kb) {
                 if (k0 + kb * 128 >= kc) break;
                 const uint32_t exps = ss[mycol * KB + kb];
+                // The rows' activation scales once a 128 of K: read inside the group loop they
+                // were reloaded from LDS a group, 32 loads a stage where 8 do.
+                float sar[8];
+#pragma unroll
+                for (int row = 0; row < 8; ++row) sar[row] = sa[(rowbase + row) * KB + kb];
 #pragma unroll
                 for (int group = 0; group < 4; ++group) {
                     auto raw = r4d_fp8::acc_zero();
@@ -679,7 +684,7 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
                                                                    : 0x00400000u);
 #pragma unroll
                     for (int row = 0; row < 8; ++row)
-                        if (rv[row]) total[row] += raw[row] * sa[(rowbase + row) * KB + kb] * scale;
+                        if (rv[row]) total[row] += raw[row] * sar[row] * scale;
                 }
             }
             __syncthreads();
