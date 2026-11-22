@@ -10,7 +10,7 @@
   "engine_revision": "0e8ac021fc7439912cdf09d0a45b07c1b5200a1b",
   "source_tree": "1c2a8c68f2c7fccacfb895c3b171e2b009bdf067",
   "recipe": "data/recipes/glimmer-q5-m2xfp4-df2.recipe",
-  "inputs_manifest": "deploy/radiance-update/glimmer/inputs.json",
+  "inputs_manifest": "models/glimmer/inputs.json",
   "context_length": 131072,
   "vision_enabled": false,
   "validation_receipt": "docs/glimmer-validation.json"

@@ -82,8 +82,7 @@ class DeployPathTests(unittest.TestCase):
         r = subprocess.run(['git', 'grep', '-n', '-E', r'(deploy|runtime)/llama-swap|active\.yaml|llama-swap\.service',
                             '--', 'core', 'manager', 'scripts', 'deploy', 'mcp', 'tests', 'tools', 'plugin',
                             'radiance.conf', 'radiance.defaults.conf', 'AGENTS.md', 'start.sh', 'build.sh',
-                            ':!tests/router_tools/test_deploy_paths.py',
-                            ':!deploy/radiance-update'],   # dated records of past engine updates
+                            ':!tests/router_tools/test_deploy_paths.py'],
                            capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(r.stdout, '', 'references to the retired llama-swap deployment:\n' + r.stdout)
         self.assertFalse((ROOT / 'deploy/llama-swap').exists())

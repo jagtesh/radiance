@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "status": "validated_text_dflash2_deployed",
+  "repository": "unsloth/Muse-Glimmer-30B-GGUF",
+  "revision": "faa5b025c584459c13febfa5c59883516710ae39",
+  "inputs": [
+    {
+      "role": "target",
+      "filename": "Muse-Glimmer-30B-UD-Q5_K_M.gguf",
+      "bytes": 19194274848,
+      "sha256": "27c27bc0cc2591344a9ef977d57aa79a9d36ddebee59660bd2abbf738f940f5b",
+      "header_metadata": {
+        "general.architecture": "muse-glimmer",
+        "general.type": "model",
+        "general.name": "Muse-Glimmer-30B",
+        "general.size_label": "28B",
+        "muse-glimmer.block_count": 52,
+        "muse-glimmer.context_length": 131072,
+        "muse-glimmer.embedding_length": 6656,
+        "muse-glimmer.feed_forward_length": 19968,
+        "muse-glimmer.attention.head_count": 32,
+        "muse-glimmer.attention.head_count_kv": 2,
+        "muse-glimmer.rope.freq_base": 500000.0,
+        "muse-glimmer.attention.layer_norm_rms_epsilon": 9.999999747378752e-06,
+        "muse-glimmer.attention.key_length": 128,
+        "muse-glimmer.attention.value_length": 128,
+        "muse-glimmer.final_logit_softcapping": 20.0,
+        "muse-glimmer.logit_scale": 0.1961161345243454,
+        "muse-glimmer.attention.sliding_window": 2048,
+        "muse-glimmer.attention.sliding_window_pattern": 4
+      },
+      "destination": "Muse-Glimmer-30B-UD-Q5_K_M.gguf"
+    },
+    {
+      "role": "vision",
+      "filename": "mmproj-kquant.gguf",
+      "bytes": 1400328928,
+      "sha256": "f48b452316f9b213758e8659444029b961a24a07f99a1abb2a9f88b06f7c00c6",
+      "header_metadata": {
+        "general.architecture": "clip",
+        "general.type": "mmproj",
+        "general.name": "Muse Glimmer Hf",
+        "general.size_label": "1.9B",
+        "clip.has_vision_encoder": true,
+        "clip.vision.projection_dim": 6656,
+        "clip.vision.image_size": 896,
+        "clip.vision.patch_size": 14,
+        "clip.vision.embedding_length": 1536,
+        "clip.vision.feed_forward_length": 8960,
+        "clip.vision.block_count": 50,
+        "clip.vision.attention.head_count": 16,
+        "clip.vision.image_mean": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "clip.vision.image_std": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "clip.projector_type": "muse-glimmer",
+        "clip.vision.attention.layer_norm_epsilon": 9.999999747378752e-06,
+        "clip.vision.spatial_merge_size": 2,
+        "general.quantization_version": 2,
+        "general.file_type": 15
+      },
+      "destination": "mmproj-kquant.gguf"
+    },
+    {
+      "role": "draft_config",
+      "repository": "z-lab/Muse-Glimmer-30B-DFlash2",
+      "revision": "b54ffdd11fa9cfe2af370012e5763d492c904128",
+      "filename": "config.json",
+      "destination": "draft/config.json",
+      "bytes": 1326,
+      "sha256": "cb684d6f688a22619a63ea1debe7d30c139c195bf3141fd86a763763ab34b5d9"
+    },
+    {
+      "role": "draft",
+      "repository": "z-lab/Muse-Glimmer-30B-DFlash2",
+      "revision": "b54ffdd11fa9cfe2af370012e5763d492c904128",
+      "filename": "model.safetensors",
+      "destination": "draft/model.safetensors",
+      "bytes": 5544328424,
+      "sha256": "6613c1523c785a804f6bd6e9d523da8d198e3795fe35a935da380e6f01d0defa"
+    },
+    {
+      "role": "tokenizer_reference",
+      "repository": "Shiftedx/Muse-Glimmer-30B-MXFP4-Vision-MLX",
+      "revision": "f642bfa64b492c620f209970f38f3bdf79e96561",
+      "filename": "tokenizer.json",
+      "destination": "tokenizer-reference/tokenizer.json",
+      "bytes": 28129897,
+      "sha256": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d"
+    }
+  ],
+  "candidate_quantization": {
+    "trunk": "m2xfp4",
+    "adaptive": 1,
+    "wide": 1,
+    "baseline": "preserve source GGUF encodings",
+    "sensitive_weights": "BF16 target embeddings; FP32 norms; block-FP8 target head; int8 draft head; BF16 draft selector/convolution",
+    "draft": "adaptive M2XFP4 trunk; i8 draft head; matching Glimmer DFlash2"
+  },
+  "context_length": 131072,
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 64
+  },
+  "deployment_enabled": true,
+  "checks": {
+    "full_download": true,
+    "archive_conversion": true,
+    "numerical_parity": false,
+    "draft_acceptance": true,
+    "vision_parity": false,
+    "gpu_inference": true,
+    "tokenizer_reference": true
+  },
+  "storage": {
+    "input_bytes": 26167063423,
+    "estimated_output_reserve_bytes": 25769803776,
+    "scratch_reserve_bytes": 2147483648
+  },
+  "notes": [
+    "Use the Glimmer-specific DFlash2DraftModel checkpoint from z-lab, not the older Unsloth dflash-kquant.gguf.",
+    "Do not override the architecture to Qwen or Llama to bypass missing support."
+  ],
+  "staging_directory": "models/glimmer/source",
+  "conversion": {
+    "build_directory": "build/glimmer-pinned",
+    "recipe": "data/recipes/glimmer-q5-m2xfp4-df2.recipe",
+    "output": "models/glimmer/glimmer-q5-m2xfp4-df2.rad",
+    "threads": 8,
+    "max_tok": 2048,
+    "kv_cache_dtype": "fp8",
+    "metadata": {
+      "quantization_config.quant_method": "",
+      "radiance.validation_status": "experimental-unvalidated",
+      "radiance.vision_enabled": "0",
+      "radiance.tokenizer_chain_sha256": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d"
+    },
+    "max_seqs": 1,
+    "tokenizer_chain": "models/glimmer/source/tokenizer-reference/tokenizer.json"
+  }
+}

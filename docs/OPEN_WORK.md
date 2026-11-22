@@ -56,7 +56,7 @@ Remaining:
 Paused 2026-11-10. Keep `image=false`; the text archive declares
 `radiance.vision_enabled=0`. Compatible perception weights are staged in
 `models/glimmer/source/mmproj-kquant.gguf`, with identity in
-`deploy/radiance-update/glimmer/inputs.json`. FFmpeg support does not implement
+`models/glimmer/inputs.json`. FFmpeg support does not implement
 this model's missing encoder/scatter graph. Native audio was dropped: no trained
 native encoder was available; captions/transcription are not substitutes.
 

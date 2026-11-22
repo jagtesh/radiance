@@ -118,15 +118,9 @@ the finish status before invoking a tool.
 
 ## Build and validation
 
-The isolated build specification is
-`deploy/radiance-update/tool-strict/build.json`. It reuses the reviewed
-Glimmer/native base patch and adds `tool-strict/feature.patch`; model-specific
-plugins and archives are unchanged. Build commands:
-
-```sh
-python3 scripts/build-radiance-update.py --config deploy/radiance-update/tool-strict/build.json --check
-python3 scripts/build-radiance-update.py --config deploy/radiance-update/tool-strict/build.json
-```
+The feature is part of this tree and is built with it (`ninja -C build`). The isolated-build
+specification and patch it was first staged with (`deploy/radiance-update/tool-strict/`) were
+removed on 2026-11-22; they are in git history.
 
 Host tests cover both production templates, illegal argument names and values,
 required/duplicate arguments, enum/type constraints, nested JSON, escaped
@@ -135,10 +129,5 @@ the actual chat bridge, configuration and admission refusals. Existing server,
 chat-parser, Glimmer, sampler and configuration tests are also run. No new GPU
 inference, quality, speculative acceptance-rate or throughput result is claimed.
 
-Progress and deployment status are recorded in
-`deploy/radiance-update/tool-strict/validation.json`. Existing server processes
-and their KV caches must remain untouched while this build is staged.
-The record includes artifact/source hashes, suite counts and previous profile
-executables for rollback. This update does not reload llama-swap, restart a
-backend or exercise a model on the GPU. It does not make parameter enforcement
+It does not make parameter enforcement
 the default for clients that omit `strict`.

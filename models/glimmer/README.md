@@ -2,7 +2,7 @@
 
 The configured input is Unsloth's `Muse-Glimmer-30B-UD-Q5_K_M.gguf` with the
 matching `z-lab/Muse-Glimmer-30B-DFlash2` draft. Inputs and publisher checksums are
-pinned in [the manifest](../../deploy/radiance-update/glimmer/inputs.json).
+pinned in [the manifest](inputs.json).
 
 The output is `glimmer-q5-m2xfp4-df2.rad`. Q5 describes the input; inference uses
 adaptive M2XFP4 linears and wider embeddings, norms and heads from
