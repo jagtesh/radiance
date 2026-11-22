@@ -28,7 +28,7 @@ struct Layer {
     // The input sites' runs as one op (inkling_front): [0] the query site, [1] the key and value
     // sites together; without and with the cross-pass controller.
     rad_op front[2] = {}, front_fb[2] = {}, front_mlp = 0, front_mlp_fb = 0;
-    rad_op qrclip = 0, qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
+    rad_op qrclip = 0, kvfin = 0, qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
     rad_weight qscale = 0, rscale = 0, bias = 0;
     rad_kvgroup kv = 0;
     MoeFP8 moe;
@@ -395,6 +395,14 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                                      RAD_STR("dtype", g.dtype)),
                           RAD_WEIGHTS(a.qscale, a.rscale));
         a.vnorm = norm(0, g.head_dim, T * g.n_head_kv).op;
+        // The key's clip, the value's head norm and the store as one launch.
+        if (rad_op_declared(b, "inkling_kv_finish") && g.head_dim <= 128)
+            a.kvfin = RAD_OP(b, "inkling_kv_finish",
+                             RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", K), RAD_INT("dim", g.head_dim),
+                                        RAD_F64("cap", cf("qk_l2_clip_threshold")),
+                                        RAD_F64("eps", g.eps), RAD_INT("block_size", RAD_KV_BLOCK),
+                                        RAD_STR("dtype", g.dtype)),
+                             RAD_NOWEIGHTS);
         a.bias = w("attn.rel_logits_proj.proj", RAD_BF16, {m.rel_dim, extent});
         a.attention =
             RAD_OP(b, "inkling_attention",
@@ -656,18 +664,29 @@ struct Decoder {
                 a.prep[j].step(c, T);
         };
         // The launches a visit shares between neighbours (bits: 1 the paired clip, 2 the
-        // attention's gate and quantiser, 4 the residual in the convolution, 8 the MLP site).
+        // attention's gate and quantiser, 4 the residual in the convolution, 8 the MLP site,
+        // 16 the key and value path's clip, norm and store).
         static const int fuse = [] {
             const char* v = getenv("RADIANCE_INKLING_FUSE");
-            return v && *v ? atoi(v) : 15;
+            return v && *v ? atoi(v) : 31;
         }();
         const rad_op mlp_front = !(fuse & 8) || !fronts ? 0
-                                 : feedback ? (T <= 16 && !(fuse & 32) ? a.front_mlp_fb : 0)
-                                 : (fuse & 16) ? 0 : a.front_mlp;
+                                 : feedback ? (T <= 16 ? a.front_mlp_fb : 0) : a.front_mlp;
         auto pos = praw(batch->positions, RAD_I32, T);
         auto* kv = kv_batch(batch, a.kv);
         // Lane 1 starts behind the residual lane 0 last wrote (and, for a shared input, its norm).
         const bool gated = (fuse & 2) != 0;
+        auto kv_finish = [&] {
+            if (a.kvfin && (fuse & 16)) {
+                RAD_ISSUE(c, a.kvfin, rows(m.kout), rows(m.vout),
+                          praw(kv->slot_mapping, RAD_I32, T), kv_cache(a.kv, visit));
+                return;
+            }
+            RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos, RAD_NONE, RAD_NONE);
+            RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
+            RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
+                      kv_cache(a.kv, visit));
+        };
         if (two) {
             if (shared)
                 inputs(0, 1);
@@ -681,10 +700,7 @@ struct Decoder {
             dynamic_taps(a, 1);
             conv(a, 0, m.k, m.kout);
             conv(a, 1, m.v, m.vout);
-            RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos, RAD_NONE, RAD_NONE);
-            RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
-            RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
-                      kv_cache(a.kv, visit));
+            kv_finish();
             lane(0);
             if (!shared)
                 inputs(0, 1);
@@ -723,8 +739,6 @@ struct Decoder {
             weighted(a.sink, m.act[0].x, m.sink);
             conv(a, 0, m.k, m.kout);
             conv(a, 1, m.v, m.vout);
-            RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos, RAD_NONE, RAD_NONE);
-            RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
             if (fuse & 1)
                 RAD_ISSUE(c, a.qrclip, rows(m.q), RAD_W(a.qscale), pos, rows(m.r), RAD_W(a.rscale));
             else {
@@ -737,8 +751,7 @@ struct Decoder {
                 mix(a.msg[3], prior, m.prev_out, m.message[3]);
                 control_message(3);
             }
-            RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
-                      kv_cache(a.kv, visit));
+            kv_finish();
         }
         RAD_ISSUE(c, a.attention, rows(m.q), rows(m.r), rows(m.sink), RAD_W(a.bias),
                   kv_cache(a.kv, visit),

@@ -163,6 +163,45 @@ __device__ __forceinline__ void clip_pair(Rows x, const B* gain, Rows x2, const 
     else
         clip_head(x2, gain2, pos, h - heads, dim2, clip_norm2, alpha, floor, tmp);
 }
+// The key and value path's last three launches as one, a block a (kv head, row): the key's clip
+// (clip, no gain, no position scaling), the value's gainless rmsnorm over the head (rmsnorm_body's
+// sum: a lane a column, the wave sums added in order), then kv_store of both into the paged
+// cache. k and v are left as the separate launches left them.
+__device__ __forceinline__ void kv_finish(Rows k, Rows v, const int* slot, B* kv, int dim,
+                                           float clip_norm, float eps, int block_size, int n_blocks,
+                                           int kv_heads) {
+    __shared__ float tmp[threads];
+    __shared__ float wsum[threads / 32];
+    const int row = blockIdx.y, head = blockIdx.x, off = head * dim, lane = threadIdx.x;
+    const float kx = lane < dim ? get(k, row, off + lane) : 0;
+    const float norm = sqrtf(reduce(kx * kx, tmp));
+    const float scale = fminf(1.0f, clip_norm / (norm + 1e-6f));
+    const B kb = f32_to_bf16(kx * scale);
+    const float vx = lane < dim ? get(v, row, off + lane) : 0;
+    float ss = 0.0f;
+    ss += vx * vx;
+    ss = r4d_wave_sum(ss);
+    if (!(lane & 31))
+        wsum[lane >> 5] = ss;
+    __syncthreads();
+    float sum = 0.0f;
+#pragma unroll
+    for (int w = 0; w < threads / 32; ++w)
+        sum += wsum[w];
+    const float rs = rsqrtf(sum / (float)dim + eps);
+    const B vb = f32_to_bf16(vx * rs);
+    if (lane >= dim)
+        return;
+    k.p[row * k.ld + off + lane] = kb;
+    v.p[row * v.ld + off + lane] = vb;
+    const int s = slot[row];
+    if (s < 0 || s / block_size >= n_blocks)
+        return;
+    B* c = kv + ((size_t)(s / block_size) * kv_heads * block_size + (size_t)(s % block_size)) * 2 * dim +
+           (size_t)head * block_size * 2 * dim;
+    c[lane] = kb;
+    c[dim + lane] = vb;
+}
 __device__ __forceinline__ void control(Rows x, Rows msg, Rows gain, Rows forget, Rows out, int width) {
     int row = blockIdx.y, c = blockIdx.x * blockDim.x + threadIdx.x;
     if (c < width)
@@ -840,6 +879,24 @@ extern "C" int r4d_rad_inkling_clip(const RadArgs* a, RadStream s) {
                        (const B*)r4d_p(g), (const int*)p->data, n / d, d,
                        float(r4d_getf(a, "cap", 0)), float(r4d_getf(a, "alpha", 0)),
                        float(r4d_getf(a, "floor", 1)));
+    return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+}
+/* Operands: k [M, n] and v [M, n] (both rewritten), slot_mapping [M] i32, the paged cache
+ * [blocks, kv heads, block_size, 2 * dim] bf16. */
+extern "C" int r4d_rad_inkling_kv_finish(const RadArgs* a, RadStream s) {
+    auto *k = r4d_opt(a, 0), *v = r4d_opt(a, 1), *sm = r4d_opt(a, 2), *kv = r4d_opt(a, 3);
+    const int n = r4d_geti_or(a, "n", 0), d = r4d_geti_or(a, "dim", 0);
+    const int bs = r4d_geti_or(a, "block_size", 0);
+    if (!matrix(k, n) || !matrix(v, n) || k->shape[0] != v->shape[0] || d <= 0 || d > threads ||
+        n % d || !ints(sm) || r4d_numel(sm) < k->shape[0] || !kv || kv->dtype != RAD_BF16 ||
+        kv->rank != 4 || !r4d_contig(kv) || kv->shape[1] != n / d || bs <= 0 || kv->shape[2] != bs ||
+        kv->shape[3] != 2 * d)
+        return RAD_E_SHAPE;
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(k->shape[0]);
+    R4dKernel<&kv_finish>::launch(chain, dim3(n / d, k->shape[0]), dim3(threads), (hipStream_t)s,
+                                  rows(k), rows(v), (const int*)sm->data, (B*)kv->data, d,
+                                  float(r4d_getf(a, "cap", 0)), float(r4d_getf(a, "eps", 1e-6)), bs,
+                                  int(kv->shape[0]), n / d);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 extern "C" int r4d_rad_inkling_control(const RadArgs* a, RadStream s) {
