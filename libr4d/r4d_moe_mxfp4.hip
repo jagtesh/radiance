@@ -4,6 +4,7 @@
  * scales fold in F32 per 32 values, matching the reference grouping. */
 #include <hip/hip_runtime.h>
 #include "r4d_args.h"
+#include "r4d_chain.h"
 #include "r4d_common.h"
 #include "r4d_emit.h"
 #include "r4d_fp8_wmma.h"
@@ -535,8 +536,7 @@ __global__ __launch_bounds__(256)
  * gate_up's K of 4096 the 256 stage measured fastest. Block row `experts` zeroes the dropped rows
  * past offset[experts]. */
 template <int Waves, int StageK, bool M2 = false>
-__global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(
-    const uint8_t* a, const float* as, const void* w0, const void* s0, const void* w1,
+__device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* a, const float* as, const void* w0, const void* s0, const void* w1,
     const void* s1, const int* sorted, const int* offset, uint16_t* y, MxMeta m) {
     constexpr int BN = 16 * Waves, Threads = 32 * Waves, KB = StageK / 128, P = StageK + 8;
     constexpr int AChunks = StageK / Threads, WChunks = BN * StageK / 32 / Threads;
@@ -690,6 +690,19 @@ __global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(
             if (r < hi && n < m.N) y[(long)r * m.yr + n] = f32_to_bf16(total[row]);
         }
     }
+}
+template <int Waves, int StageK, bool M2 = false>
+__global__ __launch_bounds__(32 * Waves) void moe_mxfp4_expert_kernel(    const uint8_t* a, const float* as, const void* w0, const void* s0, const void* w1,
+    const void* s1, const int* sorted, const int* offset, uint16_t* y, MxMeta m) {
+    moe_mxfp4_expert_kernel_body<Waves, StageK, M2>(a, as, w0, s0, w1, s1, sorted, offset, y, m);
+}
+// The chained form (r4d_chain.h): a return inside the body leaves only the body.
+template <int Waves, int StageK, bool M2 = false>
+__global__ __launch_bounds__(32 * Waves) void r4dchain_moe_mxfp4_expert(    const uint8_t* a, const float* as, const void* w0, const void* s0, const void* w1,
+    const void* s1, const int* sorted, const int* offset, uint16_t* y, MxMeta m) {
+    r4d_chain_wait();
+    moe_mxfp4_expert_kernel_body<Waves, StageK, M2>(a, as, w0, s0, w1, s1, sorted, offset, y, m);
+    r4d_chain_done();
 }
 
 /* The expert-major form for a short K, same per-element sequence as the one above: a block walks
@@ -1163,11 +1176,16 @@ int body(const RadArgs* a, RadStream stream) {
     m.asr = as->stride[0];
     m.yr = y->stride[0];
     if (m2) {
-        return R4D_EMIT(stream, (moe_mxfp4_expert_kernel<4, 128, true>),
-                        dim3((m.N + 63L) / 64, ne + 1), dim3(128), 0,
-                        (const uint8_t*)aq->data, (const float*)as->data,
-                        w[0]->data, s[0]->data, w[1]->data, s[1]->data, (const int*)sorted->data,
-                        (const int*)off->data, (uint16_t*)y->data, m);
+        /* The chained form at verify heights (RadKernelChainFn): the routed rows of up to 32 tokens. */
+        const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(m.T / top);
+#define MX_M2_EXPERTS(KERNEL)                                                                      \
+    R4D_EMIT(stream, KERNEL, dim3((m.N + 63L) / 64, ne + 1), dim3(128), 0,                         \
+             (const uint8_t*)aq->data, (const float*)as->data, w[0]->data, s[0]->data,             \
+             w[1]->data, s[1]->data, (const int*)sorted->data, (const int*)off->data,              \
+             (uint16_t*)y->data, m)
+        if (chain) return MX_M2_EXPERTS((r4dchain_moe_mxfp4_expert<4, 128, true>));
+        return MX_M2_EXPERTS((moe_mxfp4_expert_kernel<4, 128, true>));
+#undef MX_M2_EXPERTS
     }
     // Validated GLM projections at TP4 and TP8: retain the small/decode path and other models.
     const bool glm_prefill = ne == 288 && top == 8 && nn[0] == nn[1] && kk[0] == kk[1] &&

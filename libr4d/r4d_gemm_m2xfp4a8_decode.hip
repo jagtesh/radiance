@@ -24,6 +24,7 @@
 // arrival counters are this row's own, one block per output buffer (m2d_out_ctr), zero at entry
 // and reset by the reducer, as mxd_out_ctr is for the mxfp4 row; so the row is concurrent
 // (rad_kernel_concurrent) on the same terms. A scratch shorter than the split needs is refused.
+#include "r4d_chain.h"
 #include "r4d.h"
 #include "r4d_gemm_args.h"
 #include "r4d_common.h"
@@ -306,8 +307,7 @@ void r4d_gemm_m2xfp4a8_decode_kernel(
 // (one 16 B load); and each row's reference exponent is read once. Bit-identical to the kernel
 // above.
 template <int DBK, int DKS, bool NT, bool ABLK>
-__global__ __launch_bounds__(R4D_M2D_DWN * 32) R4D_WAVES(DBK == 64 ? 16 : 12)
-void r4d_gemm_m2xfp4a8_decode1_kernel(
+__device__ __forceinline__ void r4d_gemm_m2xfp4a8_decode1_body(
     const unsigned char* __restrict__ A, const float* __restrict__ As,
     const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
     const unsigned char* __restrict__ Wm, const unsigned char* __restrict__ Wref,
@@ -455,6 +455,29 @@ void r4d_gemm_m2xfp4a8_decode1_kernel(
   m2d_epilogue<DTM, DKS, ABLK>(acc, As, as_rs, Wref, P, cnt, C, M, N, ldc, n0, wave, col, kb8, ks,
                                kb_end, &s_last, sR);
 }
+template <int DBK, int DKS, bool NT, bool ABLK>
+__global__ __launch_bounds__(R4D_M2D_DWN * 32) R4D_WAVES(DBK == 64 ? 16 : 12)
+void r4d_gemm_m2xfp4a8_decode1_kernel(
+    const unsigned char* __restrict__ A, const float* __restrict__ As,
+    const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
+    const unsigned char* __restrict__ Wm, const unsigned char* __restrict__ Wref,
+    float* __restrict__ P, unsigned* __restrict__ cnt, uint16_t* __restrict__ C,
+    int M, int K, int N, int as_rs, int lda, int ldws, int ldc) {
+  r4d_gemm_m2xfp4a8_decode1_body<DBK, DKS, NT, ABLK>(A, As, W, Ws, Wm, Wref, P, cnt, C, M, K, N, as_rs, lda, ldws, ldc);
+}
+// The chained form (r4d_chain.h): a return inside the body leaves only the body.
+template <int DBK, int DKS, bool NT, bool ABLK>
+__global__ __launch_bounds__(R4D_M2D_DWN * 32) R4D_WAVES(DBK == 64 ? 16 : 12)
+void r4dchain_gemm_m2xfp4a8_decode1(
+    const unsigned char* __restrict__ A, const float* __restrict__ As,
+    const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
+    const unsigned char* __restrict__ Wm, const unsigned char* __restrict__ Wref,
+    float* __restrict__ P, unsigned* __restrict__ cnt, uint16_t* __restrict__ C,
+    int M, int K, int N, int as_rs, int lda, int ldws, int ldc) {
+  r4d_chain_wait();
+  r4d_gemm_m2xfp4a8_decode1_body<DBK, DKS, NT, ABLK>(A, As, W, Ws, Wm, Wref, P, cnt, C, M, K, N, as_rs, lda, ldws, ldc);
+  r4d_chain_done();
+}
 
 namespace {
 // The arrival counters, one block per output buffer (see the header). They cannot live in the
@@ -572,8 +595,13 @@ void m2d_launch(long a, long ascale, long wq, long ws, long wm, long wref, long 
   hipLaunchKernelGGL((r4d_gemm_m2xfp4a8_decode_kernel<BK_, KS_, TM_, NT_, AB_>), grid, block, 0,  \
                      st, Ap, Sp, Wp, Zp, Mp, Rp, P, cnt, Cp, M, K, N, as_rs, lda, ldws, ldc)
 #define M2D_L1(BK_, KS_, NT_, AB_)                                                             \
-  hipLaunchKernelGGL((r4d_gemm_m2xfp4a8_decode1_kernel<BK_, KS_, NT_, AB_>), grid, block, 0, st,  \
-                     Ap, Sp, Wp, Zp, Mp, Rp, P, cnt, Cp, M, K, N, as_rs, lda, ldws, ldc)
+  do { if (g_r4d_chain_arg)                                                                     \
+      hipLaunchKernelGGL((r4dchain_gemm_m2xfp4a8_decode1<BK_, KS_, NT_, AB_>), grid, block, 0, st,  \
+                         Ap, Sp, Wp, Zp, Mp, Rp, P, cnt, Cp, M, K, N, as_rs, lda, ldws, ldc);       \
+    else                                                                                          \
+      hipLaunchKernelGGL((r4d_gemm_m2xfp4a8_decode1_kernel<BK_, KS_, NT_, AB_>), grid, block, 0,    \
+                         st, Ap, Sp, Wp, Zp, Mp, Rp, P, cnt, Cp, M, K, N, as_rs, lda, ldws, ldc); \
+  } while (0)
 #define M2D_AB(BK_, KS_, TM_, NT_) \
   { if (ablk) M2D_L(BK_, KS_, TM_, NT_, true); else M2D_L(BK_, KS_, TM_, NT_, false); }
 #define M2D_NT(BK_, KS_, TM_) \
@@ -618,6 +646,7 @@ extern "C" void r4d_gemm_m2xfp4a8_decode(long a, long ascale, long wq, long ws, 
 
 // ============================================================== the plugin ABI entry point
 extern "C" int r4d_rad_gemm_m2xfp4a8_decode(const RadArgs* a, RadStream s) {
+    const R4dChainArg chain_arg(r4d_geti_or(a, "chain", 0) != 0);
     GemmOps g;
     int rc = gemm_ops(a, &g, 1, /*parts=*/1);
     if (rc != RAD_OK) return rc;

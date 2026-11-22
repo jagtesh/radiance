@@ -9,6 +9,7 @@
 
 #include "r4d_args.h"
 #include "r4d_common.h"
+#include "r4d_chain.h"
 
 // Internal linkage, as each unit's own definitions had: the same code generation in every kernel
 // that takes the sort.
@@ -179,8 +180,7 @@ __device__ __forceinline__ void scatter_small_place(
  * includes this header and does not launch it compiles no kernel. */
 constexpr uint32_t kScatWaves = 8;          /* 256 threads */
 template <bool INV>
-__global__ __launch_bounds__(kScatWaves * kSortWave) void scatter_small_kernel(
-    const int32_t* __restrict__ ids, int32_t* __restrict__ sorted, int32_t* __restrict__ off,
+__device__ __forceinline__ void scatter_small_kernel_body(    const int32_t* __restrict__ ids, int32_t* __restrict__ sorted, int32_t* __restrict__ off,
     int32_t* __restrict__ cnt, uint32_t T, uint32_t n_expert, int32_t base, Protect prot,
     int32_t* __restrict__ inv) {
     __shared__ ScatterLds<kScatWaves> sl;
@@ -192,6 +192,21 @@ __global__ __launch_bounds__(kScatWaves * kSortWave) void scatter_small_kernel(
     }
     lds_barrier();
     scatter_small_place<kScatWaves, INV>(sorted, off, cnt, T, n_expert, sl, inv);
+}
+template <bool INV>
+__global__ __launch_bounds__(kScatWaves * kSortWave) void scatter_small_kernel(    const int32_t* __restrict__ ids, int32_t* __restrict__ sorted, int32_t* __restrict__ off,
+    int32_t* __restrict__ cnt, uint32_t T, uint32_t n_expert, int32_t base, Protect prot,
+    int32_t* __restrict__ inv) {
+    scatter_small_kernel_body<INV>(ids, sorted, off, cnt, T, n_expert, base, prot, inv);
+}
+// The chained form (r4d_chain.h): a return inside the body leaves only the body.
+template <bool INV>
+__global__ __launch_bounds__(kScatWaves * kSortWave) void r4dchain_scatter_small(    const int32_t* __restrict__ ids, int32_t* __restrict__ sorted, int32_t* __restrict__ off,
+    int32_t* __restrict__ cnt, uint32_t T, uint32_t n_expert, int32_t base, Protect prot,
+    int32_t* __restrict__ inv) {
+    r4d_chain_wait();
+    scatter_small_kernel_body<INV>(ids, sorted, off, cnt, T, n_expert, base, prot, inv);
+    r4d_chain_done();
 }
 
 }  // namespace

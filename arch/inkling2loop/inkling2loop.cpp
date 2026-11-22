@@ -60,6 +60,11 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
     const bool draft = !strcmp(rad_meta_gets(meta, "inkling.drafter", ""), "rnn_hidden");
     out->draft_depth = draft ? DSpark::trained_block - 1 : 0;
     out->draft_depth_fixed = 0;
+    /* Chained launches pay on the verify step: its roughly 2,500 small dependent kernels wait
+     * in their own prologue instead of behind the queue's barrier (libr4d/r4d_chain.h). On one
+     * R9700, eight 256-token greedy completions with the seven-node tree, two runs each:
+     * 25.88 and 25.99 ms a step without them, 25.09 and 25.17 with, the same bytes. */
+    out->chain_pays = draft;
     return RAD_OK;
 }
 

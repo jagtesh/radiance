@@ -328,19 +328,19 @@ extern "C" int r4d_rad_inkling_block_attn(const RadArgs* a, RadStream s) {
         return RAD_E_NOMEM;
     auto* partial = static_cast<Partial*>(a->scratch);
     if (tiled) {
-        hipLaunchKernelGGL((attention_prefill<true>), dim3(h, 1, splits), dim3(32), 0,
+        R4dKernel<&attention_prefill<true>>::launch(false, dim3(h, 1, splits), dim3(32),
                            (hipStream_t)s, rows(q), Rows{}, Rows{}, nullptr, (const B*)kv->data,
                            kv->stride[0], kv->stride[1], (const int*)bt->data,
                            (const int*)used->data, rows(y), block, h / int(kv->shape[1]), 0, window,
                            int(kv->shape[2]), partial, nullptr);
     } else {
-        hipLaunchKernelGGL((attention<true, true>), dim3(h, block, splits), dim3(128), 0,
+        R4dKernel<&attention<true, true>>::launch(false, dim3(h, block, splits), dim3(128),
                            (hipStream_t)s, rows(q), Rows{}, Rows{}, nullptr, (const B*)kv->data,
                            kv->stride[0], kv->stride[1], (const int*)bt->data, int(bt->stride[0]),
                            (const int*)used->data, (const int*)cu->data, 1, rows(y), window, 128,
                            h / int(kv->shape[1]), 0, 0, int(kv->shape[2]), partial);
     }
-    hipLaunchKernelGGL(merge_attention, dim3(h, block), dim3(128), 0, (hipStream_t)s, partial,
+    R4dKernel<&merge_attention>::launch(false, dim3(h, block), dim3(128), (hipStream_t)s, partial,
                        rows(y), splits);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }

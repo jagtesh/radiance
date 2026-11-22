@@ -11705,6 +11705,16 @@ extern "C" int rad_kernel_chain(int i) {
         "attn_decode_h256_gqa6_bf16kv", "attn_decode_h256_gqa6_bs4_fp8kv",
         "attn_decode_h256_gqa6_bs4_bf16kv", "attn_decode_gq_h256_gqa6_bs4_fp8kv",
         "attn_decode_gq_h256_gqa6_bs4_bf16kv",
+        /* Inkling's layer visit: the depth mix, the clip, the controllers, the convolutions, the
+         * verify attention and its merge, and the expert gate (r4d_inkling.hip, R4dKernel) */
+        "inkling_mix_bf16", "inkling_clip_bf16", "inkling_control_bf16", "inkling_conv_bf16",
+        "inkling_attention_bf16", "situ_bf16",
+        /* ...and the shared rows its visit runs between them: the elementwise ops, the bf16 KV
+         * store, the quantising norm, the m2xfp4 attention projections at verify heights, the
+         * f32 router and its top-k, the routed slots' sort and gather, and the m2xfp4 experts */
+        "add_bf16", "mul_bf16", "sigmoid_bf16", "kv_store_bf16", "rmsnorm_quant_fp8",
+        "gemm_m2xfp4a8_decode", "gemm_nt_f32_bf16", "router_sigmoid_topk_f32",
+        "moe_scatter_i32", "moe_gather_bf16", "moe_gemm_m2xfp4",
     };
     for (const char* p : kChained)
         if (std::strcmp(k->name, p) == 0) return 1;
