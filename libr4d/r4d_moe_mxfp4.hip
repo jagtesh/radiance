@@ -562,6 +562,11 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
     const int cls = e & 1, kc = m.k[cls], pw = m.N / m.parts, cw = m.n[cls] / m.parts;
     const auto* w = entry(cls ? w1 : w0, m.wstep[cls], e / 2);
     const auto* ws = entry(cls ? s1 : s0, m.sstep[cls], e / 2);
+    // The class's row pitches and the activation's, in registers: read as m.wrow[cls] inside a
+    // stage's loads they were scalar loads from the argument block, each waited for, three
+    // times a stage.
+    const long w_pitch = m.wrow[cls], s_pitch = m.srow[cls], a_pitch = m.ar, as_pitch = m.asr;
+    const int a_rows = m.Arows, topk = m.topk, sorted_a = m.sorted_a;
     const int rowbase = (lane >> 4) * 8, mycol = wave * 16 + (lane & 15);
     auto wrow = [&](int c, bool& valid) {
         const int n = col0 + c, within = n % pw;
@@ -572,8 +577,8 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
         __syncthreads();
         if (tid < 16) {
             const int r = r0 + tid, flat = r < hi ? sorted[r] : -1;
-            const int ar = flat < 0 ? -1 : m.sorted_a ? r : flat / m.topk;
-            src[tid] = ar >= 0 && ar < m.Arows ? ar : -1;
+            const int ar = flat < 0 ? -1 : sorted_a ? r : flat / topk;
+            src[tid] = ar >= 0 && ar < a_rows ? ar : -1;
         }
         __syncthreads();
         bool rv[8];
@@ -590,7 +595,7 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
                           d = (j % (StageK / 16)) * 16, ar = src[r];
                 ra[i] = uint4{ 0, 0, 0, 0 };
                 if (ar >= 0 && k0 + d < kc)
-                    __builtin_memcpy(&ra[i], a + (long)ar * m.ar + k0 + d, 16);
+                    __builtin_memcpy(&ra[i], a + (long)ar * a_pitch + k0 + d, 16);
             }
 #pragma unroll
             for (int i = 0; i < WChunks; ++i) {
@@ -602,9 +607,9 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
                 if constexpr (M2)
                     meta[i] = 0;
                 if (valid && k0 + 2 * d < kc) {
-                    __builtin_memcpy(&rw[i], w + (long)wn * m.wrow[cls] + k0 / 2 + d, 16);
+                    __builtin_memcpy(&rw[i], w + (long)wn * w_pitch + k0 / 2 + d, 16);
                     if constexpr (M2)
-                        meta[i] = ws[(long)wn * m.srow[cls] + 2 * ((k0 + 2 * d) / 32) + 1];
+                        meta[i] = ws[(long)wn * s_pitch + 2 * ((k0 + 2 * d) / 32) + 1];
                 }
             }
 #pragma unroll
@@ -614,7 +619,7 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
                 const int wn = wrow(c, valid);
                 rs[i] = 0x7f7f7f7fu;
                 if (j < BN * KB && valid && kb < kc) {
-                    const uint8_t* group = ws + (long)wn * m.srow[cls] + (M2 ? 2 : 1) * (kb / 32);
+                    const uint8_t* group = ws + (long)wn * s_pitch + (M2 ? 2 : 1) * (kb / 32);
                     if constexpr (M2)
                         rs[i] = group[0] | (uint32_t(group[2]) << 8) |
                                 (uint32_t(group[4]) << 16) | (uint32_t(group[6]) << 24);
@@ -624,7 +629,7 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
             }
             if (tid < 16 * KB) {
                 const int ar = src[tid / KB], kb = k0 + (tid % KB) * 128;
-                rsa = ar >= 0 && kb < kc ? as[(long)ar * m.asr + kb / 128] : 0;
+                rsa = ar >= 0 && kb < kc ? as[(long)ar * as_pitch + kb / 128] : 0;
             }
         };
         auto store = [&]() {
