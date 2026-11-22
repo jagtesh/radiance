@@ -548,9 +548,18 @@ In progress
   floor for kernels this small), conv_tree 1.2 (192 at 6.2 us), about 1,500 floor-cost
   launches 3.5, attention and merge 0.9, lm head 0.8. The draft pass is another 3.0 ms (drafter
   GEMMs 1.2, tree score 0.9, lm head 0.8).
-  Next, in order: why inkling_mix takes 9.7 us (about 1.8 ms); the five attention projections
-  of a visit as one launch or left to overlap (about 1.4 ms); conv_tree (about 0.7 ms); the
-  engine's aql_copy16 blits (75 a pass) still break the chain.
+  Done: inkling_mix waited one memory round trip a column (eighteen in a row a lane); it now
+  issues a lane's loads a batch at a time and is specialised on the entry count. Same bytes;
+  9.7 to 3.5 us a call on the card (standalone: 11.5-18.4 to 4.8-6.0 us against a 4.1 us
+  launch). With chaining: 23.4 ms a step, 132.4 tok/s greedy, 105.8 at temperature 1.
+  Tried and reverted: conv_tree with every row's inputs loaded first (6.2 to 12.1 us a call;
+  indexing the loaded rows by parent puts them in scratch memory, as slow as the cache reads).
+  Next, in order: the five m2xfp4 attention projections of a visit as one launch or left to
+  overlap (3.0 ms a pass at 10.6 us each; they overlapped before chaining and took 2.2);
+  conv_tree's parent walk (192 calls, 6.2 us; a per-row ancestor table from the host would
+  remove the dependent loads); the same batched-load check on the other 6-10 us kernels
+  (attention_prefill, merge_attention, situ); the engine's aql_copy16 blits (75 a pass) still
+  break the chain; fusing runs of floor-cost launches (about 1,500 at 2.3 us).
   Not mine, seen failing: shipped_plugins_test expects no (esrgan, '') key since 3cfd8ecb.
   Draft vocabulary shortlist (agent patch, branch worktree-agent-a802eeef3ac0b38ad, commit
   6d2fcf41, unbuilt and unmeasured on the card): estimated to save about 1.7 ms a step at 32k
