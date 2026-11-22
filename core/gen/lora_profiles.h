@@ -6,7 +6,7 @@
  * changes (looked at no more than once a `look_every`, on a request), checks the new set (every
  * LoRA there, the default profile kept) and serves it; a set that does not load or check is logged
  * once and the last good one is kept. radiance manager reads the same file to publish one route per
- * profile (routes.conf).
+ * profile (routes.toml).
  */
 #pragma once
 #include <chrono>

@@ -47,7 +47,7 @@ pub static MANAGER_SPECS: &[Spec] = &[
     spec("mcp-max-jobs", "16", Kind::Int(1, 1024), "maximum active MCP jobs (set at manager startup)"),
     spec("mcp-wait-seconds", "180", Kind::Int(0, 3600), "wait this long for a media job before returning its pending generation_id"),
     spec("api-keys-file", "", Kind::Path, "one API key per line (mode 0600, outside version control); empty: no key needed. Sent as Authorization: Bearer, x-api-key or a Basic password"),
-    spec("routes", "", Kind::Path, "TOML file of the public IDs besides the models (routes.conf): each [ID] names its model, the request fields it sets, and its /v1/models name, description and listing; an ID with {profile} and for-each = \"lora-profile\" is one per LoRA profile of its model"),
+    spec("routes", "", Kind::Path, "TOML file of the public IDs besides the models (routes.toml): each [ID] names its model, the request fields it sets, and its /v1/models name, description and listing; an ID with {profile} and for-each = \"lora-profile\" is one per LoRA profile of its model"),
     spec("worker-binary", "", Kind::Path, "the engine the workers run; empty: the radiance beside this executable (build/bin/radiance)"),
     spec("radiance-home", "", Kind::Path, "RADIANCE_HOME of the workers; empty: radiance_home beside bin/ (build/radiance_home)"),
     spec("worker-port-base", "18600", Kind::Int(1024, 65000), "first loopback port for workers; each model has a slot from here, the next free port if it is taken"),

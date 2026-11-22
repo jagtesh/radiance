@@ -1,4 +1,4 @@
-//! The `routes` file (routes.conf, docs/MANAGER.md §3.2): the public IDs besides the
+//! The `routes` file (routes.toml, docs/MANAGER.md §3.2): the public IDs besides the
 //! models. One table an ID:
 //!
 //! ```toml
