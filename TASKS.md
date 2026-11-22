@@ -554,12 +554,36 @@ In progress
   launch). With chaining: 23.4 ms a step, 132.4 tok/s greedy, 105.8 at temperature 1.
   Tried and reverted: conv_tree with every row's inputs loaded first (6.2 to 12.1 us a call;
   indexing the loaded rows by parent puts them in scratch memory, as slow as the cache reads).
-  Next, in order: the five m2xfp4 attention projections of a visit as one launch or left to
-  overlap (3.0 ms a pass at 10.6 us each; they overlapped before chaining and took 2.2);
-  conv_tree's parent walk (192 calls, 6.2 us; a per-row ancestor table from the host would
-  remove the dependent loads); the same batched-load check on the other 6-10 us kernels
-  (attention_prefill, merge_attention, situ); the engine's aql_copy16 blits (75 a pass) still
-  break the chain; fusing runs of floor-cost launches (about 1,500 at 2.3 us).
+  2026-11-22, further (all the same bytes on the eight greedy prompts; tok/s greedy / temp 1):
+  chained dispatches the overlap analysis lets start early now wait only for what precedes the
+  last ordered packet (core/device/aql.cpp; they had been serialised by chaining) 140.7 / 112.9;
+  a visit's K/V path on the second lane (the card takes launches from two queues at once:
+  standalone 4.1 us a launch on one stream, 2.0 us overall on two, worse on four) 144.7;
+  the DSpark tree scores a shortlist of 4,096 tokens a depth instead of the whole 103 MB
+  folded table for every node (tree_short; 1402 against 1409 accepted of 2048) 148.6 / 119.1;
+  merge_attention's loads in batches 149.9 / 120.4. Step 20.7 ms at 4.6 drafted rows; it fits
+  about 15 ms + 1.4 ms a drafted row, and the floor sweep is flat from 0.2 to 0.5.
+  Checked and dropped: (a) the host is not in the way: phase timers give collect 19.3,
+  draft 3.3, everything else 0.3 ms, and issuing the next step ahead (draft-ngram-first off)
+  gains nothing; (b) quantisation is not costing acceptance: SGLang's own figures assume 3.5
+  tokens a step for this drafter, ours is 3.1-3.4; (c) more overlap among small launches gains
+  nothing (1,070 against 742 unordered: the per-dispatch cost, about 2.2 us, is serial a
+  queue); (d) the expert kernel is at bandwidth (about 20 unique experts at 2.5 rows, 30 at
+  5.6; its 4,644 mostly empty blocks cost 2.6 us a launch); (e) a global layer's attention at
+  11.5k keys is at bandwidth (about 105 us for 47 MB), and 128 stripes instead of 32 did not
+  help.
+  Long context (the 11.5k-token coding prompt, production settings with prompt lookup):
+  greedy 190-270 tok/s (lookup lands 5.9-7.2 tokens a step); temperature 1 97-129 tok/s at
+  23.6-25.7 ms a step (2.8-4.0 tokens a step, lookup almost never selected).
+  Where a verify pass goes now (ms, stamped, 19.4 at the serving floor): experts 9.9
+  (bandwidth), attention projections 1.5, conv_tree 1.0, controller GEMMs 1.0, attention 0.8,
+  lm head 0.7, about 2,300 other launches 4.5. The draft pass is about 2.2 ms (drafter layers
+  1.05 at bf16 bandwidth, lm head 0.78).
+  Next, in order: fuse runs of small launches on the critical path after the attention (merge,
+  gate, quantise; conv, add, mix, norm; situ, quantise; gather, copy, conv, add) and the
+  controller chain, each worth about 0.3 ms; conv_tree's parent walk (a per-pass ancestor
+  table; 0.5 ms); the drafter's MLP weights at 8 bits (gemm_fp8a16_nt_m1 reads bf16 rows at
+  M <= 8; 0.4 ms); the engine's aql_copy16 blits still break the chain.
   Not mine, seen failing: shipped_plugins_test expects no (esrgan, '') key since 3cfd8ecb.
   Draft vocabulary shortlist (agent patch, branch worktree-agent-a802eeef3ac0b38ad, commit
   6d2fcf41, unbuilt and unmeasured on the card): estimated to save about 1.7 ms a step at 32k
