@@ -579,6 +579,16 @@ In progress
   (bandwidth), attention projections 1.5, conv_tree 1.0, controller GEMMs 1.0, attention 0.8,
   lm head 0.7, about 2,300 other launches 4.5. The draft pass is about 2.2 ms (drafter layers
   1.05 at bf16 bandwidth, lm head 0.78).
+  Long context under the manager (2026-11-22): decode stalled 0.3-0.5 s at a time parking idle
+  KV to host for the scheduler's reserve; all but about 6 ms of each park was pinning a
+  host-store segment on the fly (core/mempress/x_kv.cpp notes 0.1-0.4 s a 64 MiB segment on a
+  host short of free memory). A hand-started worker ran the handoff's coding benchmark at
+  25.0 ms a step, the managed one at 30.6. mem-host-store-pool = on for Inkling (Swift had it):
+  parks take 11-25 ms. The handoff's benchmarks on the managed worker, 512 tokens, chat,
+  cached prefix (tok/s, tokens a step): coding 11.5k prompt, greedy, no reasoning, neural
+  drafts only 167.3, 3.84 (handoff 103.3, 3.45; before the pool 125.6); the same at the served
+  defaults (temperature 1, high reasoning, lookup on) 116.1, 2.45; reasoning 10.9k prompt
+  greedy 112.8, 2.29 (handoff 72.5, 2.82); defaults 105.8, 2.16.
   Next, in order: fuse runs of small launches on the critical path after the attention (merge,
   gate, quantise; conv, add, mix, norm; situ, quantise; gather, copy, conv, add) and the
   controller chain, each worth about 0.3 ms; conv_tree's parent walk (a per-pass ancestor
