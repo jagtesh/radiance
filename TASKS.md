@@ -594,6 +594,39 @@ In progress
   controller chain, each worth about 0.3 ms; conv_tree's parent walk (a per-pass ancestor
   table; 0.5 ms); the drafter's MLP weights at 8 bits (gemm_fp8a16_nt_m1 reads bf16 rows at
   M <= 8; 0.4 ms); the engine's aql_copy16 blits still break the chain.
+  2026-11-22, later (eight greedy prompts, same bytes throughout; ms a step, tok/s). What a
+  launch costs is the packet processor, not the kernel: a queue takes about one launch every
+  3.6 us however small (three in a burst, then a pause), two queues about 1.8 us between them,
+  and a chained kernel hands on to the next in 2-3 us. A feedback visit was 68 launches and
+  about 225 us outside the experts' 220. Done: small copies within the card chain
+  (r4dchain_aql_copy16/2d16; the routing histogram's blit had kept its barrier bit and put one
+  on the kernel behind it) 20.91 to 20.60; situ and its quantiser in one launch
+  (situ_quant_fp8; situ had taken the plain form over the routed rows) 20.45; the input sites'
+  runs as one op (inkling_front: mix, the cross-pass controller, the norm and quantiser; one
+  launch a site without the controller, four with it, the key and value sites together;
+  2,553 to 2,014 dispatches a pass) 19.92, 155.5. A first inkling_front ran a site's whole
+  run in one block a row and took 20 us: a row then pays for a whole WMMA tile on the two
+  SIMDs of its compute unit, so the controller's projections stay tiles over all the rows.
+  Where a feedback visit goes now (stamped, us): the tail after the experts (gather, copy,
+  conv, add) 18; the lane join before the key/value path 5 and the one before the attention
+  9; inkling_front 17 a lane; the five m2xfp4 projections 25-30 (bandwidth) and the out
+  projection 12 alone (its latency, not bandwidth: worth a look); the run from the attention
+  to the experts 53 in 16 launches; experts 216.
+  Tried, not landed: the lane joins as a chained kernel on the waiting queue instead of an
+  event's two barrier packets (experiments/inkling-kernels/chain-join.patch, about 5 us a
+  join to gain). It deadlocks the card. With the join in a kernel the waiting lane's kernels
+  are launched at once and wait on the card, a few blocks on every compute unit, for the
+  other lane's whole stretch; a 1024-thread workgroup needs a compute unit to itself and is
+  never placed (a 3-row verify pass stopped with the next layer's input norm unlaunched).
+  The dispatch behind the join must keep its barrier bit; that version is in the patch,
+  unmeasured, because killing the hung workers left the card not scheduling any new queue
+  (a fresh process's first barrier packet is never consumed; standalone HIP programs hang
+  too) and it needs a reset from the host. Do not kill a worker whose kernels spin on the
+  card and start another: stop, and have the card reset.
+  Next: the tail after the experts as one kernel (gather, conv, add: 18 to about 6 us a
+  visit); the MLP site through inkling_front (its norm is the MoE block's, ext_in); merge,
+  gate and quantise in one launch; the out projection's 12 us; the chained join once the
+  card is back, at a few rows only and with a watchdog on the test.
   Not mine, seen failing: shipped_plugins_test expects no (esrgan, '') key since 3cfd8ecb.
   Draft vocabulary shortlist (agent patch, branch worktree-agent-a802eeef3ac0b38ad, commit
   6d2fcf41, unbuilt and unmeasured on the card): estimated to save about 1.7 ms a step at 32k
