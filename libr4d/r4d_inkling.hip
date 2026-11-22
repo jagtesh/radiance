@@ -152,6 +152,47 @@ __device__ __forceinline__ void situ(Rows gu, Rows out, int width, float gc, flo
         put(out, row, c, gc * tanhf(gate / gc) / (1 + expf(-gate)) * uc * tanhf(up / uc));
     }
 }
+// situ, then quant_act_fp8 over its product, in one launch: a wave per (row, 128 columns), four
+// columns a lane, as the quantiser maps them. Each element is situ's expression, rounded to bf16
+// and read back before the absmax because the separate quantiser reads the stored bf16 bytes; each
+// group is quant_act_fp8_kernel's. Between the two expert launches the pair cost two waits of the
+// packet processor (situ over the routed rows took the plain form), about 10 us a visit.
+__device__ __forceinline__ void situ_quant(const B* gu, B* y, uint8_t* q, float* s, long gp, long yp,
+                                           long qp, long sp, int n, int nkb, float gc, float uc) {
+    const long r = blockIdx.x;
+    const int lane = threadIdx.x & 31, kb = blockIdx.y * (blockDim.x >> 5) + (threadIdx.x >> 5);
+    if (kb >= nkb)
+        return;
+    const int c0 = kb * 128 + lane * 4;
+    uint64_t graw, uraw;
+    __builtin_memcpy(&graw, gu + r * gp + c0, 8);
+    __builtin_memcpy(&uraw, gu + r * gp + n + c0, 8);
+    float v[4], m = 0.0f;
+    uint64_t packed = 0;
+#pragma unroll
+    for (int j = 0; j < 4; ++j) {
+        const float gate = bf16_to_f32(B(graw >> (16 * j))), up = bf16_to_f32(B(uraw >> (16 * j)));
+        const B h = f32_to_bf16(gc * tanhf(gate / gc) / (1 + expf(-gate)) * uc * tanhf(up / uc));
+        packed |= uint64_t(h) << (16 * j);
+        v[j] = bf16_to_f32(h);
+    }
+    if (y)
+        __builtin_memcpy(y + r * yp + c0, &packed, 8);
+#pragma unroll
+    for (int j = 0; j < 4; ++j)
+        m = fmaxf(m, fabsf(v[j]));
+    m = r4d_wave_max(m);
+    const float sc = m > 0.0f ? m * (1.0f / 448.0f) : 1.0f;
+    if (!lane)
+        s[r * sp + kb] = sc;
+    const float inv = 1.0f / sc;
+    int pk = 0;
+    pk = __builtin_amdgcn_cvt_pk_fp8_f32(fminf(fmaxf(v[0] * inv, -448.0f), 448.0f),
+                                         fminf(fmaxf(v[1] * inv, -448.0f), 448.0f), pk, false);
+    pk = __builtin_amdgcn_cvt_pk_fp8_f32(fminf(fmaxf(v[2] * inv, -448.0f), 448.0f),
+                                         fminf(fmaxf(v[3] * inv, -448.0f), 448.0f), pk, true);
+    *(uint32_t*)(q + r * qp + c0) = (uint32_t)pk;
+}
 // One lane owns a sequence/channel and its three cached inputs. A cold slot
 // starts at zero. All four convolution sites have distinct state groups.
 __device__ __forceinline__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
@@ -583,6 +624,31 @@ extern "C" int r4d_rad_situ(const RadArgs* a, RadStream s) {
     const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(y->shape[0]);
     R4dKernel<&situ>::launch(chain, dim3((n + 127) / 128, y->shape[0]), dim3(128), (hipStream_t)s,
                        rows(x), rows(y), n, gc, uc);
+    return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+}
+/* Operands: gate_up [M, 2n], q [M, n] E4M3, scale [M, n/128] f32, out_bf16 [M, n] optional. The
+ * rows are routed rows (tokens x top-k), so the chained form is taken to eight times the token
+ * bound: the grid is rows x a block or two. */
+extern "C" int r4d_rad_situ_quant_fp8(const RadArgs* a, RadStream s) {
+    if (!a || a->n_t < 3)
+        return RAD_E_INVAL;
+    const auto *gu = r4d_opt(a, 0), *q = r4d_opt(a, 1), *sc = r4d_opt(a, 2), *y = r4d_opt(a, 3);
+    const int n = r4d_geti_or(a, "n", 0), nkb = n / 128;
+    const float gc = r4d_getf(a, "gate_cap", 0), uc = r4d_getf(a, "up_cap", 0);
+    if (n < 128 || n % 128 || r4d_geti_or(a, "group", 128) != 128 || !matrix(gu, 2 * n) || !q ||
+        !sc || q->dtype != RAD_F8E4M3 || sc->dtype != RAD_F32 || !q->data || !sc->data ||
+        q->rank != 2 || sc->rank != 2 || q->shape[0] != gu->shape[0] || q->shape[1] != n ||
+        sc->shape[0] != gu->shape[0] || sc->shape[1] != nkb || q->stride[1] != 1 ||
+        sc->stride[1] != 1 || q->stride[0] < n || sc->stride[0] < nkb ||
+        (y && (!matrix(y, n) || y->shape[0] != gu->shape[0])) || !(gc > 0) || !(uc > 0))
+        return RAD_E_SHAPE;
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok((gu->shape[0] + 7) / 8);
+    const int waves = nkb < 8 ? nkb : 8;
+    R4dKernel<&situ_quant>::launch(chain, dim3(gu->shape[0], (nkb + waves - 1) / waves),
+                                   dim3(32 * waves), (hipStream_t)s, (const B*)gu->data,
+                                   y ? (B*)y->data : nullptr, (uint8_t*)q->data, (float*)sc->data,
+                                   long(gu->stride[0]), y ? long(y->stride[0]) : 0L,
+                                   long(q->stride[0]), long(sc->stride[0]), n, nkb, gc, uc);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 extern "C" int r4d_rad_inkling_conv(const RadArgs* a, RadStream s) {

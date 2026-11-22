@@ -13426,7 +13426,7 @@ TEST(inkling_physical_weights_and_independent_visit_state) {
     CHECK_EQ(b.kv_groups.size(),size_t(6));
     CHECK_EQ(b.binds.size(),size_t(48*5));
     CHECK_EQ(count_op(b,"inkling_attention"),24);
-    CHECK_EQ(count_op(b,"situ"),24);
+    CHECK_EQ(count_op(b,"situ")+count_op(b,"situ_quant_fp8"),24);
     for(int v=0;v<48;++v) {
         CHECK_EQ(b.binds[v*5].first,v);
         CHECK_EQ(b.binds[v*5].second,(rad_kvgroup)((v+1)%6?2:1));
