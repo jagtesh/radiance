@@ -835,18 +835,28 @@ extern "C" int r4d_rad_inkling_front(const RadArgs* a, RadStream stream) {
         else                                                                                        \
             R4dKernel<&front_mix<N, false>>::launch(chain, by_row, dim3(front_threads), st, f);     \
     } while (0)
-    switch (count) {
-    case 2: R4D_INKLING_FRONT(2); break;
-    case 3: R4D_INKLING_FRONT(3); break;
-    case 4: R4D_INKLING_FRONT(4); break;
-    default: R4D_INKLING_FRONT(5); break;
-    }
+    /* `stage` 1 to 4 (with the controller): only that launch of the four, so a caller with
+     * several site groups can issue a stage across the groups and have its launches overlap. */
+    const int stage = r4d_geti_or(a, "stage", 0);
+    if (stage < 0 || stage > 4 || (stage && !fb))
+        return RAD_E_INVAL;
+    if (stage <= 1)
+        switch (count) {
+        case 2: R4D_INKLING_FRONT(2); break;
+        case 3: R4D_INKLING_FRONT(3); break;
+        case 4: R4D_INKLING_FRONT(4); break;
+        default: R4D_INKLING_FRONT(5); break;
+        }
 #undef R4D_INKLING_FRONT
     if (fb) {
-        R4dKernel<&front_down>::launch(chain, dim3(rank / 16, sites), dim3(f.skd * 32), st, f);
-        R4dKernel<&front_gate>::launch(chain, dim3((n / 16 + front_tiles - 1) / front_tiles, sites),
-                                       dim3(front_tiles * 32), st, f);
-        R4dKernel<&front_norm>::launch(chain, by_row, dim3(front_threads), st, f);
+        if (!stage || stage == 2)
+            R4dKernel<&front_down>::launch(chain, dim3(rank / 16, sites), dim3(f.skd * 32), st, f);
+        if (!stage || stage == 3)
+            R4dKernel<&front_gate>::launch(chain,
+                                           dim3((n / 16 + front_tiles - 1) / front_tiles, sites),
+                                           dim3(front_tiles * 32), st, f);
+        if (!stage || stage == 4)
+            R4dKernel<&front_norm>::launch(chain, by_row, dim3(front_threads), st, f);
     }
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 #else
