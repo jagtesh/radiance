@@ -526,8 +526,32 @@ In progress
   reproduced to 0.2%): off 112.4 / 93.0; 0.05 112.9 / 93.8; 0.1 111.9 / 91.4; 0.2 119.8 / 94.9;
   0.3 119.7 / 91.5; 0.4 118.9 / 91.4; 0.5 118.0 / 92.5; 15-node ceiling 0.1 106.7 / 89.4 and
   0.3 117.9 / 90.3. Serving at 0.2. It trades tokens a step (3.20 to 3.10 greedy) for step
-  time (28.4 to 25.9 ms). Not done: the per-step adaptive floor from measured step cost; the
-  slow emulator case r4d_emu_inkling_tree_floor has only been run by the agent, off-tree.
+  time (28.4 to 25.9 ms). Not done: the per-step adaptive floor from measured step cost.
+  The slow emulator case r4d_emu_inkling_tree_floor passes in-tree (221 s, 2026-11-22).
+- [ ] Inkling fixed cost a step (2026-11-22). Step time fits 20.3 ms + 1.15 ms a drafted row
+  across the whole floor sweep (1.5 drafted rows still cost 21.5 ms; the worker's host threads
+  use about 3% of a core), so the fixed part, not acceptance, is where the time is.
+  RADIANCE_AQL_STAMP on a hand-started worker (scripts/stampgaps.py) shows the verify pass:
+  2,553 dispatches, 1,811 ordered. Its 3.3 us gap an ordered dispatch is inflated by the stamps'
+  completion signals: removing the gaps saved 0.8 ms unstamped, not the 6 ms the stamps showed.
+  Done: chained launches for Inkling (RadArchProbe::chain_pays with a drafter). Chained forms
+  for its own kernels (R4dKernel in r4d_chain.h: one __device__ body, plain and r4dchain
+  kernels) and for the shared rows of its visit (add, mul, sigmoid, kv_store, rmsnorm_quant_fp8,
+  gemm_m2xfp4a8_decode, gemm_nt_f32, router_sigmoid_topk, moe_scatter, moe_gather,
+  moe_gemm_m2xfp4): 2,430 of 2,553 dispatches chain. Eight greedy prompts, same bytes: 25.9 to
+  25.1 ms a step, 119.8 to 123.7 tok/s; temperature 1 94.9 to 98.2. Swift and radiance-qwen-amd
+  do not chain (checked at startup), so they run the unchanged plain forms; the Gemma 4 and
+  Flash-Next deployments that do chain now also chain those shared rows, unmeasured here.
+  Where a full eight-row verify pass goes with the gaps gone (ms, stamped, 22.5 total): experts
+  9.9 (96 launches, bandwidth), m2xfp4 attention projections 3.0 (288 at 10.3 us; they
+  overlapped before chaining and took 2.2), inkling_mix 2.4 (248 at 9.7 us against a 2.3 us
+  floor for kernels this small), conv_tree 1.2 (192 at 6.2 us), about 1,500 floor-cost
+  launches 3.5, attention and merge 0.9, lm head 0.8. The draft pass is another 3.0 ms (drafter
+  GEMMs 1.2, tree score 0.9, lm head 0.8).
+  Next, in order: why inkling_mix takes 9.7 us (about 1.8 ms); the five attention projections
+  of a visit as one launch or left to overlap (about 1.4 ms); conv_tree (about 0.7 ms); the
+  engine's aql_copy16 blits (75 a pass) still break the chain.
+  Not mine, seen failing: shipped_plugins_test expects no (esrgan, '') key since 3cfd8ecb.
   Draft vocabulary shortlist (agent patch, branch worktree-agent-a802eeef3ac0b38ad, commit
   6d2fcf41, unbuilt and unmeasured on the card): estimated to save about 1.7 ms a step at 32k
   tokens and to lose 5-7% of accepted drafts, so about break-even; not merged. Token ids are
