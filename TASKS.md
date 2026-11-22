@@ -664,6 +664,10 @@ In progress
   substantially worse in real use (LoRA stacks; the comparison was no-LoRA only). Open: what
   makes 2048x2048 faster without that loss. Kroma and Qwen -hi IDs are
   unstaged: the driver stages Krea text to image only.
+- [x] krea2 LoRA routes gone from /v1/models (2026-11-22): the user deleted the realism and darkbrush
+  LoRA files, every character stack named realism, so the manager left all their routes out.
+  lora.conf no longer names either; profiles realism and darkbrush removed; stacks are now
+  character 1.0 + openkrea2 0.8. The two dangling links in models/loras removed.
 - [x] krea2 could not start while radiance-inkling-2-mini was loaded (2026-11-21, 503 "startup
   stopped: out of memory"). The manager granted the startup claim from sysfs free VRAM, but an
   engine's allocations are refused on the driver's figure (AMDKFD_IOC_AVAILABLE_MEMORY), about
