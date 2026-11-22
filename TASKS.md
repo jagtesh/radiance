@@ -664,6 +664,9 @@ In progress
   substantially worse in real use (LoRA stacks; the comparison was no-LoRA only). Open: what
   makes 2048x2048 faster without that loss. Kroma and Qwen -hi IDs are
   unstaged: the driver stages Krea text to image only.
+- [x] A request whose LoRA stack needs a slot that running requests hold now waits for it (up to
+  600 s) instead of 503 "all 1 adapter slots are held" (2026-11-22, core/engine_lora.cpp).
+  Checked on krea2: three overlapping requests with different stacks all answered, in order.
 - [x] krea2 LoRA routes gone from /v1/models (2026-11-22): the user deleted the realism and darkbrush
   LoRA files, every character stack named realism, so the manager left all their routes out.
   lora.conf no longer names either; profiles realism and darkbrush removed; stacks are now

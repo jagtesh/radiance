@@ -531,6 +531,9 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     return gen_lora_compose(uses, combo_key(uses), slot, hold, note, err);
 }
 
+/* How long a request waits for an adapter slot other running requests hold. */
+static constexpr int kLoraSlotWaitSeconds = 600;
+
 int Engine::gen_lora_compose(const std::vector<LoraUse>& uses, const std::string& key,
                              int32_t* slot,
                              std::shared_ptr<void>* hold, std::string* note, std::string* err) {
@@ -549,23 +552,40 @@ int Engine::gen_lora_compose(const std::vector<LoraUse>& uses, const std::string
         ss.push_back(std::move(s));
     }
     for (const auto& r : ranks_) RAD_TRY(lora::validate_full_lokr(r->program, ss, err));
-    /* A slot: free, or freed from the least recently used combination no request holds. */
-    const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    /* A slot: free, or freed from the least recently used combination no request holds. When
+     * running requests hold every slot with other adapters, this request waits for one to finish
+     * (it is admitted and counted as queued; later ones wait behind it on lora_mu_) instead of
+     * being refused: a refusal made two clients with different stacks fail each other. */
+    const auto wait_until = std::chrono::steady_clock::now() + std::chrono::seconds(kLoraSlotWaitSeconds);
+    std::chrono::steady_clock::time_point cooling_until{};
+    bool waited = false;
     int sl = -1;
     for (;;) {
         bool cooling = false;
         const int s = lora_table_.reserve(key, &sl, &cooling, err);
         if (s >= 0) break;
-        if (s == RAD_E_FULL && !cooling) {
+        if (s != RAD_E_FULL || stopping_.load(std::memory_order_acquire)) return s;
+        const auto now = std::chrono::steady_clock::now();
+        if (!cooling) {
             std::string ev;
             if (lora_table_.evict_idle(&ev) == RAD_OK) continue;
-            *err = fmt("all %d adapter slots are held by running requests with other adapters "
-                       "(--max-loras); retry when one finishes", cfg_.lora.slots());
-            return RAD_E_FULL;
+            if (now >= wait_until) {
+                *err = fmt("all %d adapter slots stayed held by running requests with other adapters "
+                           "for %d s (--max-loras)", cfg_.lora.slots(), kLoraSlotWaitSeconds);
+                return RAD_E_FULL;
+            }
+            if (!waited) {
+                waited = true;
+                RAD_INFO("lora: '%s' waits for a slot: running requests hold all %d with other adapters",
+                         key.c_str(), cfg_.lora.slots());
+            }
+            cooling_until = {};
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
         }
-        if (s != RAD_E_FULL || stopping_.load(std::memory_order_acquire) ||
-            std::chrono::steady_clock::now() >= give_up)
-            return s;
+        /* A slot unloaded a moment ago: free once the step loop has gone round. */
+        if (cooling_until == std::chrono::steady_clock::time_point{}) cooling_until = now + std::chrono::seconds(2);
+        if (now >= cooling_until) return s;
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     /* The composition below holds gigabytes on the host in pieces the allocator keeps once freed
