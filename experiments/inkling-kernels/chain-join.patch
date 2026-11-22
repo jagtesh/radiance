@@ -1,0 +1,381 @@
+diff --git a/core/device/aql.cpp b/core/device/aql.cpp
+index bbeb62df..7a191e20 100644
+--- a/core/device/aql.cpp
++++ b/core/device/aql.cpp
+@@ -626,6 +626,12 @@ struct Stream {
+      * launched since the last packet whose barrier bit held it behind everything before. A chained
+      * kernel's wait covers only chained blocks, so while this is set the next one keeps its bit. */
+     bool            plain_inflight = false;
++    /* A plain kernel was dispatched on this queue since the last join it took part in. The chained
++     * join (a_stream_join) is taken only between two queues whose kernels since their last join
++     * all chain: see join_chained. */
++    bool            plain_since_join = true;
++    /* The last dispatch was a join's kernel: the next one keeps its barrier bit (a_stream_join). */
++    bool            after_join = false;
+ 
+     void lock() {
+         while (busy.exchange(true, std::memory_order_acquire))
+@@ -711,6 +717,7 @@ uint64_t read_progress() {
+ /* The DMA lanes' part of the dump, set once a lane opens. */
+ void (*g_dump_lanes)() = nullptr;
+ 
++inline uint64_t blocks_of(const hsa_kernel_dispatch_packet_t* p);
+ void dump_queues(const char* where) {
+     std::lock_guard<std::mutex> lk(G().streams_mu);
+     RAD_ERR("device: %s has seen no queue advance for %u s; the queues:", where, kStallMs / 1000);
+@@ -726,6 +733,18 @@ void dump_queues(const char* where) {
+                 std::lock_guard<std::mutex> nl(g_names_mu);
+                 auto it = g_names.find(p->kernel_object);
+                 what = "kernel " + (it != g_names.end() ? it->second : fmt("%#" PRIx64, p->kernel_object));
++                /* A chained kernel's wait: its record's target, and for a join the count it waits
++                 * for on the other queue (its second argument). */
++                const char* ka = static_cast<const char*>(p->kernarg_address);
++                uint64_t rec[4] = {}, arg[2] = {};
++                if (ka && ka >= s->karg && ka < s->karg + (size_t)(s->mask + 1) * kKargSlot) {
++                    std::memcpy(rec, ka + RAD_CHAIN_KARG_OFF, sizeof rec);
++                    std::memcpy(arg, ka, sizeof arg);
++                    if (rec[0] == RAD_CHAIN_MAGIC)
++                        what += fmt("; chained, waits for %" PRIu64 " (first arguments %#" PRIx64
++                                    ", %" PRIu64 ")", rec[1], arg[0], arg[1]);
++                }
++                what += (h >> HSA_PACKET_HEADER_BARRIER) & 1 ? "; barrier bit" : "; no barrier bit";
+             } else if (type == HSA_PACKET_TYPE_BARRIER_AND) {
+                 auto* b = reinterpret_cast<hsa_barrier_and_packet_t*>(p);
+                 what = "barrier-and";
+@@ -740,6 +759,38 @@ void dump_queues(const char* where) {
+         }
+         RAD_ERR("  device %d queue %p: written %" PRIu64 ", read %" PRIu64 " -> %s", s->ord,
+                 (void*)s->q, wr, rd, what.c_str());
++        if (s->chain_ctr)
++            RAD_ERR("    chained blocks: %" PRIu64 " issued, %" PRIu64 " finished (counter at %p)",
++                    s->chain_issued, *reinterpret_cast<volatile uint64_t*>(s->chain_ctr),
++                    (void*)s->chain_ctr);
++        if (std::getenv("RADIANCE_AQL_JOIN_DEBUG")) {
++            const uint64_t lo = rd > 400 ? rd - 400 : 0;
++            for (uint64_t i = lo; i < wr && i < rd + 60; ++i) {
++                auto* p = static_cast<hsa_kernel_dispatch_packet_t*>(s->q->base_address) + (i & s->mask);
++                const uint16_t h = __atomic_load_n(&p->header, __ATOMIC_ACQUIRE);
++                if (((h >> HSA_PACKET_HEADER_TYPE) & 0xff) != HSA_PACKET_TYPE_KERNEL_DISPATCH) {
++                    RAD_ERR("      [%" PRIu64 "] packet type %d", i, (h >> HSA_PACKET_HEADER_TYPE) & 0xff);
++                    continue;
++                }
++                std::string nm;
++                {
++                    std::lock_guard<std::mutex> nl(g_names_mu);
++                    auto it = g_names.find(p->kernel_object);
++                    nm = it != g_names.end() ? it->second : "?";
++                }
++                const char* ka = static_cast<const char*>(p->kernarg_address);
++                uint64_t rec[4] = {}, arg[2] = {};
++                if (ka && ka >= s->karg && ka < s->karg + (size_t)(s->mask + 1) * kKargSlot) {
++                    std::memcpy(rec, ka + RAD_CHAIN_KARG_OFF, sizeof rec);
++                    std::memcpy(arg, ka, sizeof arg);
++                }
++                const bool join = nm.find("aql_join") != std::string::npos;
++                if (join || i + 3 >= rd)
++                    RAD_ERR("      [%" PRIu64 "] %s%s target %" PRIu64 " args %#" PRIx64 " %" PRIu64 " blocks %" PRIu64,
++                            i, nm.substr(0, 60).c_str(), (h >> HSA_PACKET_HEADER_BARRIER) & 1 ? " B" : "",
++                            rec[0] == RAD_CHAIN_MAGIC ? rec[1] : 0, arg[0], arg[1], blocks_of(p));
++            }
++        }
+     }
+     if (g_dump_lanes) g_dump_lanes();
+ }
+@@ -1046,6 +1097,9 @@ struct TapeRec {
+     /* A chained kernel (RadKernelChainFn): played from the queue's own argument slot with a chain
+      * record, and without the barrier bit behind another chained kernel. */
+     uint8_t  chain = 0;
++    /* A join's kernel (a_stream_join): the queue it orders this one behind, with `ev` the event
++     * the join falls back to. A play writes that queue's count into the kernel's second argument. */
++    Stream*  from = nullptr;
+ };
+ 
+ struct Tape {
+@@ -1059,6 +1113,8 @@ struct Tape {
+     std::vector<std::pair<uint32_t, uint64_t>> last;
+ };
+ 
++/* Set around a join kernel's dispatch (a_stream_join): the dispatch behind it keeps its bit. */
++thread_local bool  t_join_dispatch = false;
+ thread_local Tape* t_tape = nullptr;
+ thread_local int   t_tape_pause = 0;
+ 
+@@ -1212,9 +1268,12 @@ int dispatch(Stream* s, const KernelRec* k, dim3 g, dim3 b, void** args, size_t
+     const int rel = (fence & kFenceReleaseSystem) ? HSA_FENCE_SCOPE_SYSTEM : HSA_FENCE_SCOPE_AGENT;
+     /* Behind another chained kernel a chained one waits in its prologue; a completion signal keeps
+      * the bit, since its completion must cover everything before it. */
+-    const bool keep = !(chain && s->prev_chained && !s->plain_inflight && !p->completion_signal.handle);
++    const bool keep = s->after_join ||
++                      !(chain && s->prev_chained && !s->plain_inflight && !p->completion_signal.handle);
++    s->after_join = t_join_dispatch;
+     publish(s, idx, header(HSA_PACKET_TYPE_KERNEL_DISPATCH, acq, rel, keep), setup);
+     if (chain) s->chain_issued += blocks_of(p);
++    else s->plain_since_join = true;
+     s->prev_chained = chain;
+     s->plain_inflight = keep ? !chain : s->plain_inflight || !chain;
+     s->unlock();
+@@ -1280,7 +1339,8 @@ struct PlayRun {
+     /* `done`, when set, is the packet's completion signal and `rel_min` its minimum release
+      * scope, for a record riding on this dispatch (see a_tape_play). */
+     int put(const TapeRec& r, uint64_t* out_idx, hsa_signal_t done = hsa_signal_t{0},
+-            int rel_min = HSA_FENCE_SCOPE_NONE, PlayStamp* stamp = nullptr) {
++            int rel_min = HSA_FENCE_SCOPE_NONE, PlayStamp* stamp = nullptr,
++            const uint64_t* join_target = nullptr) {
+         if (s != r.s) {
+             end();
+             s = r.s;
+@@ -1325,6 +1385,8 @@ struct PlayRun {
+             if (chain) {
+                 std::memcpy(slot, tape->karg_host.data() + r.karg_off, r.karg_len);
+                 p->kernarg_address = slot;
++                /* A join's kernel: the other queue's count as of this play. */
++                if (join_target) std::memcpy(slot + sizeof(uint64_t), join_target, sizeof(uint64_t));
+                 chain_record(s, slot, true, after_all ? s->chain_issued : s->chain_mark);
+             }
+         }
+@@ -1340,7 +1402,10 @@ struct PlayRun {
+          * start early (it touched nothing in flight) adds nothing to the counter, so a chained
+          * kernel that reads its output and sits behind a chained one (a cache read beside a
+          * collective, say) would wait for the chained blocks only. */
+-        if (chain && s->prev_chained && !s->plain_inflight && !foreign && !done.handle) ordered = false;
++        if (chain && s->prev_chained && !s->plain_inflight && !foreign && !done.handle &&
++            !s->after_join)
++            ordered = false;
++        s->after_join = r.from != nullptr;
+         if (stamp) {
+             stamp->ordered = ordered;
+             stamp->chained = chain;
+@@ -1350,6 +1415,7 @@ struct PlayRun {
+                          __ATOMIC_RELEASE);
+         foreign = false;
+         if (chain) s->chain_issued += blocks_of(p);
++        else s->plain_since_join = true;
+         s->prev_chained = chain;
+         s->plain_inflight = ordered ? !chain : s->plain_inflight || !chain;
+         s->wr = idx + 1;
+@@ -1928,6 +1994,76 @@ int a_event_wait(RadStream rs, RadEvent re) {
+     return RAD_OK;
+ }
+ 
++/* Whether `to` can be ordered behind `from` by the chained join, and the count to wait for. The
++ * counter covers every chained block issued on `from`, so the last dispatch there must be chained.
++ *
++ * And only where every kernel on both queues since their last join chains (a decode or verify
++ * pass at a few rows). A pass with plain kernels among the chained ones (a prefill past the
++ * chained forms' row bound, with its split-K GEMMs and link copies) keeps the event: there the
++ * barrier packets of the event are also what paces the two packet processors, and with the join
++ * in a kernel a 30-row prefill stopped with each queue's next kernel unable to launch behind the
++ * other's waiting blocks. Either way the join clears both queues' marks. The caller holds
++ * neither queue, or `from` (`held`). */
++bool join_chained(Stream* from, Stream* to, bool held, uint64_t* target) {
++    static const bool on = [] {
++        const char* v = std::getenv("RADIANCE_AQL_CHAIN_JOIN");
++        return v && *v == '1';
++    }();
++    if (!held) from->lock();
++    const bool ok = on && rad_dev_chain_enabled() && from->chain_ctr && to->chain_ctr &&
++                    from != to && from->agent.handle == to->agent.handle && from->prev_chained &&
++                    !from->plain_since_join && !to->plain_since_join;
++    *target = from->chain_issued;
++    from->plain_since_join = false;
++    if (!held) from->unlock();
++    /* `to` is the caller's to write next, and only this thread plays or issues onto it. */
++    to->plain_since_join = false;
++    return ok;
++}
++
++/* rad_stream_join. Captured, the chained form is the join kernel's dispatch, marked with the queue
++ * it joins; a play (a_tape_play) gives it that queue's count then, or records and waits on the
++ * event if the chained form does not hold at that play.
++ *
++ * The dispatch behind the join's kernel keeps its barrier bit. The join waits in a kernel, so
++ * without the bit the packet processor launches what follows on this queue at once, and those
++ * kernels wait on the card, a few blocks on every compute unit, for as long as the other queue's
++ * stretch takes. A 1024-thread workgroup there needs a compute unit to itself and never gets one:
++ * a 3-row verify pass stopped with the input norm of the next layer unlaunched behind the other
++ * lane's waiting key and value kernels. With the bit, only the join's one wave waits on the card,
++ * as only a barrier packet waited before. */
++int a_stream_join(RadStream rf, RadStream rt, RadEvent re) {
++    Stream* f = ours(rf);
++    Stream* t = ours(rt);
++    if (!f || !t || !ev_of(re)) {
++        device_set_error("rad_stream_join: null or foreign argument");
++        return RAD_E_INVAL;
++    }
++    uint64_t target = 0;
++    if (!join_chained(f, t, false, &target)) {
++        RAD_TRY(a_event_record(re, rf));
++        return a_event_wait(rt, re);
++    }
++    const size_t before = capturing() ? t_tape->rec.size() : 0;
++    t_join_dispatch = true;
++    const int launched = rad_aql_join(f->chain_ctr, target, rt);
++    t_join_dispatch = false;
++    if (launched < 0) return RAD_E_DEVICE;
++    if (capturing() && t_tape->rec.size() == before + 1) {
++        TapeRec& r = t_tape->rec.back();
++        if (r.kind == kTapeDispatch && r.chain && r.karg_len >= 2 * sizeof(uint64_t)) {
++            r.from = f;
++            r.ev = re;
++            /* The count is each play's: out of the bytes two recordings are compared by. */
++            std::memset(t_tape->karg_host.data() + r.karg_off + sizeof(uint64_t), 0,
++                        sizeof(uint64_t));
++        } else {
++            t_tape->bad = "a join's kernel was not captured as one chained dispatch";
++        }
++    }
++    return RAD_OK;
++}
++
+ int a_event_query(RadEvent re) {
+     Event* e = ev_of(re);
+     if (!e) return RAD_E_INVAL;
+@@ -2323,6 +2459,15 @@ int a_tape_play(RadTape rt, int from, int to) {
+     for (int i = from; i < to && rc >= 0; ++i) {
+         const TapeRec& r = t->rec[(size_t)i];
+         if (r.kind == kTapeDispatch) {
++            /* A join's kernel waits for the count the queue it joins has now; where the chained
++             * form does not hold at this play, the event does the join. */
++            uint64_t join_at = 0;
++            if (r.from && !join_chained(r.from, r.s, run.s == r.from, &join_at)) {
++                run.end();
++                rc = a_event_record(r.ev, (RadStream)r.from);
++                if (rc >= 0) rc = a_event_wait((RadStream)r.s, r.ev);
++                continue;
++            }
+             /* A record directly after a dispatch on the same queue rides on the dispatch. The
+              * kernel packet has the barrier bit, so its completion already means everything before
+              * it is done, which is all the record's barrier packet would say; the completion signal
+@@ -2340,7 +2485,7 @@ int a_tape_play(RadTape rt, int from, int to) {
+             uint64_t idx = 0;
+             PlayStamp ps;
+             PlayStamp* sp = stamp.take(ps);
+-            rc = run.put(r, &idx, g ? g->h : hsa_signal_t{0}, rel, sp);
++            rc = run.put(r, &idx, g ? g->h : hsa_signal_t{0}, rel, sp, r.from ? &join_at : nullptr);
+             if (rc < 0) {
+                 if (sp) stamp.drop();
+                 break;
+@@ -2388,7 +2533,7 @@ int a_tape_diff(RadTape ra, RadTape rb, char* why, int cap) {
+     for (size_t i = 0; i < n; ++i) {
+         const TapeRec& x = a->rec[i];
+         const TapeRec& y = b->rec[i];
+-        if (x.kind != y.kind || x.s != y.s || x.ev != y.ev || x.fence != y.fence)
++        if (x.kind != y.kind || x.s != y.s || x.ev != y.ev || x.fence != y.fence || x.from != y.from)
+             return say((int)i, fmt("kind %d on queue %u against kind %d on queue %u", x.kind,
+                                    x.s->id, y.kind, y.s->id));
+         if (x.kind != kTapeDispatch) continue;
+@@ -4290,6 +4435,7 @@ const DeviceBackend* aql_backend_if_present(void) {
+         g_aql.event_destroy = a_event_destroy;
+         g_aql.event_record = a_event_record;
+         g_aql.event_wait = a_event_wait;
++        g_aql.stream_join = a_stream_join;
+         g_aql.event_query = a_event_query;
+         g_aql.event_sync = a_event_sync;
+         g_aql.host_wrote = a_host_wrote;
+diff --git a/core/device/aql.h b/core/device/aql.h
+index 335fea55..c7c2767f 100644
+--- a/core/device/aql.h
++++ b/core/device/aql.h
+@@ -84,6 +84,8 @@ extern "C" {
+ /* `link`: either side is pinned host memory, so use one narrow workgroup instead of a full grid
+  * (see aql_blit.hip). */
+ int rad_aql_blit_copy(void* dst, const void* src, uint64_t bytes, void* stream, bool link = false);
++/* The join kernel on `stream`: waits for the completion counter at `ctr` to reach `target`. */
++int rad_aql_join(void* ctr, uint64_t target, void* stream);
+ int rad_aql_blit_copy2d(void* dst, uint64_t dpitch, const void* src, uint64_t spitch,
+                         uint64_t width, uint64_t height, void* stream);
+ int rad_aql_blit_fill(void* dst, int value, uint64_t bytes, void* stream);
+diff --git a/core/device/aql_blit.hip b/core/device/aql_blit.hip
+index 120c220b..251f1b96 100644
+--- a/core/device/aql_blit.hip
++++ b/core/device/aql_blit.hip
+@@ -84,6 +84,19 @@ __global__ __launch_bounds__(kThreads) void r4dchain_aql_copy16(const u32x4* __r
+     copy16_body(src, dst, n);
+     chain_done();
+ }
++/* A join of two queues (rad_stream_join): on its own queue a chained kernel like any other, it
++ * also waits for the other queue's counter to reach `target`, the blocks issued there before the
++ * join. The kernels behind it on this queue wait for it, so they start behind both. */
++__global__ __launch_bounds__(32) void r4dchain_aql_join(unsigned long long* ctr,
++                                                        unsigned long long target) {
++    chain_wait();
++    if (threadIdx.x == 0)
++        while (__hip_atomic_load(ctr, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT) < target)
++            __builtin_amdgcn_s_sleep(1);
++    __syncthreads();
++    __builtin_amdgcn_fence(__ATOMIC_ACQUIRE, "agent");
++    chain_done();
++}
+ /* Chained only while the copy is a few blocks: waiting blocks hold room their predecessor needs. */
+ constexpr unsigned kChainBlocks = 64;
+ 
+@@ -294,6 +307,12 @@ extern "C" int rad_aql_blit_copy(void* dst, const void* src, uint64_t bytes, voi
+     return launched();
+ }
+ 
++extern "C" int rad_aql_join(void* ctr, uint64_t target, void* stream) {
++    hipLaunchKernelGGL(r4dchain_aql_join, dim3(1), dim3(32), 0, (hipStream_t)stream,
++                       (unsigned long long*)ctr, (unsigned long long)target);
++    return launched();
++}
++
+ extern "C" int rad_aql_blit_copy2d(void* dst, uint64_t dpitch, const void* src, uint64_t spitch,
+                                    uint64_t width, uint64_t height, void* stream) {
+     if (width == 0 || height == 0) return 0;
+diff --git a/core/device/device.h b/core/device/device.h
+index 12230dea..3dd56e7a 100644
+--- a/core/device/device.h
++++ b/core/device/device.h
+@@ -133,6 +133,12 @@ extern "C" void* rad_link_gate(RadStream s);
+  * cannot release a later wait. RAD_E_STATE while a tape records: the caller re-runs it with the
+  * tape paused (core/kvstream/stage.cpp). */
+ extern "C" int     rad_event_dma(RadEvent ev, RadStream s, uint32_t** word);
++/* Orders `to` behind everything issued on `from` so far, as rad_event_record(e, from) followed by
++ * rad_event_wait(to, e) does, and by those two calls wherever the backend has nothing cheaper. On
++ * the AQL backend, where launches chain, it is one small kernel on `to` that waits for `from`'s
++ * completion counter: a barrier packet with a signal on each queue costs about 8 us a side on an
++ * R9700, and a decode pass that runs two lanes joins them twice a layer. */
++extern "C" int     rad_stream_join(RadStream from, RadStream to, RadEvent e);
+ extern "C" int     rad_xp_supported(int device);
+ extern "C" int     rad_xp_stream_create(RadStream* out);
+ extern "C" int     rad_ride(RadStream s, void** token);
+@@ -386,6 +392,9 @@ struct DeviceBackend {
+      * failure nothing stays mapped and the caller must run vmem_flush before it maps there again.
+      * Null on a backend without it. */
+     int     (*vmem_import)(void* addr, int64_t bytes, int fd);
++
++    /* ---- rad_stream_join. Null on a backend whose only ordering between streams is an event. */
++    int     (*stream_join)(RadStream from, RadStream to, RadEvent e);
+ };
+ 
+ 
+diff --git a/core/device/dispatch.cpp b/core/device/dispatch.cpp
+index 31d4625b..15e43acd 100644
+--- a/core/device/dispatch.cpp
++++ b/core/device/dispatch.cpp
+@@ -831,6 +831,11 @@ int  rad_event_dma(RadEvent e, RadStream s, uint32_t** w) {
+     return RAD_E_UNSUPPORTED;
+ }
+ int  rad_event_wait(RadStream s, RadEvent e)      { return dev()->event_wait(s, e); }
++int  rad_stream_join(RadStream from, RadStream to, RadEvent e) {
++    if (const auto f = dev()->stream_join) return f(from, to, e);
++    const int rc = dev()->event_record(e, from);
++    return rc < 0 ? rc : dev()->event_wait(to, e);
++}
+ int  rad_event_query(RadEvent e)                  { return dev()->event_query(e); }
+ int  rad_event_sync(RadEvent e) {
+     rad::g_host_blocks.fetch_add(1, std::memory_order_relaxed);
+diff --git a/core/runtime/ctx.cpp b/core/runtime/ctx.cpp
+index 1f63bf68..073a9f76 100644
+--- a/core/runtime/ctx.cpp
++++ b/core/runtime/ctx.cpp
+@@ -953,8 +953,7 @@ int Ctx::lane_join(int from, int to) {
+      * single-lane step takes this at the end of run_step; it must not build a stream. */
+     if (!lane1_) return RAD_OK;
+     RadStream fs = from ? lane1_ : stream_, ts = to ? lane1_ : stream_;
+-    RAD_TRY(rad_event_record(lane_ev_[from], fs));
+-    RAD_TRY(rad_event_wait(ts, lane_ev_[from]));
++    RAD_TRY(rad_stream_join(fs, ts, lane_ev_[from]));
+     scratch_open_[from] = false;        /* `to` is now behind every scratch user `from` issued */
+     if (from == 1 && to == 0) lane1_pending_ = false;
+     return RAD_OK;
