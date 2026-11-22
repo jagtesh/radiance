@@ -637,6 +637,17 @@ In progress
   2.26 tokens a step): 18.22 to 17.47 ms a step, 124.0 to 129.4 tok/s, about 4% for this
   stretch, not the greedy figure. The target is judged here: not reached yet. Two of four
   runs of the previous two-lane path read 21.2 and 21.9 ms (the join's slow mode, unconfirmed).
+  2026-11-22, later, judged at temperature 1: 17.47 to 16.7 ms a step (135.6 tok/s on the
+  managed worker; greedy 18.1 ms, 171 tok/s), same bytes; 8.5% of the stretch's 18.22, 1.6%
+  short of the 10%. All of it from the routed experts' kernel: an unstaged M2XFP4 form whose
+  lanes load their own WMMA fragments (no LDS tile, no barrier in the K loop), and in the
+  staged one LDS-only barriers, row pitches in registers, scales read once a 128. At few rows
+  a kernel is bound by its instruction count, not bytes or loads in flight. Tried and dropped,
+  each measured: split-K counts either way, wider stages, deeper prefetch, a compact expert
+  grid, a grouped projection launch, the fused sigmoid router, sink-first order, the same
+  unstaged form for the projections (byte-identical, 0.5% slower; m2d-direct1.patch). The
+  handoff, with the next steps in order, is experiments/inkling-kernels/HANDOFF.md; the card's
+  facts are docs/R9700.md.
   Findings. (1) Lane joins are fragile: the packet processor takes 5 us to notice an event
   at best and about 40 us in a mode that most runs fell into once the MLP site was fused (all
   three ordered packets a visit, 23.3 ms a step against 19.5; it could flip to the fast mode
