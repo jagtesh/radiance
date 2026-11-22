@@ -352,7 +352,7 @@ __global__ __launch_bounds__(kThreads) void rmsnorm_p_kernel(
 // `b_step` 0 reads one element per row; with b_ld 0 too, a scalar for the whole op. `div` (add
 // only) divides the sum after its rounding and rounds again, the last step of a mean summed
 // pairwise; 1 is the plain sum.
-__global__ __launch_bounds__(kThreads) void binary_kernel(
+__device__ __forceinline__ void binary_kernel_body(
     const uint16_t* __restrict__ a, const uint16_t* __restrict__ b, uint16_t* __restrict__ y,
     uint32_t n, uint32_t a_ld, uint32_t b_ld, uint32_t y_ld, int mul, uint32_t b_step,
     float div) {
@@ -366,6 +366,21 @@ __global__ __launch_bounds__(kThreads) void binary_kernel(
         if (div != 1.0f) r = bf16_to_f32(f32_to_bf16(r)) / div;
         yr[i] = f32_to_bf16(r);
     }
+}
+__global__ __launch_bounds__(kThreads) void binary_kernel(
+    const uint16_t* __restrict__ a, const uint16_t* __restrict__ b, uint16_t* __restrict__ y,
+    uint32_t n, uint32_t a_ld, uint32_t b_ld, uint32_t y_ld, int mul, uint32_t b_step,
+    float div) {
+    binary_kernel_body(a, b, y, n, a_ld, b_ld, y_ld, mul, b_step, div);
+}
+// The chained form (r4d_chain.h): an early return leaves only the body.
+__global__ __launch_bounds__(kThreads) void r4dchain_binary(
+    const uint16_t* __restrict__ a, const uint16_t* __restrict__ b, uint16_t* __restrict__ y,
+    uint32_t n, uint32_t a_ld, uint32_t b_ld, uint32_t y_ld, int mul, uint32_t b_step,
+    float div) {
+    r4d_chain_wait();
+    binary_kernel_body(a, b, y, n, a_ld, b_ld, y_ld, mul, b_step, div);
+    r4d_chain_done();
 }
 
 // The f32 form (a video decoder's residual stream, a vocoder's branch mean), with the same
@@ -418,7 +433,7 @@ __global__ __launch_bounds__(kThreads) void mul_weight_f32_kernel(
 //
 // Row-wise with a pitch because the operand is a column slice: the gate is the second half of each
 // head of an interleaved [tokens, heads, 2*head_dim] projection, `n` wide inside a stride of 2n.
-__global__ __launch_bounds__(kThreads) void sigmoid_kernel(
+__device__ __forceinline__ void sigmoid_kernel_body(
     const uint16_t* __restrict__ x, uint16_t* __restrict__ y,
     uint32_t n, uint32_t x_ld, uint32_t y_ld) {
     const uint32_t m = blockIdx.x;
@@ -426,6 +441,19 @@ __global__ __launch_bounds__(kThreads) void sigmoid_kernel(
     uint16_t* __restrict__ yr = y + (size_t)m * y_ld;
     for (uint32_t i = threadIdx.x; i < n; i += kThreads)
         yr[i] = f32_to_bf16(1.0f / (1.0f + expf(-bf16_to_f32(xr[i]))));
+}
+__global__ __launch_bounds__(kThreads) void sigmoid_kernel(
+    const uint16_t* __restrict__ x, uint16_t* __restrict__ y,
+    uint32_t n, uint32_t x_ld, uint32_t y_ld) {
+    sigmoid_kernel_body(x, y, n, x_ld, y_ld);
+}
+// The chained form (r4d_chain.h): an early return leaves only the body.
+__global__ __launch_bounds__(kThreads) void r4dchain_sigmoid(
+    const uint16_t* __restrict__ x, uint16_t* __restrict__ y,
+    uint32_t n, uint32_t x_ld, uint32_t y_ld) {
+    r4d_chain_wait();
+    sigmoid_kernel_body(x, y, n, x_ld, y_ld);
+    r4d_chain_done();
 }
 
 // ---------------------------------------------------------------------------- logit_softcap
@@ -676,7 +704,7 @@ __global__ __launch_bounds__(kThreads) void rope_rows_kernel(
 // K then V inside a slot: key element d at [..., d], value element d at [..., head_dim + d]. A flat
 // slot index (`slot_mapping`) splits into block = slot / block_size, offset = slot % block_size. A
 // negative slot is padding and stores nothing.
-__global__ __launch_bounds__(kThreads) void kv_store_kernel(
+__device__ __forceinline__ void kv_store_kernel_body(
     const uint16_t* __restrict__ k, const uint16_t* __restrict__ v,
     const int32_t* __restrict__ slot, uint16_t* __restrict__ kv,
     uint32_t head_dim, uint32_t kv_heads, uint32_t block_size, uint32_t n_blocks,
@@ -694,6 +722,23 @@ __global__ __launch_bounds__(kThreads) void kv_store_kernel(
         c[d]            = k[(size_t)t * k_ld + j];
         c[head_dim + d] = v[(size_t)t * v_ld + j];
     }
+}
+__global__ __launch_bounds__(kThreads) void kv_store_kernel(
+    const uint16_t* __restrict__ k, const uint16_t* __restrict__ v,
+    const int32_t* __restrict__ slot, uint16_t* __restrict__ kv,
+    uint32_t head_dim, uint32_t kv_heads, uint32_t block_size, uint32_t n_blocks,
+    uint32_t k_ld, uint32_t v_ld) {
+    kv_store_kernel_body(k, v, slot, kv, head_dim, kv_heads, block_size, n_blocks, k_ld, v_ld);
+}
+// The chained form (r4d_chain.h): an early return leaves only the body.
+__global__ __launch_bounds__(kThreads) void r4dchain_kv_store(
+    const uint16_t* __restrict__ k, const uint16_t* __restrict__ v,
+    const int32_t* __restrict__ slot, uint16_t* __restrict__ kv,
+    uint32_t head_dim, uint32_t kv_heads, uint32_t block_size, uint32_t n_blocks,
+    uint32_t k_ld, uint32_t v_ld) {
+    r4d_chain_wait();
+    kv_store_kernel_body(k, v, slot, kv, head_dim, kv_heads, block_size, n_blocks, k_ld, v_ld);
+    r4d_chain_done();
 }
 
 // The same scatter into an E4M3 cache: the write side of the fp8kv attention family and its
@@ -1141,7 +1186,7 @@ extern "C" int r4d_binary_bf16(long a, long b, long y, int M, int n, int op,
     if (!y_ld) y_ld = n;
     const uint32_t b_step = b_ld < 0 ? 0u : 1u;
     if (b_ld < 0) b_ld = 0;
-    hipLaunchKernelGGL(binary_kernel, dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)stream,
+    hipLaunchKernelGGL((g_r4d_chain_arg && r4d_chain_rows_ok(M) ? r4dchain_binary : binary_kernel), dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)stream,
                        (const uint16_t*)a, (const uint16_t*)b, (uint16_t*)y, (uint32_t)n,
                        (uint32_t)a_ld, (uint32_t)b_ld, (uint32_t)y_ld, op, b_step, 1.0f);
     return hipGetLastError() == hipSuccess ? 0 : -4;
@@ -1152,7 +1197,7 @@ extern "C" int r4d_sigmoid_bf16(long x, long y, int M, int n, int x_ld, int y_ld
     if (M <= 0 || n <= 0) return -2;
     if (!x_ld) x_ld = n;
     if (!y_ld) y_ld = n;
-    hipLaunchKernelGGL(sigmoid_kernel, dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)stream,
+    hipLaunchKernelGGL((g_r4d_chain_arg && r4d_chain_rows_ok(M) ? r4dchain_sigmoid : sigmoid_kernel), dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)stream,
                        (const uint16_t*)x, (uint16_t*)y, (uint32_t)n,
                        (uint32_t)x_ld, (uint32_t)y_ld);
     return hipGetLastError() == hipSuccess ? 0 : -4;
@@ -1345,7 +1390,7 @@ extern "C" int r4d_kv_store_bf16(long k, long v, long slot, long kv, int M, int 
     if (!k_ld) k_ld = kv_heads * head_dim;
     if (!v_ld) v_ld = kv_heads * head_dim;
     /* The fp8 cache is a separate entry point (r4d_kv_store_fp8), selected by --kv-cache-dtype. */
-    hipLaunchKernelGGL(kv_store_kernel, dim3((uint32_t)M), dim3(kThreads), 0,
+    hipLaunchKernelGGL((g_r4d_chain_arg && r4d_chain_rows_ok(M) ? r4dchain_kv_store : kv_store_kernel), dim3((uint32_t)M), dim3(kThreads), 0,
                        (hipStream_t)stream,
                        (const uint16_t*)k, (const uint16_t*)v, (const int32_t*)slot,
                        (uint16_t*)kv, (uint32_t)head_dim, (uint32_t)kv_heads,
@@ -1975,6 +2020,7 @@ enum { BI_A = 0, BI_B, BI_Y };
 
 /* Both rows of each op share this: every operand bf16, or (add_f32) every operand f32. */
 static int binary(const RadArgs* a, int mul, RadStream s) {
+    const R4dChainArg chain_arg(r4d_geti_or(a, "chain", 0) != 0);
     const RadTensor* A = r4d_opt(a, BI_A);
     const RadTensor* B = r4d_opt(a, BI_B);
     const RadTensor* Y = r4d_opt(a, BI_Y);
@@ -2018,7 +2064,7 @@ static int binary(const RadArgs* a, int mul, RadStream s) {
         return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
     }
     if (div != 1.0) {
-        hipLaunchKernelGGL(binary_kernel, dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)s,
+        hipLaunchKernelGGL((g_r4d_chain_arg && r4d_chain_rows_ok(M) ? r4dchain_binary : binary_kernel), dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)s,
                            (const uint16_t*)A->data, (const uint16_t*)B->data, (uint16_t*)Y->data,
                            (uint32_t)n, (uint32_t)a_ld, (uint32_t)b_ld, (uint32_t)y_ld, mul, 1u,
                            (float)div);
@@ -2088,6 +2134,7 @@ extern "C" int r4d_rad_mul_weight(const RadArgs* a, RadStream s) {
 /* ------------------------------------------------------------------ sigmoid */
 
 extern "C" int r4d_rad_sigmoid(const RadArgs* a, RadStream s) {
+    const R4dChainArg chain_arg(r4d_geti_or(a, "chain", 0) != 0);
     const RadTensor* x = r4d_opt(a, 0);
     const RadTensor* y = r4d_opt(a, 1);
     if (!x || !y) return R4D_NO(RAD_E_INVAL);
@@ -2386,6 +2433,7 @@ static int kv_store_geom(const RadArgs* a, KvStoreGeom* g, long long row_per_hd1
 }
 
 extern "C" int r4d_rad_kv_store(const RadArgs* a, RadStream s) {
+    const R4dChainArg chain_arg(r4d_geti_or(a, "chain", 0) != 0);
     KvStoreGeom g{};
     const int rc = kv_store_geom(a, &g);
     if (rc != RAD_OK) return rc;

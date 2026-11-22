@@ -1,6 +1,7 @@
 // Inkling's depth attention, message controllers, causal convolutions and
 // relative attention. Matrix projections and expert GEMMs use the normal rows.
 #include "r4d_args.h"
+#include "r4d_chain.h"
 #include "r4d_common.h"
 #include <algorithm>
 #include <cmath>
@@ -33,7 +34,7 @@ struct Bank {
 };
 // One 128-thread group per depth entry computes its two statistics. The
 // subsequent channel pass reuses all entries' scores across the block.
-__global__ void mix(Bank bank, int count, const float* query, Rows out, int width) {
+__device__ __forceinline__ void mix(Bank bank, int count, const float* query, Rows out, int width) {
     int row = blockIdx.x, tid = threadIdx.x, lane = tid % threads, j = tid / threads;
     __shared__ float tmp[5][threads], inv[5], score[5];
     float sq = 0, dot = 0;
@@ -69,7 +70,7 @@ __global__ void mix(Bank bank, int count, const float* query, Rows out, int widt
         put(out, row, c, v / total);
     }
 }
-__global__ void clip(Rows x, const B* gain, const int* pos, int heads, int dim, float clip_norm,
+__device__ __forceinline__ void clip(Rows x, const B* gain, const int* pos, int heads, int dim, float clip_norm,
                      float alpha, float floor) {
     int row = blockIdx.y, head = blockIdx.x, off = head * dim, lane = threadIdx.x;
     __shared__ float tmp[threads];
@@ -83,14 +84,14 @@ __global__ void clip(Rows x, const B* gain, const int* pos, int heads, int dim, 
     if (lane < dim)
         put(x, row, off + lane, v * scale);
 }
-__global__ void control(Rows x, Rows msg, Rows gain, Rows forget, Rows out, int width) {
+__device__ __forceinline__ void control(Rows x, Rows msg, Rows gain, Rows forget, Rows out, int width) {
     int row = blockIdx.y, c = blockIdx.x * blockDim.x + threadIdx.x;
     if (c < width)
         put(out, row, c,
             (1 - tanhf(get(forget, row, c))) * get(x, row, c) +
                 tanhf(get(gain, row, c)) * get(msg, row, c));
 }
-__global__ void situ(Rows gu, Rows out, int width, float gc, float uc) {
+__device__ __forceinline__ void situ(Rows gu, Rows out, int width, float gc, float uc) {
     int row = blockIdx.y, c = blockIdx.x * blockDim.x + threadIdx.x;
     if (c < width) {
         float gate = get(gu, row, c), up = get(gu, row, c + width);
@@ -99,7 +100,7 @@ __global__ void situ(Rows gu, Rows out, int width, float gc, float uc) {
 }
 // One lane owns a sequence/channel and its three cached inputs. A cold slot
 // starts at zero. All four convolution sites have distinct state groups.
-__global__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
+__device__ __forceinline__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
                      long chan_stride, long time_stride, const int* cu, const int* slots, int pitch,
                      const int* ctx, Rows out, int width, int head_dim, const int* accepted,
                      int depth) {
@@ -138,7 +139,7 @@ __global__ void conv(Rows x, const B* weights, Rows dyn, B* state, long slot_str
 }
 // In a tree, the speculative window stores inputs by physical node row. Rebuild the
 // three committed inputs from the previous path before reusing that window.
-__global__ void conv_tree(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
+__device__ __forceinline__ void conv_tree(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
                           long chan_stride, long time_stride, const int* cu, const int* slots,
                           int pitch, const int* ctx, Rows out, int width, int hd,
                           const int* accepted, const int* parents, const int* path, int path_pitch) {
@@ -173,7 +174,7 @@ __global__ void conv_tree(Rows x, const B* weights, Rows dyn, B* state, long slo
 // For a chunked prefill, waves own different times of the same channels.
 // Snapshot the prior state before writing the last three inputs. Short and
 // empty sequences in a mixed batch preserve the same history as decode.
-__global__ void conv_prefill(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
+__device__ __forceinline__ void conv_prefill(Rows x, const B* weights, Rows dyn, B* state, long slot_stride,
                              long chan_stride, long time_stride, const int* cu, const int* slots,
                              int pitch, const int* ctx, Rows out, int width, int head_dim,
                              const int*, int) {
@@ -216,7 +217,7 @@ struct Partial {
     float value[128], peak, den;
 };
 template <bool Cooperate, bool Draft = false>
-__global__ void attention(Rows q, Rows rel, Rows sinks, const B* table, const B* cache,
+__device__ __forceinline__ void attention(Rows q, Rows rel, Rows sinks, const B* table, const B* cache,
                           long block_stride, long head_stride, const int* blocks, int pitch,
                           const int* used, const int* cu, int seqs, Rows out, int window, int hd,
                           int ratio, int rd, int extent, int page, Partial* partial) {
@@ -298,7 +299,7 @@ __global__ void attention(Rows q, Rows rel, Rows sinks, const B* table, const B*
             put(out, t, h * hd + 32 * i + lane, sum[i] / den);
     }
 }
-__global__ void merge_attention(const Partial* partial, Rows out, int splits) {
+__device__ __forceinline__ void merge_attention(const Partial* partial, Rows out, int splits) {
     int t = blockIdx.y, h = blockIdx.x, c = threadIdx.x;
     const Partial* src = partial + (t * gridDim.x + h) * splits;
     float peak = src[0].peak, sum = 0, den = 0;
@@ -320,7 +321,7 @@ __device__ F8 attn_mma(B8 a, B8 b, F8 acc) {
     return __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12(a, b, acc);
 }
 template <bool Draft = false, bool Split = Draft, bool Tree = false>
-__global__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, const B* cache,
+__device__ __forceinline__ void attention_prefill(Rows q, Rows rel, Rows sinks, const B* table, const B* cache,
                                   long block_stride, long head_stride, const int* blocks,
                                   const int* used, Rows out, int count, int ratio, int extent,
                                   int window, int page_size, Partial* partial, const int* parents) {
@@ -453,7 +454,8 @@ extern "C" int r4d_rad_inkling_mix(const RadArgs* a, RadStream stream) {
         }
     if (!count)
         return RAD_E_SHAPE;
-    hipLaunchKernelGGL(mix, dim3(y->shape[0]), dim3(count * threads), 0, (hipStream_t)stream, bank, count,
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(y->shape[0]);
+    R4dKernel<&mix>::launch(chain, dim3(y->shape[0]), dim3(count * threads), (hipStream_t)stream, bank, count,
                        (const float*)q->data + qr * n, rows(y), n);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
@@ -463,7 +465,8 @@ extern "C" int r4d_rad_inkling_clip(const RadArgs* a, RadStream s) {
     if (!matrix(x, n) || d <= 0 || d > threads || n % d || !ints(p) || r4d_numel(p) < x->shape[0] ||
         (g && (g->dtype != RAD_BF16 || r4d_numel(g) != n)))
         return RAD_E_SHAPE;
-    hipLaunchKernelGGL(clip, dim3(n / d, x->shape[0]), dim3(threads), 0, (hipStream_t)s, rows(x),
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(x->shape[0]);
+    R4dKernel<&clip>::launch(chain, dim3(n / d, x->shape[0]), dim3(threads), (hipStream_t)s, rows(x),
                        (const B*)r4d_p(g), (const int*)p->data, n / d, d,
                        float(r4d_getf(a, "cap", 0)), float(r4d_getf(a, "alpha", 0)),
                        float(r4d_getf(a, "floor", 1)));
@@ -480,7 +483,8 @@ extern "C" int r4d_rad_inkling_control(const RadArgs* a, RadStream s) {
         m = t->shape[0];
         r[i] = rows(t);
     }
-    hipLaunchKernelGGL(control, dim3((n + 127) / 128, m), dim3(128), 0, (hipStream_t)s, r[0], r[1],
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(m);
+    R4dKernel<&control>::launch(chain, dim3((n + 127) / 128, m), dim3(128), (hipStream_t)s, r[0], r[1],
                        r[2], r[3], r[4], n);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
@@ -490,7 +494,8 @@ extern "C" int r4d_rad_situ(const RadArgs* a, RadStream s) {
     float gc = r4d_getf(a, "gate_cap", 0), uc = r4d_getf(a, "up_cap", 0);
     if (!matrix(x, 2 * n) || !matrix(y, n) || x->shape[0] != y->shape[0] || gc <= 0 || uc <= 0)
         return RAD_E_SHAPE;
-    hipLaunchKernelGGL(situ, dim3((n + 127) / 128, y->shape[0]), dim3(128), 0, (hipStream_t)s,
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(y->shape[0]);
+    R4dKernel<&situ>::launch(chain, dim3((n + 127) / 128, y->shape[0]), dim3(128), (hipStream_t)s,
                        rows(x), rows(y), n, gc, uc);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
@@ -509,6 +514,7 @@ extern "C" int r4d_rad_inkling_conv(const RadArgs* a, RadStream s) {
     auto* accepted = r4d_opt(a, 8);
     if (accepted && (!ints(accepted) || r4d_numel(accepted) < ns))
         return RAD_E_SHAPE;
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(x->shape[0]);
     auto* parent = r4d_opt(a, 9);
     auto* path = r4d_opt(a, 10);
     if (parent || path) {
@@ -517,7 +523,7 @@ extern "C" int r4d_rad_inkling_conv(const RadArgs* a, RadStream s) {
             (path && (!ints(path) || path->rank != 2 || path->shape[0] != ns ||
                       path->shape[1] < st->shape[2] - 3)))
             return RAD_E_SHAPE;
-        hipLaunchKernelGGL(conv_tree, dim3((n + 127)/128, ns), dim3(128), 0, (hipStream_t)s,
+        R4dKernel<&conv_tree>::launch(chain, dim3((n + 127)/128, ns), dim3(128), (hipStream_t)s,
                            rows(x), (const B*)w->data, rows(d), (B*)st->data, st->stride[0],
                            st->stride[1], st->stride[2], (const int*)cu->data, (const int*)idx->data,
                            int(r4d_numel(idx)/ns), (const int*)ctx->data, rows(y), n, hd,
@@ -527,13 +533,18 @@ extern "C" int r4d_rad_inkling_conv(const RadArgs* a, RadStream s) {
     }
     const bool parallel = !accepted && x->shape[0] >= 16 && x->data != y->data;
     const int channels = parallel ? 32 : 128;
-    auto kernel = parallel ? conv_prefill : conv;
-    hipLaunchKernelGGL(kernel, dim3((n + channels - 1) / channels, ns), dim3(parallel ? 256 : 128),
-                       0, (hipStream_t)s, rows(x), (const B*)w->data, rows(d), (B*)st->data,
-                       st->stride[0], st->stride[1], st->stride[2], (const int*)cu->data,
-                       (const int*)idx->data, int(r4d_numel(idx) / ns), (const int*)ctx->data,
-                       rows(y), n, hd, accepted ? (const int*)accepted->data : nullptr,
-                       int(st->shape[2]));
+    const dim3 grid((n + channels - 1) / channels, ns), block(parallel ? 256 : 128);
+#define R4D_INKLING_CONV(body)                                                                      \
+    R4dKernel<&body>::launch(chain, grid, block, (hipStream_t)s, rows(x), (const B*)w->data, rows(d), \
+                             (B*)st->data, st->stride[0], st->stride[1], st->stride[2],              \
+                             (const int*)cu->data, (const int*)idx->data, int(r4d_numel(idx) / ns),  \
+                             (const int*)ctx->data, rows(y), n, hd,                                  \
+                             accepted ? (const int*)accepted->data : nullptr, int(st->shape[2]))
+    if (parallel)
+        R4D_INKLING_CONV(conv_prefill);
+    else
+        R4D_INKLING_CONV(conv);
+#undef R4D_INKLING_CONV
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 extern "C" int64_t r4d_rad_inkling_attention_scratch(const RadArgs* a) {
@@ -557,9 +568,10 @@ extern "C" int r4d_rad_inkling_attention(const RadArgs* a, RadStream s) {
     if (parents && (!ints(parents) || r4d_numel(parents) != q->shape[0] || q->shape[0] > 16 ||
                     r4d_numel(used) != 1 || rd != 16 || kv->shape[2] % 16)) return RAD_E_SHAPE;
     int window = r4d_geti_or(a, "window", 0), splits = 1;
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(q->shape[0]);
     if (q->shape[0] >= 32 && r4d_numel(used) == 1 && kv->shape[2] > 0 && kv->shape[2] % 16 == 0 && rd == 16) {
-        hipLaunchKernelGGL((attention_prefill<false>), dim3(h, (q->shape[0] + 15) / 16), dim3(32),
-                           0, (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
+        R4dKernel<&attention_prefill<false>>::launch(chain, dim3(h, (q->shape[0] + 15) / 16), dim3(32),
+                           (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
                            (const B*)kv->data, kv->stride[0], kv->stride[1], (const int*)bt->data,
                            (const int*)used->data, rows(y), int(q->shape[0]), h / int(kv->shape[1]),
                            extent, window, int(kv->shape[2]), nullptr, nullptr);
@@ -579,31 +591,42 @@ extern "C" int r4d_rad_inkling_attention(const RadArgs* a, RadStream s) {
     // even for a single sequence. Only stripe zero owns the attention sink.
     if (parents || (q->shape[0] >= 5 && q->shape[0] <= split_rows && r4d_numel(used) == 1 &&
                     kv->shape[2] % 16 == 0 && rd == 16 && partial)) {
-        auto kernel = parents ? attention_prefill<false, true, true> : attention_prefill<false, true>;
-        hipLaunchKernelGGL(kernel, dim3(h, 1, splits), dim3(32), 0,
-                           (hipStream_t)s, rows(q), rows(r), rows(t), (const B*)b->data,
-                           (const B*)kv->data, kv->stride[0], kv->stride[1], (const int*)bt->data,
-                           (const int*)used->data, rows(y), int(q->shape[0]), h / int(kv->shape[1]),
-                           extent, window, int(kv->shape[2]), partial, parents ? (const int*)parents->data : nullptr);
+#define R4D_INKLING_VERIFY(body)                                                                    \
+    R4dKernel<&body>::launch(chain, dim3(h, 1, splits), dim3(32), (hipStream_t)s, rows(q), rows(r),  \
+                             rows(t), (const B*)b->data, (const B*)kv->data, kv->stride[0],          \
+                             kv->stride[1], (const int*)bt->data, (const int*)used->data, rows(y),   \
+                             int(q->shape[0]), h / int(kv->shape[1]), extent, window,                \
+                             int(kv->shape[2]), partial,                                             \
+                             parents ? (const int*)parents->data : nullptr)
+        if (parents)
+            R4D_INKLING_VERIFY((attention_prefill<false, true, true>));
+        else
+            R4D_INKLING_VERIFY((attention_prefill<false, true>));
+#undef R4D_INKLING_VERIFY
         if (hipGetLastError() != hipSuccess) return RAD_E_DEVICE;
         if (!partial) return RAD_OK;
-        hipLaunchKernelGGL(merge_attention, dim3(h, q->shape[0]), dim3(128), 0, (hipStream_t)s,
+        R4dKernel<&merge_attention>::launch(chain, dim3(h, q->shape[0]), dim3(128), (hipStream_t)s,
                            partial, rows(y), splits);
         return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
     }
     bool cooperate = q->shape[0] < 32;
-    auto kernel = cooperate ? attention<true> : attention<false>;
-    hipLaunchKernelGGL(kernel, dim3(h, q->shape[0], splits), dim3(cooperate ? 32 * attn_waves : 32),
-                       0, (hipStream_t)s, rows(q),
-                       rows(r), rows(t), (const B*)b->data, (const B*)kv->data, kv->stride[0],
-                       kv->stride[1], (const int*)bt->data, int(bt->stride[0]),
-                       (const int*)used->data, (const int*)cu->data, int(r4d_numel(used)), rows(y),
-                       window, 128, h / int(kv->shape[1]), rd, extent,
-                       int(kv->shape[2]), partial);
+#define R4D_INKLING_ATTN(body)                                                                      \
+    R4dKernel<&body>::launch(chain, dim3(h, q->shape[0], splits),                                    \
+                             dim3(cooperate ? 32 * attn_waves : 32), (hipStream_t)s, rows(q),        \
+                             rows(r), rows(t), (const B*)b->data, (const B*)kv->data, kv->stride[0], \
+                             kv->stride[1], (const int*)bt->data, int(bt->stride[0]),                \
+                             (const int*)used->data, (const int*)cu->data, int(r4d_numel(used)),     \
+                             rows(y), window, 128, h / int(kv->shape[1]), rd, extent,                \
+                             int(kv->shape[2]), partial)
+    if (cooperate)
+        R4D_INKLING_ATTN(attention<true>);
+    else
+        R4D_INKLING_ATTN(attention<false>);
+#undef R4D_INKLING_ATTN
     if (partial) {
         if (hipGetLastError() != hipSuccess)
             return RAD_E_DEVICE;
-        hipLaunchKernelGGL(merge_attention, dim3(h, q->shape[0]), dim3(128), 0, (hipStream_t)s,
+        R4dKernel<&merge_attention>::launch(chain, dim3(h, q->shape[0]), dim3(128), (hipStream_t)s,
                            partial, rows(y), splits);
     }
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;

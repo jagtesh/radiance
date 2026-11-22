@@ -71,9 +71,11 @@ using r4d_moesort::wave_incl_scan_i32;
 using r4d_moesort::scatter_small_place;
 using r4d_moesort::kScatWaves;
 using r4d_moesort::scatter_small_kernel;
+using r4d_moesort::r4dchain_scatter_small;
 using r4d_moegather::kGatherSlots;
 using r4d_moegather::kGatherSelfT;
 using r4d_moegather::gather_kernel;
+using r4d_moegather::r4dchain_gather;
 constexpr uint32_t kBlock = 128;          // the fp8 scale block, along K and along N
 /* Run-map entry that owns no expert: rows above `off[n_expert]` are dropped slots whose output must
  * be zeroed. Declared here because the GEMM reads it; the map is built further down. */
@@ -2479,12 +2481,14 @@ static int moe_scatter_body(const RadArgs* a, RadStream s, const RadTensor* inv)
     int32_t* ip = inv ? (int32_t*)inv->data : nullptr;
 
     if (T <= (long long)kScatterSmall) {
+        /* The chained forms (RadKernelChainFn), at decode and verify heights. */
+        const bool chain = r4d_geti_or(a, "chain", 0) != 0 && T <= 512;
         if (ip)
-            hipLaunchKernelGGL(scatter_small_kernel<true>, dim3(1), dim3(kScatWaves * kWave), 0,
+            hipLaunchKernelGGL((chain ? r4dchain_scatter_small<true> : scatter_small_kernel<true>), dim3(1), dim3(kScatWaves * kWave), 0,
                                (hipStream_t)s, idp, sp, op, cp, (uint32_t)T, (uint32_t)n_expert,
                                (int32_t)base, prot, ip);
         else
-            hipLaunchKernelGGL(scatter_small_kernel<false>, dim3(1), dim3(kScatWaves * kWave), 0,
+            hipLaunchKernelGGL((chain ? r4dchain_scatter_small<false> : scatter_small_kernel<false>), dim3(1), dim3(kScatWaves * kWave), 0,
                                (hipStream_t)s, idp, sp, op, cp, (uint32_t)T, (uint32_t)n_expert,
                                (int32_t)base, prot, ip);
         R4D_MOE_CHK();
@@ -3291,9 +3295,11 @@ static int moe_gather_body(const RadArgs* a, RadStream s, bool given) {
     }
 
     const unsigned gy = (unsigned)((n + 255) / 256);
+    /* The chained forms (RadKernelChainFn), at decode and verify heights. */
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(M);
     if (ew->dtype == RAD_F32) {
         hipLaunchKernelGGL(
-            (gather_kernel<256, true>), dim3((unsigned)M, gy), dim3(256), 0, (hipStream_t)s,
+            (chain ? r4dchain_gather<256, true> : gather_kernel<256, true>), dim3((unsigned)M, gy), dim3(256), 0, (hipStream_t)s,
             (const uint16_t*)ye->data, ew->data, inv, (uint16_t*)Y->data, (uint32_t)M, (uint32_t)n,
             (uint32_t)top_k, (uint32_t)ye_ld, (uint32_t)ew_ld, (uint32_t)y_ld,
             self ? (const int32_t*)sorted->data : nullptr, (uint32_t)T,
@@ -3302,7 +3308,7 @@ static int moe_gather_body(const RadArgs* a, RadStream s, bool given) {
         R4D_MOE_CHK();
         return RAD_OK;
     }
-    hipLaunchKernelGGL((gather_kernel<256>), dim3((unsigned)M, gy), dim3(256), 0, (hipStream_t)s,
+    hipLaunchKernelGGL((chain ? r4dchain_gather<256> : gather_kernel<256>), dim3((unsigned)M, gy), dim3(256), 0, (hipStream_t)s,
                        (const uint16_t*)ye->data, (const uint16_t*)ew->data, inv,
                        (uint16_t*)Y->data, (uint32_t)M, (uint32_t)n, (uint32_t)top_k,
                        (uint32_t)ye_ld, (uint32_t)ew_ld, (uint32_t)y_ld,

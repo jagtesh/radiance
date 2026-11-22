@@ -151,8 +151,7 @@ __device__ __forceinline__ void norm_quant_row(
 // ---------------------------------------------------------------------------- rmsnorm -> quant
 // One block per row. Pass one is the block-wide sum of squares; pass two is norm_quant_row.
 template <bool WF32, bool RES, uint32_t THR, bool HI8 = false>
-__global__ __launch_bounds__(THR) void rmsnorm_quant_fp8_kernel(
-    const uint16_t* __restrict__ x, uint16_t* __restrict__ res, const void* __restrict__ w,
+__device__ __forceinline__ void rmsnorm_quant_fp8_kernel_body(    const uint16_t* __restrict__ x, uint16_t* __restrict__ res, const void* __restrict__ w,
     uint16_t* __restrict__ y, uint8_t* __restrict__ q, float* __restrict__ s, uint32_t n,
     uint32_t nkb, float eps, float wadd, uint32_t x_ld, uint32_t r_ld, uint32_t y_ld,
     uint32_t q_ld, uint32_t s_ld) {
@@ -202,6 +201,23 @@ __global__ __launch_bounds__(THR) void rmsnorm_quant_fp8_kernel(
 
     norm_quant_row<WF32, THR, HI8>(nr, w, y ? y + (size_t)row * y_ld : nullptr,
                                    q + (size_t)row * q_ld, s, (size_t)row * s_ld, n, nkb, rs, wadd);
+}
+template <bool WF32, bool RES, uint32_t THR, bool HI8 = false>
+__global__ __launch_bounds__(THR) void rmsnorm_quant_fp8_kernel(    const uint16_t* __restrict__ x, uint16_t* __restrict__ res, const void* __restrict__ w,
+    uint16_t* __restrict__ y, uint8_t* __restrict__ q, float* __restrict__ s, uint32_t n,
+    uint32_t nkb, float eps, float wadd, uint32_t x_ld, uint32_t r_ld, uint32_t y_ld,
+    uint32_t q_ld, uint32_t s_ld) {
+    rmsnorm_quant_fp8_kernel_body<WF32, RES, THR, HI8>(x, res, w, y, q, s, n, nkb, eps, wadd, x_ld, r_ld, y_ld, q_ld, s_ld);
+}
+// The chained form (r4d_chain.h): a return inside the body leaves only the body.
+template <bool WF32, bool RES, uint32_t THR, bool HI8 = false>
+__global__ __launch_bounds__(THR) void r4dchain_rmsnorm_quant_fp8(    const uint16_t* __restrict__ x, uint16_t* __restrict__ res, const void* __restrict__ w,
+    uint16_t* __restrict__ y, uint8_t* __restrict__ q, float* __restrict__ s, uint32_t n,
+    uint32_t nkb, float eps, float wadd, uint32_t x_ld, uint32_t r_ld, uint32_t y_ld,
+    uint32_t q_ld, uint32_t s_ld) {
+    r4d_chain_wait();
+    rmsnorm_quant_fp8_kernel_body<WF32, RES, THR, HI8>(x, res, w, y, q, s, n, nkb, eps, wadd, x_ld, r_ld, y_ld, q_ld, s_ld);
+    r4d_chain_done();
 }
 
 // ---------------------------------------------------------------------------- gate -> quant
@@ -796,7 +812,9 @@ static int rmsnorm_quant_launch(long x, long res, long w, long y, long q, long s
     // squares is folded in kR4dSumLanes' partition at every width, as rmsnorm_bf16 folds it.
     const int thr = r4d_act_threads(M, n);
 #define R4D_RQ_H(wf, rs, T, H)                                                                  \
-    hipLaunchKernelGGL((rmsnorm_quant_fp8_kernel<wf, rs, T, H>), dim3((uint32_t)M), dim3(T), 0, \
+    hipLaunchKernelGGL((g_r4d_chain_arg && r4d_chain_rows_ok(M)                                \
+                            ? r4dchain_rmsnorm_quant_fp8<wf, rs, T, H>                         \
+                            : rmsnorm_quant_fp8_kernel<wf, rs, T, H>), dim3((uint32_t)M), dim3(T), 0, \
                        (hipStream_t)stream, (const uint16_t*)x, (uint16_t*)res, (const void*)w,  \
                        (uint16_t*)y, (uint8_t*)q, (float*)s, (uint32_t)n, (uint32_t)nkb, eps,    \
                        wadd, (uint32_t)x_ld, (uint32_t)r_ld, (uint32_t)y_ld, (uint32_t)q_ld,     \
@@ -1081,6 +1099,7 @@ extern "C" int r4d_ar_rmsnorm_had_quant_i8g(long peer_scratch, long my_scratch, 
 /* `hi8`: rmsnorm_had_quant_i8g, whose codes are int8 and whose row is whole 128s (the rotation's
  * width). Separate ops for the reason given at r4d_rad_gated_had_quant_fp8. */
 static int rad_rmsnorm_quant(const RadArgs* a, RadStream s, bool hi8) {
+    const R4dChainArg chain_arg(r4d_geti_or(a, "chain", 0) != 0);
     const RadTensor* x  = r4d_opt(a, RQ_X);
     const RadTensor* rs = r4d_opt(a, RQ_RES);
     const RadTensor* w  = r4d_opt(a, RQ_W);

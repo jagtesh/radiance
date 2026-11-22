@@ -98,3 +98,30 @@ struct R4dChainArg {
     explicit R4dChainArg(bool on) { g_r4d_chain_arg = on; }
     ~R4dChainArg() { g_r4d_chain_arg = false; }
 };
+
+/* A kernel written once as a __device__ body gets both forms from these: the plain kernel, and the
+ * chained one (named r4dchain*, which is how the backend knows it) that brackets the body with the
+ * wait and the add. The body may return early in any thread: the return leaves only the body, so
+ * every block still reaches r4d_chain_done once. R4dKernel<&body>::launch(chain, ...) emits the
+ * form asked for, with the body's own parameter types. */
+template <auto Body, class... P>
+__global__ void r4d_plain_run(P... a) {
+    Body(a...);
+}
+template <auto Body, class... P>
+__global__ void r4dchain_run(P... a) {
+    r4d_chain_wait();
+    Body(a...);
+    r4d_chain_done();
+}
+template <auto Body, class = decltype(Body)>
+struct R4dKernel;
+template <auto Body, class... P>
+struct R4dKernel<Body, void (*)(P...)> {
+    static void launch(bool chain, dim3 grid, dim3 block, hipStream_t s, P... a) {
+        if (chain)
+            hipLaunchKernelGGL((r4dchain_run<Body, P...>), grid, block, 0, s, a...);
+        else
+            hipLaunchKernelGGL((r4d_plain_run<Body, P...>), grid, block, 0, s, a...);
+    }
+};

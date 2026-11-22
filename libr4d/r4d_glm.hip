@@ -14,8 +14,7 @@ namespace {
 // work to hide the load behind, and one step in flight left the router at 150 GB/s. Tail rows and
 // columns read a clamped valid address and are never stored.
 template <int R, int C, int U>
-__global__ void __launch_bounds__(128)
-    gemm_nt_f32_tile_kernel(const uint16_t* x, const float* w, float* y, long xp, long wp, long yp,
+__device__ __forceinline__ void gemm_nt_f32_tile_body(const uint16_t* x, const float* w, float* y, long xp, long wp, long yp,
                             int m, int n, int k) {
     const int lane = threadIdx.x & 31, c0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * C,
               r0 = blockIdx.y * R;
@@ -75,12 +74,30 @@ __global__ void __launch_bounds__(128)
             for (int c = 0; c < C; ++c)
                 if (c0 + c < n) y[(long)(r0 + q) * yp + c0 + c] = sum[q][c];
 }
+template <int R, int C, int U>
+__global__ void __launch_bounds__(128)
+    gemm_nt_f32_tile_kernel(const uint16_t* x, const float* w, float* y, long xp, long wp, long yp,
+                            int m, int n, int k) {
+    gemm_nt_f32_tile_body<R, C, U>(x, w, y, xp, wp, yp, m, n, k);
+}
+// The chained form (r4d_chain.h): a return inside the body leaves only the body.
+template <int R, int C, int U>
+__global__ void __launch_bounds__(128)
+    r4dchain_gemm_nt_f32_tile(const uint16_t* x, const float* w, float* y, long xp, long wp, long yp,
+                            int m, int n, int k) {
+    r4d_chain_wait();
+    gemm_nt_f32_tile_body<R, C, U>(x, w, y, xp, wp, yp, m, n, k);
+    r4d_chain_done();
+}
 
 template <int R, int C, int U = 1>
 int gemm_f32_tile(RadStream stream, const RadTensor& x, const RadTensor& w, const RadTensor& y,
                   long n, long k) {
     const long m = x.shape[0];
-    return R4D_EMIT(stream, (gemm_nt_f32_tile_kernel<R, C, U>),
+    /* The chained form (RadKernelChainFn), at decode and verify heights. */
+    const bool chain = g_r4d_chain_arg && r4d_chain_rows_ok(m);
+    return R4D_EMIT(stream, (chain ? &r4dchain_gemm_nt_f32_tile<R, C, U>
+                                   : &gemm_nt_f32_tile_kernel<R, C, U>),
                     dim3((unsigned)((n + 4 * C - 1) / (4 * C)), (unsigned)((m + R - 1) / R)),
                     dim3(128), 0, (const uint16_t*)x.data, (const float*)w.data, (float*)y.data,
                     x.stride[0], w.stride[0], y.stride[0], (int)m, (int)n, (int)k);
@@ -271,14 +288,30 @@ __global__ void __launch_bounds__(128)
     }
 }
 template <int OWN>
-__global__ void __launch_bounds__(128)
-    router_sigmoid_wave_kernel(const float* logits, const float* bias, int* ids, float* weights,
+__device__ __forceinline__ void router_sigmoid_wave_body(const float* logits, const float* bias, int* ids, float* weights,
                                long lp, long bp, long ip, long wp, int m, int ne, int k, int norm,
                                float factor) {
     const int lane = threadIdx.x & 31, r = blockIdx.x * 4 + (threadIdx.x >> 5);
     if (r >= m) return;
     (void)router_sigmoid_row<OWN>(logits, bias, ids, weights, lp, bp, ip, wp, r, ne, k, norm,
                                   factor, lane);
+}
+template <int OWN>
+__global__ void __launch_bounds__(128)
+    router_sigmoid_wave_kernel(const float* logits, const float* bias, int* ids, float* weights,
+                               long lp, long bp, long ip, long wp, int m, int ne, int k, int norm,
+                               float factor) {
+    router_sigmoid_wave_body<OWN>(logits, bias, ids, weights, lp, bp, ip, wp, m, ne, k, norm, factor);
+}
+// The chained form (r4d_chain.h): a return inside the body leaves only the body.
+template <int OWN>
+__global__ void __launch_bounds__(128)
+    r4dchain_router_sigmoid_wave(const float* logits, const float* bias, int* ids, float* weights,
+                               long lp, long bp, long ip, long wp, int m, int ne, int k, int norm,
+                               float factor) {
+    r4d_chain_wait();
+    router_sigmoid_wave_body<OWN>(logits, bias, ids, weights, lp, bp, ip, wp, m, ne, k, norm, factor);
+    r4d_chain_done();
 }
 // router_sigmoid_topk, then moe_scatter over its ids, then the `fill` of an ungated shared arm's
 // gate with 1, in one workgroup. Rows wrap over the NW waves; each leaves its slots in the sort's
@@ -325,12 +358,14 @@ int router_body(const RadArgs* a, RadStream stream) {
         return RAD_E_SHAPE;
     const int norm = (int)(r4d_geti_or(a, "norm", 0) != 0);
     const dim3 grid((unsigned)((lg.shape[0] + 3) / 4));
+    /* The chained forms (RadKernelChainFn), at decode and verify heights. */
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(lg.shape[0]);
     if (ne <= 9 * 32)
-        return R4D_EMIT(stream, router_sigmoid_wave_kernel<9>, grid, dim3(128), 0,
+        return R4D_EMIT(stream, (chain ? &r4dchain_router_sigmoid_wave<9> : &router_sigmoid_wave_kernel<9>), grid, dim3(128), 0,
                         (const float*)lg.data, (const float*)bias.data, (int*)ids.data,
                         (float*)w.data, lg.stride[0], bias.stride[0], ids.stride[0], w.stride[0],
                         (int)lg.shape[0], (int)ne, (int)k, norm, factor);
-    return R4D_EMIT(stream, router_sigmoid_wave_kernel<16>, grid, dim3(128), 0,
+    return R4D_EMIT(stream, (chain ? &r4dchain_router_sigmoid_wave<16> : &router_sigmoid_wave_kernel<16>), grid, dim3(128), 0,
                     (const float*)lg.data, (const float*)bias.data, (int*)ids.data, (float*)w.data,
                     lg.stride[0], bias.stride[0], ids.stride[0], w.stride[0], (int)lg.shape[0],
                     (int)ne, (int)k, norm, factor);
@@ -546,6 +581,7 @@ extern "C" int r4d_rad_swiglu_clamped_quant_fp8(const RadArgs* a, RadStream stre
     return clamped_quant_body(a, stream);
 }
 extern "C" int r4d_rad_gemm_nt_f32(const RadArgs* a, RadStream stream) {
+    const R4dChainArg chain_arg(r4d_geti_or(a, "chain", 0) != 0);
     return gemm_f32_body(a, stream);
 }
 extern "C" int r4d_rad_router_sigmoid_topk(const RadArgs* a, RadStream stream) {
