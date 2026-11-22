@@ -37,10 +37,11 @@ struct Model {
     int start = 0, end = 0, passes = 0, block = 0, rank = 0, rel_dim = 0;
     rad_kvgroup full = 0, window = 0, history[4] = {};
     rad_buf x = 0, prelude = 0, block_out[4] = {}, prev_block = 0, prev_out = 0;
-    rad_buf mixed[3] = {}, message = 0, pair = 0, low = 0, gain = 0, forget = 0;
+    // One set of controller buffers a site (Q, K, V, MLP), so the sites' chains are independent.
+    rad_buf mixed[3] = {}, message[4] = {}, pair[4] = {}, low[4] = {}, gain[4] = {}, forget[4] = {};
     ActFP8 act[3], heads;
     QuantFP8 quant[3], head_quant;
-    rad_buf q = 0, k = 0, v = 0, r = 0, gate = 0, sink = 0, dyn = 0, conv_input = 0, mlp_input = 0;
+    rad_buf q = 0, k = 0, v = 0, r = 0, gate = 0, sink = 0, dyn[2] = {}, conv_input = 0, mlp_input = 0;
     rad_buf kout = 0, vout = 0, delta = 0, gathered = 0, logits = 0;
     OpWeight embed, embnorm, finalmix, finalnorm, head;
     rad_weight cross[2] = {};
@@ -155,11 +156,13 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     m.prev_out = buf("previous_output", E);
     for (int j = 0; j < 4; ++j)
         m.block_out[j] = buf(nm.f("block.%d", j), E);
-    m.message = buf("message", E);
-    m.pair = buf("controller_input", 2 * E);
-    m.low = buf("controller_low", m.rank);
-    m.gain = buf("controller_gain", E);
-    m.forget = buf("controller_forget", E);
+    for (int j = 0; j < 4; ++j) {
+        m.message[j] = buf(nm.f("message.%d", j), E);
+        m.pair[j] = buf(nm.f("controller_input.%d", j), 2 * E);
+        m.low[j] = buf(nm.f("controller_low.%d", j), m.rank);
+        m.gain[j] = buf(nm.f("controller_gain.%d", j), E);
+        m.forget[j] = buf(nm.f("controller_forget.%d", j), E);
+    }
     auto activation = [&](ActFP8& a, QuantFP8& q, const char* id, int width) {
         a.x = buf(id, width);
         RAD_ARCH_TRY(a.declare_qs(b, nm, g, id, width));
@@ -178,7 +181,8 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     m.r = buf("relative", R);
     m.sink = buf("sink", H);
     m.gate = buf("attention_gate", Q);
-    m.dyn = buf("dynamic_taps", 4 * g.n_head_kv);
+    for (int j = 0; j < 2; ++j)
+        m.dyn[j] = buf(nm.f("dynamic_taps.%d", j), 4 * g.n_head_kv);
     m.kout = buf("convolved_k", K);
     m.vout = buf("convolved_v", K);
     m.conv_input = buf("attention_out", E);
@@ -435,25 +439,36 @@ struct Decoder {
             inputs[1 + i] = rows(states[i]);
         rad_issue(c, op.op, inputs, 7, T);
     }
-    void control(const Layer& a, int j, rad_buf in) const {
+    // A site's message controller in the stages the card can overlap across sites: each stage
+    // of one site depends only on that site's earlier stages and buffers.
+    void control_units(int j, rad_buf in) const {
         const int E = m.g.n_embd;
-        RAD_ISSUE(c, m.unit, rows(in), RAD_NONE, bcol(m.pair, 0, E, T));
-        RAD_ISSUE(c, m.unit, rows(m.message), RAD_NONE, bcol(m.pair, E, E, T));
-        auto& ctrl = a.ctrl[j];
-        weighted(ctrl.down, m.pair, m.low);
-        weighted(ctrl.gain, m.low, m.gain);
-        weighted(ctrl.forget, m.low, m.forget);
-        RAD_ISSUE(c, m.control, rows(in), rows(m.message), rows(m.gain), rows(m.forget), rows(in));
+        RAD_ISSUE(c, m.unit, rows(in), RAD_NONE, bcol(m.pair[j], 0, E, T));
+    }
+    void control_message(int j) const {
+        const int E = m.g.n_embd;
+        RAD_ISSUE(c, m.unit, rows(m.message[j]), RAD_NONE, bcol(m.pair[j], E, E, T));
+    }
+    void control_down(const Layer& a, int j) const { weighted(a.ctrl[j].down, m.pair[j], m.low[j]); }
+    void control_gates(const Layer& a, int j) const {
+        weighted(a.ctrl[j].gain, m.low[j], m.gain[j]);
+        weighted(a.ctrl[j].forget, m.low[j], m.forget[j]);
+    }
+    void control_apply(int j, rad_buf in) const {
+        RAD_ISSUE(c, m.control, rows(in), rows(m.message[j]), rows(m.gain[j]), rows(m.forget[j]),
+                  rows(in));
+    }
+    void dynamic_taps(const Layer& a, int site) const {
+        if (site < 2 && !a.local)
+            weighted(a.dynamic[site], m.act[site + 1].x, m.dyn[site]);
     }
     void conv(const Layer& a, int site, rad_buf in, rad_buf out) const {
         const bool dynamic = site < 2 && !a.local;
-        if (dynamic)
-            weighted(a.dynamic[site], m.act[site + 1].x, m.dyn);
         auto group = m.history[site];
         auto* hist = kv_batch(batch, group);
         int pitch = hist->state_index_pitch ? hist->state_index_pitch : 1;
         RAD_ISSUE(c, a.conv[site].op, rows(in), RAD_W(a.conv[site].w),
-                  dynamic ? rows(m.dyn) : RAD_NONE, kv_cache(group, visit),
+                  dynamic ? rows(m.dyn[site]) : RAD_NONE, kv_cache(group, visit),
                   praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1),
                   praw2(hist->state_index, RAD_I32, batch->n_seq, pitch),
                   praw(batch->ctx_lens, RAD_I32, batch->n_seq), rows(out),
@@ -481,33 +496,75 @@ struct Decoder {
         // Local layers share the depth query and input norm across Q, K and V.
         // A feedback visit still has three distinct message controllers.
         const bool shared = a.local && !feedback;
-        for (int j = 0; j < (shared ? 1 : 3); ++j) {
-            if (l)
-                mix(a.mix[j], blocks, m.x, m.mixed[j]);
-            else
-                copy(m.x, m.mixed[j]);
-            if (feedback) {
-                mix(a.msg[j], prior, m.prev_out, m.message);
-                control(a, j, m.mixed[j]);
+        // The key and value path runs on the second lane beside the query path: the card takes
+        // launches from two queues at once, and until the attention the two paths share only
+        // what they read. Within a lane the sites' controller stages are issued a stage across
+        // the sites, so the launches of a stage overlap.
+        static const bool two = [] {
+            const char* v = getenv("RADIANCE_INKLING_LANES");
+            return !(v && *v == '0');
+        }();
+        auto lane = [&](int n) { if (two) rad_lane(c, n); };
+        auto join = [&](int from, int to) { if (two) rad_lane_join(c, from, to); };
+        auto inputs = [&](int j0, int j1) {
+            for (int j = j0; j < j1; ++j) {
+                if (l)
+                    mix(a.mix[j], blocks, m.x, m.mixed[j]);
+                else
+                    copy(m.x, m.mixed[j]);
             }
-            a.prep[j].step(c, T);
-        }
-        a.q.step(c, m.act[0], m.q, T);
+            if (feedback) {
+                for (int j = j0; j < j1; ++j)
+                    mix(a.msg[j], prior, m.prev_out, m.message[j]);
+                for (int j = j0; j < j1; ++j)
+                    control_units(j, m.mixed[j]);
+                for (int j = j0; j < j1; ++j)
+                    control_message(j);
+                for (int j = j0; j < j1; ++j)
+                    control_down(a, j);
+                for (int j = j0; j < j1; ++j)
+                    control_gates(a, j);
+                for (int j = j0; j < j1; ++j)
+                    control_apply(j, m.mixed[j]);
+            }
+            for (int j = j0; j < j1; ++j)
+                a.prep[j].step(c, T);
+        };
+        auto pos = praw(batch->positions, RAD_I32, T);
+        auto* kv = kv_batch(batch, a.kv);
+        // Lane 1 starts behind the residual lane 0 last wrote (and, for a shared input, its norm).
+        if (shared)
+            inputs(0, 1);
+        join(0, 1);
+        lane(1);
+        if (!shared)
+            inputs(1, 3);
         a.k.step(c, m.act[shared ? 0 : 1], m.k, T);
         a.v.step(c, m.act[shared ? 0 : 2], m.v, T);
+        dynamic_taps(a, 0);
+        dynamic_taps(a, 1);
+        conv(a, 0, m.k, m.kout);
+        conv(a, 1, m.v, m.vout);
+        RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos);
+        RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
+        RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
+                  kv_cache(a.kv, visit));
+        lane(0);
+        if (!shared)
+            inputs(0, 1);
+        a.q.step(c, m.act[0], m.q, T);
         a.rel.step(c, m.act[0], m.r, T);
         a.gate.step(c, m.act[0], m.gate, T);
         weighted(a.sink, m.act[0].x, m.sink);
-        conv(a, 0, m.k, m.kout);
-        conv(a, 1, m.v, m.vout);
-        auto pos = praw(batch->positions, RAD_I32, T);
         RAD_ISSUE(c, a.qclip, rows(m.q), RAD_W(a.qscale), pos);
-        RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos);
         RAD_ISSUE(c, a.rclip, rows(m.r), RAD_W(a.rscale), pos);
-        RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
-        auto* kv = kv_batch(batch, a.kv);
-        RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
-                  kv_cache(a.kv, visit));
+        RAD_ISSUE(c, m.sigmoid, rows(m.gate), rows(m.gate));
+        // The MLP site's message depends only on the previous pass.
+        if (feedback) {
+            mix(a.msg[3], prior, m.prev_out, m.message[3]);
+            control_message(3);
+        }
+        join(1, 0);
         RAD_ISSUE(c, a.attention, rows(m.q), rows(m.r), rows(m.sink), RAD_W(a.bias),
                   kv_cache(a.kv, visit),
                   praw2(kv->block_table, RAD_I32, batch->n_seq, kv->block_table_pitch),
@@ -515,7 +572,6 @@ struct Decoder {
                   praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1), rows(m.heads.x),
                   m.draft.parents && batch->phase == RAD_PHASE_DECODE && batch->spec_parent
                       ? praw(batch->spec_parent, RAD_I32, T) : RAD_NONE);
-        RAD_ISSUE(c, m.sigmoid, rows(m.gate), rows(m.gate));
         RAD_ISSUE(c, m.mul, rows(m.heads.x), rows(m.gate), rows(m.heads.x));
         m.head_quant.step(c, T);
         a.out.step(c, m.heads, m.conv_input, T);
@@ -529,8 +585,10 @@ struct Decoder {
             RAD_ISSUE(c, m.add, rows(m.x), rows(m.delta), rows(m.x));
         mix(a.ffmix, blocks, m.x, m.mlp_input);
         if (feedback) {
-            mix(a.msg[3], prior, m.prev_out, m.message);
-            control(a, 3, m.mlp_input);
+            control_units(3, m.mlp_input);
+            control_down(a, 3);
+            control_gates(a, 3);
+            control_apply(3, m.mlp_input);
         }
         a.moe.step(c, batch);
         conv(a, 3, m.mw.h.x, m.delta);
