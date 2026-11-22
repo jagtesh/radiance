@@ -618,6 +618,10 @@ struct Stream {
     uint64_t*       chain_ctr = nullptr;
     uint64_t        chain_issued = 0;
     bool            prev_chained = false;
+    /* `chain_issued` as the queue's last ordered packet was issued, before its own blocks: what a
+     * played dispatch the overlap analysis let start early waits for. It is independent of that
+     * packet and of everything after it (Ctx::haz_mark), so it needs only what came before. */
+    uint64_t        chain_mark = 0;
     /* Whether a packet that adds nothing to the counter (a plain kernel) may still be running: one
      * launched since the last packet whose barrier bit held it behind everything before. A chained
      * kernel's wait covers only chained blocks, so while this is set the next one keeps its bit. */
@@ -1102,12 +1106,14 @@ inline int acquire_scope(Stream* s, uint64_t idx, bool forced) {
     return HSA_FENCE_SCOPE_AGENT;
 }
 
-/* The chain record of a chained launch (RadKernelChainFn) at `slot`: wait for every chained
- * block issued before it on `s`. `on` false writes a record no kernel accepts. */
-inline void chain_record(Stream* s, char* slot, bool on) {
+/* The chain record of a chained launch (RadKernelChainFn) at `slot`: wait until `target` chained
+ * blocks have finished on `s` -- every one issued before it, or for a dispatch that may overlap,
+ * every one issued before the last ordered packet (Stream::chain_mark). `on` false writes a
+ * record no kernel accepts. */
+inline void chain_record(Stream* s, char* slot, bool on, uint64_t target) {
     uint64_t rec[4];
     rec[0] = on ? RAD_CHAIN_MAGIC : 0;
-    rec[1] = s->chain_issued;
+    rec[1] = target;
     rec[2] = (uint64_t)(uintptr_t)s->chain_ctr;
     rec[3] = rec[0] ^ rec[1] ^ rec[2] ^ RAD_CHAIN_CHECK;
     std::memcpy(slot + RAD_CHAIN_KARG_OFF, rec, sizeof rec);
@@ -1193,7 +1199,8 @@ int dispatch(Stream* s, const KernelRec* k, dim3 g, dim3 b, void** args, size_t 
     /* A chained kernel (RadKernelChainFn, named r4dchain*): its record in the slot's tail. */
     const bool chain = k->chained && rad_dev_chain_enabled() && s->chain_ctr &&
                        n <= RAD_CHAIN_KARG_OFF;
-    if (k->chained) chain_record(s, slot, chain);
+    if (k->chained) chain_record(s, slot, chain, s->chain_issued);
+    s->chain_mark = s->chain_issued;   /* an issued dispatch is ordered behind everything before */
     if (capturing()) tape_note_dispatch(s, p, setup, ka, n, fence, chain);
     /* Attach the ride after the tape copied the packet: a recorded packet carries no signal, and
      * a play attaches whichever ride is pending then (PlayRun::put). */
@@ -1308,15 +1315,20 @@ struct PlayRun {
          * the tape's copy is shared by every play, and the next step's play may be written while
          * this one runs. */
         bool chain = false;
+        /* Ordered by the tape (before a chained kernel's wait replaces the bit below): behind
+         * everything before it. A dispatch that may overlap waits only for what the last ordered
+         * packet waited for, so independent chained kernels run together as their plain forms do. */
+        const bool after_all = foreign || !r.overlap || done.handle;
         if (r.chain && tape) {
             char* slot = s->karg + (size_t)(idx & s->mask) * kKargSlot;
             chain = s->chain_ctr && r.karg_len <= RAD_CHAIN_KARG_OFF;
             if (chain) {
                 std::memcpy(slot, tape->karg_host.data() + r.karg_off, r.karg_len);
                 p->kernarg_address = slot;
-                chain_record(s, slot, true);
+                chain_record(s, slot, true, after_all ? s->chain_issued : s->chain_mark);
             }
         }
+        if (after_all) s->chain_mark = s->chain_issued;
         const int acq = acquire_scope(s, idx, (r.fence & kFenceAcquireSystem) != 0);
         int rel = (r.fence & kFenceReleaseSystem) ? HSA_FENCE_SCOPE_SYSTEM : HSA_FENCE_SCOPE_AGENT;
         if (rel < rel_min) rel = rel_min;
