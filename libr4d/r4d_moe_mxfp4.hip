@@ -573,14 +573,17 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
         valid = n < m.N && within < cw;
         return (n / pw) * cw + within;
     };
+    // The barriers order LDS only (lds_barrier): __syncthreads also invalidates a wave's cached
+    // global lines on both sides, twice a stage here, and the stage's table and scale reads then
+    // miss them.
     for (int r0 = lo; r0 < hi; r0 += 16) {
-        __syncthreads();
+        lds_barrier();
         if (tid < 16) {
             const int r = r0 + tid, flat = r < hi ? sorted[r] : -1;
             const int ar = flat < 0 ? -1 : sorted_a ? r : flat / topk;
             src[tid] = ar >= 0 && ar < a_rows ? ar : -1;
         }
-        __syncthreads();
+        lds_barrier();
         bool rv[8];
 #pragma unroll
         for (int j = 0; j < 8; ++j) rv[j] = src[rowbase + j] >= 0;
@@ -665,7 +668,7 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
         load(0);
         for (int k0 = 0; k0 < kc; k0 += StageK) {
             store();
-            __syncthreads();
+            lds_barrier();
             if (k0 + StageK < kc) load(k0 + StageK);
 #pragma unroll
             for (int kb = 0; kb < KB; ++kb) {
@@ -692,7 +695,7 @@ __device__ __forceinline__ void moe_mxfp4_expert_kernel_body(    const uint8_t* 
                         if (rv[row]) total[row] += raw[row] * sar[row] * scale;
                 }
             }
-            __syncthreads();
+            lds_barrier();
         }
 #pragma unroll
         for (int row = 0; row < 8; ++row) {
