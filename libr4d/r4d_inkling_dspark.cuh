@@ -233,6 +233,9 @@ extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
         // tree_floor: the least path probability a node past the first is proposed at; 0 is off.
         const float keep = r4d_getf(a, "tree_floor", 0.0f);
         const float least = keep > 0 ? logf(keep) : -INFINITY;
+        // tree_short: score a shortlist taken once from the base scores, not the whole vocabulary
+        // for every node (seven reads of the folded table a step). 0 is the full scan.
+        const bool brief = r4d_geti_or(a, "tree_short", 0) != 0;
         if (n != E || v != V || steps != Depth || cap != Cap || !(temp > 0) || !(keep >= 0 && keep < 1) ||
             nodes < 1 || nodes > Nodes || !ints(parents) || r4d_numel(parents) != nodes ||
             !r4d_contig(hidden) || !r4d_contig(context) || !r4d_contig(logits))
@@ -240,15 +243,23 @@ extern "C" int r4d_rad_inkling_markov(const RadArgs* a, RadStream s) {
         if (!a->scratch || a->scratch_bytes < int64_t(sizeof(Work))) return RAD_E_NOMEM;
         auto* w = static_cast<Work*>(a->scratch);
         const auto stream = (hipStream_t)s;
+        if (brief)
+            hipLaunchKernelGGL(inkling_tree::shortlist, dim3(Groups, Depth), dim3(256), 0, stream, w,
+                               (const B*)fb->data, (const float*)logits->data);
         for (int i = 0; i < nodes; ++i) {
             hipLaunchKernelGGL(inkling_tree::project, dim3(3*R/8), dim3(256), 0, stream, w,
                                (const B*)hidden->data, (const B*)context->data, (const B*)embed->data,
                                (const B*)proj->data, (const B*)bias->data, i, (const int*)ids->data,
                                (const int*)pos->data, int(context->shape[0]));
             hipLaunchKernelGGL(inkling_tree::gate, dim3(1), dim3(R), 0, stream, w, i);
-            hipLaunchKernelGGL(inkling_tree::score, dim3(Groups), dim3(256), 0, stream, w,
-                               (const B*)fold->data, (const B*)fb->data, (const float*)logits->data, i,
-                               keep > 0);
+            if (brief)
+                hipLaunchKernelGGL(inkling_tree::score_short, dim3(Groups), dim3(256), 0, stream, w,
+                                   (const B*)fold->data, (const B*)fb->data,
+                                   (const float*)logits->data, i, keep > 0);
+            else
+                hipLaunchKernelGGL(inkling_tree::score, dim3(Groups), dim3(256), 0, stream, w,
+                                   (const B*)fold->data, (const B*)fb->data,
+                                   (const float*)logits->data, i, keep > 0);
             hipLaunchKernelGGL(inkling_tree::choose, dim3(1), dim3(Groups), 0, stream, w, i,
                                1.f/temp, (int*)out->data, (int*)parents->data, least);
         }

@@ -1,7 +1,7 @@
 // Best-first DSpark tree over seven mask rows. A child inherits only its parent's RNN state.
 #pragma once
 namespace inkling_tree {
-constexpr int Depth = 7, Nodes = 15, Width = 4, Groups = 256;
+constexpr int Depth = 7, Nodes = 15, Width = 4, Groups = 256, Short = 2;
 constexpr int E = 2304, R = 256, V = 200058;
 // Scores are softcapped into [-Cap, Cap], so exp(score - Cap) neither overflows nor, for any
 // token that matters, underflows: the softmax needs no running maximum.
@@ -19,6 +19,9 @@ struct Work {
     // logp ranks the expansions (top four, tree temperature). q is the drafter's own path
     // log-probability over the whole vocabulary at temperature 1, read only by the floor.
     float logp[Nodes + 1], q[Nodes + 1], frontier_q[Nodes][Width];
+    // The shortlist (tree_short): for every depth, the best `Short` tokens of each of the
+    // Groups * 8 token classes by base score plus bias, the part of a score no parent changes.
+    int shortlist[Depth][Groups][8][Short];
 };
 
 __device__ float rounded(float x) { return bf16_to_f32(f32_to_bf16(x)); }
@@ -89,6 +92,76 @@ __global__ void score(Work* w, const B* fold, const B* bias, const float* base, 
     for (auto& c : best) c = empty();
     float total = 0;
     for (int t = blockIdx.x * 8 + wave; t < V; t += Groups * 8) {
+        uint4 row = reinterpret_cast<const uint4*>(fold + t * R)[lane];
+        float dot = 0;
+        #pragma unroll
+        for (int j = 0; j < 8; ++j)
+            dot += bf16_to_f32(reinterpret_cast<const B*>(&row)[j]) *
+                   bf16_to_f32(reinterpret_cast<const B*>(&x)[j]);
+        for (int d = 16; d; d >>= 1) dot += __shfl_xor(dot, d, 32);
+        if (!lane) {
+            float s = rounded(rounded(base[depth * V + t]) + rounded(dot + bf16_to_f32(bias[t])));
+            const float capped = rounded(Cap * tanhf(s / Cap));
+            insert(best, {capped, t});
+            if (mass) total += expf(capped - Cap);
+        }
+    }
+    if (!lane) for (int i = 0; i < Width; ++i) wave_best[wave][i] = best[i];
+    if (!lane) wave_mass[wave] = total;
+    __syncthreads();
+    if (!threadIdx.x) {
+        for (int j = 1; j < 8; ++j)
+            for (auto c : wave_best[j]) insert(best, c);
+        for (int i = 0; i < Width; ++i) w->partial[blockIdx.x][i] = best[i];
+        if (mass) {
+            for (int j = 1; j < 8; ++j) total += wave_mass[j];
+            w->mass[blockIdx.x] = total;
+        }
+    }
+}
+
+// The shortlist of one depth and group: wave w owns tokens t = group * 8 + w (mod Groups * 8),
+// the class the full scan gives it, and keeps its best Short by base + bias. A lane holds every
+// 32nd token of the class; the best is taken across the wave Short times.
+__global__ void shortlist(Work* w, const B* bias, const float* base) {
+    const int depth = blockIdx.y, lane = threadIdx.x % 32, wave = threadIdx.x / 32;
+    Candidate own[Short];
+    for (auto& c : own) c = empty();
+    int i = 0;
+    for (int t = blockIdx.x * 8 + wave + lane * Groups * 8; t < V; t += 32 * Groups * 8, ++i) {
+        Candidate c{rounded(base[depth * V + t]) + bf16_to_f32(bias[t]), t};
+        #pragma unroll
+        for (int k = 0; k < Short; ++k)
+            if (better(c, own[k])) { Candidate swap = own[k]; own[k] = c; c = swap; }
+    }
+    int taken = 0;
+    for (int k = 0; k < Short; ++k) {
+        Candidate c = taken < Short ? own[taken] : empty();
+        for (int d = 16; d; d >>= 1) {
+            Candidate other{__shfl_xor(c.score, d, 32), __shfl_xor(c.token, d, 32)};
+            if (better(other, c)) c = other;
+        }
+        if (taken < Short && c.token == own[taken].token) ++taken;
+        if (!lane) w->shortlist[depth][blockIdx.x][wave][k] = c.score > -INFINITY ? c.token : -1;
+    }
+}
+// score() over the shortlist of the node's depth: the same sums, ties and softcap for the tokens
+// it reads, Short a class instead of the class's hundred. The softmax mass is the shortlist's.
+__global__ void score_short(Work* w, const B* fold, const B* bias, const float* base, int node,
+                            bool mass) {
+    const int depth = node ? w->depth[node] : 0;
+    if (depth == Depth) return;
+    const int lane = threadIdx.x % 32, wave = threadIdx.x / 32;
+    __shared__ List wave_best[8];
+    __shared__ float wave_mass[8];
+    uint4 x = reinterpret_cast<const uint4*>(w->latent)[lane];
+    List best;
+    for (auto& c : best) c = empty();
+    float total = 0;
+    #pragma unroll
+    for (int k = 0; k < Short; ++k) {
+        const int t = w->shortlist[depth][blockIdx.x][wave][k];
+        if (t < 0) continue;
         uint4 row = reinterpret_cast<const uint4*>(fold + t * R)[lane];
         float dot = 0;
         #pragma unroll

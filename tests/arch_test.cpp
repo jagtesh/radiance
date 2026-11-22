@@ -13484,7 +13484,9 @@ TEST(inkling_physical_weights_and_independent_visit_state) {
             if (floor && !std::strcmp(floor, "1")) { CHECK_EQ(rc, RAD_E_INVAL); continue; }
             REQUIRE(rc == RAD_OK);
             const RecOp* markov = find_op(tree, "inkling_markov");
-            CHECK_EQ(markov->p.size(), size_t(floor ? 6 : 5));
+            /* A tree also scores a shortlist (tree_short), which the chain never carries. */
+            CHECK_EQ(markov->p.size(), size_t(floor ? 7 : 6));
+            CHECK(param(markov, "tree_short") != nullptr);
             if (floor) CHECK_EQ(pflt(markov, "tree_floor"), 0.125);
             CHECK_EQ(find_b(tree, "dspark.tokens")->d.shape[1], capacity);
         }
@@ -13495,6 +13497,7 @@ TEST(inkling_physical_weights_and_independent_visit_state) {
         if (capacity == 7) {
             REQUIRE(inkling2loop::declare(&chain, draft.meta(), &ctx) == RAD_OK);
             CHECK(param(find_op(chain, "inkling_markov"), "tree_floor") == nullptr);
+            CHECK(param(find_op(chain, "inkling_markov"), "tree_short") == nullptr);
         }
         unsetenv("RADIANCE_DRAFT_TREE_FLOOR");
     }
