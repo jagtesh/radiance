@@ -25,6 +25,9 @@ struct Layer {
     OpWeight sink, dynamic[2], conv[4], mix[3], ffmix, msg[4], norm[3];
     NormQuantFP8 prep[3];
     Controller ctrl[4];
+    // The input sites' runs as one op (inkling_front): [0] the query site, [1] the key and value
+    // sites together; without and with the cross-pass controller.
+    rad_op front[2] = {}, front_fb[2] = {};
     rad_op qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
     rad_weight qscale = 0, rscale = 0, bias = 0;
     rad_kvgroup kv = 0;
@@ -39,6 +42,7 @@ struct Model {
     rad_buf x = 0, prelude = 0, block_out[4] = {}, prev_block = 0, prev_out = 0;
     // One set of controller buffers a site (Q, K, V, MLP), so the sites' chains are independent.
     rad_buf mixed[3] = {}, message[4] = {}, pair[4] = {}, low[4] = {}, gain[4] = {}, forget[4] = {};
+    rad_buf ctl[4] = {};   // inkling_front's [unit pair | bottleneck] row a site
     ActFP8 act[3], heads;
     QuantFP8 quant[3], head_quant;
     rad_buf q = 0, k = 0, v = 0, r = 0, gate = 0, sink = 0, dyn[2] = {}, conv_input = 0, mlp_input = 0;
@@ -160,6 +164,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         m.message[j] = buf(nm.f("message.%d", j), E);
         m.pair[j] = buf(nm.f("controller_input.%d", j), 2 * E);
         m.low[j] = buf(nm.f("controller_low.%d", j), m.rank);
+        m.ctl[j] = buf(nm.f("controller_pair_low.%d", j), 2 * E + m.rank);
         m.gain[j] = buf(nm.f("controller_gain.%d", j), E);
         m.forget[j] = buf(nm.f("controller_forget.%d", j), E);
     }
@@ -290,6 +295,23 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         // available to the sink and dynamic-tap projections.
         for (int j = 0; j < 3; ++j)
             RAD_ARCH_TRY(a.prep[j].declare(b, g, a.norm[j].w, m.mixed[j], m.act[j], E));
+        const bool fronts = l > 0 && rad_op_declared(b, "inkling_front");
+        if (fronts) {
+            a.front[0] = RAD_OP(b, "inkling_front",
+                                RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E),
+                                           RAD_INT("query0", 0), RAD_F64("eps", g.eps),
+                                           RAD_F64("wadd", g.wadd), RAD_INT("group", RAD_FP8_BLOCK),
+                                           RAD_STR("dtype", g.dtype)),
+                                RAD_WEIGHTS(a.mix[0].w, a.norm[0].w));
+            a.front[1] = RAD_OP(b, "inkling_front",
+                                RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E),
+                                           RAD_INT("query0", a.local ? 0 : 1),
+                                           RAD_INT("query1", a.local ? 0 : 2),
+                                           RAD_F64("eps", g.eps), RAD_F64("wadd", g.wadd),
+                                           RAD_INT("group", RAD_FP8_BLOCK),
+                                           RAD_STR("dtype", g.dtype)),
+                                RAD_WEIGHTS(a.mix[1].w, a.norm[1].w, a.mix[2].w, a.norm[2].w));
+        }
         if (l >= m.start && l < m.end) {
             const char* sites[] = {"attn", "k", "v", "mlp"};
             for (int j = 0; j < 4; ++j) {
@@ -299,6 +321,29 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                 };
                 a.ctrl[j] = {ctrl("down", m.rank, 2 * E), ctrl("gain", E, m.rank),
                              ctrl("forget", E, m.rank)};
+            }
+            if (fronts && m.rank == 64) {
+                const int row = 2 * (l - m.start);
+                a.front_fb[0] =
+                    RAD_OP(b, "inkling_front",
+                           RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_INT("query0", 0),
+                                      RAD_INT("mquery0", row), RAD_INT("rank", m.rank),
+                                      RAD_F64("eps", g.eps), RAD_F64("wadd", g.wadd),
+                                      RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype)),
+                           RAD_WEIGHTS(a.mix[0].w, a.msg[0].w, a.ctrl[0].down.w, a.ctrl[0].gain.w,
+                                       a.ctrl[0].forget.w, a.norm[0].w));
+                a.front_fb[1] =
+                    RAD_OP(b, "inkling_front",
+                           RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E),
+                                      RAD_INT("query0", a.local ? 0 : 1),
+                                      RAD_INT("query1", a.local ? 0 : 2), RAD_INT("mquery0", row),
+                                      RAD_INT("mquery1", row + 1), RAD_INT("rank", m.rank),
+                                      RAD_F64("eps", g.eps), RAD_F64("wadd", g.wadd),
+                                      RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype)),
+                           RAD_WEIGHTS(a.mix[1].w, a.msg[1].w, a.ctrl[1].down.w, a.ctrl[1].gain.w,
+                                       a.ctrl[1].forget.w, a.norm[1].w, a.mix[2].w, a.msg[2].w,
+                                       a.ctrl[2].down.w, a.ctrl[2].gain.w, a.ctrl[2].forget.w,
+                                       a.norm[2].w));
             }
         }
         RAD_ARCH_TRY(linear(a.q, "attn.wq_du", Q, E, m.act[0], m.q));
@@ -506,7 +551,47 @@ struct Decoder {
         }();
         auto lane = [&](int n) { if (two) rad_lane(c, n); };
         auto join = [&](int from, int to) { if (two) rad_lane_join(c, from, to); };
+        static const bool fronts = [] {
+            const char* v = getenv("RADIANCE_INKLING_FRONT");
+            return !(v && *v == '0');
+        }();
         auto inputs = [&](int j0, int j1) {
+            // One op for the sites asked for: the query site, or the key and value sites. The
+            // controller's projections are one row tile there, so a longer pass takes the run.
+            const rad_op fop = !fronts || j1 - j0 > 2 || (j0 && j1 - j0 != 2) ? 0
+                               : feedback ? (T <= 16 ? a.front_fb[j0 != 0] : 0) : a.front[j0 != 0];
+            if (fop) {
+                const int E = m.g.n_embd;
+                RadOperand o[31];
+                for (auto& x : o)
+                    x = RAD_NONE;
+                o[0] = rows(m.x);
+                for (size_t i = 0; i < blocks.size(); ++i)
+                    o[1 + i] = rows(blocks[i]);
+                if (feedback) {
+                    o[5] = rows(m.prev_out);
+                    o[6] = rows(m.prev_block);
+                }
+                for (int j = j0; j < j1; ++j) {
+                    RadOperand* s = o + 7 + 12 * (j - j0);
+                    s[0] = RAD_W(a.mix[j].w);
+                    s[1] = rows(m.mixed[j]);
+                    if (feedback) {
+                        s[2] = RAD_W(a.msg[j].w);
+                        s[3] = RAD_W(a.ctrl[j].down.w);
+                        s[4] = RAD_W(a.ctrl[j].gain.w);
+                        s[5] = RAD_W(a.ctrl[j].forget.w);
+                        s[6] = rows(m.message[j]);
+                        s[7] = rows(m.ctl[j]);
+                    }
+                    s[8] = RAD_W(a.norm[j].w);
+                    s[9] = rows(m.act[j].x);
+                    s[10] = brow_slice(m.act[j].q, 0, T, E);
+                    s[11] = brow_slice(m.act[j].s, 0, T, E / RAD_FP8_BLOCK);
+                }
+                rad_issue(c, fop, o, 7 + 12 * (j1 - j0), T);
+                return;
+            }
             for (int j = j0; j < j1; ++j) {
                 if (l)
                     mix(a.mix[j], blocks, m.x, m.mixed[j]);

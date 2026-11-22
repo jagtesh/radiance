@@ -2216,6 +2216,22 @@ static const RadParamSpec pInklingMix[] = { P_INT("M"), P_INT("n"), P_STR("dtype
 static const RadOperandSpec oInklingMix[] = {
     { "cur", RAD_OPD_IN, 0 }, { "b0", RAD_OPD_IN, 1 }, { "b1", RAD_OPD_IN, 1 }, { "b2", RAD_OPD_IN, 1 }, { "b3", RAD_OPD_IN, 1 }, { "query", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }
 };
+static const RadParamSpec pInklingFront[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64("eps"),
+                                              P_INT("query0"), P_INTO("query1"), P_F64O("wadd"),
+                                              P_INTO("group"), P_INTO("mquery0"), P_INTO("mquery1"),
+                                              P_INTO("rank") };
+#define R4D_FRONT_SITE(opt)                                                                        \
+    { "query", RAD_OPD_WEIGHT, opt }, { "mixed", RAD_OPD_OUT, opt },                               \
+    { "message_query", RAD_OPD_WEIGHT, 1 }, { "down", RAD_OPD_WEIGHT, 1 },                         \
+    { "gain", RAD_OPD_WEIGHT, 1 }, { "forget", RAD_OPD_WEIGHT, 1 }, { "message", RAD_OPD_OUT, 1 }, \
+    { "pair_low", RAD_OPD_OUT, 1 }, { "norm_gain", RAD_OPD_WEIGHT, opt },                          \
+    { "out_bf16", RAD_OPD_OUT, 1 }, { "q", RAD_OPD_OUT, opt }, { "scale", RAD_OPD_OUT, opt }
+static const RadOperandSpec oInklingFront[] = {
+    { "cur", RAD_OPD_IN, 0 }, { "b0", RAD_OPD_IN, 1 }, { "b1", RAD_OPD_IN, 1 }, { "b2", RAD_OPD_IN, 1 },
+    { "b3", RAD_OPD_IN, 1 }, { "prev_out", RAD_OPD_IN, 1 }, { "prev_block", RAD_OPD_IN, 1 },
+    R4D_FRONT_SITE(0), R4D_FRONT_SITE(1),
+};
+#undef R4D_FRONT_SITE
 static const RadParamSpec pInklingClip[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INT("dim"), P_F64("cap"), P_F64("alpha"), P_F64("floor") };
 static const RadOperandSpec oInklingClip[] = {
     { "x", RAD_OPD_INOUT, 0 }, { "gain", RAD_OPD_WEIGHT, 1 }, { "positions", RAD_OPD_IN, 0 }
@@ -3417,6 +3433,11 @@ static const RadOpSchema kSchemas[] = {
     SCHEMA("inkling_block_attn", pInklingBlockAttn, oInklingBlockAttn, "Bidirectional draft block with a shared window anchored before its first row."),
     SCHEMA("inkling_mix", pInklingMix, oInklingMix,
            "RMS-normalise the residuals and combine them using a learned depth query."),
+    SCHEMA("inkling_front", pInklingFront, oInklingFront,
+           "One or two decoder input sites: `inkling_mix`, then with the cross-pass operands the "
+           "message mixture, the controller's unit pair, bottleneck, gain and forget projections "
+           "and `inkling_control` (up to 16 rows), then `rmsnorm_quant_fp8`. Byte-identical to "
+           "that run; one launch without the controller, four with it."),
     SCHEMA("inkling_clip", pInklingClip, oInklingClip,
            "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling."),
     SCHEMA("inkling_control", pInklingControl, oInklingControl,
@@ -6879,6 +6900,11 @@ static const RadKernelInfo kKernels[] = {
   "RMS-normalise the residuals and combine them using a learned depth query.", "contiguous channels", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
   nullptr, nullptr, r4d_rad_inkling_mix },
+{ "inkling_front_bf16", "inkling_front", "inkling",
+  "One or two decoder input sites: depth mixture, cross-pass controller, input norm and quantiser.",
+  "n a multiple of 16; controller rank 64; group 128", "bf16 with fp32 accumulation; E4M3 codes",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_inkling_front },
 { "inkling_clip_bf16", "inkling_clip", "inkling",
   "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling.", "contiguous channels", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
@@ -11724,7 +11750,7 @@ extern "C" int rad_kernel_chain(int i) {
         "attn_decode_gq_h256_gqa6_bs4_bf16kv",
         /* Inkling's layer visit: the depth mix, the clip, the controllers, the convolutions, the
          * verify attention and its merge, and the expert gate (r4d_inkling.hip, R4dKernel) */
-        "inkling_mix_bf16", "inkling_clip_bf16", "inkling_control_bf16", "inkling_conv_bf16",
+        "inkling_front_bf16", "inkling_mix_bf16", "inkling_clip_bf16", "inkling_control_bf16", "inkling_conv_bf16",
         "inkling_attention_bf16", "situ_quant_fp8", "situ_bf16",
         /* ...and the shared rows its visit runs between them: the elementwise ops, the bf16 KV
          * store, the quantising norm, the m2xfp4 attention projections at verify heights, the
