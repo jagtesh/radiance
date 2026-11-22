@@ -709,6 +709,11 @@ In progress
 - [x] A request whose LoRA stack needs a slot that running requests hold now waits for it (up to
   600 s) instead of 503 "all 1 adapter slots are held" (2026-11-22, core/engine_lora.cpp).
   Checked on krea2: three overlapping requests with different stacks all answered, in order.
+- [x] A lora.conf edit refused for a missing LoRA file stayed refused after the file arrived: the
+  generate mode kept the old stacks until lora.conf changed again (2026-11-22). A refused read is
+  now retried at every look (core/gen/lora_profiles.cpp). A LoRA with full LoKr modules that was
+  not in lora.conf when the worker started still needs a worker restart ("not present in the
+  declared adapter inventory").
 - [x] Configuration is only at the root: radiance.conf, lora.conf, routes.toml (was
   deploy/manager/routes.toml). The per-model adapter JSONs (deploy/macpro/*-native-adapters.json,
   `image-aux-config`) became [model:NAME] keys: image-encoder-url, image-vae-url, image-vae-sha256,
