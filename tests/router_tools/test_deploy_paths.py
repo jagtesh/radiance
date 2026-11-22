@@ -118,7 +118,7 @@ class ManagerCatalogTests(unittest.TestCase):
         for name, value in table(r.stdout, prefix='').items():
             if name.endswith('.enabled'):
                 ids.add(name[:-len('.enabled')])
-        # Every route the manager resolved from routes.conf names a served model
+        # Every route the manager resolved from routes.toml names a served model
         # (the manager refuses one that does not; this keeps the check if that ever loosens).
         routes = [line.split()[1:3] for line in r.stdout.splitlines() if line.startswith('route ')]
         self.assertTrue(routes, r.stdout)

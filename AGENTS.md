@@ -55,7 +55,7 @@ by the same build.
   (`scripts/gen-defaults-conf.py`).
 - The only configuration files are at the repository root: `radiance.conf` and its siblings
   `lora.conf` (the image models' LoRAs and named stacks, in radiance.conf's format: `[MODEL]` its
-  LoRAs, `[MODEL:PROFILE]` a stack; re-read when it changes) and `routes.conf` (the public IDs
+  LoRAs, `[MODEL:PROFILE]` a stack; re-read when it changes) and `routes.toml` (the public IDs
   besides the models; TOML). Do not add a configuration file under `deploy/` or anywhere else:
   put the setting in a `radiance.conf` section, or add a sibling at the root. `deploy/` holds
   what installs or accompanies the service (the unit, chat templates, dashboards, the Mac's

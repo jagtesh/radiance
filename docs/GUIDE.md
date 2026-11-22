@@ -2371,7 +2371,7 @@ listed = on                      # off: routed, but not in /v1/models
 enabled = on                     # off: not served at all
 ```
 
-`routes.conf` holds every other public ID, one table each:
+`routes.toml` holds every other public ID, one table each:
 
 ```toml
 [krea2-edit]

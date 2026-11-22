@@ -667,7 +667,7 @@ In progress
 - [x] A request whose LoRA stack needs a slot that running requests hold now waits for it (up to
   600 s) instead of 503 "all 1 adapter slots are held" (2026-11-22, core/engine_lora.cpp).
   Checked on krea2: three overlapping requests with different stacks all answered, in order.
-- [x] Configuration is only at the root: radiance.conf, lora.conf, routes.conf (was
+- [x] Configuration is only at the root: radiance.conf, lora.conf, routes.toml (was
   deploy/manager/routes.toml). The per-model adapter JSONs (deploy/macpro/*-native-adapters.json,
   `image-aux-config`) became [model:NAME] keys: image-encoder-url, image-vae-url, image-vae-sha256,
   lora-profile, image-edit-lora, image-edit-lora-profile, image-edit-reference (2026-11-22).
