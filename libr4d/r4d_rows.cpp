@@ -2219,7 +2219,7 @@ static const RadOperandSpec oInklingMix[] = {
 static const RadParamSpec pInklingFront[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64("eps"),
                                               P_INT("query0"), P_INTO("query1"), P_F64O("wadd"),
                                               P_INTO("group"), P_INTO("mquery0"), P_INTO("mquery1"),
-                                              P_INTO("rank") };
+                                              P_INTO("rank"), P_INTO("stage") };
 #define R4D_FRONT_SITE(opt)                                                                        \
     { "query", RAD_OPD_WEIGHT, opt }, { "mixed", RAD_OPD_OUT, opt },                               \
     { "message_query", RAD_OPD_WEIGHT, 1 }, { "down", RAD_OPD_WEIGHT, 1 },                         \
@@ -3444,7 +3444,8 @@ static const RadOpSchema kSchemas[] = {
            "One or two decoder input sites: `inkling_mix`, then with the cross-pass operands the "
            "message mixture, the controller's unit pair, bottleneck, gain and forget projections "
            "and `inkling_control` (up to 16 rows), then `rmsnorm_quant_fp8`. Byte-identical to "
-           "that run; one launch without the controller, four with it."),
+           "that run; one launch without the controller, four with it (`stage` 1 to 4: only "
+           "that one of the four)."),
     SCHEMA("inkling_clip", pInklingClip, oInklingClip,
            "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling. "
            "With `x2` (`n2`, `dim2`, `cap2`, optional `gain2`) a second tensor is clipped in the "

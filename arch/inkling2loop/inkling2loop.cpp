@@ -28,6 +28,7 @@ struct Layer {
     // The input sites' runs as one op (inkling_front): [0] the query site, [1] the key and value
     // sites together; without and with the cross-pass controller.
     rad_op front[2] = {}, front_fb[2] = {}, front_mlp = 0, front_mlp_fb = 0;
+    rad_op front_stage[2][4] = {};   // the four launches of front_fb as ops, a stage each
     rad_op qrclip = 0, kvfin = 0, qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
     rad_weight qscale = 0, rscale = 0, bias = 0;
     rad_kvgroup kv = 0;
@@ -344,6 +345,30 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                                        a.ctrl[1].forget.w, a.norm[1].w, a.mix[2].w, a.msg[2].w,
                                        a.ctrl[2].down.w, a.ctrl[2].gain.w, a.ctrl[2].forget.w,
                                        a.norm[2].w));
+                for (int st = 0; st < 4; ++st) {
+                    a.front_stage[0][st] =
+                        RAD_OP(b, "inkling_front",
+                               RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_INT("query0", 0),
+                                          RAD_INT("mquery0", row), RAD_INT("rank", m.rank),
+                                          RAD_INT("stage", st + 1), RAD_F64("eps", g.eps),
+                                          RAD_F64("wadd", g.wadd), RAD_INT("group", RAD_FP8_BLOCK),
+                                          RAD_STR("dtype", g.dtype)),
+                               RAD_WEIGHTS(a.mix[0].w, a.msg[0].w, a.ctrl[0].down.w,
+                                           a.ctrl[0].gain.w, a.ctrl[0].forget.w, a.norm[0].w));
+                    a.front_stage[1][st] =
+                        RAD_OP(b, "inkling_front",
+                               RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E),
+                                          RAD_INT("query0", a.local ? 0 : 1),
+                                          RAD_INT("query1", a.local ? 0 : 2),
+                                          RAD_INT("mquery0", row), RAD_INT("mquery1", row + 1),
+                                          RAD_INT("rank", m.rank), RAD_INT("stage", st + 1),
+                                          RAD_F64("eps", g.eps), RAD_F64("wadd", g.wadd),
+                                          RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype)),
+                               RAD_WEIGHTS(a.mix[1].w, a.msg[1].w, a.ctrl[1].down.w,
+                                           a.ctrl[1].gain.w, a.ctrl[1].forget.w, a.norm[1].w,
+                                           a.mix[2].w, a.msg[2].w, a.ctrl[2].down.w,
+                                           a.ctrl[2].gain.w, a.ctrl[2].forget.w, a.norm[2].w));
+                }
             }
         }
         RAD_ARCH_TRY(linear(a.q, "attn.wq_du", Q, E, m.act[0], m.q));
@@ -601,12 +626,8 @@ struct Decoder {
             const char* v = getenv("RADIANCE_INKLING_FRONT");
             return !(v && *v == '0');
         }();
-        auto inputs = [&](int j0, int j1) {
-            // One op for the sites asked for: the query site, or the key and value sites. The
-            // controller's projections are one row tile there, so a longer pass takes the run.
-            const rad_op fop = !fronts || j1 - j0 > 2 || (j0 && j1 - j0 != 2) ? 0
-                               : feedback ? (T <= 16 ? a.front_fb[j0 != 0] : 0) : a.front[j0 != 0];
-            if (fop) {
+        auto front_issue = [&](rad_op fop, int j0, int j1) {
+            {
                 const int E = m.g.n_embd;
                 RadOperand o[31];
                 for (auto& x : o)
@@ -638,6 +659,15 @@ struct Decoder {
                 // Every operand the schema lists, absent ones as none: an op issued with fewer is
                 // not bounded by the overlap analysis and is ordered against its neighbours.
                 rad_issue(c, fop, o, 31, T);
+            }
+        };
+        auto inputs = [&](int j0, int j1) {
+            // One op for the sites asked for: the query site, or the key and value sites. The
+            // controller's projections are one row tile there, so a longer pass takes the run.
+            const rad_op fop = !fronts || j1 - j0 > 2 || (j0 && j1 - j0 != 2) ? 0
+                               : feedback ? (T <= 16 ? a.front_fb[j0 != 0] : 0) : a.front[j0 != 0];
+            if (fop) {
+                front_issue(fop, j0, j1);
                 return;
             }
             for (int j = j0; j < j1; ++j) {
@@ -665,10 +695,11 @@ struct Decoder {
         };
         // The launches a visit shares between neighbours (bits: 1 the paired clip, 2 the
         // attention's gate and quantiser, 4 the residual in the convolution, 8 the MLP site,
-        // 16 the key and value path's clip, norm and store).
+        // 16 the key and value path's clip, norm and store, 32 the controllers a stage across
+        // the attention's sites).
         static const int fuse = [] {
             const char* v = getenv("RADIANCE_INKLING_FUSE");
-            return v && *v ? atoi(v) : 31;
+            return v && *v ? atoi(v) : 63;
         }();
         const rad_op mlp_front = !(fuse & 8) || !fronts ? 0
                                  : feedback ? (T <= 16 ? a.front_mlp_fb : 0) : a.front_mlp;
@@ -726,9 +757,18 @@ struct Decoder {
             // One lane. The order keeps what can run together adjacent: a launch waits only for
             // the launches it has to when it touches nothing issued since the last one that
             // waited for everything (Ctx::haz_mark), and at most six in a row may.
-            inputs(0, 1);
-            if (!shared)
-                inputs(1, 3);
+            if (feedback && fronts && (fuse & 32) && a.front_stage[1][3]) {
+                // The controller's four launches a stage across the query site and the key and
+                // value sites: a stage's two launches run together.
+                for (int st = 0; st < 4; ++st) {
+                    front_issue(a.front_stage[0][st], 0, 1);
+                    front_issue(a.front_stage[1][st], 1, 3);
+                }
+            } else {
+                inputs(0, 1);
+                if (!shared)
+                    inputs(1, 3);
+            }
             a.k.step(c, m.act[shared ? 0 : 1], m.k, T);
             a.v.step(c, m.act[shared ? 0 : 2], m.v, T);
             dynamic_taps(a, 0);
