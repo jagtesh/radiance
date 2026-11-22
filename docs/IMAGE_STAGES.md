@@ -88,7 +88,7 @@ Findings:
 ## Local VAE
 
 `image-decode = local` in an image model's section runs its VAE on the card instead of at the
-image-aux-config's VAE service. The text encoders stay on the Mac. The container must carry the
+image-vae-url's service. The text encoders stay on the Mac. The container must carry the
 VAE:
 
 ```sh

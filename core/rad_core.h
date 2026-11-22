@@ -1268,8 +1268,16 @@ struct Config {
      * shrinks the buffers the generator sizes for it, the activation arena with them. */
     int64_t image_gen_max_pixels = 0;
     int64_t image_gen_max_refs = 0;
-    std::string image_aux_config; // Explicit native HTTP image auxiliary configuration.
-    /* Where an image model with external auxiliaries runs its VAE: false the image-aux-config's
+    /* An image model's external auxiliaries (gen::qwen::settings_from_config): the text encoder's
+     * and the VAE's HTTP services (http://HOST:PORT/PATH) and the SHA256 the VAE must report. An
+     * encoder URL is what makes the model use them; there is no local fallback. */
+    std::string image_encoder_url, image_vae_url, image_vae_sha256;
+    /* The identity edit: the LoRA it always applies (NAME or NAME:STRENGTH), the stack it serves
+     * by default, and whether the reference picture sits beside the canvas (default: aligned). */
+    std::string image_edit_lora, image_edit_lora_profile;
+    std::string image_lora_profile;   /* the stack a request that names none gets (lora.conf) */
+    bool image_edit_reference_beside = false;
+    /* Where an image model with external auxiliaries runs its VAE: false --image-vae-url's
      * VAE service, true this engine, with the VAE the container carries
      * (scripts/add-vae-decoder.py). */
     bool image_decode_local = false;

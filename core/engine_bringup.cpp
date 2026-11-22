@@ -918,9 +918,9 @@ int Engine::read_metadata() {
     }
     RAD_TRY(is_container(cfg_.model) ? read_container_metadata() : read_checkpoint_metadata());
     bool declared_external = rad_meta_geti(&meta_, "pipeline.external_auxiliary", 0) != 0;
-    if (cfg_.image_aux_config.empty()) {
+    if (cfg_.image_encoder_url.empty()) {
         if (declared_external) {
-            RAD_ERR("this model requires --image-aux-config; local auxiliary fallback is forbidden");
+            RAD_ERR("this model requires --image-encoder-url; local auxiliary fallback is forbidden");
             return RAD_E_INVAL;
         }
         return RAD_OK;
@@ -928,11 +928,11 @@ int Engine::read_metadata() {
     if (!meta_.arch_id || (std::strcmp(meta_.arch_id, "qwenimage21") &&
                            std::strcmp(meta_.arch_id, "krea2") &&
                            std::strcmp(meta_.arch_id, "mossimage"))) {
-        RAD_ERR("--image-aux-config currently requires the qwenimage21, krea2 or mossimage architecture");
+        RAD_ERR("--image-encoder-url currently requires the qwenimage21, krea2 or mossimage architecture");
         return RAD_E_UNSUPPORTED;
     }
-    try { (void)gen::qwen::load_settings(cfg_.image_aux_config); }
-    catch (const std::exception& e) { RAD_ERR("--image-aux-config: %s", e.what()); return RAD_E_INVAL; }
+    try { (void)gen::qwen::settings_from_config(cfg_); }
+    catch (const std::exception& e) { RAD_ERR("image auxiliaries: %s", e.what()); return RAD_E_INVAL; }
     // Own every metadata string before overriding either container or checkpoint pointers.
     std::vector<std::string> keys, values;
     for (int i = 0; i < meta_.n_kv; ++i) {

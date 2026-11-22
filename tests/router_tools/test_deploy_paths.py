@@ -66,15 +66,12 @@ class DeployPathTests(unittest.TestCase):
             calib = json.loads((ROOT / 'runtime/mem/calib.json').read_text())
             self.assertTrue(calib)
 
-    def test_every_image_aux_config_and_its_lora_profiles_resolve(self):
+    def test_every_lora_conf_resolves_and_no_model_names_an_adapter_file(self):
         seen = 0
         for section, rows in self.conf.items():
             for key, value in rows:
-                if key == 'image-aux-config':
-                    aux = ROOT / value
-                    self.assertTrue(aux.is_file(), f'[{section}] {value}')
-                    self.assertNotIn('lora_profiles_file', json.loads(aux.read_text()), f'{value}: lora.conf has the profiles')
-                elif key == 'lora-conf':
+                self.assertNotEqual(key, 'image-aux-config', f'[{section}]: the endpoints are image-encoder-url and image-vae-url')
+                if key == 'lora-conf':
                     lconf = ROOT / value
                     self.assertTrue(lconf.is_file(), f'[{section}] {value}')
                     self.assertNotIn('llama-swap', str(lconf))
@@ -121,7 +118,7 @@ class ManagerCatalogTests(unittest.TestCase):
         for name, value in table(r.stdout, prefix='').items():
             if name.endswith('.enabled'):
                 ids.add(name[:-len('.enabled')])
-        # Every route the manager resolved from deploy/manager/routes.toml names a served model
+        # Every route the manager resolved from routes.conf names a served model
         # (the manager refuses one that does not; this keeps the check if that ever loosens).
         routes = [line.split()[1:3] for line in r.stdout.splitlines() if line.startswith('route ')]
         self.assertTrue(routes, r.stdout)

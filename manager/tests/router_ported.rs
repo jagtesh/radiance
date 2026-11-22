@@ -503,14 +503,13 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     for path in ["home/architectures/krea2.so", "model.rad", "adapters/test.safetensors"] {
         std::fs::write(setup.dir.join(path), b"fake fixture").unwrap();
     }
-    std::fs::write(setup.dir.join("aux.json"), r#"{"default_lora_profile":"demo"}"#).unwrap();
     let catalog = setup.dir.join("lora.conf");
     let write_weight = |weight| std::fs::write(&catalog,
         format!("[krea2]\nfixture = test.safetensors\n[krea2:demo]\nfixture = {weight}\n")).unwrap();
     write_weight(1.0);
 
     setup.write_conf(
-        "[model:krea2]\nuse = image\nmodel = model.rad\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\nmax-queued-requests = 2\n",
+        "[model:krea2]\nuse = image\nmodel = model.rad\nlora-profile = demo\nlora-dir = adapters\nlora-conf = lora.conf\nmax-queued-requests = 2\n",
         "radiance-home = home\nexperiment-store = experiments\n",
     );
     let mut manager = setup.start();
@@ -1194,11 +1193,10 @@ fn experiment_continues_after_engine_options_and_asset_changes() {
     for path in ["home/architectures/krea2.so", "model.rad", "adapters/test.safetensors"] {
         std::fs::write(setup.dir.join(path), b"fake fixture").unwrap();
     }
-    std::fs::write(setup.dir.join("aux.json"), r#"{"default_lora_profile":"demo"}"#).unwrap();
     std::fs::write(setup.dir.join("lora.conf"),
         "[krea2]\nfixture = test.safetensors\n[krea2:demo]\nfixture = 1.0\n").unwrap();
     let configure = |decode, model| setup.write_conf(&format!(
-        "[model:krea2]\nuse = image\nmodel = {model}\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\nimage-decode = {decode}\n"),
+        "[model:krea2]\nuse = image\nmodel = {model}\nlora-profile = demo\nlora-dir = adapters\nlora-conf = lora.conf\nimage-decode = {decode}\n"),
         "radiance-home = home\nexperiment-store = experiments\n");
     let worker_requests = |manager: &Mgr| {
         manager.get("/upstream/krea2/fake/state").json()["requests"].as_u64().unwrap()
@@ -1320,10 +1318,9 @@ fn detail_stack_freezes_inputs_and_commits_cached_previews() {
     for path in ["home/architectures/krea2.so", "model.rad"] {
         std::fs::write(setup.dir.join(path), b"fake fixture").unwrap();
     }
-    std::fs::write(setup.dir.join("aux.json"), "{}").unwrap();
     std::fs::write(setup.dir.join("lora.conf"), "[krea2]\n").unwrap();
     setup.write_conf(
-        "[model:krea2]\nuse = image\nmodel = model.rad\nimage-aux-config = aux.json\nlora-dir = adapters\nlora-conf = lora.conf\n",
+        "[model:krea2]\nuse = image\nmodel = model.rad\nlora-dir = adapters\nlora-conf = lora.conf\n",
         "radiance-home = home\nexperiment-store = experiments\n",
     );
     let mut manager = setup.start();

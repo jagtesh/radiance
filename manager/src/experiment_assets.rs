@@ -6,7 +6,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
 
 const MODEL: &str = "krea2";
 
@@ -22,21 +21,8 @@ struct Selection {
     weight: f64,
 }
 
-fn setting_path(cfg: &Config, model: &str, key: &str) -> Result<PathBuf, String> {
-    let path = cfg
-        .engine_opt(model, key)
-        .ok_or_else(|| format!("{model} has no {key} configured"))?;
-    Ok(resolve_path(&cfg.path, &path))
-}
-
 fn aux_default(cfg: &Config, model: &str) -> Result<String, String> {
-    let p = setting_path(cfg, model, "image-aux-config")?;
-    let file = fs::File::open(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-    let aux: Value = serde_json::from_reader(file).map_err(|e| format!("{}: {e}", p.display()))?;
-    Ok(aux["default_lora_profile"]
-        .as_str()
-        .unwrap_or("base")
-        .to_owned())
+    Ok(cfg.engine_opt(model, "lora-profile").unwrap_or_else(|| "base".to_owned()))
 }
 
 fn valid_stem(name: &str) -> bool {
