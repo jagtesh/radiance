@@ -1,0 +1,147 @@
+diff --git a/libr4d/r4d_gemm_m2xfp4a8_decode.hip b/libr4d/r4d_gemm_m2xfp4a8_decode.hip
+index 72b7646a..cc92fa43 100644
+--- a/libr4d/r4d_gemm_m2xfp4a8_decode.hip
++++ b/libr4d/r4d_gemm_m2xfp4a8_decode.hip
+@@ -479,6 +479,118 @@ void r4dchain_gemm_m2xfp4a8_decode1(
+   r4d_chain_done();
+ }
+ 
++// The one-fragment form with no staging, chained launches only (a verify step's projections).
++// The stored weight is in fragment order: the packed codes of (16-row tile, 16-K step) are 32
++// dwords in lane order, each a lane's eight codes of its weight row at its K half. The activation
++// is row-major E4M3. So a WMMA lane can load its own operands -- four bytes of codes and eight of
++// its activation row a step, its weight row's exponent and meta byte a 32 of K, its activation
++// row's scale a 128 -- and the slab loop needs no LDS tile and no barrier; the next 128's loads
++// are issued before this one's arithmetic. The staged form above spends a verify step's
++// projections on that staging (a wave's instructions and two barriers a slab), not on the
++// weights' bytes.
++//
++// Bit-identical to r4d_gemm_m2xfp4a8_decode1_body at 128-wide slabs: the same split bounds, the
++// same eight WMMA a 128 of K in order on the same fragments, the same rescale at each 128
++// boundary (a lane takes its own activation row's ratio, where the staged form publishes a row's
++// through LDS), the same epilogue.
++template <int DKS, bool NT, bool ABLK>
++__device__ __forceinline__ void r4d_gemm_m2xfp4a8_direct1_body(
++    const unsigned char* __restrict__ A, const float* __restrict__ As,
++    const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
++    const unsigned char* __restrict__ Wm, const unsigned char* __restrict__ Wref,
++    float* __restrict__ P, unsigned* __restrict__ cnt, uint16_t* __restrict__ C,
++    int M, int K, int N, int as_rs, int lda, int ldws, int ldc) {
++  constexpr int DTM = 1, DBK = 128;
++  constexpr int BND = R4D_M2D_DWN * 16, ROWS = R4D_M2D_MTILE * DTM;
++  __shared__ float sR[ROWS];
++  __shared__ unsigned s_last;
++  const int tid = threadIdx.x, lane = tid & 31, wave = tid >> 5;
++  const int col = lane & 15, half = lane >> 4, kb8 = half * 8;
++  const int n0 = blockIdx.x * BND;
++  const int ks = blockIdx.z;
++  const int slabs = (K + DBK - 1) / DBK;
++  const int spb = (slabs + DKS - 1) / DKS;
++  const int s_lo = ks * spb, s_hi = min(slabs, s_lo + spb);
++  const int k_hi = (s_hi * DBK < K ? s_hi * DBK : K);
++
++  v8f acc[DTM];
++  acc[0] = (v8f)(0.f);
++  // The lane's weight row (a tile past N reads the last tile; its columns are never stored) and
++  // its activation row (rows past M read the last row, as the staged form does).
++  const int tile = min((n0 >> 4) + wave, N / 16 - 1), n = tile * 16 + col;
++  const int row = col < M ? col : M - 1;
++  const unsigned int* __restrict__ wcode =
++      (const unsigned int*)W + (size_t)tile * (K / 16) * 32 + lane;
++  const unsigned char* __restrict__ wexp = Ws + n;
++  const unsigned char* __restrict__ wmeta = Wm + n;
++  const unsigned char* __restrict__ arow = A + (size_t)row * lda + kb8;
++  const float* __restrict__ asrow = As + (size_t)row * as_rs;
++  const int ref = (int)Wref[n];
++  float ns = 0.f, np = 0.f;
++
++  struct Regs {
++    unsigned int wq[8];             // a step's eight codes, packed
++    unsigned long long aq[8];       // a step's eight activation bytes
++    unsigned char e[4], m[4];       // the 128's four exponent and meta bytes
++  };
++  auto load = [&](Regs& g, int s) {
++    const int k0 = s * DBK;
++#pragma unroll
++    for (int st = 0; st < 8; ++st) {
++      g.wq[st] = m2d_ld<NT>(&wcode[(size_t)(k0 / 16 + st) * 32]);
++      __builtin_memcpy(&g.aq[st], arow + k0 + st * 16, 8);
++    }
++#pragma unroll
++    for (int b = 0; b < 4; ++b) {
++      g.e[b] = wexp[(size_t)(k0 / R4D_MXFP4_GROUP + b) * ldws];
++      g.m[b] = wmeta[(size_t)(k0 / R4D_MXFP4_GROUP + b) * ldws];
++    }
++  };
++  Regs cur, next;
++  if (s_lo < s_hi) load(cur, s_lo);
++  for (int s = s_lo; s < s_hi; ++s) {
++    const int k0 = s * DBK;
++    if (s + 1 < s_hi) load(next, s + 1);
++    if constexpr (ABLK) {
++      if (s > s_lo) {
++        const float r = m2d_ratio(ns, np, asrow, k0 >> 7);
++#pragma unroll
++        for (int e = 0; e < 8; ++e) acc[0][e] *= r;
++      }
++      if (k0 + 128 < k_hi) {
++        ns = asrow[(k0 >> 7) + 1];
++        np = asrow[k0 >> 7];
++      }
++    }
++#pragma unroll
++    for (int st = 0; st < 8; ++st) {
++      unsigned int lo, hi;
++      r4d_m2xfp4_unpack8(cur.wq[st], r4d_mxfp4_fold_d(ref, (int)cur.e[st >> 1]),
++                         ((int)cur.m[st >> 1] >> (2 * ((st & 1) * 2 + half))) & 3, &lo, &hi);
++      m2d_v2i wf, af;
++      wf[0] = (int)lo; wf[1] = (int)hi;
++      af[0] = (int)(unsigned int)cur.aq[st]; af[1] = (int)(unsigned int)(cur.aq[st] >> 32);
++      acc[0] = __builtin_amdgcn_wmma_f32_16x16x16_fp8_fp8_w32_gfx12(wf, af, acc[0]);
++    }
++    cur = next;
++  }
++  const int kb_end = s_hi > s_lo ? (k_hi - 1) >> 7 : 0;
++  m2d_epilogue<DTM, DKS, ABLK>(acc, As, as_rs, Wref, P, cnt, C, M, N, ldc, n0, wave, col, kb8, ks,
++                               kb_end, &s_last, sR);
++}
++template <int DKS, bool NT, bool ABLK>
++__global__ __launch_bounds__(R4D_M2D_DWN * 32) R4D_WAVES(12)
++void r4dchain_gemm_m2xfp4a8_direct1(
++    const unsigned char* __restrict__ A, const float* __restrict__ As,
++    const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
++    const unsigned char* __restrict__ Wm, const unsigned char* __restrict__ Wref,
++    float* __restrict__ P, unsigned* __restrict__ cnt, uint16_t* __restrict__ C,
++    int M, int K, int N, int as_rs, int lda, int ldws, int ldc) {
++  r4d_chain_wait();
++  r4d_gemm_m2xfp4a8_direct1_body<DKS, NT, ABLK>(A, As, W, Ws, Wm, Wref, P, cnt, C, M, K, N, as_rs, lda, ldws, ldc);
++  r4d_chain_done();
++}
++
+ namespace {
+ // The arrival counters, one block per output buffer (see the header). They cannot live in the
+ // scratch, which other ops overwrite, because they must be zero at entry. One allocation per
+@@ -583,6 +695,11 @@ void m2d_launch(long a, long ascale, long wq, long ws, long wm, long wref, long
+   const int nblk = (N + R4D_M2D_DWN * 16 - 1) / (R4D_M2D_DWN * 16);
+   const int tm = (M + R4D_M2D_MTILE - 1) / R4D_M2D_MTILE;
+   hipStream_t st = (hipStream_t)stream;
++  /* The unstaged one-fragment form (r4d_gemm_m2xfp4a8_direct1_body) where the launch chains. */
++  static const bool direct_on = [] {
++    const char* v = getenv("R4D_M2D_DIRECT");
++    return !(v && *v == '0');
++  }();
+   dim3 grid(nblk, 1, ks), block(R4D_M2D_DWN * 32);
+   auto Ap = (const unsigned char*)a;
+   auto Sp = (const float*)ascale;
+@@ -595,7 +712,10 @@ void m2d_launch(long a, long ascale, long wq, long ws, long wm, long wref, long
+   hipLaunchKernelGGL((r4d_gemm_m2xfp4a8_decode_kernel<BK_, KS_, TM_, NT_, AB_>), grid, block, 0,  \
+                      st, Ap, Sp, Wp, Zp, Mp, Rp, P, cnt, Cp, M, K, N, as_rs, lda, ldws, ldc)
+ #define M2D_L1(BK_, KS_, NT_, AB_)                                                             \
+-  do { if (g_r4d_chain_arg)                                                                     \
++  do { if (g_r4d_chain_arg && (BK_) == 128 && K % 128 == 0 && direct_on)                         \
++      hipLaunchKernelGGL((r4dchain_gemm_m2xfp4a8_direct1<KS_, NT_, AB_>), grid, block, 0, st,   \
++                         Ap, Sp, Wp, Zp, Mp, Rp, P, cnt, Cp, M, K, N, as_rs, lda, ldws, ldc);   \
++    else if (g_r4d_chain_arg)                                                                   \
+       hipLaunchKernelGGL((r4dchain_gemm_m2xfp4a8_decode1<BK_, KS_, NT_, AB_>), grid, block, 0, st,  \
+                          Ap, Sp, Wp, Zp, Mp, Rp, P, cnt, Cp, M, K, N, as_rs, lda, ldws, ldc);       \
+     else                                                                                          \
