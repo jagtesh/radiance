@@ -666,6 +666,7 @@ In progress
   unstaged: the driver stages Krea text to image only.
 - [x] A request whose LoRA stack needs a slot that running requests hold now waits for it (up to
   600 s) instead of 503 "all 1 adapter slots are held" (2026-11-22, core/engine_lora.cpp).
+  Checked on krea2: three overlapping requests with different stacks all answered, in order.
 - [x] Configuration is only at the root: radiance.conf, lora.conf, routes.conf (was
   deploy/manager/routes.toml). The per-model adapter JSONs (deploy/macpro/*-native-adapters.json,
   `image-aux-config`) became [model:NAME] keys: image-encoder-url, image-vae-url, image-vae-sha256,
@@ -673,7 +674,6 @@ In progress
 - [ ] deploy/ still holds unused material to decide on: compose/ (68 files, README only),
   radiance-update/, radiance-swift*.service and swift-abliterated.conf (inactive units, old launcher
   scripts). Chat templates stay in deploy/chat-templates (data, named by radiance.conf).
-  Checked on krea2: three overlapping requests with different stacks all answered, in order.
 - [x] krea2 LoRA routes gone from /v1/models (2026-11-22): the user deleted the realism and darkbrush
   LoRA files, every character stack named realism, so the manager left all their routes out.
   lora.conf no longer names either; profiles realism and darkbrush removed; stacks are now
