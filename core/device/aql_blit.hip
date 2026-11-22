@@ -15,6 +15,7 @@
 
 #include "aql.h"
 #include "device.h"
+#include "rad_abi.h"
 
 namespace {
 
@@ -25,8 +26,8 @@ typedef unsigned u32x4 __attribute__((ext_vector_type(4)));
 
 /* Four loads in flight per thread before the first store: a copy from pinned host memory is
  * link-latency bound, and one outstanding load per thread leaves most of the link idle. */
-__global__ __launch_bounds__(kThreads) void aql_copy16(const u32x4* __restrict__ src,
-                                                       u32x4* __restrict__ dst, uint64_t n) {
+__device__ __forceinline__ void copy16_body(const u32x4* __restrict__ src, u32x4* __restrict__ dst,
+                                            uint64_t n) {
     const uint64_t stride = (uint64_t)gridDim.x * kThreads;
     uint64_t i = (uint64_t)blockIdx.x * kThreads + threadIdx.x;
     for (; i + 3 * stride < n; i += 4 * stride) {
@@ -35,6 +36,56 @@ __global__ __launch_bounds__(kThreads) void aql_copy16(const u32x4* __restrict__
     }
     for (; i < n; i += stride) dst[i] = src[i];
 }
+__global__ __launch_bounds__(kThreads) void aql_copy16(const u32x4* __restrict__ src,
+                                                       u32x4* __restrict__ dst, uint64_t n) {
+    copy16_body(src, dst, n);
+}
+
+/* The chained forms (RadKernelChainFn, abi/rad_abi.h; core/sched/advance.hip has the same pair):
+ * a small copy within the card between chained kernels -- a layer's routing histogram, a residual
+ * saved for a later pass -- otherwise keeps its barrier bit and puts the bit back on the kernel
+ * behind it, two waits of the packet processor (about 3 us each on an R9700) around a copy that
+ * runs for one. */
+struct ChainRec {
+    unsigned long long  magic, target;
+    unsigned long long* ctr;
+    unsigned long long  check;
+};
+__device__ __forceinline__ const ChainRec* chain_rec() {
+    const ChainRec* r = (const ChainRec*)((const char*)__builtin_amdgcn_kernarg_segment_ptr() +
+                                          RAD_CHAIN_KARG_OFF);
+    const unsigned long long magic = r->magic, target = r->target, check = r->check;
+    if (magic != RAD_CHAIN_MAGIC ||
+        check != (magic ^ target ^ (unsigned long long)(uintptr_t)r->ctr ^ RAD_CHAIN_CHECK))
+        return nullptr;
+    return r;
+}
+__device__ __forceinline__ void chain_wait() {
+    const ChainRec* r = chain_rec();
+    if (!r) return;
+    if (threadIdx.x == 0)
+        while (__hip_atomic_load(r->ctr, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT) < r->target)
+            __builtin_amdgcn_s_sleep(1);
+    __syncthreads();
+    __builtin_amdgcn_fence(__ATOMIC_ACQUIRE, "agent");
+}
+__device__ __forceinline__ void chain_done() {
+    const ChainRec* r = chain_rec();
+    if (!r) return;
+    __builtin_amdgcn_fence(__ATOMIC_RELEASE, "agent");
+    __syncthreads();
+    if (threadIdx.x == 0)
+        __hip_atomic_fetch_add(r->ctr, 1ull, __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
+}
+__global__ __launch_bounds__(kThreads) void r4dchain_aql_copy16(const u32x4* __restrict__ src,
+                                                                u32x4* __restrict__ dst,
+                                                                uint64_t n) {
+    chain_wait();
+    copy16_body(src, dst, n);
+    chain_done();
+}
+/* Chained only while the copy is a few blocks: waiting blocks hold room their predecessor needs. */
+constexpr unsigned kChainBlocks = 64;
 
 /* A copy across the link (pinned host memory) is one workgroup of four waves.
  *
@@ -88,10 +139,9 @@ __global__ __launch_bounds__(kThreads) void aql_copy1(const unsigned char* __res
         dst[i] = src[i];
 }
 
-__global__ __launch_bounds__(kThreads) void aql_copy2d16(const u32x4* __restrict__ src,
-                                                         u32x4* __restrict__ dst, uint64_t spitch16,
-                                                         uint64_t dpitch16, uint64_t w16,
-                                                         uint64_t height) {
+__device__ __forceinline__ void copy2d16_body(const u32x4* __restrict__ src,
+                                              u32x4* __restrict__ dst, uint64_t spitch16,
+                                              uint64_t dpitch16, uint64_t w16, uint64_t height) {
     const uint64_t cstride = (uint64_t)gridDim.x * kThreads;
     for (uint64_t r = blockIdx.y; r < height; r += gridDim.y) {
         const u32x4* s = src + r * spitch16;
@@ -99,6 +149,21 @@ __global__ __launch_bounds__(kThreads) void aql_copy2d16(const u32x4* __restrict
         for (uint64_t c = (uint64_t)blockIdx.x * kThreads + threadIdx.x; c < w16; c += cstride)
             d[c] = s[c];
     }
+}
+__global__ __launch_bounds__(kThreads) void aql_copy2d16(const u32x4* __restrict__ src,
+                                                         u32x4* __restrict__ dst, uint64_t spitch16,
+                                                         uint64_t dpitch16, uint64_t w16,
+                                                         uint64_t height) {
+    copy2d16_body(src, dst, spitch16, dpitch16, w16, height);
+}
+__global__ __launch_bounds__(kThreads) void r4dchain_aql_copy2d16(const u32x4* __restrict__ src,
+                                                                  u32x4* __restrict__ dst,
+                                                                  uint64_t spitch16,
+                                                                  uint64_t dpitch16, uint64_t w16,
+                                                                  uint64_t height) {
+    chain_wait();
+    copy2d16_body(src, dst, spitch16, dpitch16, w16, height);
+    chain_done();
 }
 
 __global__ __launch_bounds__(kThreads) void aql_copy2d1(const unsigned char* __restrict__ src,
@@ -213,6 +278,9 @@ extern "C" int rad_aql_blit_copy(void* dst, const void* src, uint64_t bytes, voi
         if (link)
             hipLaunchKernelGGL(aql_copy_link, dim3(1), dim3(kLinkThreads), 0, s,
                                (const u32x4*)src, (u32x4*)dst, n);
+        else if (rad_dev_chain_enabled() && blocks_for(n, 4 * kThreads) <= kChainBlocks)
+            hipLaunchKernelGGL(r4dchain_aql_copy16, dim3(blocks_for(n, 4 * kThreads)),
+                               dim3(kThreads), 0, s, (const u32x4*)src, (u32x4*)dst, n);
         else
             hipLaunchKernelGGL(aql_copy16, dim3(blocks_for(n, 4 * kThreads)), dim3(kThreads), 0,
                                s, (const u32x4*)src, (u32x4*)dst, n);
@@ -233,8 +301,15 @@ extern "C" int rad_aql_blit_copy2d(void* dst, uint64_t dpitch, const void* src, 
     const unsigned by = (unsigned)(height < 65535 ? height : 65535);
     if (aligned16((uint64_t)(uintptr_t)dst | (uint64_t)(uintptr_t)src | dpitch | spitch | width)) {
         const uint64_t w16 = width / 16;
-        hipLaunchKernelGGL(aql_copy2d16, dim3(blocks_for(w16, kThreads), by), dim3(kThreads), 0, s,
-                           (const u32x4*)src, (u32x4*)dst, spitch / 16, dpitch / 16, w16, height);
+        const unsigned bx = blocks_for(w16, kThreads);
+        if (rad_dev_chain_enabled() && (uint64_t)bx * by <= kChainBlocks)
+            hipLaunchKernelGGL(r4dchain_aql_copy2d16, dim3(bx, by), dim3(kThreads), 0, s,
+                               (const u32x4*)src, (u32x4*)dst, spitch / 16, dpitch / 16, w16,
+                               height);
+        else
+            hipLaunchKernelGGL(aql_copy2d16, dim3(bx, by), dim3(kThreads), 0, s,
+                               (const u32x4*)src, (u32x4*)dst, spitch / 16, dpitch / 16, w16,
+                               height);
     } else {
         hipLaunchKernelGGL(aql_copy2d1, dim3(blocks_for(width, kThreads), by), dim3(kThreads), 0, s,
                            (const unsigned char*)src, (unsigned char*)dst, spitch, dpitch, width,
