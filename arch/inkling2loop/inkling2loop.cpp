@@ -27,8 +27,8 @@ struct Layer {
     Controller ctrl[4];
     // The input sites' runs as one op (inkling_front): [0] the query site, [1] the key and value
     // sites together; without and with the cross-pass controller.
-    rad_op front[2] = {}, front_fb[2] = {};
-    rad_op qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
+    rad_op front[2] = {}, front_fb[2] = {}, front_mlp = 0, front_mlp_fb = 0;
+    rad_op qrclip = 0, qclip = 0, kclip = 0, rclip = 0, vnorm = 0, attention = 0, store = 0;
     rad_weight qscale = 0, rscale = 0, bias = 0;
     rad_kvgroup kv = 0;
     MoeFP8 moe;
@@ -384,6 +384,16 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         a.qclip = clip(Q, g.head_dim, cf("qk_l2_clip_threshold"), a.qscale, true);
         a.kclip = clip(K, g.head_dim, cf("qk_l2_clip_threshold"), 0, false);
         a.rclip = clip(R, m.rel_dim, cf("rel_l2_clip_threshold"), a.rscale, true);
+        // The query's and the relative term's clips share the position scaling, and a launch.
+        a.qrclip = RAD_OP(b, "inkling_clip",
+                          RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", Q), RAD_INT("dim", g.head_dim),
+                                     RAD_F64("cap", cf("qk_l2_clip_threshold")),
+                                     RAD_F64("alpha", a.local ? 0 : cf("log_scaling_alpha")),
+                                     RAD_F64("floor", ci("log_scaling_n_floor")),
+                                     RAD_INT("n2", R), RAD_INT("dim2", m.rel_dim),
+                                     RAD_F64("cap2", cf("rel_l2_clip_threshold")),
+                                     RAD_STR("dtype", g.dtype)),
+                          RAD_WEIGHTS(a.qscale, a.rscale));
         a.vnorm = norm(0, g.head_dim, T * g.n_head_kv).op;
         a.bias = w("attn.rel_logits_proj.proj", RAD_BF16, {m.rel_dim, extent});
         a.attention =
@@ -418,6 +428,25 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         ms.experts_down = src("mlp.experts.w2_weight");
         RAD_ARCH_TRY(MoeFP8::probe(b, nm, l, ms, &mc));
         RAD_ARCH_TRY(a.moe.declare(b, nm, g, l, mw, ms, false, false));
+        // The MLP's input site as one inkling_front: the mixture (and, on a feedback visit, its
+        // controller), then the block's own input norm and quantiser.
+        if (rad_op_declared(b, "inkling_front") && a.moe.w_norm && !a.moe.ext_in) {
+            a.front_mlp = RAD_OP(b, "inkling_front",
+                                 RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_INT("query0", 0),
+                                            RAD_F64("eps", g.eps), RAD_F64("wadd", g.wadd),
+                                            RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype)),
+                                 RAD_WEIGHTS(a.ffmix.w, a.moe.w_norm));
+            if (l >= m.start && l < m.end && m.rank == 64)
+                a.front_mlp_fb =
+                    RAD_OP(b, "inkling_front",
+                           RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", E), RAD_INT("query0", 0),
+                                      RAD_INT("mquery0", 2 * (l - m.start) + 1),
+                                      RAD_INT("rank", m.rank), RAD_F64("eps", g.eps),
+                                      RAD_F64("wadd", g.wadd), RAD_INT("group", RAD_FP8_BLOCK),
+                                      RAD_STR("dtype", g.dtype)),
+                           RAD_WEIGHTS(a.ffmix.w, a.msg[3].w, a.ctrl[3].down.w, a.ctrl[3].gain.w,
+                                       a.ctrl[3].forget.w, a.moe.w_norm));
+        }
     }
     int virt = 0;
     auto bind = [&](int l) {
@@ -507,7 +536,8 @@ struct Decoder {
         if (site < 2 && !a.local)
             weighted(a.dynamic[site], m.act[site + 1].x, m.dyn[site]);
     }
-    void conv(const Layer& a, int site, rad_buf in, rad_buf out) const {
+    // With `res`, out = res + the convolution: the residual add in the convolution's launch.
+    void conv(const Layer& a, int site, rad_buf in, rad_buf out, rad_buf res = 0) const {
         const bool dynamic = site < 2 && !a.local;
         auto group = m.history[site];
         auto* hist = kv_batch(batch, group);
@@ -523,7 +553,8 @@ struct Decoder {
                   m.draft.parents && batch->phase == RAD_PHASE_DECODE && batch->spec_parent
                       ? praw(batch->spec_parent, RAD_I32, T) : RAD_NONE,
                   m.draft.parents && batch->phase == RAD_PHASE_DECODE && batch->spec_path
-                      ? praw2(batch->spec_path, RAD_I32, batch->n_seq, batch->spec_path_w) : RAD_NONE);
+                      ? praw2(batch->spec_path, RAD_I32, batch->n_seq, batch->spec_path_w) : RAD_NONE,
+                  res ? rows(res) : RAD_NONE);
     }
     void layer(int l, bool feedback) {
         if (m.drafting) {
@@ -541,14 +572,21 @@ struct Decoder {
         // Local layers share the depth query and input norm across Q, K and V.
         // A feedback visit still has three distinct message controllers.
         const bool shared = a.local && !feedback;
-        // The key and value path runs on the second lane beside the query path: the card takes
-        // launches from two queues at once, and until the attention the two paths share only
-        // what they read. Within a lane the sites' controller stages are issued a stage across
-        // the sites, so the launches of a stage overlap.
-        static const bool two = [] {
+        // Two lanes: the key and value path runs on the second lane beside the query path. The
+        // card takes launches from two queues at once, and until the attention the two paths
+        // share only what they read. Within a lane the sites' controller stages are issued a
+        // stage across the sites, so the launches of a stage overlap.
+        //
+        // A pass of up to 16 rows takes one lane instead. Its launches are chained, so the
+        // independent ones already run together on one queue, and a lane join is two packets
+        // the packet processor has to notice: 5 us each at best, and in runs where the processor
+        // was slow to notice (about 40 us a join, most runs with the MLP site fused) 23.3 ms a
+        // step against 19.5. RADIANCE_INKLING_LANES: 0 never two lanes, 2 always, else by rows.
+        static const int lanes = [] {
             const char* v = getenv("RADIANCE_INKLING_LANES");
-            return !(v && *v == '0');
+            return v && *v ? atoi(v) : 1;
         }();
+        const bool two = lanes == 2 || (lanes == 1 && T > 16);
         auto lane = [&](int n) { if (two) rad_lane(c, n); };
         auto join = [&](int from, int to) { if (two) rad_lane_join(c, from, to); };
         static const bool fronts = [] {
@@ -589,7 +627,9 @@ struct Decoder {
                     s[10] = brow_slice(m.act[j].q, 0, T, E);
                     s[11] = brow_slice(m.act[j].s, 0, T, E / RAD_FP8_BLOCK);
                 }
-                rad_issue(c, fop, o, 7 + 12 * (j1 - j0), T);
+                // Every operand the schema lists, absent ones as none: an op issued with fewer is
+                // not bounded by the overlap analysis and is ordered against its neighbours.
+                rad_issue(c, fop, o, 31, T);
                 return;
             }
             for (int j = j0; j < j1; ++j) {
@@ -615,69 +655,160 @@ struct Decoder {
             for (int j = j0; j < j1; ++j)
                 a.prep[j].step(c, T);
         };
+        // The launches a visit shares between neighbours (bits: 1 the paired clip, 2 the
+        // attention's gate and quantiser, 4 the residual in the convolution, 8 the MLP site).
+        static const int fuse = [] {
+            const char* v = getenv("RADIANCE_INKLING_FUSE");
+            return v && *v ? atoi(v) : 15;
+        }();
+        const rad_op mlp_front = !(fuse & 8) || !fronts ? 0
+                                 : feedback ? (T <= 16 && !(fuse & 32) ? a.front_mlp_fb : 0)
+                                 : (fuse & 16) ? 0 : a.front_mlp;
         auto pos = praw(batch->positions, RAD_I32, T);
         auto* kv = kv_batch(batch, a.kv);
         // Lane 1 starts behind the residual lane 0 last wrote (and, for a shared input, its norm).
-        if (shared)
+        const bool gated = (fuse & 2) != 0;
+        if (two) {
+            if (shared)
+                inputs(0, 1);
+            join(0, 1);
+            lane(1);
+            if (!shared)
+                inputs(1, 3);
+            a.k.step(c, m.act[shared ? 0 : 1], m.k, T);
+            a.v.step(c, m.act[shared ? 0 : 2], m.v, T);
+            dynamic_taps(a, 0);
+            dynamic_taps(a, 1);
+            conv(a, 0, m.k, m.kout);
+            conv(a, 1, m.v, m.vout);
+            RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos, RAD_NONE, RAD_NONE);
+            RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
+            RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
+                      kv_cache(a.kv, visit));
+            lane(0);
+            if (!shared)
+                inputs(0, 1);
+            a.q.step(c, m.act[0], m.q, T);
+            a.rel.step(c, m.act[0], m.r, T);
+            a.gate.step(c, m.act[0], m.gate, T);
+            weighted(a.sink, m.act[0].x, m.sink);
+            if (fuse & 1)
+                RAD_ISSUE(c, a.qrclip, rows(m.q), RAD_W(a.qscale), pos, rows(m.r), RAD_W(a.rscale));
+            else {
+                RAD_ISSUE(c, a.qclip, rows(m.q), RAD_W(a.qscale), pos, RAD_NONE, RAD_NONE);
+                RAD_ISSUE(c, a.rclip, rows(m.r), RAD_W(a.rscale), pos, RAD_NONE, RAD_NONE);
+            }
+            if (!gated)
+                RAD_ISSUE(c, m.sigmoid, rows(m.gate), rows(m.gate));
+            // The MLP site's message depends only on the previous pass.
+            if (feedback && !mlp_front) {
+                mix(a.msg[3], prior, m.prev_out, m.message[3]);
+                control_message(3);
+            }
+            join(1, 0);
+        } else {
+            // One lane. The order keeps what can run together adjacent: a launch waits only for
+            // the launches it has to when it touches nothing issued since the last one that
+            // waited for everything (Ctx::haz_mark), and at most six in a row may.
             inputs(0, 1);
-        join(0, 1);
-        lane(1);
-        if (!shared)
-            inputs(1, 3);
-        a.k.step(c, m.act[shared ? 0 : 1], m.k, T);
-        a.v.step(c, m.act[shared ? 0 : 2], m.v, T);
-        dynamic_taps(a, 0);
-        dynamic_taps(a, 1);
-        conv(a, 0, m.k, m.kout);
-        conv(a, 1, m.v, m.vout);
-        RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos);
-        RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
-        RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
-                  kv_cache(a.kv, visit));
-        lane(0);
-        if (!shared)
-            inputs(0, 1);
-        a.q.step(c, m.act[0], m.q, T);
-        a.rel.step(c, m.act[0], m.r, T);
-        a.gate.step(c, m.act[0], m.gate, T);
-        weighted(a.sink, m.act[0].x, m.sink);
-        RAD_ISSUE(c, a.qclip, rows(m.q), RAD_W(a.qscale), pos);
-        RAD_ISSUE(c, a.rclip, rows(m.r), RAD_W(a.rscale), pos);
-        RAD_ISSUE(c, m.sigmoid, rows(m.gate), rows(m.gate));
-        // The MLP site's message depends only on the previous pass.
-        if (feedback) {
-            mix(a.msg[3], prior, m.prev_out, m.message[3]);
-            control_message(3);
+            if (!shared)
+                inputs(1, 3);
+            a.k.step(c, m.act[shared ? 0 : 1], m.k, T);
+            a.v.step(c, m.act[shared ? 0 : 2], m.v, T);
+            dynamic_taps(a, 0);
+            dynamic_taps(a, 1);
+            a.q.step(c, m.act[0], m.q, T);
+            a.rel.step(c, m.act[0], m.r, T);
+            a.gate.step(c, m.act[0], m.gate, T);
+            weighted(a.sink, m.act[0].x, m.sink);
+            conv(a, 0, m.k, m.kout);
+            conv(a, 1, m.v, m.vout);
+            RAD_ISSUE(c, a.kclip, rows(m.kout), RAD_NONE, pos, RAD_NONE, RAD_NONE);
+            RAD_ISSUE_N(c, a.vnorm, T * m.g.n_head_kv, rows(m.vout), RAD_NONE, rows(m.vout));
+            if (fuse & 1)
+                RAD_ISSUE(c, a.qrclip, rows(m.q), RAD_W(a.qscale), pos, rows(m.r), RAD_W(a.rscale));
+            else {
+                RAD_ISSUE(c, a.qclip, rows(m.q), RAD_W(a.qscale), pos, RAD_NONE, RAD_NONE);
+                RAD_ISSUE(c, a.rclip, rows(m.r), RAD_W(a.rscale), pos, RAD_NONE, RAD_NONE);
+            }
+            if (!gated)
+                RAD_ISSUE(c, m.sigmoid, rows(m.gate), rows(m.gate));
+            if (feedback && !mlp_front) {
+                mix(a.msg[3], prior, m.prev_out, m.message[3]);
+                control_message(3);
+            }
+            RAD_ISSUE(c, a.store, rows(m.kout), rows(m.vout), praw(kv->slot_mapping, RAD_I32, T),
+                      kv_cache(a.kv, visit));
         }
-        join(1, 0);
         RAD_ISSUE(c, a.attention, rows(m.q), rows(m.r), rows(m.sink), RAD_W(a.bias),
                   kv_cache(a.kv, visit),
                   praw2(kv->block_table, RAD_I32, batch->n_seq, kv->block_table_pitch),
                   praw(kv->seqused, RAD_I32, batch->n_seq),
                   praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1), rows(m.heads.x),
                   m.draft.parents && batch->phase == RAD_PHASE_DECODE && batch->spec_parent
-                      ? praw(batch->spec_parent, RAD_I32, T) : RAD_NONE);
-        RAD_ISSUE(c, m.mul, rows(m.heads.x), rows(m.gate), rows(m.heads.x));
-        m.head_quant.step(c, T);
+                      ? praw(batch->spec_parent, RAD_I32, T) : RAD_NONE,
+                  gated ? rows(m.gate) : RAD_NONE,
+                  gated ? brow_slice(m.heads.q, 0, T, m.g.q_dim()) : RAD_NONE,
+                  gated ? brow_slice(m.heads.s, 0, T, m.g.q_dim() / RAD_FP8_BLOCK) : RAD_NONE);
+        if (!gated) {
+            RAD_ISSUE(c, m.mul, rows(m.heads.x), rows(m.gate), rows(m.heads.x));
+            m.head_quant.step(c, T);
+        }
         a.out.step(c, m.heads, m.conv_input, T);
-        conv(a, 2, m.conv_input, m.delta);
-        if (l % m.block == 0) {
+        const bool block_start = l % m.block == 0, folded = (fuse & 4) != 0;
+        if (folded && !block_start)
+            conv(a, 2, m.conv_input, m.x, m.x);
+        else
+            conv(a, 2, m.conv_input, m.delta);
+        if (folded && !block_start) {
+        } else if (block_start) {
             rad_buf saved = m.block_out[blocks.size()];
             copy(m.x, saved);
             blocks.push_back(saved);
             copy(m.delta, m.x);
         } else
             RAD_ISSUE(c, m.add, rows(m.x), rows(m.delta), rows(m.x));
-        mix(a.ffmix, blocks, m.x, m.mlp_input);
-        if (feedback) {
-            control_units(3, m.mlp_input);
-            control_down(a, 3);
-            control_gates(a, 3);
-            control_apply(3, m.mlp_input);
+        if (mlp_front) {
+            const int E = m.g.n_embd;
+            RadOperand o[31];
+            for (auto& x : o)
+                x = RAD_NONE;
+            o[0] = rows(m.x);
+            for (size_t i = 0; i < blocks.size(); ++i)
+                o[1 + i] = rows(blocks[i]);
+            o[7] = RAD_W(a.ffmix.w);
+            o[8] = rows(m.mlp_input);
+            if (feedback) {
+                o[5] = rows(m.prev_out);
+                o[6] = rows(m.prev_block);
+                o[9] = RAD_W(a.msg[3].w);
+                o[10] = RAD_W(a.ctrl[3].down.w);
+                o[11] = RAD_W(a.ctrl[3].gain.w);
+                o[12] = RAD_W(a.ctrl[3].forget.w);
+                o[13] = rows(m.message[3]);
+                o[14] = rows(m.ctl[3]);
+            }
+            o[15] = RAD_W(a.moe.w_norm);
+            o[16] = rows(m.mw.h.x);
+            o[17] = brow_slice(m.mw.h.q, 0, T, E);
+            o[18] = brow_slice(m.mw.h.s, 0, T, E / RAD_FP8_BLOCK);
+            rad_issue(c, mlp_front, o, 31, T);
+        } else {
+            mix(a.ffmix, blocks, m.x, m.mlp_input);
+            if (feedback) {
+                control_units(3, m.mlp_input);
+                control_down(a, 3);
+                control_gates(a, 3);
+                control_apply(3, m.mlp_input);
+            }
         }
-        a.moe.step(c, batch);
-        conv(a, 3, m.mw.h.x, m.delta);
-        RAD_ISSUE(c, m.add, rows(m.x), rows(m.delta), rows(m.x));
+        a.moe.step(c, batch, mlp_front != 0);
+        if (folded)
+            conv(a, 3, m.mw.h.x, m.x, m.x);
+        else {
+            conv(a, 3, m.mw.h.x, m.delta);
+            RAD_ISSUE(c, m.add, rows(m.x), rows(m.delta), rows(m.x));
+        }
         ++visit;
     }
     void run() {
