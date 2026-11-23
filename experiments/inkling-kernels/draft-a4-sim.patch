@@ -1,0 +1,141 @@
+diff --git a/arch/inkling2loop/dspark.h b/arch/inkling2loop/dspark.h
+index cac3f015..42f4e448 100644
+--- a/arch/inkling2loop/dspark.h
++++ b/arch/inkling2loop/dspark.h
+@@ -19,6 +19,11 @@ struct DSpark {
+     OpWeight norm;
+     rad_op embed = 0, recurrent_mix = 0, act = 0, store = 0, rq = 0, rk = 0, markov = 0;
+     rad_kvgroup kv = 0;
++    // EXPERIMENT (container meta radiance.draft.sim_a4 = block): every projection reads its input
++    // rounded to block-scaled int4 values. Index 0, 1, 2: widths E, Q, F.
++    rad_op a4_op[3]{};
++    rad_buf a4_buf[3]{};
++    int a4_width[3]{};
+ 
+     template <class M>
+     int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx, M& m) {
+@@ -158,6 +163,19 @@ struct DSpark {
+                                 RAD_STR("dtype", "bf16")),
+                      RAD_NOWEIGHTS);
+         norm = rms("norm.weight", E, block);
++        if (const int a4 = rad_meta_geti(meta, "radiance.draft.sim_a4", 0); a4 > 0) {
++            const int widths[3] = {E, Q, F}, rws[3] = {T, block, block};
++            for (int j = 0; j < 3; ++j) {
++                a4_width[j] = widths[j];
++                a4_buf[j] = buf(nm.f("dspark.sim_a4.%d", j), widths[j], rws[j]);
++                a4_op[j] = RAD_OP(b, "cast",
++                                  RAD_PARAMS(RAD_RANGE("M", 1, rws[j]), RAD_INT("n", widths[j]),
++                                             RAD_STR("from", "bf16"), RAD_STR("to", "bf16"),
++                                             RAD_INT("sim_int4", a4)),
++                                  RAD_NOWEIGHTS);
++            }
++            rad_note(b, "DSpark: EXPERIMENT, projection inputs rounded to int4 values");
++        }
+         recurrent_gain = weight("markov_head.dflare_norm.weight", {E});
+         recurrent_mix = mix(3, recurrent_gain);
+         emb = weight("markov_head.markov_w1.weight", {padded, rank});
+@@ -219,6 +237,14 @@ struct DSpark {
+         auto apply = [&](OpWeight w, rad_buf x, rad_buf y) {
+             RAD_ISSUE_N(c, w.op, T, rows(x), RAD_W(w.w), rows(y));
+         };
++        // A projection: through the int4 rounding of its input when the experiment is on.
++        auto lin = [&](OpWeight w, rad_buf x, rad_buf y, int j) {
++            if (a4_op[j]) {
++                RAD_ISSUE_N(c, a4_op[j], T, rows(x), rows(a4_buf[j]));
++                x = a4_buf[j];
++            }
++            RAD_ISSUE_N(c, w.op, T, rows(x), RAD_W(w.w), rows(y));
++        };
+         auto head_norm = [&](OpWeight w, rad_buf x, int heads) {
+             auto view = RAD_P_T2(rad_buf_ptr(c, x), RAD_BF16, T * heads, g.head_dim);
+             RAD_ISSUE_N(c, w.op, T * heads, view, RAD_W(w.w), view);
+@@ -238,14 +264,14 @@ struct DSpark {
+             auto& a = layers[j];
+             if (query) {
+                 apply(a.an, m.x, m.mixed[0]);
+-                apply(a.q, m.mixed[0], m.q);
++                lin(a.q, m.mixed[0], m.q, 0);
+                 head_norm(a.qn, m.q, g.n_head);
+                 RAD_ISSUE_N(c, rq, T, rows(m.q), pos);
+             } else {
+                 mix(a.mix, a.gain, RAD_NONE, rows(m.mixed[0]));
+             }
+-            apply(query ? a.k : a.ck, m.mixed[0], m.k);
+-            apply(query ? a.v : a.cv, m.mixed[0], m.v);
++            lin(query ? a.k : a.ck, m.mixed[0], m.k, 0);
++            lin(query ? a.v : a.cv, m.mixed[0], m.v, 0);
+             head_norm(query ? a.kn : a.cn, m.k, g.n_head_kv);
+             RAD_ISSUE_N(c, rk, T, rows(m.k), pos);
+             RAD_ISSUE_N(c, store, T, rows(m.k), rows(m.v), praw(kbatch->slot_mapping, RAD_I32, T),
+@@ -256,13 +282,13 @@ struct DSpark {
+                         praw2(kbatch->block_table, RAD_I32, 1, kbatch->block_table_pitch),
+                         praw(kbatch->seqused, RAD_I32, 1), praw(batch->cu_seqlens, RAD_I32, 2),
+                         rows(m.heads.x));
+-            apply(a.out, m.heads.x, m.delta);
++            lin(a.out, m.heads.x, m.delta, 1);
+             RAD_ISSUE_N(c, m.add, T, rows(m.x), rows(m.delta), rows(m.x));
+             apply(a.fn, m.x, m.mixed[0]);
+-            apply(a.gate, m.mixed[0], gate);
+-            apply(a.up, m.mixed[0], up);
++            lin(a.gate, m.mixed[0], gate, 0);
++            lin(a.up, m.mixed[0], up, 0);
+             RAD_ISSUE_N(c, act, T, rows(gate), rows(up), rows(gate));
+-            apply(a.down, gate, m.delta);
++            lin(a.down, gate, m.delta, 2);
+             RAD_ISSUE_N(c, m.add, T, rows(m.x), rows(m.delta), rows(m.x));
+         }
+         if (!query) {
+diff --git a/libr4d/r4d_model_bf16.hip b/libr4d/r4d_model_bf16.hip
+index ef4b8bd8..d06286b3 100644
+--- a/libr4d/r4d_model_bf16.hip
++++ b/libr4d/r4d_model_bf16.hip
+@@ -1823,6 +1823,22 @@ extern "C" int r4d_rad_scatter_rows_bf16(const RadArgs* a, RadStream stream) {
+  * one [T, 5 * n_embd] row. */
+ enum { CS_X = 0, CS_Y };
+ 
++/* EXPERIMENT (`sim_int4` = block): y = x rounded to the values a block-scaled 4-bit integer
++ * activation would hold: each `block` of a row scaled by its largest magnitude over 7, rounded,
++ * and scaled back. Storage stays bf16; it measures what such an activation costs, not its speed. */
++__global__ void cast_sim_int4_kernel(const uint16_t* x, uint16_t* y, long x_ld, long y_ld, int n,
++                                     int block, int M) {
++    const long per = n / block, b = (long)blockIdx.x * blockDim.x + threadIdx.x;
++    if (b >= per * M) return;
++    const uint16_t* xr = x + (b / per) * x_ld + (b % per) * block;
++    uint16_t* yr = y + (b / per) * y_ld + (b % per) * block;
++    float mx = 0;
++    for (int i = 0; i < block; ++i) mx = fmaxf(mx, fabsf(bf16_to_f32(xr[i])));
++    const float s = mx > 0 ? mx / 7.0f : 1.0f;
++    for (int i = 0; i < block; ++i)
++        yr[i] = f32_to_bf16(fminf(fmaxf(rintf(bf16_to_f32(xr[i]) / s), -7.0f), 7.0f) * s);
++}
++
+ extern "C" int r4d_rad_cast(const RadArgs* a, RadStream s) {
+     const RadTensor* x = r4d_opt(a, CS_X);
+     const RadTensor* y = r4d_opt(a, CS_Y);
+@@ -1841,6 +1857,14 @@ extern "C" int r4d_rad_cast(const RadArgs* a, RadStream s) {
+     /* The row count is the destination's: a tap's destination is sized for the step's ceiling
+      * while the source holds the live rows, so the source need only have at least as many. */
+     if (M <= 0 || Mx < M) return R4D_NO(RAD_E_SHAPE);
++    if (const long long block = r4d_geti_or(a, "sim_int4", 0); block > 0) {
++        if (es != 2 || n % block) return R4D_NO(RAD_E_SHAPE);
++        const long long blocks = n / block * M;
++        hipLaunchKernelGGL(cast_sim_int4_kernel, dim3((uint32_t)((blocks + 255) / 256)), dim3(256),
++                           0, (hipStream_t)s, (const uint16_t*)r4d_addr(x), (uint16_t*)r4d_addr(y),
++                           (long)x_ld, (long)y_ld, (int)n, (int)block, (int)M);
++        return RAD_OK;
++    }
+ 
+     return r4d_p2p_copy2d(r4d_addr(y), r4d_addr(x), y_ld * es, x_ld * es, n * es, M,
+                           (long)(uintptr_t)s) == 0 ? RAD_OK : RAD_E_DEVICE;
+diff --git a/libr4d/r4d_rows.cpp b/libr4d/r4d_rows.cpp
+index 455c80b7..52a4c71b 100644
+--- a/libr4d/r4d_rows.cpp
++++ b/libr4d/r4d_rows.cpp
+@@ -2297,6 +2297,7 @@ static const RadParamSpec pCast[] = {
+     { "n",    RAD_P_INT, RAD_REQUIRED },
+     { "from", RAD_P_STR, RAD_REQUIRED },
+     { "to",   RAD_P_STR, RAD_REQUIRED },
++    { "sim_int4", RAD_P_INT, RAD_OPTIONAL },   /* experiment: round to block-scaled int4 values */
+ };
+ static const RadOperandSpec oGather[] = {
+     { "x",   RAD_OPD_IN,  0 },

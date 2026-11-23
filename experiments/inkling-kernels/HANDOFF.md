@@ -112,6 +112,27 @@ The user asked for 4-bit matrix ops on 4-bit data, experts and drafter.
   All within run-to-run noise (a different drafter changes the verify batches, so the text
   diverges and rows are compared statistically). Plain round-to-nearest, no calibration. The
   drafter's 27 projection matrices are 524 MB of the 636; at 4 bits they are 131 MB plus scales.
+- **Drafter, int4 activations too** (`draft-a4-sim.patch`: container meta
+  `radiance.draft.sim_a4=32` rounds the input of every drafter projection to block-scaled
+  integers -7..7 through a `cast` with `sim_int4`; not in the tree). Same prompts, tokens a step
+  at temperature 1 / greedy:
+
+  | drafter | temperature 1 | greedy |
+  |---|---|---|
+  | as shipped | 2.069 | 3.507 |
+  | int4 activations | 2.071 | 3.513 |
+  | int4 weights (all tables) | 2.051 | 3.531 |
+  | int4 weights and activations | 1.986 | 3.287 |
+
+  Either alone costs nothing; together about 4 to 6% of tokens a step. Answers do not change:
+  `benchmarks/usecase-bench` passes 26 of 26 at temperature 0 and 1 in every configuration, as
+  it must, since the target verifies every proposal.
+- `benchmarks/usecase-bench/usecase_bench.py` scores outcomes (qa, code, tools, an agent
+  conversation, copy, prefill, prose) on any OpenAI-compatible endpoint. Shipped Inkling: 26 of
+  26 at both temperatures. It is the test for INT4 in the target, where answers can change.
+- With two Inklings, Swift and Krea2 loaded, a cold 11K-token prompt failed: "the KV pool
+  cannot hold 10496 tokens and nothing else is left to preempt". Stop the production Inkling
+  for such a test.
 - To run such a test, serve the copy as a temporary `[model:...]` section so the manager
   arbitrates the card; a hand-started worker gets no memory beside Swift and Krea2.
 
