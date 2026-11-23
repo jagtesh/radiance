@@ -42,7 +42,7 @@ anchor, because a largest-loop search finds the epilogue, a long unrolled store 
 | `graphrate.hip` | what a dispatch costs the host to submit, and what capturing a fixed sequence saves |
 | `launchreg.hip` + `launchreg_lib.hip` | whether a launch costs more when the module registers more kernels, and what crossing into a `.so` costs |
 | `blockcopy.hip` | contiguous versus scattered device-to-host copy, at KV-block granularity |
-| `wmmapeak.hip` | sustained fp8, iu8 and bf16 WMMA TFLOP/s at the card's clock and power limit, with the sclk, power and temperature it ran at |
+| `wmmapeak.hip` | sustained fp8, iu8, bf16 and iu4 (both depths) WMMA TFLOP/s at the card's clock and power limit, with the sclk, power and temperature it ran at |
 | `wmmamix.hip` | what a VALU instruction, an LDS read and an LDS write cost next to fp8 WMMA, and LDS bandwidth per CU |
 
 Each script's header states its traps and how to read its output. The microbenchmarks are built by
@@ -84,6 +84,8 @@ three blocks a WGP (the occupancy of the prefill tiles):
 | `v_wmma_f32_16x16x16_fp8_fp8` | 330 | 2536 MHz | 2037 FLOP (8 clocks a WMMA a SIMD) |
 | `v_wmma_i32_16x16x16_iu8` | 334 | 2561 MHz | 2038 |
 | `v_wmma_f32_16x16x16_bf16` | 170 | 2703 MHz | 984 (16 clocks) |
+| `v_wmma_i32_16x16x16_iu4` | 338 | 2582 MHz | 2046 |
+| `v_wmma_i32_16x16x32_iu4` | 633 | 2415 MHz | 4092 (8 clocks for twice the K) |
 
 The power limit, not issue, sets these: with zero operands the same fp8 loop runs 418 TFLOP/s at
 3.25 GHz, so how hard the multipliers switch is most of the power, and a GEMM timed on constant
