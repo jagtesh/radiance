@@ -77,9 +77,47 @@ from:
 - The card must be idle: Krea2 jobs beside a run changed step times by 10 to 60%.
 - Device assembly: the build's compile line for the `.hip` with `--cuda-device-only -S`.
 
+## INT4, measured on 2026-11-23
+
+The user asked for 4-bit matrix ops on 4-bit data, experts and drafter.
+
+- **The op.** `v_wmma_i32_16x16x32_iu4` sustains 633 TOP/s, twice the 8-bit ops (`isa/wmmapeak`,
+  `docs/R9700.md`). Both operands must be 4-bit integers.
+- **Experts, speed only** (`moe-int4-speed.patch`: the unstaged kernel reading the stored nibbles
+  as integers and a 4-bit activation, one WMMA a 32 of K, no unpack; its numbers are not the
+  model's). `bench.cpp moe`, microseconds, current kernel against int4:
+
+  | rows | gate_up (K 2304) | down (K 1152) |
+  |---|---|---|
+  | 4 | 171 / 169 | 95.5 / 83 |
+  | 8 | 353 / 330 | 219 / 193 |
+
+  6 to 13%, not 2x: the weights' bytes bind (8 rows of gate_up is 170 MB, 283 us at 600 GB/s) and
+  they are the same size. The first cut was slower (89 against 55 us a token): with so little
+  arithmetic the compiler's `s_wait_loadcnt 0` at the top of the loop made every 128 of K a full
+  memory round trip; 256 of K an iteration fixed it. Worth about 0.5 to 1 ms of a step at best,
+  for requantised expert weights and 4-bit activations whose accuracy nobody has measured.
+- **Drafter, accuracy only** (`draft_quant_sim.py` rounds the drafter's weights in a copy of the
+  archive to the values a format would hold, storage unchanged; `measure_steps.py`, eight prompts,
+  256 tokens, temperature 1 at seeds 1-3, 6,144 tokens a row):
+
+  | drafter weights | relative rms error | tokens a step | accepted |
+  |---|---|---|---|
+  | bf16 as shipped | 0 | 2.069 | 28.6% |
+  | 8-bit float | 0.027 | 2.066 | 28.7% |
+  | 4-bit float, blocks of 32 (MXFP4) | 0.119 | 2.055 | 28.3% |
+  | 4-bit integer, blocks of 32 (MXINT4) | 0.141 | 2.121 | 29.4% |
+  | MXINT4, fold table and recurrent projection too | 0.142 | 2.051 | 29.1% |
+
+  All within run-to-run noise (a different drafter changes the verify batches, so the text
+  diverges and rows are compared statistically). Plain round-to-nearest, no calibration. The
+  drafter's 27 projection matrices are 524 MB of the 636; at 4 bits they are 131 MB plus scales.
+- To run such a test, serve the copy as a temporary `[model:...]` section so the manager
+  arbitrates the card; a hand-started worker gets no memory beside Swift and Krea2.
+
 ## Next, in the order I would take them
 
-1. **The drafter's bytes** (needs the user's go-ahead). The draft pass reads the whole bf16
+1. **The drafter's bytes** (the user asked for this on 2026-11-23; accuracy is settled above, the kernels and the archive are the work). The draft pass reads the whole bf16
    drafter (636 MB, 1.05 ms) and the 461 MB output table (0.77 ms) every step. At 8 bits the
    drafter's weights would save about 0.5 ms, at 4 bits about 0.8 ms, a 4-bit copy of the table
    for drafting another 0.4 ms: up to 6% of a step, against whatever accepted drafts it costs.
