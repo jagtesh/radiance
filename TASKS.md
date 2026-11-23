@@ -719,6 +719,16 @@ In progress
   in the log until the file is fixed (2026-11-22, checked on krea2).
 - [ ] The 503 a client gets for a failed start says "the reason is said above the startup report"
   and not the reason itself (here: which LoRA file is missing).
+- [x] Krea2 LoRA audit (2026-11-23, code review plus GPU fast/exact renders): scaling, key coverage,
+  stacking and modes are correct; the pictures changed because the stacks did (Realism 1.2 gone from
+  the character stacks, strengths edited, identity-edit LoRA out of the default).
+- [ ] From that audit, open: (a) lora-fast runs a LoKr's W2 at 4 bits (MXFP4, about 11% noise on the
+  delta; Realism differs visibly from the exact path, which is 2.5x slower at 1024x1024); (b) the log
+  says "exact full-LoKr modules" on the MXFP4 path (core/engine_lora.cpp:670); (c) a slot key and the
+  open-file cache carry no file identity, so a LoRA replaced under the same name serves the old bytes
+  until the worker restarts; (d) the state park does not keep lora.slot_rows (wrong adapters after a
+  park once max-loras > 1); (e) gen_lora_compose discards pack_modules' absent list; (f) no test of
+  fast against exact end to end, of krea2_lora_gemm_pack, or of the park keep list.
 - [x] Configuration is only at the root: radiance.conf, lora.conf, routes.toml (was
   deploy/manager/routes.toml). The per-model adapter JSONs (deploy/macpro/*-native-adapters.json,
   `image-aux-config`) became [model:NAME] keys: image-encoder-url, image-vae-url, image-vae-sha256,
