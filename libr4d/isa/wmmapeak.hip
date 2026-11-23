@@ -33,13 +33,18 @@ typedef int    i8v  __attribute__((ext_vector_type(8)));
 typedef float  f8v  __attribute__((ext_vector_type(8)));
 typedef __bf16 v8bf __attribute__((ext_vector_type(8)));
 
-enum { kFp8 = 0, kBf16 = 1, kIu8 = 2 };
+enum { kFp8 = 0, kBf16 = 1, kIu8 = 2, kIu4 = 3, kIu4x32 = 4 };
 
 // Operand dwords a lane holds per fragment: two for the 8-bit forms, four for bf16.
 template <int OP> struct Frag;
 template <> struct Frag<kFp8>  { typedef i2v T; static constexpr int dw = 2; };
 template <> struct Frag<kIu8>  { typedef i2v T; static constexpr int dw = 2; };
 template <> struct Frag<kBf16> { typedef v8bf T; static constexpr int dw = 4; };
+// The 4-bit integer forms: eight nibbles of K a lane in one dword (16x16x16), sixteen in two
+// (16x16x32, twice the K an instruction).
+template <> struct Frag<kIu4>    { typedef int T; static constexpr int dw = 1; };
+template <> struct Frag<kIu4x32> { typedef i2v T; static constexpr int dw = 2; };
+template <int OP> constexpr double kFlop = OP == kIu4x32 ? 16384.0 : 8192.0;
 
 template <int OP>
 __device__ __forceinline__ f8v mma(typename Frag<OP>::T a, typename Frag<OP>::T b, f8v c) {
@@ -47,6 +52,12 @@ __device__ __forceinline__ f8v mma(typename Frag<OP>::T a, typename Frag<OP>::T 
     if constexpr (OP == kBf16) return __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12(a, b, c);
     if constexpr (OP == kIu8)
         return __builtin_bit_cast(f8v, __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32_gfx12(
+                                           true, a, true, b, __builtin_bit_cast(i8v, c), false));
+    if constexpr (OP == kIu4)
+        return __builtin_bit_cast(f8v, __builtin_amdgcn_wmma_i32_16x16x16_iu4_w32_gfx12(
+                                           true, a, true, b, __builtin_bit_cast(i8v, c), false));
+    if constexpr (OP == kIu4x32)
+        return __builtin_bit_cast(f8v, __builtin_amdgcn_wmma_i32_16x16x32_iu4_w32_gfx12(
                                            true, a, true, b, __builtin_bit_cast(i8v, c), false));
 }
 
@@ -173,7 +184,7 @@ static void run(const char* name, int dev, double secs, const uint32_t* d_src, f
     stop = true;
     if (th.joinable()) th.join();
     (void)hipEventElapsedTime(&ms, e0, e1);
-    const double flop = 8192.0 * 8.0 * 8.0 * (double)iters * (double)blocks * (double)launches;
+    const double flop = kFlop<OP> * 8.0 * 8.0 * (double)iters * (double)blocks * (double)launches;
     const double tf = flop / ((double)ms * 1e9);
     const double mhz = s.n ? s.mhz_sum / s.n : 0.0;
     // Per CU per clock (64 CUs; HIP's multiProcessorCount is the WGP count, half of it).
@@ -233,10 +244,14 @@ int main(int argc, char** argv) {
         run<kFp8, 0>("fp8", dev, secs, d8, dout, hw);
         run<kIu8, 0>("iu8", dev, secs, di8, dout, hw);
         run<kBf16, 0>("bf16", dev, secs, d16, dout, hw);
+        run<kIu4, 0>("iu4", dev, secs, di8, dout, hw);
+        run<kIu4x32, 0>("iu4x32", dev, secs, di8, dout, hw);
     } else {
         run<kFp8, 36864>("fp8", dev, secs, d8, dout, hw);
         run<kIu8, 36864>("iu8", dev, secs, di8, dout, hw);
         run<kBf16, 36864>("bf16", dev, secs, d16, dout, hw);
+        run<kIu4, 36864>("iu4", dev, secs, di8, dout, hw);
+        run<kIu4x32, 36864>("iu4x32", dev, secs, di8, dout, hw);
     }
     return 0;
 }
