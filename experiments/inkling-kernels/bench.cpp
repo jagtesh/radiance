@@ -298,7 +298,7 @@ int main(int argc, char** argv) {
         vision(1024);
     }
     if (mode == "all" || mode == "moe")
-        for (int m : {1, 4, 256})
+        for (int m : {1, 4, 8, 256})
             for (bool down : {false, true})
                 moe(m, down, false);
     if (mode == "all" || mode == "moe")

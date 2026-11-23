@@ -1,0 +1,145 @@
+diff --git a/libr4d/r4d_moe_mxfp4.hip b/libr4d/r4d_moe_mxfp4.hip
+index 1aafd621..a26d7227 100644
+--- a/libr4d/r4d_moe_mxfp4.hip
++++ b/libr4d/r4d_moe_mxfp4.hip
+@@ -858,6 +858,126 @@ __global__ __launch_bounds__(32 * Waves) void r4dchain_moe_mxfp4_expert_direct(
+     r4d_chain_done();
+ }
+ 
++/* SPEED ONLY (R4D_MOE_INT4_SPEED=1): the unstaged form as it would be over block-scaled int4
++ * weights and int4 activations, on v_wmma_i32_16x16x32_iu4. It reads the stored nibbles as
++ * integers, so its output is not the model's; it exists to time the instruction stream. A lane
++ * holds sixteen K of each operand in two dwords: one 8-byte load of its weight row and one of a
++ * 4-bit activation row a 32 of K, one WMMA a 32-wide group, no unpack, the group's integer sums
++ * converted and folded with the same two scales. */
++#if defined(__HIP__)
++#define R4D_MOE_INT4_SPEED_KERNEL 1
++template <int Waves>
++__device__ __forceinline__ void moe_int4_expert_direct_body(
++    const uint8_t* a, const float* as, const void* w0, const void* s0, const void* w1,
++    const void* s1, const int* sorted, const int* offset, uint16_t* y, MxMeta m) {
++    constexpr int BN = 16 * Waves, Threads = 32 * Waves;
++    __shared__ int src[16];
++    __shared__ __align__(16) float sa[16 * kMxDirectKb];
++    const int tid = threadIdx.x, lane = tid & 31, wave = tid >> 5, col0 = blockIdx.x * BN,
++              e = blockIdx.y;
++    if (e == m.experts) {
++        const int r0 = offset[m.experts];
++        for (long i = tid; i < (long)(m.T - r0) * BN; i += Threads) {
++            const int n = col0 + (int)(i % BN);
++            if (n < m.N) y[(long)(r0 + i / BN) * m.yr + n] = 0;
++        }
++        return;
++    }
++    const int lo = offset[e], hi = offset[e + 1];
++    if (lo >= hi) return;
++    const int cls = e & 1, kc = m.k[cls], pw = m.N / m.parts, cw = m.n[cls] / m.parts;
++    const auto* w = entry(cls ? w1 : w0, m.wstep[cls], e / 2);
++    const auto* ws = entry(cls ? s1 : s0, m.sstep[cls], e / 2);
++    const long w_pitch = m.wrow[cls], s_pitch = m.srow[cls], a_pitch = m.ar, as_pitch = m.asr;
++    const int a_rows = m.Arows, topk = m.topk, sorted_a = m.sorted_a, nkb = kc / 128;
++    const int half = lane >> 4, rowbase = half * 8, arow = lane & 15, mycol = wave * 16 + arow;
++    const int n = col0 + mycol, within = n % pw;
++    const bool wvalid = n < m.N && within < cw;
++    const long wn = wvalid ? (long)(n / pw) * cw + within : 0;
++    const uint8_t* const wp = w + wn * w_pitch + half * 8;      // sixteen nibbles a lane a step
++    const uint8_t* const sp = ws + wn * s_pitch;
++    const uint64_t wmask = wvalid ? ~0ull : 0ull;
++    struct Regs {
++        uint64_t wq[8], aq[8];
++        uint64_t sm[2];
++    };
++    for (int r0 = lo; r0 < hi; r0 += 16) {
++        lds_barrier();
++        if (tid < 16) {
++            const int r = r0 + tid, flat = r < hi ? sorted[r] : -1;
++            const int ar = flat < 0 ? -1 : sorted_a ? r : flat / topk;
++            src[tid] = ar >= 0 && ar < a_rows ? ar : -1;
++        }
++        lds_barrier();
++        for (int j = tid; j < 16 * nkb; j += Threads) {
++            const int ar = src[j & 15];
++            sa[j] = ar >= 0 ? as[(long)ar * as_pitch + (j >> 4)] : 0;
++        }
++        bool rv[8];
++#pragma unroll
++        for (int j = 0; j < 8; ++j) rv[j] = src[rowbase + j] >= 0;
++        const int ar = src[arow];
++        // A 4-bit activation row would be K / 2 bytes; the first half of the 8-bit row stands in.
++        const uint8_t* const ap = a + (long)(ar >= 0 ? ar : 0) * a_pitch + half * 8;
++        const uint64_t amask = ar >= 0 ? ~0ull : 0ull;
++        lds_barrier();
++        auto load = [&](Regs& g, int k0) {
++#pragma unroll
++            for (int st = 0; st < 8; ++st) {
++                if (k0 + st * 32 >= kc) break;
++                __builtin_memcpy(&g.wq[st], wp + k0 / 2 + st * 16, 8);
++                __builtin_memcpy(&g.aq[st], ap + k0 / 2 + st * 16, 8);
++            }
++            __builtin_memcpy(&g.sm[0], sp + 2 * (k0 / 32), 8);
++            if (k0 + 128 < kc) __builtin_memcpy(&g.sm[1], sp + 2 * (k0 / 32) + 8, 8);
++        };
++        auto total = r4d_fp8::acc_zero();
++        Regs cur, next;
++        load(cur, 0);
++        for (int kq = 0; kq < kc; kq += 256) {
++            if (kq + 256 < kc) load(next, kq + 256);
++#pragma unroll
++          for (int hk = 0; hk < 2; ++hk) {
++            const int k0 = kq + hk * 128;
++            if (k0 >= kc) break;
++            const int kb = k0 >> 7;
++            float sar[8];
++            __builtin_memcpy(sar, __builtin_assume_aligned(&sa[kb * 16 + rowbase], 16), 16);
++            __builtin_memcpy(sar + 4, __builtin_assume_aligned(&sa[kb * 16 + rowbase + 4], 16), 16);
++            const uint64_t sm = wvalid ? cur.sm[hk] : 0x007f007f007f007full;
++#pragma unroll
++            for (int group = 0; group < 4; ++group) {
++                const uint32_t exp = (uint32_t)(sm >> (16 * group)) & 0xffu;
++                const uint64_t wv = cur.wq[hk * 4 + group] & wmask, av = cur.aq[hk * 4 + group] & amask;
++                const r4d_fp8::i2v af{ (int)(uint32_t)av, (int)(uint32_t)(av >> 32) };
++                const r4d_fp8::i2v bf{ (int)(uint32_t)wv, (int)(uint32_t)(wv >> 32) };
++                const r4d_fp8::i8v raw = __builtin_amdgcn_wmma_i32_16x16x32_iu4_w32_gfx12(
++                    true, af, true, bf, (r4d_fp8::i8v)(0), false);
++                const float scale = __uint_as_float(exp == 255 ? 0x7fc00000u
++                                                    : exp      ? (exp << 23)
++                                                               : 0x00400000u);
++#pragma unroll
++                for (int row = 0; row < 8; ++row)
++                    if (rv[row]) total[row] += (float)raw[row] * sar[row] * scale;
++            }
++          }
++            cur = next;
++        }
++#pragma unroll
++        for (int row = 0; row < 8; ++row) {
++            const int r = r0 + rowbase + row;
++            if (r < hi && n < m.N) y[(long)r * m.yr + n] = f32_to_bf16(total[row]);
++        }
++    }
++}
++template <int Waves>
++__global__ __launch_bounds__(32 * Waves) void moe_int4_expert_direct_kernel(
++    const uint8_t* a, const float* as, const void* w0, const void* s0, const void* w1,
++    const void* s1, const int* sorted, const int* offset, uint16_t* y, MxMeta m) {
++    moe_int4_expert_direct_body<Waves>(a, as, w0, s0, w1, s1, sorted, offset, y, m);
++}
++#endif
++
+ /* The expert-major form for a short K, same per-element sequence as the one above: a block walks
+  * ColTiles column tiles of 64, each over K in stages of StageK, as one stage sequence with the
+  * next stage loaded into registers while the current one computes. At down's K of 256 a single
+@@ -1343,6 +1463,13 @@ int body(const RadArgs* a, RadStream stream) {
+         }();
+         if (m.T <= direct_rows && kk[0] % 128 == 0 && kk[1] % 128 == 0 &&
+             m.K <= 128 * kMxDirectKb) {
++#ifdef R4D_MOE_INT4_SPEED_KERNEL
++            static const bool int4_speed = [] {
++                const char* v = getenv("R4D_MOE_INT4_SPEED");
++                return v && *v == '1';
++            }();
++            if (int4_speed && !chain) return MX_M2_EXPERTS((moe_int4_expert_direct_kernel<4>));
++#endif
+             if (chain) return MX_M2_EXPERTS((r4dchain_moe_mxfp4_expert_direct<4>));
+             return MX_M2_EXPERTS((moe_mxfp4_expert_direct_kernel<4>));
+         }
