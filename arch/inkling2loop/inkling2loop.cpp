@@ -12,6 +12,7 @@ using Bank = std::vector<rad_buf>;
 struct OpWeight {
     rad_op op = 0;
     rad_weight w = 0;
+    rad_weight w_exp = 0;   // gemm_int4: the packed weight's exponents
 };
 #include "rad_spechub.h"
 #include <cstdlib>

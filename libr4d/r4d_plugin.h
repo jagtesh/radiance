@@ -892,6 +892,8 @@ int64_t r4d_rad_inkling_markov_scratch(const RadArgs*);
 int r4d_rad_inkling_mix(const RadArgs*, RadStream);
 int r4d_rad_inkling_clip(const RadArgs*, RadStream);
 int r4d_rad_inkling_kv_finish(const RadArgs*, RadStream);
+int r4d_rad_gemm_int4(const RadArgs*, RadStream);
+int64_t r4d_rad_gemm_int4_scratch(const RadArgs*);
 int r4d_rad_inkling_control(const RadArgs*, RadStream);
 int r4d_rad_inkling_conv(const RadArgs*, RadStream);
 int64_t r4d_rad_inkling_attention_scratch(const RadArgs*);
