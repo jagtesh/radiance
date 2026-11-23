@@ -2242,6 +2242,10 @@ static const RadOperandSpec oInklingKvFinish[] = {
     { "k", RAD_OPD_INOUT, 0 }, { "v", RAD_OPD_INOUT, 0 }, { "slot_mapping", RAD_OPD_IN, 0 },
     { "kv_cache", RAD_OPD_INOUT, 0 }
 };
+static const RadParamSpec pGemmInt4[] = { P_INT("M"), P_INT("N"), P_INT("K"), P_STR("dtype") };
+static const RadOperandSpec oGemmInt4[] = {
+    { "a", RAD_OPD_IN, 0 }, { "w4", RAD_OPD_WEIGHT, 0 }, { "w_exp", RAD_OPD_WEIGHT, 0 }, { "y", RAD_OPD_OUT, 0 }
+};
 static const RadParamSpec pInklingControl[] = { P_INT("M"), P_INT("n"), P_STR("dtype") };
 static const RadOperandSpec oInklingControl[] = {
     { "x", RAD_OPD_IN, 0 }, { "message", RAD_OPD_IN, 0 }, { "gain", RAD_OPD_IN, 0 }, { "forget", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 }
@@ -3450,6 +3454,10 @@ static const RadOpSchema kSchemas[] = {
            "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling. "
            "With `x2` (`n2`, `dim2`, `cap2`, optional `gain2`) a second tensor is clipped in the "
            "same launch, with the same position scaling."),
+    SCHEMA("gemm_int4", pGemmInt4, oGemmInt4,
+           "y = a . W^T over block-scaled 4-bit integers: `w4` is W as packed nibbles ([N, K / 2] "
+           "bytes, -7..7) with `w_exp` a power-of-two exponent byte a 32 of K; `a` arrives bf16 and "
+           "is packed to the same form, an f32 scale a 32 of K, before the int4 matrix op."),
     SCHEMA("inkling_kv_finish", pInklingKvFinish, oInklingKvFinish,
            "The key's headwise clip (`inkling_clip`, no gain, no position scaling), the value's "
            "gainless `rmsnorm` over each head, then `kv_store` of both, in one launch; "
@@ -6927,6 +6935,10 @@ static const RadKernelInfo kKernels[] = {
   "Headwise L2 clipping with optional per-channel gains and logarithmic position scaling.", "contiguous channels", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
   nullptr, nullptr, r4d_rad_inkling_clip },
+{ "gemm_int4_bf16", "gemm_int4", "gemm",
+  "Block-scaled int4 weights against int4 activations on the 32-deep int4 WMMA.", "K a multiple of 256, up to 9216", "int4 x int4 into int32 a 32 of K, folded in fp32, bf16 out",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
+  nullptr, nullptr, r4d_rad_gemm_int4, r4d_rad_gemm_int4_scratch },
 { "inkling_kv_finish_bf16", "inkling_kv_finish", "inkling",
   "The key's clip, the value's head norm and the bf16 KV store in one launch.", "head_dim up to 128", "bf16 with fp32 accumulation",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,

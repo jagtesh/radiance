@@ -64,7 +64,21 @@ struct DSpark {
             return decl_w(b, name, RAD_BF16, dims, RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE,
                           grp_model());
         };
+        // Container meta radiance.draft.int4 = 1: the projections are stored as block-scaled
+        // int4 (NAME.int4 the packed nibbles, NAME.int4_exp an exponent byte a 32 of K, both
+        // carried as bf16-typed planes of those bytes) and run on gemm_int4; the bf16 matrices
+        // are not declared, so they are not loaded.
+        const bool int4 = rad_meta_geti(meta, "radiance.draft.int4", 0) != 0;
         auto linear = [&](const char* name, int n, int k, int rows) {
+            if (int4) {
+                auto w4 = weight(nm.f("%s.int4", name), {n, k / 4});
+                auto we = weight(nm.f("%s.int4_exp", name), {n, k / 64});
+                return OpWeight{RAD_OP(b, "gemm_int4",
+                                       RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("N", n),
+                                                  RAD_INT("K", k), RAD_STR("dtype", "bf16")),
+                                       RAD_WEIGHTS(w4, we)),
+                                w4, we};
+            }
             auto w = weight(name, {n, k});
             return OpWeight{RAD_OP(b, "gemm_nt",
                                    RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("N", n),
@@ -217,6 +231,10 @@ struct DSpark {
         const auto& g = m.g;
         auto rows = [&](rad_buf x) { return brows(x, T); };
         auto apply = [&](OpWeight w, rad_buf x, rad_buf y) {
+            if (w.w_exp) {
+                RAD_ISSUE_N(c, w.op, T, rows(x), RAD_W(w.w), RAD_W(w.w_exp), rows(y));
+                return;
+            }
             RAD_ISSUE_N(c, w.op, T, rows(x), RAD_W(w.w), rows(y));
         };
         auto head_norm = [&](OpWeight w, rad_buf x, int heads) {

@@ -133,6 +133,26 @@ The user asked for 4-bit matrix ops on 4-bit data, experts and drafter.
 - With two Inklings, Swift and Krea2 loaded, a cold 11K-token prompt failed: "the KV pool
   cannot hold 10496 tokens and nothing else is left to preempt". Stop the production Inkling
   for such a test.
+- **Drafter on real int4** (in the tree: `gemm_int4` in `r4d_inkling.hip`, selected by the
+  container meta `radiance.draft.int4=1`; `draft_int4_pack.py` writes the 27 projections as
+  packed nibbles and exponent bytes, 139 MB for 524, added with `rad-add`; the bf16 matrices
+  are then not loaded). Activations are packed to int4 once (a scale a 32 of K) and the op
+  feeds the stored bytes of both operands to `v_wmma_i32_16x16x32_iu4`; the only arithmetic
+  outside int4 is folding each 32-wide block's int32 sum with its two scales.
+  `int4_test.cpp`: matches a host reference on five shapes; against the bf16 `gemm_nt`,
+  9216x2304 28 us for 51, 2304x9216 42 for 52, 3072x2304 24 for 33 (the same at 1 and 8 rows).
+  Served (`models/inkling-2-mini/inkling-2-mini-m2xfp4-head8-int4.rad`, not in production):
+
+  | | shipped | int4 drafter |
+  |---|---|---|
+  | fixed prompts, temperature 1: ms a step / tokens a step / tok/s | 16.90 / 2.069 / 122.4 | 16.49 / 2.071 / 125.6 |
+  | fixed prompts, greedy | 18.36 / 3.507 / 191.0 | 18.08 / 3.430 / 189.7 |
+  | usecase-bench, temperature 0: passed, ms a step | 26/26, 19.48 | 26/26, 18.97 |
+  | usecase-bench, temperature 1 | 26/26, 18.84 | 26/26, 18.16 |
+
+  Left bf16: the fold table (102 MB, read every step), the recurrent projection, and the
+  draft's pass over the target's 8-bit output table. The down projection (K 9216) is the slow
+  one: a lane walks 36 steps of K; splitting K across workgroups is the next thing to try.
 - To run such a test, serve the copy as a temporary `[model:...]` section so the manager
   arbitrates the card; a hand-started worker gets no memory beside Swift and Krea2.
 

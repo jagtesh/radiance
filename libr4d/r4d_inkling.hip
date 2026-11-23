@@ -1214,3 +1214,134 @@ extern "C" int r4d_rad_scaled_residual(const RadArgs* a, RadStream s) {
 }
 
 #include "r4d_inkling_dspark.cuh"
+
+/* ------------------------------------------------------------------ gemm_int4 (block-scaled int4)
+ * y = a . W^T with both operands as 4-bit integers on v_wmma_i32_16x16x32_iu4, which takes sixteen
+ * nibbles of K a lane and twice the K of the 8-bit forms an instruction.
+ *
+ *   W   packed nibbles, [N, K / 2] bytes, value k of a row in bits 4 * (k & 1) of byte k / 2,
+ *       two's complement -7..7, with one power-of-two exponent byte a 32 of K ([N, K / 32]).
+ *   a   arrives bf16 and is packed once to the same layout in scratch, with an f32 scale a 32
+ *       of K (the largest magnitude over 7).
+ *
+ * A lane holds sixteen K of one row of each operand, so it loads eight bytes of its activation
+ * row and eight of its weight row a 32 of K, as stored: nothing is unpacked or widened before the
+ * matrix op. The op's int32 sums of a 32-wide block are converted and folded with the two
+ * scales, the only arithmetic outside int4. Rows in tiles of 16, columns in tiles of 64 (four
+ * waves), K in steps of 256 with the next step's loads issued ahead. */
+#if defined(__HIP__)
+namespace {
+__global__ void int4_quant_kernel(const B* x, long x_ld, uint8_t* q, float* qs, int K, int M) {
+    const long per = K / 32, b = (long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (b >= per * M) return;
+    const long m = b / per, g = b % per;
+    const B* xr = x + m * x_ld + g * 32;
+    float v[32], mx = 0;
+#pragma unroll
+    for (int i = 0; i < 32; ++i) { v[i] = bf16_to_f32(xr[i]); mx = fmaxf(mx, fabsf(v[i])); }
+    const float s = mx > 0 ? mx / 7.0f : 1.0f, inv = 1.0f / s;
+    uint32_t w[4] = {0, 0, 0, 0};
+#pragma unroll
+    for (int i = 0; i < 32; ++i) {
+        const int c = (int)fminf(fmaxf(rintf(v[i] * inv), -7.0f), 7.0f);
+        w[i >> 3] |= (uint32_t)(c & 15) << (4 * (i & 7));
+    }
+    uint32_t* out = (uint32_t*)(q + m * (K / 2) + g * 16);
+#pragma unroll
+    for (int i = 0; i < 4; ++i) out[i] = w[i];
+    qs[m * per + g] = s;
+}
+
+using I4v2 = int __attribute__((ext_vector_type(2)));
+using I4v8 = int __attribute__((ext_vector_type(8)));
+constexpr int kInt4Blocks = 288;   // 32-wide blocks of K a block's LDS holds activation scales for
+__global__ __launch_bounds__(128) void int4_gemm_kernel(
+    const uint8_t* a4, const float* as, const uint8_t* w4, const int8_t* we, B* y, long y_ld,
+    int M, int N, int K) {
+    __shared__ __align__(16) float sa[16 * kInt4Blocks];
+    const int tid = threadIdx.x, lane = tid & 31, wave = tid >> 5, half = lane >> 4, c = lane & 15;
+    const int r0 = blockIdx.y * 16, n = blockIdx.x * 64 + wave * 16 + c, nb = K / 32;
+    const long a_pitch = K / 2;
+    for (int j = tid; j < 16 * nb; j += 128) {
+        const int m = r0 + (j & 15);
+        sa[j] = m < M ? as[(long)m * nb + (j >> 4)] : 0;
+    }
+    lds_barrier();
+    const bool avalid = r0 + c < M, wvalid = n < N;
+    const uint8_t* const ap = a4 + (long)(avalid ? r0 + c : 0) * a_pitch + half * 8;
+    const uint8_t* const wp = w4 + (long)(wvalid ? n : 0) * a_pitch + half * 8;
+    const int8_t* const ep = we + (long)(wvalid ? n : 0) * nb;
+    const uint64_t amask = avalid ? ~0ull : 0ull, wmask = wvalid ? ~0ull : 0ull;
+    struct Regs { uint64_t a[8], w[8], e; };
+    auto load = [&](Regs& g, int k0) {
+#pragma unroll
+        for (int st = 0; st < 8; ++st) {
+            __builtin_memcpy(&g.a[st], ap + k0 / 2 + st * 16, 8);
+            __builtin_memcpy(&g.w[st], wp + k0 / 2 + st * 16, 8);
+        }
+        __builtin_memcpy(&g.e, ep + k0 / 32, 8);
+    };
+    float total[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    Regs cur, next;
+    load(cur, 0);
+    for (int k0 = 0; k0 < K; k0 += 256) {
+        if (k0 + 256 < K) load(next, k0 + 256);
+#pragma unroll
+        for (int st = 0; st < 8; ++st) {
+            const int blk = (k0 >> 5) + st;
+            float sar[8];
+            __builtin_memcpy(sar, __builtin_assume_aligned(&sa[blk * 16 + half * 8], 16), 16);
+            __builtin_memcpy(sar + 4, __builtin_assume_aligned(&sa[blk * 16 + half * 8 + 4], 16), 16);
+            const uint64_t av = cur.a[st] & amask, wv = cur.w[st] & wmask;
+            const I4v2 af{ (int)(uint32_t)av, (int)(uint32_t)(av >> 32) };
+            const I4v2 bf{ (int)(uint32_t)wv, (int)(uint32_t)(wv >> 32) };
+            const I4v8 raw = __builtin_amdgcn_wmma_i32_16x16x32_iu4_w32_gfx12(
+                true, af, true, bf, (I4v8)(0), false);
+            const int e = (int)(int8_t)(cur.e >> (8 * st));
+            const float scale = __uint_as_float((uint32_t)(e + 127) << 23);
+#pragma unroll
+            for (int row = 0; row < 8; ++row) total[row] += (float)raw[row] * sar[row] * scale;
+        }
+        cur = next;
+    }
+#pragma unroll
+    for (int row = 0; row < 8; ++row) {
+        const int m = r0 + half * 8 + row;
+        if (m < M && wvalid) y[(long)m * y_ld + n] = f32_to_bf16(total[row]);
+    }
+}
+} // namespace
+
+extern "C" int64_t r4d_rad_gemm_int4_scratch(const RadArgs* a) {
+    const int64_t M = r4d_geti_or(a, "M", 0), K = r4d_geti_or(a, "K", 0);
+    return ((M * K / 2 + 63) & ~63ll) + M * (K / 32) * 4;
+}
+extern "C" int r4d_rad_gemm_int4(const RadArgs* a, RadStream s) {
+    auto *x = r4d_opt(a, 0), *w = r4d_opt(a, 1), *we = r4d_opt(a, 2), *y = r4d_opt(a, 3);
+    const long long N = r4d_geti_or(a, "N", 0), K = r4d_geti_or(a, "K", 0);
+    if (!x || !w || !we || !y || N <= 0 || K <= 0 || K % 256 || K / 32 > kInt4Blocks)
+        return R4D_NO(RAD_E_SHAPE);
+    if (x->dtype != RAD_BF16 || y->dtype != RAD_BF16) return R4D_NO(RAD_E_DTYPE);
+    /* The packed weight and its exponents are carried as bf16-typed planes of the same bytes. */
+    if (r4d_numel(w) * 2 != N * K / 2 || r4d_numel(we) * 2 != N * K / 32) return R4D_NO(RAD_E_SHAPE);
+    long long M = 0, My = 0;
+    const long long x_ld = r4d_rows_pitch(x, K, &M), y_ld = r4d_rows_pitch(y, N, &My);
+    if (x_ld < 0 || y_ld < 0) return R4D_NO(RAD_E_STRIDE);
+    if (M <= 0 || My < M) return R4D_NO(RAD_E_SHAPE);
+    const long long a_bytes = (M * K / 2 + 63) & ~63ll;
+    if (!a->scratch || a->scratch_bytes < a_bytes + M * (K / 32) * 4) return R4D_NO(RAD_E_INVAL);
+    uint8_t* a4 = (uint8_t*)a->scratch;
+    float* as = (float*)(a4 + a_bytes);
+    const long long blocks = M * (K / 32);
+    hipLaunchKernelGGL(int4_quant_kernel, dim3((uint32_t)((blocks + 255) / 256)), dim3(256), 0,
+                       (hipStream_t)s, (const B*)r4d_addr(x), (long)x_ld, a4, as, (int)K, (int)M);
+    hipLaunchKernelGGL(int4_gemm_kernel, dim3((uint32_t)((N + 63) / 64), (uint32_t)((M + 15) / 16)),
+                       dim3(128), 0, (hipStream_t)s, (const uint8_t*)a4, (const float*)as,
+                       (const uint8_t*)r4d_addr(w), (const int8_t*)r4d_addr(we), (B*)r4d_addr(y),
+                       (long)y_ld, (int)M, (int)N, (int)K);
+    return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+}
+#else
+extern "C" int64_t r4d_rad_gemm_int4_scratch(const RadArgs*) { return 0; }
+extern "C" int r4d_rad_gemm_int4(const RadArgs*, RadStream) { return RAD_E_UNSUPPORTED; }
+#endif
