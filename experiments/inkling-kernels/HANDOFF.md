@@ -179,6 +179,10 @@ The user asked for 4-bit matrix ops on 4-bit data, experts and drafter.
   LoRA touches neither the output table nor the drafter). Served:
   `inkling-2-mini-unbound-v2-m2xfp4-head8-int4.rad`; the stock model's archive stays beside it.
   The merged checkpoint copy was deleted; the steps above rebuild it.
+- **Served names since 2026-11-23**: `inkling-2-mini` (the stock model, int4 drafter) and
+  `inkling-2-mini-nofilter` (the Unbound v2 merge). `radiance-inkling-2-mini` is gone (404);
+  where this file and TASKS.md say it, read `inkling-2-mini`. The two `[model:...]` sections
+  repeat each other's options: change both.
 - To run such a test, serve the copy as a temporary `[model:...]` section so the manager
   arbitrates the card; a hand-started worker gets no memory beside Swift and Krea2.
 
