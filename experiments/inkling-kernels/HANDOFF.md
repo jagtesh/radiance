@@ -170,6 +170,15 @@ The user asked for 4-bit matrix ops on 4-bit data, experts and drafter.
   projection (2304 x 9216) 42 us to 36.
 - The drafter's folded table needs nothing: production runs `tree_short`, which scores a
   shortlist and does not scan the table once a node.
+- **Unbound v2 merged, production since 2026-11-23** (the user asked for nokeepai's
+  Inkling-2-Mini-Unbound v2 LoRA by default). The arch has no runtime LoRA path, so
+  `merge_peft_lora.py` merges `lora_v2/peft-r64` (kept in `models/inkling-2-mini/lora/`) into
+  the 120 bf16 attention matrices of a copy of the checkpoint, `rad-convert` rebuilds the
+  archive with the same recipe (56 s), `tools/inkling_dspark_weights.py` adds the drafter and
+  `rad-add` the int4 planes (`models/inkling-2-mini/draft-int4.safetensors`, unchanged: the
+  LoRA touches neither the output table nor the drafter). Served:
+  `inkling-2-mini-unbound-v2-m2xfp4-head8-int4.rad`; the stock model's archive stays beside it.
+  The merged checkpoint copy was deleted; the steps above rebuild it.
 - To run such a test, serve the copy as a temporary `[model:...]` section so the manager
   arbitrates the card; a hand-started worker gets no memory beside Swift and Krea2.
 
