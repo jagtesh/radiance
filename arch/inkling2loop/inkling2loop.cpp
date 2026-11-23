@@ -503,14 +503,33 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
      * rows), so a recipe may store it as 8-bit codes; logits_gemm takes the kernel the stored
      * codes name. */
     const char* hname = "model.llm.unembed.weight";
-    map_rows(b, hname, {{hname, 0, g.n_vocab}});
-    auto hw = decl_w(b, hname, weight_codes_dtype(b, hname, RAD_BF16), {g.n_vocab, E},
-                     RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
-    m.head = {RAD_OP(b, "logits_gemm",
-                     RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n_vocab", g.n_vocab),
-                                RAD_INT("n_embd", E), RAD_STR("dtype", g.dtype)),
-                     RAD_WEIGHTS(hw)),
-              hw};
+    if (rad_meta_geti(meta, "radiance.head_int4", 0)) {
+        /* Container meta radiance.head_int4 = 1: the output table is block-scaled int4
+         * (NAME.i4 packed nibbles, NAME.i4e an exponent a 32 of K) and the scores run on
+         * gemm_int4, the final hidden state packed to int4 too. The stored 8-bit or bf16 table
+         * is not declared, so it is not loaded; the drafter's base scores read the same table. */
+        auto plane = [&](const char* name, uint32_t dt, int width) {
+            map_copy(b, name, name);
+            return decl_w(b, name, dt, {g.n_vocab, width}, RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE,
+                          grp_model());
+        };
+        auto we = plane("model.llm.unembed.weight.i4e", RAD_I8, E / 32);
+        auto w4 = plane("model.llm.unembed.weight.i4", RAD_U8, E / 2);
+        m.head = {RAD_OP(b, "gemm_int4",
+                         RAD_PARAMS(RAD_RANGE("M", 1, std::max(O, 1)), RAD_INT("N", g.n_vocab),
+                                    RAD_INT("K", E), RAD_STR("dtype", "bf16")),
+                         RAD_WEIGHTS(w4, we)),
+                  w4, we};
+    } else {
+        map_rows(b, hname, {{hname, 0, g.n_vocab}});
+        auto hw = decl_w(b, hname, weight_codes_dtype(b, hname, RAD_BF16), {g.n_vocab, E},
+                         RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
+        m.head = {RAD_OP(b, "logits_gemm",
+                         RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n_vocab", g.n_vocab),
+                                    RAD_INT("n_embd", E), RAD_STR("dtype", g.dtype)),
+                         RAD_WEIGHTS(hw)),
+                  hw};
+    }
     m.gather = RAD_OP(b, "gather_rows",
                       RAD_PARAMS(RAD_RANGE("M", 1, O), RAD_INT("n", E), RAD_STR("dtype", g.dtype)),
                       RAD_NOWEIGHTS);
@@ -899,7 +918,11 @@ struct Decoder {
         if (!m.drafting)
             RAD_ISSUE_N(c, m.finalnorm.op, O, brows(m.gathered, O), RAD_W(m.finalnorm.w),
                         brows(m.gathered, O));
-        RAD_ISSUE_N(c, m.head.op, O, brows(m.gathered, O), RAD_W(m.head.w), brows(m.logits, O));
+        if (m.head.w_exp)
+            RAD_ISSUE_N(c, m.head.op, O, brows(m.gathered, O), RAD_W(m.head.w),
+                        RAD_W(m.head.w_exp), brows(m.logits, O));
+        else
+            RAD_ISSUE_N(c, m.head.op, O, brows(m.gathered, O), RAD_W(m.head.w), brows(m.logits, O));
         RAD_ISSUE_N(c, m.cap, O, brows(m.logits, O), brows(m.logits, O));
     }
 };

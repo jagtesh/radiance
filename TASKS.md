@@ -646,7 +646,7 @@ In progress
   each measured: split-K counts either way, wider stages, deeper prefetch, a compact expert
   grid, a grouped projection launch, the fused sigmoid router, sink-first order, the same
   unstaged form for the projections (byte-identical, 0.5% slower; m2d-direct1.patch). The
-  handoff, with the next steps in order, is experiments/inkling-kernels/HANDOFF.md; the card's 2026-11-23: Inkling's context raised to 262,144; INT4 measured (experts 6-13% speed-only, drafter loses no acceptance at 4 bits): next is the drafter's weights at 4 bits for real.
+  handoff, with the next steps in order, is experiments/inkling-kernels/HANDOFF.md; the card's 2026-11-23: Inkling's context raised to 262,144; INT4 measured (experts 6-13% speed-only, drafter loses no acceptance at 4 bits): done the same day: `gemm_int4`, production on the int4 drafter archive (16.90 -> 16.02 ms a step at temperature 1, usecase-bench 26/26). Open: the target's scores on int4 (`radiance.head_int4`, faster, one greedy reasoning loop seen).
   facts are docs/R9700.md.
   Findings. (1) Lane joins are fragile: the packet processor takes 5 us to notice an event
   at best and about 40 us in a mode that most runs fell into once the MLP site was fused (all

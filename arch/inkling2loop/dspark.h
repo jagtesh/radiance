@@ -19,6 +19,7 @@ struct DSpark {
     OpWeight norm;
     rad_op embed = 0, recurrent_mix = 0, act = 0, store = 0, rq = 0, rk = 0, markov = 0;
     rad_kvgroup kv = 0;
+    OpWeight head4;     // radiance.draft.head_int4: the draft's base scores over an int4 output table
 
     template <class M>
     int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx, M& m) {
@@ -59,20 +60,31 @@ struct DSpark {
             rad_meta_geti(meta, "mtp_config.o_bias", 0))
             return RAD_E_FORMAT;
         auto& nm = m.nm;
-        auto weight = [&](const char* name, std::initializer_list<int64_t> dims) {
+        auto typed = [&](const char* name, uint32_t dt, std::initializer_list<int64_t> dims) {
             map_copy(b, name, name);
-            return decl_w(b, name, RAD_BF16, dims, RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE,
-                          grp_model());
+            return decl_w(b, name, dt, dims, RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE, grp_model());
         };
-        // Container meta radiance.draft.int4 = 1: the projections are stored as block-scaled
-        // int4 (NAME.int4 the packed nibbles, NAME.int4_exp an exponent byte a 32 of K, both
-        // carried as bf16-typed planes of those bytes) and run on gemm_int4; the bf16 matrices
-        // are not declared, so they are not loaded.
-        const bool int4 = rad_meta_geti(meta, "radiance.draft.int4", 0) != 0;
+        auto weight = [&](const char* name, std::initializer_list<int64_t> dims) {
+            return typed(name, RAD_BF16, dims);
+        };
+        // Container meta radiance.draft.int4: the projections are stored as block-scaled int4
+        // and run on gemm_int4; the bf16 matrices are not declared, so they are not loaded.
+        // 2: NAME.i4 the packed nibbles (u8 [N, K / 2]) and NAME.i4e an exponent a 32 of K
+        // (i8 [N, K / 32]). 1: the first containers, the same bytes as bf16-typed planes
+        // NAME.int4 and NAME.int4_exp.
+        const int int4 = rad_meta_geti(meta, "radiance.draft.int4", 0);
+        auto packed = [&](const char* name, int n, int k, rad_weight* we) {
+            if (int4 == 1) {
+                *we = weight(nm.f("%s.int4_exp", name), {n, k / 64});
+                return weight(nm.f("%s.int4", name), {n, k / 4});
+            }
+            *we = typed(nm.f("%s.i4e", name), RAD_I8, {n, k / 32});
+            return typed(nm.f("%s.i4", name), RAD_U8, {n, k / 2});
+        };
         auto linear = [&](const char* name, int n, int k, int rows) {
             if (int4) {
-                auto w4 = weight(nm.f("%s.int4", name), {n, k / 4});
-                auto we = weight(nm.f("%s.int4_exp", name), {n, k / 64});
+                rad_weight we = 0;
+                auto w4 = packed(name, n, k, &we);
                 return OpWeight{RAD_OP(b, "gemm_int4",
                                        RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("N", n),
                                                   RAD_INT("K", k), RAD_STR("dtype", "bf16")),
@@ -172,6 +184,19 @@ struct DSpark {
                                 RAD_STR("dtype", "bf16")),
                      RAD_NOWEIGHTS);
         norm = rms("norm.weight", E, block);
+        // radiance.draft.head_int4 = 1: the draft's base scores read an int4 copy of the output
+        // table (half the 8-bit table's bytes); the target's own scores keep the stored table.
+        if (m.head.w_exp) {
+            head4 = m.head;         // the target's scores are on the int4 table already
+        } else if (rad_meta_geti(meta, "radiance.draft.head_int4", 0)) {
+            auto we = typed("model.llm.unembed.weight.i4e", RAD_I8, {g.n_vocab, E / 32});
+            auto w4 = typed("model.llm.unembed.weight.i4", RAD_U8, {g.n_vocab, E / 2});
+            head4 = OpWeight{RAD_OP(b, "gemm_int4",
+                                    RAD_PARAMS(RAD_RANGE("M", 1, block), RAD_INT("N", g.n_vocab),
+                                               RAD_INT("K", E), RAD_STR("dtype", "bf16")),
+                                    RAD_WEIGHTS(w4, we)),
+                             w4, we};
+        }
         recurrent_gain = weight("markov_head.dflare_norm.weight", {E});
         recurrent_mix = mix(3, recurrent_gain);
         emb = weight("markov_head.markov_w1.weight", {padded, rank});
@@ -291,8 +316,12 @@ struct DSpark {
         apply(norm, m.x, m.mixed[0]);
         RAD_ISSUE_N(c, m.gather, depth, rows(m.mixed[0]), praw(batch->out_ids, RAD_I32, depth),
                     brows(m.gathered, depth));
-        RAD_ISSUE_N(c, m.head.op, depth, brows(m.gathered, depth), RAD_W(m.head.w),
-                    brows(base_logits, depth));
+        if (head4.op)
+            RAD_ISSUE_N(c, head4.op, depth, brows(m.gathered, depth), RAD_W(head4.w),
+                        RAD_W(head4.w_exp), brows(base_logits, depth));
+        else
+            RAD_ISSUE_N(c, m.head.op, depth, brows(m.gathered, depth), RAD_W(m.head.w),
+                        brows(base_logits, depth));
         RAD_ISSUE_N(c, markov, depth, brows(m.gathered, depth), brows(conditioning, ring),
                     brows(base_logits, depth), pos, ids, RAD_W(emb), RAD_W(proj), RAD_W(bias),
                     RAD_W(fold), RAD_W(fold_bias), brows(tokens, 1), parents ? brows(parents, 1) : RAD_NONE,
