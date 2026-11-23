@@ -68,8 +68,9 @@ int main(int argc, char** argv) {
     }
     for (const auto& st : files)
     for (const StTensor& t : st->tensors()) {
-        if (t.dtype != RAD_BF16 && t.dtype != RAD_F32) {
-            std::fprintf(stderr, "rad-add: %s is %s; bf16 or f32 only\n", t.name.c_str(), t.dtype_str.c_str());
+        /* u8 and i8 carry packed codes and their exponents (gemm_int4), stored as they are. */
+        if (t.dtype != RAD_BF16 && t.dtype != RAD_F32 && t.dtype != RAD_U8 && t.dtype != RAD_I8) {
+            std::fprintf(stderr, "rad-add: %s is %s; bf16, f32, u8 or i8 only\n", t.name.c_str(), t.dtype_str.c_str());
             return 1;
         }
         if (t.shape.empty() || t.shape.size() > RAD_MAX_RANK) {

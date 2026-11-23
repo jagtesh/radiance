@@ -153,6 +153,23 @@ The user asked for 4-bit matrix ops on 4-bit data, experts and drafter.
   Left bf16: the fold table (102 MB, read every step), the recurrent projection, and the
   draft's pass over the target's 8-bit output table. The down projection (K 9216) is the slow
   one: a lane walks 36 steps of K; splitting K across workgroups is the next thing to try.
+- **In production since 2026-11-23**: `inkling-2-mini-m2xfp4-head8-int4.rad` (the shipped
+  archive plus `draft_int4_pack.py`'s planes, u8 nibbles and i8 exponents, via `rad-add`, with
+  `radiance.draft.int4=2` and `radiance.draft.head_int4=1`). The drafter's 27 projections and
+  its base scores (an int4 copy of the output table, 245 MB for the 8-bit table's 461) run on
+  `gemm_int4`. Fixed prompts, temperature 1: 16.90 ms a step and 122.4 tok/s shipped, 16.02 and
+  127.6 now, 2.069 against 2.044 tokens a step; greedy 18.36 / 191.0 against 17.68 / 193.4.
+  usecase-bench 26/26 at both temperatures.
+- **The target's scores on the int4 table** (`model-meta = radiance.head_int4=1`: the final
+  hidden state packed to int4, the 8-bit table not loaded, weights 13.79 GiB for 14.37):
+  15.52 ms a step and 130.2 tok/s at temperature 1. usecase-bench 26/26 at temperature 1 but
+  25/26 greedy: the story task reasoned for 9,004 tokens and returned no answer. Off. Before
+  turning it on, run more seeds, and try int4 weights against 8-bit activations (a different
+  kernel) to see which side the loop comes from.
+- `gemm_int4` splits K of 4608 and up over four workgroups with a reduce launch: the down
+  projection (2304 x 9216) 42 us to 36.
+- The drafter's folded table needs nothing: production runs `tree_short`, which scores a
+  shortlist and does not scan the table once a node.
 - To run such a test, serve the copy as a temporary `[model:...]` section so the manager
   arbitrates the card; a hand-started worker gets no memory beside Swift and Krea2.
 

@@ -76,6 +76,9 @@ for d in $dirs; do
   # A bundled plugin under plugin/ may carry device rows beside its host ones; it gets the tree's
   # HIP compiler as a third party would pass theirs.
   case "$d" in plugin/*) [ -n "$HIPC" ] && extra="-DCMAKE_HIP_COMPILER=$HIPC" ;; esac
+  # libquant has device sources where the package found HIP (its m2xfp4 scale search): it needs
+  # the HIP compiler named too, or CMake's own search fails to find a ROCm root.
+  [ "$n" = libquant ] && [ -n "$HIPC" ] && extra="$extra -DCMAKE_HIP_COMPILER=$HIPC"
   # shellcheck disable=SC2086
   run "$W/logs/$n.configure.log" cmake -S "$S/$d" -B "$W/b/$n" -G "$GEN" \
       -DCMAKE_PREFIX_PATH="$P" -DCMAKE_INSTALL_PREFIX="$P" -DRAD_PLUGIN_INSTALL_HOME="$H" $extra

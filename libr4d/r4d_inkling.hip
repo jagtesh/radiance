@@ -1228,7 +1228,9 @@ extern "C" int r4d_rad_scaled_residual(const RadArgs* a, RadStream s) {
  * row and eight of its weight row a 32 of K, as stored: nothing is unpacked or widened before the
  * matrix op. The op's int32 sums of a 32-wide block are converted and folded with the two
  * scales, the only arithmetic outside int4. Rows in tiles of 16, columns in tiles of 64 (four
- * waves), K in steps of 256 with the next step's loads issued ahead. */
+ * waves), K in steps of 256 with the next step's loads issued ahead. A long K (4608 and up) is
+ * split over four workgroups a tile, which write f32 partial sums that a second launch adds:
+ * otherwise a few waves each walk the whole of K and the card sits mostly idle. */
 #if defined(__HIP__)
 namespace {
 __global__ void int4_quant_kernel(const B* x, long x_ld, uint8_t* q, float* qs, int K, int M) {
@@ -1257,8 +1259,9 @@ using I4v8 = int __attribute__((ext_vector_type(8)));
 constexpr int kInt4Blocks = 288;   // 32-wide blocks of K a block's LDS holds activation scales for
 __global__ __launch_bounds__(128) void int4_gemm_kernel(
     const uint8_t* a4, const float* as, const uint8_t* w4, const int8_t* we, B* y, long y_ld,
-    int M, int N, int K) {
+    int M, int N, int K, int f32out, int parts, float* partial) {
     __shared__ __align__(16) float sa[16 * kInt4Blocks];
+    const int kp = K / parts, kbeg = (int)blockIdx.z * kp, kend = kbeg + kp;
     const int tid = threadIdx.x, lane = tid & 31, wave = tid >> 5, half = lane >> 4, c = lane & 15;
     const int r0 = blockIdx.y * 16, n = blockIdx.x * 64 + wave * 16 + c, nb = K / 32;
     const long a_pitch = K / 2;
@@ -1283,9 +1286,9 @@ __global__ __launch_bounds__(128) void int4_gemm_kernel(
     };
     float total[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     Regs cur, next;
-    load(cur, 0);
-    for (int k0 = 0; k0 < K; k0 += 256) {
-        if (k0 + 256 < K) load(next, k0 + 256);
+    load(cur, kbeg);
+    for (int k0 = kbeg; k0 < kend; k0 += 256) {
+        if (k0 + 256 < kend) load(next, k0 + 256);
 #pragma unroll
         for (int st = 0; st < 8; ++st) {
             const int blk = (k0 >> 5) + st;
@@ -1307,38 +1310,73 @@ __global__ __launch_bounds__(128) void int4_gemm_kernel(
 #pragma unroll
     for (int row = 0; row < 8; ++row) {
         const int m = r0 + half * 8 + row;
-        if (m < M && wvalid) y[(long)m * y_ld + n] = f32_to_bf16(total[row]);
+        if (m < M && wvalid) {
+            if (parts > 1) partial[((long)blockIdx.z * M + m) * N + n] = total[row];
+            else if (f32out) ((float*)y)[(long)m * y_ld + n] = total[row];
+            else y[(long)m * y_ld + n] = f32_to_bf16(total[row]);
+        }
     }
+}
+__global__ void int4_reduce_kernel(const float* partial, B* y, long y_ld, int M, int N, int parts,
+                                   int f32out) {
+    const long i = (long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= (long)M * N) return;
+    float t = 0;
+    for (int p = 0; p < parts; ++p) t += partial[(long)p * M * N + i];
+    const long m = i / N, n = i % N;
+    if (f32out) ((float*)y)[m * y_ld + n] = t;
+    else y[m * y_ld + n] = f32_to_bf16(t);
+}
+inline int int4_parts(long long K) { return K >= 4608 && K % 1024 == 0 ? 4 : 1; }
+inline long long int4_a_bytes(long long M, long long K) {
+    return ((M * K / 2 + 63) & ~63ll) + ((M * (K / 32) * 4 + 63) & ~63ll);
 }
 } // namespace
 
 extern "C" int64_t r4d_rad_gemm_int4_scratch(const RadArgs* a) {
-    const int64_t M = r4d_geti_or(a, "M", 0), K = r4d_geti_or(a, "K", 0);
-    return ((M * K / 2 + 63) & ~63ll) + M * (K / 32) * 4;
+    const int64_t M = r4d_geti_or(a, "M", 0), K = r4d_geti_or(a, "K", 0),
+                  N = r4d_geti_or(a, "N", 0);
+    return int4_a_bytes(M, K) + (int4_parts(K) > 1 ? int4_parts(K) * M * N * 4 : 0);
 }
 extern "C" int r4d_rad_gemm_int4(const RadArgs* a, RadStream s) {
     auto *x = r4d_opt(a, 0), *w = r4d_opt(a, 1), *we = r4d_opt(a, 2), *y = r4d_opt(a, 3);
     const long long N = r4d_geti_or(a, "N", 0), K = r4d_geti_or(a, "K", 0);
     if (!x || !w || !we || !y || N <= 0 || K <= 0 || K % 256 || K / 32 > kInt4Blocks)
         return R4D_NO(RAD_E_SHAPE);
-    if (x->dtype != RAD_BF16 || y->dtype != RAD_BF16) return R4D_NO(RAD_E_DTYPE);
-    /* The packed weight and its exponents are carried as bf16-typed planes of the same bytes. */
-    if (r4d_numel(w) * 2 != N * K / 2 || r4d_numel(we) * 2 != N * K / 32) return R4D_NO(RAD_E_SHAPE);
+    if (x->dtype != RAD_BF16 || (y->dtype != RAD_BF16 && y->dtype != RAD_F32))
+        return R4D_NO(RAD_E_DTYPE);
+    /* The packed weight is u8 and its exponents i8; an older container carries both as
+     * bf16-typed planes of the same bytes. */
+    const auto bytes = [](const RadTensor* t) {
+        return r4d_numel(t) * (t->dtype == RAD_U8 || t->dtype == RAD_I8 ? 1 : 2);
+    };
+    if ((w->dtype != RAD_U8 && w->dtype != RAD_BF16) || (we->dtype != RAD_I8 && we->dtype != RAD_BF16))
+        return R4D_NO(RAD_E_DTYPE);
+    if (bytes(w) != N * K / 2 || bytes(we) != N * K / 32) return R4D_NO(RAD_E_SHAPE);
     long long M = 0, My = 0;
     const long long x_ld = r4d_rows_pitch(x, K, &M), y_ld = r4d_rows_pitch(y, N, &My);
     if (x_ld < 0 || y_ld < 0) return R4D_NO(RAD_E_STRIDE);
     if (M <= 0 || My < M) return R4D_NO(RAD_E_SHAPE);
     const long long a_bytes = (M * K / 2 + 63) & ~63ll;
-    if (!a->scratch || a->scratch_bytes < a_bytes + M * (K / 32) * 4) return R4D_NO(RAD_E_INVAL);
+    const int parts = int4_parts(K);
+    const long long need = int4_a_bytes(M, K) + (parts > 1 ? parts * M * N * 4 : 0);
+    if (!a->scratch || a->scratch_bytes < need) return R4D_NO(RAD_E_INVAL);
+    float* partial = (float*)((uint8_t*)a->scratch + int4_a_bytes(M, K));
     uint8_t* a4 = (uint8_t*)a->scratch;
     float* as = (float*)(a4 + a_bytes);
     const long long blocks = M * (K / 32);
     hipLaunchKernelGGL(int4_quant_kernel, dim3((uint32_t)((blocks + 255) / 256)), dim3(256), 0,
                        (hipStream_t)s, (const B*)r4d_addr(x), (long)x_ld, a4, as, (int)K, (int)M);
-    hipLaunchKernelGGL(int4_gemm_kernel, dim3((uint32_t)((N + 63) / 64), (uint32_t)((M + 15) / 16)),
+    const int f32out = y->dtype == RAD_F32;
+    hipLaunchKernelGGL(int4_gemm_kernel,
+                       dim3((uint32_t)((N + 63) / 64), (uint32_t)((M + 15) / 16), (uint32_t)parts),
                        dim3(128), 0, (hipStream_t)s, (const uint8_t*)a4, (const float*)as,
                        (const uint8_t*)r4d_addr(w), (const int8_t*)r4d_addr(we), (B*)r4d_addr(y),
-                       (long)y_ld, (int)M, (int)N, (int)K);
+                       (long)y_ld, (int)M, (int)N, (int)K, f32out, parts, partial);
+    if (parts > 1)
+        hipLaunchKernelGGL(int4_reduce_kernel, dim3((uint32_t)((M * N + 255) / 256)), dim3(256), 0,
+                           (hipStream_t)s, (const float*)partial, (B*)r4d_addr(y), (long)y_ld,
+                           (int)M, (int)N, parts, f32out);
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 #else
