@@ -1,0 +1,18 @@
+rmsnorm bf16 M=1 K=4096, 2000 launches, no host sync between, busy 8%
+      8.47 us     1.9 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 64}
+      6.20 us     2.6 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 128}
+      5.37 us     3.1 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 256}
+      4.84 us     3.4 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 512}
+      4.83 us     3.4 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 1024}
+      9.99 us     1.6 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 128, "blk_k": 256}
+      7.98 us     2.1 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 128, "blk_k": 512}
+      6.63 us     2.5 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 128, "blk_k": 1024}
+      9.51 us     1.7 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 256, "blk_k": 256}
+      7.31 us     2.2 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 256, "blk_k": 512}
+      6.14 us     2.7 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 256, "blk_k": 1024}
+best (maxerr < 0.05):
+      4.83 us     3.4 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 1024}
+      4.84 us     3.4 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 512}
+      5.37 us     3.1 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 256}
+      6.14 us     2.7 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 256, "blk_k": 1024}
+      6.20 us     2.6 GB/s  maxerr 7.8e-03  {"blk_m": 1, "threads": 128}
