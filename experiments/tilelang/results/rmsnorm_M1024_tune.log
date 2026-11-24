@@ -1,0 +1,106 @@
+rmsnorm bf16 M=1024 K=4096, 500 launches, no host sync between, busy 7%
+2026-11-24 09:30:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:30:57  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     17.72 us   946.8 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 64}
+2026-11-24 09:30:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     15.80 us  1061.7 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 128}
+2026-11-24 09:31:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     15.14 us  1108.1 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 256}
+2026-11-24 09:31:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     16.90 us   992.9 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 512}
+2026-11-24 09:31:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     36.26 us   462.7 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 1024}
+2026-11-24 09:31:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     18.33 us   915.3 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 64}
+2026-11-24 09:31:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     23.13 us   725.4 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 128}
+2026-11-24 09:31:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:15  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     23.42 us   716.4 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 256}
+2026-11-24 09:31:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:18  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     17.86 us   939.2 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 512}
+2026-11-24 09:31:18  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     21.33 us   786.5 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 1024}
+2026-11-24 09:31:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     36.44 us   460.4 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 64}
+2026-11-24 09:31:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:26  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     18.91 us   887.2 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 128}
+2026-11-24 09:31:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     23.90 us   702.1 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 256}
+2026-11-24 09:31:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:31  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     23.75 us   706.5 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 512}
+2026-11-24 09:31:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms` with `out_idx=None`
+2026-11-24 09:31:34  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms`
+     27.34 us   613.7 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 1024}
+2026-11-24 09:31:35  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     24.92 us   673.3 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 128, "blk_k": 256}
+2026-11-24 09:31:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     24.25 us   691.9 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 128, "blk_k": 512}
+2026-11-24 09:31:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:42  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     15.52 us  1081.3 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 128, "blk_k": 1024}
+2026-11-24 09:31:42  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     22.63 us   741.3 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 256, "blk_k": 256}
+2026-11-24 09:31:45  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     17.57 us   954.7 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 256, "blk_k": 512}
+2026-11-24 09:31:48  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     16.27 us  1031.2 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 256, "blk_k": 1024}
+2026-11-24 09:31:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     25.68 us   653.4 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 128, "blk_k": 256}
+2026-11-24 09:31:53  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     22.34 us   751.2 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 128, "blk_k": 512}
+2026-11-24 09:31:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:31:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+    368.09 us    45.6 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 128, "blk_k": 1024}
+2026-11-24 09:32:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     24.69 us   679.4 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 256, "blk_k": 256}
+2026-11-24 09:32:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:04  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     22.32 us   751.6 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 256, "blk_k": 512}
+2026-11-24 09:32:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     15.98 us  1049.9 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 256, "blk_k": 1024}
+2026-11-24 09:32:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     20.05 us   836.7 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 128, "blk_k": 256}
+2026-11-24 09:32:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     19.65 us   853.6 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 128, "blk_k": 512}
+2026-11-24 09:32:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:15  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+    240.33 us    69.8 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 128, "blk_k": 1024}
+2026-11-24 09:32:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     25.74 us   651.8 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 256, "blk_k": 256}
+2026-11-24 09:32:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     22.95 us   731.1 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 256, "blk_k": 512}
+2026-11-24 09:32:22  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `rms_splitk` with `out_idx=None`
+2026-11-24 09:32:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `rms_splitk`
+     18.19 us   922.6 GB/s  maxerr 1.6e-02  {"blk_m": 4, "threads": 256, "blk_k": 1024}
+best (maxerr < 0.05):
+     15.14 us  1108.1 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 256}
+     15.52 us  1081.3 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 128, "blk_k": 1024}
+     15.80 us  1061.7 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 128}
+     15.98 us  1049.9 GB/s  maxerr 1.6e-02  {"blk_m": 2, "threads": 256, "blk_k": 1024}
+     16.27 us  1031.2 GB/s  maxerr 1.6e-02  {"blk_m": 1, "threads": 256, "blk_k": 1024}

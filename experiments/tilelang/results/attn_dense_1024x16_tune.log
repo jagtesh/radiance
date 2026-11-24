@@ -1,0 +1,230 @@
+[09:35:56] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+dense attention 1024 rows x 16 heads x 128, 20 iters, busy 6%
+2026-11-24 09:35:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:35:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.419 ms    20.5 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+[09:35:59] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:35:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.430 ms    20.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}
+[09:36:03] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:06  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.433 ms    19.9 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8}
+[09:36:07] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:06  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:09  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.434 ms    19.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+[09:36:11] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.434 ms    19.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+[09:36:15] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:14  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.414 ms    20.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7}
+[09:36:19] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:18  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.416 ms    20.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8}
+2026-11-24 09:36:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+  skip {"block_M": 16, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7} Check failed: pb->value != 0 (0 vs. 0) : Divide by zero
+2026-11-24 09:36:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+  skip {"block_M": 16, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7} Check failed: pb->value != 0 (0 vs. 0) : Divide by zero
+2026-11-24 09:36:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+  skip {"block_M": 16, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8} Check failed: pb->value != 0 (0 vs. 0) : Divide by zero
+2026-11-24 09:36:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+  skip {"block_M": 16, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7} Check failed: pb->value != 0 (0 vs. 0) : Divide by zero
+2026-11-24 09:36:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+  skip {"block_M": 16, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8} Check failed: pb->value != 0 (0 vs. 0) : Divide by zero
+2026-11-24 09:36:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+  skip {"block_M": 16, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7} Check failed: pb->value != 0 (0 vs. 0) : Divide by zero
+2026-11-24 09:36:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+  skip {"block_M": 16, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8} Check failed: pb->value != 0 (0 vs. 0) : Divide by zero
+[09:36:24] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     2.640 ms     3.3 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+[09:36:28] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:31  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     2.078 ms     4.1 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}
+[09:36:33] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:35  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     2.409 ms     3.6 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8}
+[09:36:37] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.834 ms     4.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+[09:36:41] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.577 ms     5.4 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+[09:36:45] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:48  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.649 ms     5.2 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7}
+[09:36:49] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:48  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.433 ms     6.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8}
+[09:36:53] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.748 ms    11.5 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+[09:36:57] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:36:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:36:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.870 ms     9.9 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}
+[09:37:01] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.859 ms    10.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8}
+[09:37:05] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:04  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.817 ms    10.5 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+[09:37:09] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.814 ms    10.5 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+[09:37:13] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:15  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.730 ms    11.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7}
+[09:37:17] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.732 ms    11.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 16, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8}
+[09:37:21] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     2.667 ms     3.2 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+[09:37:25] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:28  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     3.219 ms     2.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}
+[09:37:29] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:28  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     3.132 ms     2.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8}
+[09:37:34] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     2.665 ms     3.2 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+[09:37:38] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:41  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     2.593 ms     3.3 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+[09:37:43] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:42  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:45  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     2.665 ms     3.2 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7}
+[09:37:47] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     3.096 ms     2.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8}
+[09:37:52] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:51  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.365 ms    23.6 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+[09:37:55] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:37:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.460 ms    18.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}
+[09:37:59] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:37:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.452 ms    19.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8}
+[09:38:03] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.362 ms    23.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+[09:38:07] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:06  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:09  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.364 ms    23.6 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+[09:38:11] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.377 ms    22.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7}
+[09:38:14] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.456 ms    18.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 16, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8}
+[09:38:18] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.776 ms     4.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+[09:38:23] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:22  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:25  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.753 ms     4.9 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}
+[09:38:27] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:26  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.617 ms     5.3 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8}
+[09:38:31] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:34  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.691 ms     5.1 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+[09:38:36] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:35  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.622 ms     5.3 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+[09:38:40] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.775 ms     4.8 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7}
+[09:38:45] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     1.938 ms     4.4 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 32, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8}
+     0.318 ms    27.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+[09:38:49] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:48  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.319 ms    26.9 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}
+[09:38:53] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.320 ms    26.9 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 8}
+[09:38:57] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:38:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:38:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.315 ms    27.3 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+[09:39:01] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:39:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:39:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.317 ms    27.1 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+[09:39:05] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:39:04  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:39:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.348 ms    24.7 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 7}
+[09:39:09] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:39:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:39:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.417 ms    20.6 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 64, "enable_rasterization": true, "panel_size": 8}
+[09:39:13] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:39:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:39:15  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.389 ms    22.1 TFLOP/s  maxerr 1.1e-03  {"block_M": 64, "block_N": 64, "threads": 128, "num_stages": 0}
+[09:39:17] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:39:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:39:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+     0.287 ms    30.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 64, "block_N": 32, "threads": 128, "num_stages": 0}
+[09:39:21] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:39:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:39:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+  skip {"block_M": 128, "block_N": 64, "threads": 256, "num_stages": 0} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_dim(2), wl.block_dim(0
+[09:39:25] : Warning: T.vectorized loop over `local_id` with extent 8 is lowered as a serial loop because TileLang could not find a valid vectorization plan. Scalar accumulator updates inside the loop are a common cause; move reductions to T.unroll or T.serial if this is intended.
+2026-11-24 09:39:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `attn` with `out_idx=None`
+2026-11-24 09:39:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `attn`
+  skip {"block_M": 32, "block_N": 64, "threads": 64, "num_stages": 0} Device-side assertion tracking was not enabled by user.
+best (maxerr < 0.05):
+     0.287 ms    30.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 64, "block_N": 32, "threads": 128, "num_stages": 0}
+     0.315 ms    27.3 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 7}
+     0.317 ms    27.1 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 32, "enable_rasterization": true, "panel_size": 8}
+     0.318 ms    27.0 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 0, "enable_rasterization": false, "panel_size": 7}
+     0.319 ms    26.9 TFLOP/s  maxerr 1.1e-03  {"block_M": 32, "block_N": 32, "threads": 64, "num_stages": 0, "num_split_q": 16, "enable_rasterization": true, "panel_size": 7}

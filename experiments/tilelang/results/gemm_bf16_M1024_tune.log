@@ -1,0 +1,543 @@
+bf16 GEMM N=4096 K=4096 M=1024  9 copies, 100 iters, busy 68%
+      873.9 us    39.3 TFLOP/s    38.4 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+     1821.4 us    18.9 TFLOP/s    18.4 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+      583.1 us    58.9 TFLOP/s    57.5 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+     1123.9 us    30.6 TFLOP/s    29.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+      868.7 us    39.6 TFLOP/s    38.6 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+     1546.9 us    22.2 TFLOP/s    21.7 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+      582.3 us    59.0 TFLOP/s    57.6 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+     1142.2 us    30.1 TFLOP/s    29.4 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+      433.0 us    79.4 TFLOP/s    77.5 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+      824.2 us    41.7 TFLOP/s    40.7 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+      512.0 us    67.1 TFLOP/s    65.5 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+      812.0 us    42.3 TFLOP/s    41.3 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+      431.8 us    79.6 TFLOP/s    77.7 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+      824.5 us    41.7 TFLOP/s    40.7 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+      516.6 us    66.5 TFLOP/s    65.0 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+      811.8 us    42.3 TFLOP/s    41.3 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+     1220.2 us    28.2 TFLOP/s    27.5 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+     1750.3 us    19.6 TFLOP/s    19.2 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+      658.7 us    52.2 TFLOP/s    50.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+     1528.7 us    22.5 TFLOP/s    21.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:09:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:09:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1515.7 us    22.7 TFLOP/s    22.1 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:10:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1889.8 us    18.2 TFLOP/s    17.8 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:10:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:06  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      644.7 us    53.3 TFLOP/s    52.0 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:10:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:09  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2211.5 us    15.5 TFLOP/s    15.2 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:10:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      447.3 us    76.8 TFLOP/s    75.0 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:10:14  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      715.6 us    48.0 TFLOP/s    46.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:10:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      417.4 us    82.3 TFLOP/s    80.4 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:10:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1157.1 us    29.7 TFLOP/s    29.0 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:10:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:26  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      446.6 us    76.9 TFLOP/s    75.1 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:10:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      729.6 us    47.1 TFLOP/s    46.0 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:10:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      415.0 us    82.8 TFLOP/s    80.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:10:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      952.6 us    36.1 TFLOP/s    35.2 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:10:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1376.9 us    25.0 TFLOP/s    24.4 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:10:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1212.4 us    28.3 TFLOP/s    27.7 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:10:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1657.4 us    20.7 TFLOP/s    20.2 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:10:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2446.5 us    14.0 TFLOP/s    13.7 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:10:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1377.0 us    25.0 TFLOP/s    24.4 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:10:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:10:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1294.7 us    26.5 TFLOP/s    25.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:10:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:01  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1661.2 us    20.7 TFLOP/s    20.2 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:11:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     3386.2 us    10.1 TFLOP/s     9.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:11:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      479.3 us    71.7 TFLOP/s    70.0 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:11:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      722.8 us    47.5 TFLOP/s    46.4 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:11:14  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      441.2 us    77.9 TFLOP/s    76.1 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:11:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      761.8 us    45.1 TFLOP/s    44.0 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:11:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      479.7 us    71.6 TFLOP/s    69.9 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:11:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      736.9 us    46.6 TFLOP/s    45.5 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:11:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      440.3 us    78.0 TFLOP/s    76.2 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:11:31  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      757.5 us    45.4 TFLOP/s    44.3 GB/s  relerr 0.0e+00  {"block_M": 32, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:11:34  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1106.2 us    31.1 TFLOP/s    30.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:11:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      810.3 us    42.4 TFLOP/s    41.4 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:11:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      508.2 us    67.6 TFLOP/s    66.0 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:11:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      531.1 us    64.7 TFLOP/s    63.2 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:11:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1045.2 us    32.9 TFLOP/s    32.1 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:11:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      813.5 us    42.2 TFLOP/s    41.2 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:11:53  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      515.8 us    66.6 TFLOP/s    65.0 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:11:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:11:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      528.4 us    65.0 TFLOP/s    63.5 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:11:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:01  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      334.3 us   102.8 TFLOP/s   100.4 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:12:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:04  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      418.1 us    82.2 TFLOP/s    80.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:12:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      386.1 us    89.0 TFLOP/s    86.9 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:12:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      431.0 us    79.7 TFLOP/s    77.9 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:12:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      333.4 us   103.1 TFLOP/s   100.6 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:12:14  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      418.0 us    82.2 TFLOP/s    80.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:12:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      385.2 us    89.2 TFLOP/s    87.1 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:12:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      428.3 us    80.2 TFLOP/s    78.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:12:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:26  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      787.2 us    43.6 TFLOP/s    42.6 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:12:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      816.7 us    42.1 TFLOP/s    41.1 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:12:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      790.6 us    43.5 TFLOP/s    42.4 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:12:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      830.9 us    41.4 TFLOP/s    40.4 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:12:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      781.7 us    44.0 TFLOP/s    42.9 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:12:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:42  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      876.1 us    39.2 TFLOP/s    38.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:12:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:45  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      788.3 us    43.6 TFLOP/s    42.6 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:12:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:48  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      894.4 us    38.4 TFLOP/s    37.5 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:12:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      312.3 us   110.0 TFLOP/s   107.4 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:12:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      402.8 us    85.3 TFLOP/s    83.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:12:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:12:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      352.8 us    97.4 TFLOP/s    95.1 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:12:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:01  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      420.8 us    81.7 TFLOP/s    79.7 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:13:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:04  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      313.3 us   109.7 TFLOP/s   107.1 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:13:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      402.8 us    85.3 TFLOP/s    83.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:13:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      354.0 us    97.1 TFLOP/s    94.8 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:13:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      420.0 us    81.8 TFLOP/s    79.9 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:13:14  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      756.8 us    45.4 TFLOP/s    44.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:13:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1146.2 us    30.0 TFLOP/s    29.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:13:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      707.0 us    48.6 TFLOP/s    47.5 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:13:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      713.1 us    48.2 TFLOP/s    47.1 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:13:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      758.4 us    45.3 TFLOP/s    44.2 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:13:31  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1156.6 us    29.7 TFLOP/s    29.0 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:13:34  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      739.0 us    46.5 TFLOP/s    45.4 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:13:38  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      713.6 us    48.1 TFLOP/s    47.0 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:13:41  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      329.6 us   104.2 TFLOP/s   101.8 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:13:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      384.6 us    89.3 TFLOP/s    87.3 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:13:48  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      365.5 us    94.0 TFLOP/s    91.8 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:13:51  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:53  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      415.1 us    82.8 TFLOP/s    80.8 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:13:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:13:57  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      329.5 us   104.3 TFLOP/s   101.8 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:13:57  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      385.8 us    89.1 TFLOP/s    87.0 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:14:01  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      365.7 us    94.0 TFLOP/s    91.8 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:14:04  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      416.6 us    82.5 TFLOP/s    80.5 GB/s  relerr 0.0e+00  {"block_M": 64, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:14:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      589.1 us    58.3 TFLOP/s    57.0 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:14:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      457.4 us    75.1 TFLOP/s    73.4 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:14:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      575.6 us    59.7 TFLOP/s    58.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:14:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      527.6 us    65.1 TFLOP/s    63.6 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:14:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:22  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      586.2 us    58.6 TFLOP/s    57.2 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:14:22  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:25  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      458.6 us    74.9 TFLOP/s    73.2 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:14:26  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:28  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      576.3 us    59.6 TFLOP/s    58.2 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:14:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:31  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      528.2 us    65.1 TFLOP/s    63.5 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:14:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:34  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      319.6 us   107.5 TFLOP/s   105.0 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:14:35  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      329.9 us   104.2 TFLOP/s   101.7 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:14:38  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      320.6 us   107.2 TFLOP/s   104.7 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:14:41  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      326.2 us   105.3 TFLOP/s   102.9 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:14:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      319.9 us   107.4 TFLOP/s   104.9 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:14:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      330.8 us   103.9 TFLOP/s   101.4 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:14:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:53  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      320.7 us   107.1 TFLOP/s   104.6 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:14:53  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      326.3 us   105.3 TFLOP/s   102.8 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:14:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:14:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      432.2 us    79.5 TFLOP/s    77.6 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:14:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      426.1 us    80.6 TFLOP/s    78.7 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:15:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      435.4 us    78.9 TFLOP/s    77.1 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:15:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      466.9 us    73.6 TFLOP/s    71.9 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:15:09  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      436.5 us    78.7 TFLOP/s    76.9 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:15:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:14  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      425.8 us    80.7 TFLOP/s    78.8 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:15:15  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      437.9 us    78.5 TFLOP/s    76.6 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:15:18  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      467.8 us    73.5 TFLOP/s    71.7 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:15:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      276.8 us   124.1 TFLOP/s   121.2 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:15:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      309.6 us   111.0 TFLOP/s   108.4 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:15:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      279.7 us   122.8 TFLOP/s   120.0 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:15:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      333.7 us   103.0 TFLOP/s   100.6 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:15:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      276.6 us   124.2 TFLOP/s   121.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:15:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:39  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      308.1 us   111.5 TFLOP/s   108.9 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:15:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:42  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      279.7 us   122.9 TFLOP/s   120.0 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:15:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:45  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      334.4 us   102.7 TFLOP/s   100.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:15:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2695.4 us    12.7 TFLOP/s    12.4 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:15:51  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2967.3 us    11.6 TFLOP/s    11.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:15:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:15:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      419.5 us    81.9 TFLOP/s    80.0 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:16:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      561.7 us    61.2 TFLOP/s    59.7 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:16:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:06  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2700.8 us    12.7 TFLOP/s    12.4 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:16:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2970.5 us    11.6 TFLOP/s    11.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:16:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      417.9 us    82.2 TFLOP/s    80.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:16:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      561.2 us    61.2 TFLOP/s    59.8 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:16:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2000.5 us    17.2 TFLOP/s    16.8 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:16:25  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:28  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2135.5 us    16.1 TFLOP/s    15.7 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:16:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      287.0 us   119.7 TFLOP/s   116.9 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:16:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      328.1 us   104.7 TFLOP/s   102.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:16:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1999.8 us    17.2 TFLOP/s    16.8 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:16:41  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:45  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2134.1 us    16.1 TFLOP/s    15.7 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:16:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      287.0 us   119.7 TFLOP/s   116.9 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:16:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      321.2 us   107.0 TFLOP/s   104.5 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:16:53  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      467.3 us    73.5 TFLOP/s    71.8 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:16:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:16:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      457.5 us    75.1 TFLOP/s    73.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:16:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:01  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      473.1 us    72.6 TFLOP/s    70.9 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:17:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      468.0 us    73.4 TFLOP/s    71.7 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:17:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      466.6 us    73.6 TFLOP/s    71.9 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:17:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:11  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      455.4 us    75.4 TFLOP/s    73.7 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:17:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:14  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      477.2 us    72.0 TFLOP/s    70.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:17:15  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      466.6 us    73.6 TFLOP/s    71.9 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:17:18  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      346.4 us    99.2 TFLOP/s    96.9 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:17:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      365.0 us    94.1 TFLOP/s    91.9 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:17:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      299.3 us   114.8 TFLOP/s   112.1 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:17:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      325.9 us   105.4 TFLOP/s   103.0 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:17:31  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      346.9 us    99.1 TFLOP/s    96.7 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:17:34  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      364.5 us    94.3 TFLOP/s    92.1 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:17:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      298.6 us   115.1 TFLOP/s   112.4 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:17:40  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      325.7 us   105.5 TFLOP/s   103.0 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 64, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:17:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2723.6 us    12.6 TFLOP/s    12.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:17:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:52  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2478.9 us    13.9 TFLOP/s    13.5 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:17:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      388.8 us    88.4 TFLOP/s    86.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:17:57  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:17:59  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      381.3 us    90.1 TFLOP/s    88.0 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:18:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2730.8 us    12.6 TFLOP/s    12.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:18:05  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:08  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2481.6 us    13.8 TFLOP/s    13.5 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:18:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      385.6 us    89.1 TFLOP/s    87.0 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:18:13  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      379.7 us    90.5 TFLOP/s    88.4 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:18:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1931.1 us    17.8 TFLOP/s    17.4 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:18:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:25  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2006.2 us    17.1 TFLOP/s    16.7 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:18:26  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      281.4 us   122.1 TFLOP/s   119.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:18:30  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      295.1 us   116.5 TFLOP/s   113.7 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:18:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:36  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     1925.5 us    17.8 TFLOP/s    17.4 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+2026-11-24 09:18:38  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:41  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+     2014.8 us    17.1 TFLOP/s    16.7 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false}
+2026-11-24 09:18:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:45  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      281.3 us   122.2 TFLOP/s   119.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+2026-11-24 09:18:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+      294.4 us   116.7 TFLOP/s   114.0 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false}
+2026-11-24 09:18:49  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:18:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:18:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 128, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:00  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:03  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:04  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 0, "thread_num": 256, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 128, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:20  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 32, "num_stages": 2, "thread_num": 256, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:29  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:33  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:34  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:37  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:38  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:41  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:41  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:46  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:51  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+2026-11-24 09:19:55  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `gemm_bf16` with `out_idx=None`
+2026-11-24 09:19:58  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `gemm_bf16`
+  skip {"block_M": 256, "block_N": 256, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": false} ROCM HIP Error: hipModuleLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_di
+best:
+      276.6 us   124.2 TFLOP/s   121.3 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 128, "enable_rasteration": true}
+      276.8 us   124.1 TFLOP/s   121.2 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 128, "enable_rasteration": true}
+      279.7 us   122.9 TFLOP/s   120.0 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
+      279.7 us   122.8 TFLOP/s   120.0 GB/s  relerr 0.0e+00  {"block_M": 128, "block_N": 128, "block_K": 64, "num_stages": 0, "thread_num": 256, "enable_rasteration": true}
+      281.3 us   122.2 TFLOP/s   119.3 GB/s  relerr 0.0e+00  {"block_M": 256, "block_N": 128, "block_K": 64, "num_stages": 2, "thread_num": 256, "enable_rasteration": true}
