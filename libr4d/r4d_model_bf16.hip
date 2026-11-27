@@ -271,6 +271,117 @@ __global__ __launch_bounds__(THR) void r4dchain_rmsnorm(R4D_RN_PARAMS) {
 }
 #undef R4D_RN_PARAMS
 
+// The same norm, the row read once in 16-byte loads into LDS and stored in 16-byte writes.
+//
+// rmsnorm_body moves one bf16 a thread a step and reads the row twice, so at prefill heights it is
+// bound by the count of memory instructions, not by bytes: 31 us for 1024 x 4096, where a kernel
+// moving eight columns a load takes 15 (measured against TileLang 0.1.15's rms_norm, which keeps the
+// row on chip and loads it vectorised; experiments/tilelang). This form keeps rmsnorm_body's
+// arithmetic exactly: the sum of squares is r4d_lanes_sumsq over the staged row, in
+// kR4dSumLanes' partition and order, then the same block_sum, and each output is the same
+// expression rounded once. Byte-identical to rmsnorm_body, so the fused norms that match it still do.
+//
+// Taken where every row and the gain are 16-byte aligned, the row is at least kWideNormMin and
+// fits the LDS budget (rmsnorm_wide_ok); anything else keeps rmsnorm_body. Against rmsnorm_body
+// (2026-11-27): 0.46-0.48x at 128..2048 rows of 4096..5120, 0.63x at one row of 5120 or 8192,
+// 0.75-0.89x from 8 to 64 rows and at 256..512 columns. Two shapes lose: 128 columns (1.05x at 4096
+// rows, 1.17x at 16384; sixteen chunks a row leave the block idle), hence the floor, and one row of
+// exactly 4096 (4.77 against 4.53 us, the old loop's two full batches), kept for one rule.
+constexpr uint32_t kWideNormMin = 256;     // columns
+constexpr uint32_t kWideNormMax = 16384;   // columns: 32 KiB of staged row
+__device__ __forceinline__ void unpack8_bf16(uint4 v, float (&f)[8]) {
+    const uint32_t u[4] = { v.x, v.y, v.z, v.w };
+#pragma unroll
+    for (int k = 0; k < 4; ++k) {
+        f[2 * k]     = bf16_to_f32((uint16_t)(u[k] & 0xffffu));
+        f[2 * k + 1] = bf16_to_f32((uint16_t)(u[k] >> 16));
+    }
+}
+template <bool WF32, uint32_t THR>
+__device__ __forceinline__ void rmsnorm_wide_body(
+    const uint16_t* __restrict__ x, const void* __restrict__ w, uint16_t* __restrict__ y,
+    uint32_t n, float eps, float wadd, float mult, uint32_t x_ld, uint32_t y_ld, uint32_t M) {
+    extern __shared__ uint4 rn_row[];          // n / 8 chunks
+    __shared__ float lds[THR / kWave];
+    const uint32_t m = blockIdx.x;
+    if (m >= M) return;   // a row the launch added past the full-card cliff (r4d_cliff_rows)
+    const uint4* __restrict__ xr = (const uint4*)(x + (size_t)m * x_ld);
+    uint4* __restrict__ yr = (uint4*)(y + (size_t)m * y_ld);
+    const uint32_t n8 = n / 8;
+    auto gain8 = [&](uint32_t i, float (&g)[8]) {
+        if (!w) {
+#pragma unroll
+            for (int k = 0; k < 8; ++k) g[k] = 1.0f;
+        } else if constexpr (WF32) {
+            const float4 a = ((const float4*)w)[2 * i], b = ((const float4*)w)[2 * i + 1];
+            g[0] = a.x; g[1] = a.y; g[2] = a.z; g[3] = a.w;
+            g[4] = b.x; g[5] = b.y; g[6] = b.z; g[7] = b.w;
+        } else {
+            unpack8_bf16(((const uint4*)w)[i], g);
+        }
+    };
+    auto store8 = [&](uint32_t i, const float (&xv)[8], const float (&g)[8], float s) {
+        uint32_t o[4];
+#pragma unroll
+        for (int k = 0; k < 4; ++k)
+            o[k] = (uint32_t)f32_to_bf16(xv[2 * k] * s * (g[2 * k] + wadd) * mult) |
+                   (uint32_t)f32_to_bf16(xv[2 * k + 1] * s * (g[2 * k + 1] + wadd) * mult) << 16;
+        yr[i] = make_uint4(o[0], o[1], o[2], o[3]);
+    };
+    // A chunk a thread at most (a decode row at the widest launch): the chunk and its gains stay in
+    // registers, and the gain loads go out with the row's instead of after the reduction, a memory
+    // latency off a launch-bound row.
+    const bool one = n8 <= THR;
+    const uint32_t i0 = threadIdx.x;
+    float x1[8], g1[8];
+    if (one && i0 < n8) {
+        const uint4 v = xr[i0];
+        gain8(i0, g1);
+        rn_row[i0] = v;
+        unpack8_bf16(v, x1);
+    } else if (!one) {
+        for (uint32_t i = i0; i < n8; i += THR) rn_row[i] = xr[i];
+    }
+    lds_barrier();
+
+    float ss = r4d_lanes_sumsq((const uint16_t*)rn_row, n, [](uint16_t h) { return act_f32(h); });
+    ss = block_sum<THR / kWave>(ss, lds);
+    const float s = rsqrtf(ss / (float)n + eps);
+    if (one) {
+        if (i0 < n8) store8(i0, x1, g1, s);
+        return;
+    }
+    for (uint32_t i = i0; i < n8; i += THR) {
+        float xv[8], g[8];
+        unpack8_bf16(rn_row[i], xv);
+        gain8(i, g);
+        store8(i, xv, g, s);
+    }
+}
+#define R4D_RW_PARAMS const uint16_t* __restrict__ x, const void* __restrict__ w,                 \
+    uint16_t* __restrict__ y, uint32_t n, float eps, float wadd, float mult, uint32_t x_ld,      \
+    uint32_t y_ld, uint32_t M
+template <bool WF32, uint32_t THR>
+__global__ __launch_bounds__(THR) void rmsnorm_wide_kernel(R4D_RW_PARAMS) {
+    rmsnorm_wide_body<WF32, THR>(x, w, y, n, eps, wadd, mult, x_ld, y_ld, M);
+}
+template <bool WF32, uint32_t THR>
+__global__ __launch_bounds__(THR) void r4dchain_rmsnorm_wide(R4D_RW_PARAMS) {
+    r4d_chain_wait();
+    rmsnorm_wide_body<WF32, THR>(x, w, y, n, eps, wadd, mult, x_ld, y_ld, M);
+    r4d_chain_done();
+}
+#undef R4D_RW_PARAMS
+
+// Whether rmsnorm_wide_body may serve a launch: whole 16-byte chunks on every row and the gain.
+__host__ __forceinline__ bool rmsnorm_wide_ok(long x, long w, long y, int n, int x_ld, int y_ld,
+                                              int w_f32) {
+    if (n % 8 || (uint32_t)n < kWideNormMin || (uint32_t)n > kWideNormMax || x_ld % 8 || y_ld % 8)
+        return false;
+    if ((x | y) & 15) return false;
+    return !w || (w & 15) == 0;   // eight f32 gains are two aligned float4, eight bf16 one uint4
+}
+
 // ---------------------------------------------------------------------------- add_rmsnorm
 // x = x + a, rounded as `add` rounds it, then y = rmsnorm(x) over the x just written, computed as
 // rmsnorm_kernel computes it: the same width (r4d_act_threads), the sum over kR4dSumLanes' columns,
@@ -1136,6 +1247,25 @@ static int rmsnorm_mult_launch(long x, long w, long y, int M, int n, float eps, 
             hipLaunchKernelGGL((rmsnorm_short_kernel<false>), grid, dim3(256), 0, (hipStream_t)stream,
                                (const uint16_t*)x, (const void*)w, (uint16_t*)y, (uint32_t)n, eps,
                                wadd, mult, (uint32_t)x_ld, (uint32_t)y_ld, (uint32_t)M);
+        return hipGetLastError() == hipSuccess ? 0 : -4;
+    }
+    /* Aligned rows that fit the staging budget: the 16-byte form (rmsnorm_wide_body), the same
+     * bytes at the same width. */
+    if (rmsnorm_wide_ok(x, w, y, n, x_ld, y_ld, w_f32)) {
+#define R4D_RW_T(wf, T)                                                                         \
+    hipLaunchKernelGGL((ch ? r4dchain_rmsnorm_wide<wf, T> : rmsnorm_wide_kernel<wf, T>),        \
+                       dim3(r4d_cliff_rows((uint32_t)M, 1, T / kWave)), dim3(T),                \
+                       (size_t)n * 2, (hipStream_t)stream, (const uint16_t*)x, (const void*)w,  \
+                       (uint16_t*)y, (uint32_t)n, eps, wadd, mult, (uint32_t)x_ld,              \
+                       (uint32_t)y_ld, (uint32_t)M)
+#define R4D_RW(wf)                                                                              \
+        do { if (thr == 1024)     R4D_RW_T(wf, 1024);                                           \
+             else if (thr == 512) R4D_RW_T(wf, 512);                                            \
+             else                 R4D_RW_T(wf, 256); } while (0)
+        if (w_f32) R4D_RW(true);
+        else       R4D_RW(false);
+#undef R4D_RW
+#undef R4D_RW_T
         return hipGetLastError() == hipSuccess ? 0 : -4;
     }
 #define R4D_RN_T(wf, T)                                                                         \
