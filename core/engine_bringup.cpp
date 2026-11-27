@@ -217,6 +217,9 @@ static MissReport miss_report(const Program& p, bool host_backend) {
 
     std::vector<std::string> host_only_ops;
     for (const Program::Miss& m : p.misses) {
+        /* Never handed out (OpInfo::unresolved): its misses are the graph dump's business. */
+        if (m.index > 0 && (size_t)m.index < p.ops.size() && p.ops[(size_t)m.index].unresolved)
+            continue;
         if (m.domain != RAD_DOMAIN_HOST) {
             if (std::find(holes.begin(), holes.end(), &m) == holes.end() &&
                 std::find(host_only_ops.begin(), host_only_ops.end(), m.op) ==

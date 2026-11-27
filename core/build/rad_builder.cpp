@@ -52,6 +52,10 @@ std::vector<const Program::Miss*> Program::device_holes(bool host_backend) const
     std::vector<const Miss*> out;
     for (const Miss& m : misses) {
         if (m.domain == RAD_DOMAIN_HOST) continue;
+        /* An op decl_op handed back as null is never issued, so its bands cannot be landed in:
+         * the plugin declared its fallback (OpInfo::unresolved). */
+        if (m.index > 0 && (size_t)m.index < ops.size() && ops[(size_t)m.index].unresolved)
+            continue;
         const bool host_kernel = no_host.count(std::make_pair(m.index, m.span)) == 0;
         /* An instance with no weight has nothing the planner places, so nothing moves it. */
         const bool weightless = m.index > 0 && (size_t)m.index < ops.size() &&
@@ -827,6 +831,15 @@ rad_op Builder::decl_op(const char* opname, const RadParam* p, int n_p,
     bool resolved = true;
     for (const Band& b : oi.bands)
         if (!b.dom[RAD_DOMAIN_DEVICE] && !b.dom[RAD_DOMAIN_HOST]) resolved = false;
+    /* Unresolved: the plugin gets a null handle and declares its fallback. Like a LoRA-declined
+     * op it owns no weight, so the planner, which reads every op's weights to decide where they
+     * can be read, does not take the fallback's weights for host-only ones (an op with no device
+     * kernel at one band pins its operands to the container's mapping). */
+    if (!resolved) {
+        oi.unresolved = true;
+        oi.weights.clear();
+        oi.weight_opd.clear();
+    }
 
     prog_.ops.push_back(std::move(oi));
     op_bufs_.emplace_back();
