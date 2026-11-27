@@ -86,3 +86,24 @@ Setup notes: `uv pip install tilelang`, then torch from `https://download.pytorc
 TileLang finds the HIP runtime only as `libamdhip64.so`, so `/opt/tilelang/shim` holds that name
 linked to torch's copy (one runtime in the process). Timings need the card to itself: run one
 script at a time.
+
+## What was carried into libr4d (2026-11-27)
+
+Two of TileLang's wins went into libr4d, both byte-identical to the kernels they replace (checked
+by `dual_rmsnorm.cpp` and `dual_gemm.cpp`, which load the old and new `libr4d.so` side by side, and
+by the rows' self-test cases):
+
+- **rmsnorm** (`r4d_model_bf16.hip`, `rmsnorm_wide_body`): the row read once in 16-byte loads into
+  LDS, the sum of squares in the same `kR4dSumLanes` partition from LDS, 16-byte stores. 0.46-0.48x
+  the time at 128 to 2048 rows of 4096-5120, 0.63x at one row of 5120 or 8192, 0.75-0.89x at 8 to 64
+  rows. Taken from 256 columns up (128 lost); one shape loses, one row of exactly 4096 (4.77 against
+  4.53 us). 1404 shape, alignment and gain combinations byte-identical; nine norm cases pass.
+- **tiled bf16 GEMM** (`r4d_gemm_bf16_nt_tiled.hip`, `RSTORE`): the result through LDS and out as
+  16-byte row chunks, where N is a multiple of 8 and C aligned. 0.963x at 1024 x 4096 x 4096,
+  0.97-0.98x at 256-384 rows, unchanged (within 0.5%) elsewhere. 15 shapes byte-identical,
+  including ragged M and N and split K; the four bf16 GEMM cases pass.
+
+Not carried: the decode GEMV (596 against 505 GB/s). It is a scalar dot product with its own
+reduction, so at M = 1 a token would round differently from the same token in a larger op, which
+libr4d's bf16 GEMMs promise not to do (`bf16_band_edge`, the split rule in `r4d_gemm_args.h`). The
+bit-compatible lever, more K splits, was already measured slower by `--perfbf16`.

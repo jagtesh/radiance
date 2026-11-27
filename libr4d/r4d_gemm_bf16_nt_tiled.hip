@@ -34,8 +34,10 @@
 #define BT_WM 2                 // waves over M
 #define BT_WN 4                 // waves over N
 
-// TM x TN WMMA tiles a wave; BM = 2*TM*16, BN = 4*TN*16. SPLIT carries the slice sum.
-template <int TM, int TN, bool SPLIT>
+// TM x TN WMMA tiles a wave; BM = 2*TM*16, BN = 4*TN*16. SPLIT carries the slice sum. RSTORE
+// writes the result through LDS as 16-byte row chunks (see the store), for N a multiple of 8 and an
+// aligned C; otherwise each lane stores its column of eight.
+template <int TM, int TN, bool SPLIT, bool RSTORE>
 __global__ __launch_bounds__(256) void r4d_gemm_bf16_nt_tiled_kernel(
     const unsigned short* __restrict__ A, const unsigned short* __restrict__ W,
     __hip_bfloat16* __restrict__ C, int M, int K, int N, int spk) {
@@ -44,8 +46,11 @@ __global__ __launch_bounds__(256) void r4d_gemm_bf16_nt_tiled_kernel(
   constexpr int AL = BM * CPR / 256, WL = BN * CPR / 256;
   static_assert(AL >= 1 && WL >= 1 && BM * CPR % 256 == 0 && BN * CPR % 256 == 0,
                 "a tile is whole 16-byte chunks for every thread");
-  __shared__ __attribute__((aligned(16))) unsigned short sA[BM * BT_PITCH];
-  __shared__ __attribute__((aligned(16))) unsigned short sW[BN * BT_PITCH];
+  // One allocation, so the store can reuse it for the BM x BN result (32 KiB of 36 at 128 x 128).
+  __shared__ __attribute__((aligned(16))) unsigned short sAW[(BM + BN) * BT_PITCH];
+  unsigned short* const sA = sAW;
+  unsigned short* const sW = sAW + BM * BT_PITCH;
+  static_assert(BM * BN <= (BM + BN) * BT_PITCH, "the result tile fits the staging LDS");
 
   const int tid = threadIdx.x, wave = tid >> 5, lane = tid & 31;
   const int wm = wave / BT_WN, wn = wave % BT_WN;
@@ -149,6 +154,38 @@ __global__ __launch_bounds__(256) void r4d_gemm_bf16_nt_tiled_kernel(
     }
   }
 
+  if constexpr (RSTORE) {
+    // The result rounded as the column store rounds it, written into LDS at its (row, column), then
+    // read back as whole 16-byte row chunks: eight lanes cover a 128-byte line, where the column
+    // store issues a 2-byte write a value down sixteen columns. 2-4% at 1024 x 4096 x 4096, the
+    // same bits (taken from TileLang 0.1.15's GEMM epilogue; experiments/tilelang).
+    __syncthreads();                              // every wave's last fragments are read
+    __hip_bfloat16* const sC = (__hip_bfloat16*)sAW;
+#pragma unroll
+    for (int i = 0; i < TM; ++i)
+#pragma unroll
+      for (int j = 0; j < TN; ++j) {
+        const int n = (wn * TN + j) * 16 + (lane & 15);
+        const int mb = (wm * TM + i) * 16 + 8 * (lane >> 4);
+#pragma unroll
+        for (int e = 0; e < 8; ++e) {
+          float v = 0.f;
+          if constexpr (SPLIT) v = tot[i][j][e];
+          else v += acc[i][j][e];
+          sC[(mb + e) * BN + n] = (__hip_bfloat16)v;
+        }
+      }
+    __syncthreads();
+    constexpr int CC = BN / 8;                    // 16-byte chunks a result row
+#pragma unroll
+    for (int q = 0; q < BM * CC / 256; ++q) {
+      const int c = tid + 256 * q, rr = c / CC, e = (c % CC) * 8;
+      const int m = m0 + rr, n = n0 + e;
+      if (m < M && n < N)                         // N % 8 == 0: a chunk is all in or all out
+        *(r4d_u32x4*)(C + (size_t)m * N + n) = *(const r4d_u32x4*)(sAW + rr * BN + e);
+    }
+    return;
+  }
   // The skinny kernel's store: lane l holds column (l & 15) of a tile and rows 8 (l >> 4) + e.
 #pragma unroll
   for (int i = 0; i < TM; ++i)
@@ -192,9 +229,18 @@ int r4d_gemm_bf16_nt_tiled(long a, long w, long c, int M, int K, int N, int SK, 
   auto Wp = (const unsigned short*)w;
   hipStream_t st = (hipStream_t)stream;
 #define LAUNCH(TM, TN, S)                                                                          \
-  hipLaunchKernelGGL((r4d_gemm_bf16_nt_tiled_kernel<TM, TN, S>), grid, block, 0, st, Ap, Wp, Cp,   \
-                     mm, K, N, spk)
+  do {                                                                                             \
+    if (rstore)                                                                                    \
+      hipLaunchKernelGGL((r4d_gemm_bf16_nt_tiled_kernel<TM, TN, S, true>), grid, block, 0, st, Ap, \
+                         Wp, Cp, mm, K, N, spk);                                                   \
+    else                                                                                           \
+      hipLaunchKernelGGL((r4d_gemm_bf16_nt_tiled_kernel<TM, TN, S, false>), grid, block, 0, st,    \
+                         Ap, Wp, Cp, mm, K, N, spk);                                               \
+  } while (0)
   const bool split = SK > 1;
+  // Row chunks need whole 16-byte chunks on every row: N a multiple of 8 and C aligned (each
+  // rebased launch moves C by whole rows, so it stays aligned).
+  const bool rstore = N % 8 == 0 && (c & 15) == 0;
   for (int64_t m0 = 0; m0 < M; m0 += chunk) {
     const int mm = (int)std::min<int64_t>(chunk, M - m0);
     dim3 grid((N + bt - 1) / bt, (mm + bt - 1) / bt);
