@@ -287,6 +287,11 @@ struct OpInfo {
      * follow): recorded unresolved and never handed to the plugin, so it is never issued and the
      * reference-kernel gate does not count it. */
     bool                  lora_declined = false;
+    /* Recorded unresolved: some band has no kernel in any domain, so decl_op returned a null
+     * handle and the plugin declared its fallback instead (an optional fused op, such as the
+     * gated fold at a band its kernel refuses). Never handed out, so never issued: its misses
+     * are shown in the graph dump but are no hole (Program::device_holes). */
+    bool                  unresolved = false;
 };
 
 struct KVGroupInfo {
