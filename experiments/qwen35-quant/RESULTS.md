@@ -93,6 +93,18 @@ q8_0 and iq4_xs. Design and the list of what the adapter changes: [GGUF.md](GGUF
 - **Against the fork's own formats**: IQ4_XS is at 93% of IQR-V4's decode at one stream (169.0
   against 181.8) and 62% of its prefill at 2048 (10,702 against 17,250); Q4_K_M at 84% and 60%.
 
+**Decode checked end to end** (`check_decode.sh`; the KL mode only runs prefill): greedy, 96 tokens,
+the fork against llama-server on Q4_K_M. Two of three prompts give character-identical text. The
+third forks at its third token, a near-tie (" the invention of the Newcomen..." against " the
+Newcomen engine..."): the fork at one stream takes one branch, llama-server the other, and of the
+same prompt on eight concurrent fork streams five take the first and three the second.
+
+**A property to know**: the result depends on the row band a step runs in. One to 64 rows use the
+exact codes (1e-6 of ggml's dequantisation, but the 1-2 row and 3-64 row kernels sum in different
+orders); above 64 rows the weights are rounded to bf16 (2e-3). So a near-tie can fall either way
+with batch composition, as it does in llama.cpp. The fork's bf16 GEMMs promise byte identity
+across row counts; these kernels do not.
+
 Where the remaining gap is (measured, `kernels/bench_gguf.cpp`, `profile_ops.sh`):
 
 - *Decode* is at parity with the fork's own kernels per byte: the q4_K / q5_K / q6_K GEMMs stream
