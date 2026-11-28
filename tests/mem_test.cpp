@@ -15,6 +15,7 @@
 #include "mem/vram_budget.h"
 #include "mem/kvtier.h"
 #include "mempress/hoststore.h"
+#include "mempress/hostbudget.h"
 #include "mempress/kvsave.h"
 #include "mempress/x_kv.h"
 #include "device/device.h"
@@ -8858,6 +8859,44 @@ TEST(the_snapshot_store_pins_per_snapshot_and_keeps_its_retention) {
 /* The two entry points' halves in the cache and the tiers (x_kv's park and the host ladder's
  * stand-in), with no bytes moving: candidates oldest first sparing live and spared entries, a
  * targeted write-back, park keeps the entry off the device, drop forgets it wherever it is. */
+TEST(targeted_writeback_tries_growth_once_and_respects_an_expired_budget) {
+    Fixture f;
+    CHECK_OK(f.build(/*with_linear=*/false, /*ckpt_slots=*/0));
+    int pin_attempts = 0;
+    mp::HostStore::Options opts;
+    opts.segment_bytes = 1024;
+    opts.pin = [&](const char*, int64_t) -> void* { ++pin_attempts; return nullptr; };
+    mp::HostStore store(std::move(opts));
+    IdleTiers t;
+    auto cfg = tier_config(4 * 1024, 1024);
+    cfg.store = &store;
+    CHECK_OK(t.configure(cfg));
+    f.pc.set_tiers(&t);
+    publish(f, 1, tok_run(100, 48), 48);
+    f.kv.free_sequence(1);
+    std::vector<BlockHash> keys;
+    f.pc.park_candidates(rad_mono_ns(), INT64_MAX, nullptr, &keys);
+    REQUIRE_EQ(keys.size(), 3u);
+    std::vector<TierJob> jobs;
+    std::vector<BlockHash> refused;
+    CHECK_EQ(t.plan_writeback_for(keys, &jobs, &refused, false), 3u);
+    CHECK_EQ(refused.size(), 3u);
+    CHECK_EQ(pin_attempts, 0);
+    refused.clear();
+    CHECK_EQ(t.plan_writeback_for(keys, &jobs, &refused), 3u);
+    CHECK_EQ(refused.size(), 3u);
+    CHECK_EQ(pin_attempts, 1);
+    refused.clear();
+    {
+        const mp::HostAllocationDeadline deadline(1);
+        usleep(2000);
+        CHECK_EQ(t.plan_writeback_for(keys, &jobs, &refused), 0u);
+    }
+    CHECK_EQ(pin_attempts, 1);
+    CHECK(jobs.empty());
+    CHECK(refused.empty());
+}
+
 TEST(park_candidates_targeted_copies_and_drop_by_key) {
     Fixture f;
     CHECK_OK(f.build(/*with_linear=*/false, /*ckpt_slots=*/0));

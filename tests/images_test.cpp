@@ -871,7 +871,7 @@ TEST(disconnected_image_stream_holds_admission_until_the_driver_retires) {
         d.images = &img;
         o.image_model = true;
         o.queue_depth = 1;
-        o.admission_wait = false;
+        o.admission_policy = rad::AdmissionPolicy::Reject;
     }});
     const char* route = "/v1/images/generations";
     const char* request = R"({"prompt":"test","stream":true})";

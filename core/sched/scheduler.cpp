@@ -324,12 +324,16 @@ void Scheduler::add_all(std::unique_ptr<Request>* rs, size_t n, int* rc) {
 void Scheduler::add_all_wait(std::unique_ptr<Request>* rs, size_t n, int* rc,
                              const std::function<bool()>& closed) {
     std::unique_lock<std::mutex> lk(mu_);
+    CapacityWaiter waiter{mono_us(), 0};
+    capacity_waiters_.push_back(&waiter);
+    auto leave = [&] { std::erase(capacity_waiters_, &waiter); };
     for (;;) {
-        if (closed && closed()) {
+        if (closed_ || (closed && closed())) {
             for (size_t i = 0; i < n; ++i) {
                 rc[i] = RAD_E_STATE;
                 server::sink_fail(rs[i]->sink, RAD_E_STATE, "request cancelled while waiting for capacity");
             }
+            leave();
             return;
         }
         if (runtime_context_ <= 0) break;
@@ -346,7 +350,17 @@ void Scheduler::add_all_wait(std::unique_ptr<Request>* rs, size_t n, int* rc,
             reserve += align_up(length + cfg_.n_spec + 1, runtime_granularity_);
         }
         const int64_t held = runtime_reserved();
-        if (!runtime_draining_ && fits_context && reserve <= runtime_capacity_ - held) break;
+        waiter.reserve = reserve;
+        const int64_t room = runtime_capacity_ - held;
+        bool earlier = false;
+        for (const auto* other : capacity_waiters_) {
+            if (other == &waiter) break;
+            if (other->reserve <= room || (mono_us() - other->arrived_us) / 1000 >= cfg_.preempt_wait_ms) {
+                earlier = true;
+                break;
+            }
+        }
+        if (!earlier && !runtime_draining_ && fits_context && reserve <= room) break;
         // A batch that cannot fit an idle, non-draining engine is not transient
         // contention. Refuse it before any sequence starts, with the existing
         // context-capacity error rather than waiting forever.
@@ -355,12 +369,14 @@ void Scheduler::add_all_wait(std::unique_ptr<Request>* rs, size_t n, int* rc,
                 rc[i] = RAD_E_FULL;
                 server::sink_fail(rs[i]->sink, RAD_E_FULL, "request batch exceeds the current runtime context capacity");
             }
+            leave();
             return;
         }
         lk.unlock();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         lk.lock();
     }
+    leave();
     for (size_t i = 0; i < n; ++i) rc[i] = add_locked(std::move(rs[i]));
 }
 
@@ -476,6 +492,7 @@ int Scheduler::add_locked(std::unique_ptr<Request> r) {
     s.req = std::move(r);
     s.arrival = ++arrival_;
     s.arrived_us = mono_us();
+    s.draft_rollback = -1;
     s.first_tok_us = 0;
     s.preempted_us = 0;
     /* A recycled slot keeps its struct, and the prefill figure is computed from admitted_us
@@ -1825,6 +1842,18 @@ const RadBatch* Scheduler::step() {
     std::lock_guard<std::mutex> lk(mu_);
     /* Parked weights (Scheduler::set_runnable): nothing is planned until they are restored. */
     if (!runnable_.load(std::memory_order_acquire)) return nullptr;
+    /* The CPU-first drafter has finished reading the full verify span. Its rejected
+     * suffix can now be reused without reacquiring pages between commit and context. */
+    if (cfg_.draft_ngram_first) {
+        for (int32_t slot : running_) {
+            auto& s = *reqs_[(size_t)slot];
+            if (s.draft_rollback < 0) continue;
+            const int rc = kv_->rollback(s.req->id, s.draft_rollback);
+            if (rc < 0) RAD_WARN("deferred KV rollback for %llu: %s",
+                                 (unsigned long long)s.req->id, rad_strerror(rc));
+            s.draft_rollback = -1;
+        }
+    }
     /* A cycle opens here, so its head depth is chosen here (scheduler.h, draft_cycle). */
     draft_cycle();
 
@@ -2252,7 +2281,8 @@ const RadBatch* Scheduler::step() {
              * same victim was forced off and re-admitted 26 times in 16 s while the overdue request
              * waited. */
             if (as == kAdmitWait) {
-                if (s.req->state == ReqState::Preempted && preempt_wait_overdue(s)) break;
+                if (preempt_wait_overdue(s) || (cfg_.admission_policy == AdmissionPolicy::Fair &&
+                    (mono_us() - s.arrived_us) / 1000 >= cfg_.preempt_wait_ms)) break;
                 ++at;
                 continue;
             }
@@ -2272,7 +2302,17 @@ const RadBatch* Scheduler::step() {
                               "overdue preempted prefill could not be admitted on an idle engine");
                 continue;
             }
-            if (as < 0) break;                     /* head of line: do not admit behind it */
+            if (as < 0) {
+                /* A smaller request can use the remaining step budget while a fresh waiter
+                 * ages. Keep the next step for a deferred restore, or for an aged waiter. */
+                if ((as == RAD_E_FULL || as == RAD_E_NOMEM) && cfg_.admission_policy == AdmissionPolicy::Fair &&
+                    !admit_next_step_ && !free_cards_.empty() && !running_.empty() &&
+                    (mono_us() - s.arrived_us) / 1000 < cfg_.preempt_wait_ms) {
+                    ++at;
+                    continue;
+                }
+                break;
+            }
             if (admit_full_ > s.sched_tokens && capped_at < 0) {
                 capped_at = (int32_t)plan_.e.size();
                 capped_full = admit_full_;
@@ -2818,7 +2858,9 @@ int Scheduler::commit(StepResult& res) {
             int64_t valid = ctx0 + 1 + a;
             /* Not while a step issued ahead writes past `valid`; that step's commit rolls back to
              * the end it reaches. */
-            if (a < e.n_spec && !(next_open_ && s.entry_next >= 0)) {
+            if (a < e.n_spec && cfg_.draft_ngram_first) {
+                s.draft_rollback = valid;
+            } else if (a < e.n_spec && !(next_open_ && s.entry_next >= 0)) {
 #ifdef RAD_ENABLE_KV_ROLLBACK_TEST_HOOK
                 if (kv_rollback_test_hook_) kv_rollback_test_hook_(r.id, e.n_spec, a, valid, true);
 #endif
@@ -3366,11 +3408,15 @@ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, Block
         Request& r = *s.req;
         if (on_card && e.dev) d.ctx_len = (int32_t)r.n_computed;
         if (cfg_.draft_ngram_first && !on_card) {
-            // commit can release rejected target rows. Context still mirrors the
-            // full tapped span, even on CPU hits or a shorter fallback query.
+            // The context pass mirrors the full verify span, including rejected rows.
             const int rc = kv_->ensure_from(r.id, (int64_t)d.ctx_len + d.n_tokens,
                                             r.n_computed);
-            if (rc < 0) return rc;
+            if (rc < 0) {
+                RAD_ERR("draft context KV: request %llu needs %lld positions after commit at %lld: %s",
+                        (unsigned long long)r.id, (long long)d.ctx_len + d.n_tokens,
+                        (long long)r.n_computed, rad_strerror(rc));
+                return rc;
+            }
         }
         /* The anchor's position, the sequence's committed end: lowest and highest it can be. */
         const int64_t next_lo = on_card ? (int64_t)d.ctx_len + e.n_tokens - e.n_spec : r.n_computed;

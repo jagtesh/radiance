@@ -198,6 +198,9 @@ pub struct Manager {
     me: Arc<str>,
     pub shutting_down: std::sync::atomic::AtomicBool,
     /// The host-RAM pool behind the hot cache (hot-cache on).
+    pressure_history: Mutex<std::collections::VecDeque<(Instant, String)>>,
+    host_pending: Arc<Mutex<u64>>,
+    host_reserve: std::sync::OnceLock<u64>,
     pub pool: std::sync::OnceLock<Arc<HostPool>>,
     /// Claims being arbitrated now, and those past their rounds and still short (the pressure level).
     pub claims_arbitrating: std::sync::atomic::AtomicI64,
@@ -482,6 +485,9 @@ impl Manager {
             spawner: Mutex::new(tx),
             me: "manager".into(),
             shutting_down: false.into(),
+            pressure_history: Default::default(),
+            host_pending: Default::default(),
+            host_reserve: Default::default(),
             pool: std::sync::OnceLock::new(),
             claims_arbitrating: Default::default(),
             claims_short: Default::default(),
@@ -809,6 +815,7 @@ impl Manager {
         let _ = self.weak.set(Arc::downgrade(self));
         let cfg = self.cfg();
         let m = &cfg.manager;
+        let _ = self.host_reserve.set(reserve_bytes);
         if !m.on("hot-cache") {
             return;
         }
@@ -829,7 +836,14 @@ impl Manager {
         let me: Arc<str> = "manager".into();
         let pool = HostPool::new(
             opts,
-            Box::new(crate::pool::mem_available),
+            Box::new({
+                let pending = self.host_pending.clone();
+                move || {
+                    let available = crate::pool::mem_available();
+                    if available < 0 { return available; }
+                    (available - *pending.lock().unwrap() as i64).max(0)
+                }
+            }),
             Box::new(move |s| logs.line(&me, s)),
         );
         let me: Arc<dyn Reclaim> = self.clone();
@@ -847,10 +861,12 @@ impl Manager {
             let mut line = Vec::new();
             let mut buf = [0u8; 256];
             // Descriptors a GIVE line carries (SCM_RIGHTS), in arrival order.
+            let mut host_grants = BTreeMap::<String, u64>::new();
             let mut given: std::collections::VecDeque<OwnedFd> = Default::default();
             loop {
                 let n = recv_with_fds(c.as_raw_fd(), &mut buf, &mut given);
                 if n <= 0 {
+                    *m.host_pending.lock().unwrap() -= host_grants.values().sum::<u64>();
                     return;
                 }
                 line.extend_from_slice(&buf[..n as usize]);
@@ -859,6 +875,31 @@ impl Manager {
                     let l = String::from_utf8_lossy(&l);
                     let f: Vec<&str> = l.split_whitespace().collect();
                     match f.as_slice() {
+                        [HOST_CLAIM, id, count] => {
+                            let bytes = count.parse::<i64>().unwrap_or(0);
+                            let mut granted = false;
+                            if bytes > 0 && !host_grants.contains_key(*id) {
+                                if let Some(pool) = m.pool.get() {
+                                    pool.make_room(bytes as u64, &w.name);
+                                }
+                                let mut pending = m.host_pending.lock().unwrap();
+                                let reserve = m.host_reserve.get().copied().unwrap_or(4096 << 20);
+                                let available = crate::pool::mem_available().max(0) as u64;
+                                if available.saturating_sub(reserve).saturating_sub(*pending) >= bytes as u64 {
+                                    *pending += bytes as u64;
+                                    host_grants.insert(id.to_string(), bytes as u64);
+                                    granted = true;
+                                }
+                            }
+                            let answer = if granted { GRANT } else { REFUSE };
+                            let reason = if !granted && bytes > 0 { " host_pressure" } else { "" };
+                            send_fds(c.as_raw_fd(), format!("{answer} {id}{reason}\n").as_bytes(), &[]);
+                        }
+                        [HOST_DONE, id] => {
+                            if let Some(bytes) = host_grants.remove(*id) {
+                                *m.host_pending.lock().unwrap() -= bytes;
+                            }
+                        }
                         [ASK, id, purpose, bytes] => {
                             let bytes: u64 = bytes.parse().unwrap_or(0);
                             let (chunks, cb) = if *purpose == PURPOSE_LAYERS {
@@ -867,12 +908,6 @@ impl Manager {
                                 m.give_store_chunk(&w, bytes)
                             } else if let Some(rest) = purpose.strip_prefix("vram/") {
                                 m.give_vram(&w, rest, bytes)
-                            } else if *purpose == PURPOSE_HOST {
-                                // A host claim: room made before the engine allocates, then n = 0.
-                                if let Some(pool) = m.pool.get() {
-                                    pool.make_room(bytes, &w.name);
-                                }
-                                (Vec::new(), 0)
                             } else {
                                 m.give_chunks(&w, bytes)
                             };
@@ -1001,12 +1036,56 @@ impl Manager {
         *self.pressure.lock().unwrap() = levels.into_iter().map(|(k, v)| (k, v.to_string())).collect();
     }
 
+    fn sample_host(&self, cgroup: &Path) -> Option<u64> {
+        let read = |name: &str| std::fs::read_to_string(cgroup.join(name)).ok();
+        let count = read("memory.events").and_then(|events| {
+            events.lines().find_map(|line| line.strip_prefix("oom_kill ")?.parse::<u64>().ok())
+        });
+        let active: BTreeMap<_, _> = self.workers.read().unwrap().values().filter_map(|w| {
+            let i = w.inner.lock().unwrap();
+            i.pid.map(|pid| (w.name.to_string(), (pid, i.in_flight, i.held)))
+        }).collect();
+        let usage = self.pool.get().map(|p| p.stats());
+        let record = serde_json::json!({
+            "host_available_bytes": crate::pool::mem_available(),
+            "cgroup_bytes": read("memory.current").and_then(|s| s.trim().parse::<u64>().ok()),
+            "swap_bytes": read("memory.swap.current").and_then(|s| s.trim().parse::<u64>().ok()),
+            "memory_pressure": read("memory.pressure").map(|s| s.trim().replace('\n', " ")),
+            "oom_kill": count, "pool": usage, "host_grants_bytes": *self.host_pending.lock().unwrap(),
+            "workers_pid_in_flight_held": active,
+        });
+        let now = Instant::now();
+        let mut history = self.pressure_history.lock().unwrap();
+        while history.front().is_some_and(|(t, _)| now.duration_since(*t) > Duration::from_secs(60))
+            || history.len() >= 1024 {
+            history.pop_front();
+        }
+        history.push_back((now, record.to_string()));
+        count
+    }
+
+    fn dump_host_history(&self, reason: &str) {
+        let history = self.pressure_history.lock().unwrap().clone();
+        for (at, sample) in history {
+            self.log(&format!("memory history {reason} -{}ms {sample}", at.elapsed().as_millis()));
+        }
+    }
+
     /// The pressure thread: every mem-pressure-poll-ms.
     pub fn start_pressure(self: &Arc<Self>) {
         let me = Arc::downgrade(self);
+        let relative = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|s|
+            s.lines().find_map(|l| l.strip_prefix("0::").map(|p| p.trim_start_matches('/').to_owned())));
+        let cgroup = Path::new("/sys/fs/cgroup").join(relative.unwrap_or_default());
+        let mut previous_oom = None;
         std::thread::spawn(move || loop {
             let Some(m) = me.upgrade() else { return };
             let ms = m.cfg().manager.int("mem-pressure-poll-ms") as u64;
+            let current = m.sample_host(&cgroup);
+            if previous_oom.zip(current).is_some_and(|(before, after)| after > before) {
+                m.dump_host_history("oom_kill");
+            }
+            previous_oom = current;
             m.push_pressure();
             drop(m);
             std::thread::sleep(Duration::from_millis(ms));
@@ -1508,6 +1587,9 @@ impl Manager {
     }
 
     async fn exited(self: Arc<Self>, w: Arc<Worker>, gen: u64, status: Option<ExitStatus>) {
+        if status.is_some_and(|s| !s.success()) {
+            self.dump_host_history(&format!("{} exited", w.name));
+        }
         // Phase 3e: its mappings went with it; its VRAM blocks stay for its next start.
         if let Some(l) = self.vram.lock().unwrap().as_mut() {
             l.exited(&w.name);

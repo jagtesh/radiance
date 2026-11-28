@@ -61,6 +61,7 @@ public:
     /* Up to `want` consecutive slots, the first free run at or after the cursor; `*got` is the
      * count, and the caller asks again for the rest. -1 when refused. */
     int32_t alloc_run(int32_t want, int32_t* got);
+    int32_t alloc_run(int32_t want, int32_t* got, bool grow);
     void    free(int32_t slot);
     bool    in_use(int32_t slot) const;
     void*   at(int32_t slot) const;
@@ -139,6 +140,8 @@ public:
     int  tick();
     /* Unpin every wholly free segment now (host rung H1). Returns bytes unpinned. */
     int64_t trim_idle();
+    /* The control reader must remain available to answer a pin that holds mu_. */
+    int64_t try_trim_idle();
 
     struct ClassStats {
         std::string name;

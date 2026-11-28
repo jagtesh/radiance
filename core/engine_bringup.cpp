@@ -3986,9 +3986,16 @@ void Engine::mem_configure_store() {
     if (cfg_.mem_host_store_pool == "on" && cfg_.mem_kv_hot_cache)
         if (mp::ManagerLink* link = mp::ManagerLink::get()) {
             mp::StorePool::Ops ops;
-            ops.ask = [link](int64_t bytes) { return link->ask(RAD_MANAGER_PURPOSE_STORE, bytes, 1000); };
+            ops.ask = [link, reply_ms = cfg_.mem_host_store_reply_ms](int64_t bytes) -> std::shared_ptr<mp::ChunkList> {
+                const auto wait = mp::HostAllocationDeadline::wait_ms(reply_ms);
+                if (wait <= 0) return {};
+                return link->ask(RAD_MANAGER_PURPOSE_STORE, bytes, (int)wait);
+            };
             ops.give = [link](int fd) { return link->give(RAD_MANAGER_PURPOSE_STORE, fd); };
-            ops.map = [](int fd, int64_t off, int64_t bytes) { return rad_dev_map_file(fd, off, bytes); };
+            ops.map = [](int fd, int64_t off, int64_t bytes) -> void* {
+                if (mp::HostAllocationDeadline::wait_ms(1) == 0) return nullptr;
+                return rad_dev_map_file(fd, off, bytes);
+            };
             ops.unmap = [](void* p) { rad_dev_free(p, RAD_MEM_HOST_MAPPED); };
             auto sp = std::make_shared<mp::StorePool>(std::move(ops));
             std::function<int64_t()> room = o.room;
@@ -4000,7 +4007,7 @@ void Engine::mem_configure_store() {
             o.unpin = [sp](void* p) { if (!sp->unpin(p)) mp::unpin(p, RAD_MEM_HOST_PINNED); };
             o.room = [] { return INT64_MAX / 4; };
             link->on_reclaim([](const std::string& purpose) -> int64_t {
-                return purpose == RAD_MANAGER_PURPOSE_STORE ? mp::host_store().trim_idle() : 0;
+                return purpose == RAD_MANAGER_PURPOSE_STORE ? mp::host_store().try_trim_idle() : 0;
             });
             mem_store_pool_ = sp;
             RAD_INFO("mem: the host store's segments are slices of the manager's pool chunks (--mem-host-store-pool on)");

@@ -23,6 +23,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <thread>
 #include <unordered_set>
 #include <vector>
 
@@ -60,6 +61,23 @@ struct Backend {
 };
 
 }  /* namespace */
+
+TEST(control_reader_reclaim_returns_when_the_allocator_holds_the_store_lock) {
+    int64_t reclaimed = -1;
+    mp::HostStore* store = nullptr;
+    mp::HostStore::Options opts;
+    opts.segment_bytes = 4 * KiB;
+    opts.pin = [&](const char*, int64_t) -> void* {
+        std::thread reply_reader([&] { reclaimed = store->try_trim_idle(); });
+        reply_reader.join();
+        return nullptr;
+    };
+    mp::HostStore host(std::move(opts));
+    store = &host;
+    auto slots = host.open("kv_entry", KiB);
+    CHECK_EQ(slots->alloc(), -1);
+    CHECK_EQ(reclaimed, 0);
+}
 
 TEST(segments_are_pinned_as_slots_are_taken_and_a_run_stays_in_its_segment) {
     Backend be;

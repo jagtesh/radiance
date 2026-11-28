@@ -43,6 +43,7 @@ struct SchedReq {
      * returned with the sequence's KV (free_kv, preempt_back). */
     int32_t  card = -1;
     bool     running = false;
+    int64_t draft_rollback = -1; /* committed end to trim after the CPU-first context pass */
 
     /* Wall clock, for the live request table; `arrival` is a counter and cannot measure time. */
     int64_t  arrived_us = 0;
@@ -306,6 +307,7 @@ public:
         uint64_t id = 0;
         int      state = 0;            /* ReqState, as an int -- the caller has the enum */
         bool     running = false;
+    int64_t draft_rollback = -1; /* committed end to trim after the CPU-first context pass */
         int64_t  prompt_tokens = 0;
         int64_t  computed_tokens = 0;  /* of the prompt, how much is in the KV: prefill progress */
         int64_t  cached_tokens = 0;    /* of those, how many came from the prefix cache */
@@ -816,6 +818,8 @@ private:
      * every other pass uses. */
     std::vector<int32_t> block_mask_;
     int      step_ = 0;
+    struct CapacityWaiter { int64_t arrived_us; int64_t reserve; };
+    std::vector<CapacityWaiter*> capacity_waiters_; /* callers own each waiter while parked */
     uint64_t arrival_ = 0;
 
     SchedMetrics m_{};

@@ -6,13 +6,15 @@
  * has pinned and why, and cross-checks its total against the device layer's own ledger
  * (rad_dev_alloc_totals), which names an allocation that bypassed it.
  *
- * Stage 2: pass-through. Nothing is refused and no host claim is posted; Stage 7 adds the reserve
- * check (`lockable_room`, the pin cap) in pin(). Thread-safe: allocations come from the loop
- * thread, rank threads, the tiers and HTTP handlers. */
+ * Managed allocations reserve host headroom before pinning. The ledger is shared across rank,
+ * scheduler, and HTTP threads. */
 #pragma once
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -20,6 +22,31 @@
 extern "C" void* rad_dev_map_file(int fd, int64_t foff, int64_t bytes);   /* core/device/device.h */
 
 namespace rad::mp {
+
+/* Bound control waits in one synchronous park, including its pool-to-pin fallback. */
+class HostAllocationDeadline {
+public:
+    using Clock = std::chrono::steady_clock;
+    explicit HostAllocationDeadline(int64_t budget_ms)
+        : previous_(deadline_) {
+        if (budget_ms > 0)
+            deadline_ = std::min(deadline_, Clock::now() + std::chrono::milliseconds(budget_ms));
+    }
+    ~HostAllocationDeadline() { deadline_ = previous_; }
+    HostAllocationDeadline(const HostAllocationDeadline&) = delete;
+    HostAllocationDeadline& operator=(const HostAllocationDeadline&) = delete;
+
+    static int64_t wait_ms(int64_t maximum) {
+        if (deadline_ == Clock::time_point::max()) return maximum;
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline_ - Clock::now()).count();
+        return std::min(maximum, std::max<int64_t>(0, remaining));
+    }
+
+private:
+    static inline thread_local Clock::time_point deadline_ = Clock::time_point::max();
+    Clock::time_point previous_;
+};
 
 /* Whether the model can run without the memory (§6.8). The floor is what a parked engine still
  * pins; everything else becomes HostStore in Stage 3 and is elastic. */
@@ -46,7 +73,7 @@ public:
 
     /* rad_dev_alloc(bytes, kind), recorded under `tag` when it is a pinned kind. Any other kind
      * passes straight through unrecorded, so a caller that allocates "some kind" can always use
-     * this. Null exactly when the backend returns null. */
+     * this. A declined reservation or backend allocation failure returns null. */
     void* pin(const char* tag, int64_t bytes, int kind, PinUse use = PinUse::Floor);
     /* Record pinned memory obtained outside pin(): a file range pinned in place (mp::map_file).
      * unpin() frees it like any other. */
@@ -55,13 +82,11 @@ public:
      * counted in `untracked_frees`. */
     void  unpin(void* p, int kind);
 
-    /* radiance manager's host claim (docs/MANAGER.md §7.2): called before a pinned allocation of
-     * at least `min_bytes`, so the manager frees host RAM first; advisory (the allocation follows
-     * whatever it answers). Absent: no manager. */
-    void set_claim(std::function<void(int64_t bytes, const char* tag)> f, int64_t min_bytes);
-    /* Room for a large pageable working set (a LoRA delta build on the host): the manager is asked
-     * to make it, as for a pinned allocation, whatever its size (advisory; no manager: nothing). */
-    void claim_room(int64_t bytes, const char* tag);
+    /* A grant stays outstanding until the allocation finishes. A null lease refuses it. */
+    using Lease = std::shared_ptr<void>;
+    using Claim = std::function<Lease(int64_t, const char*)>;
+    void set_claim(Claim f, int64_t min_bytes);
+    bool reserve(int64_t bytes, const char* tag, Lease& lease);
 
     int64_t pinned() const;                     /* live bytes of every pinned kind */
     int64_t floor() const;                      /* of which PinUse::Floor */
@@ -75,7 +100,10 @@ private:
 
     AllocFn alloc_;
     FreeFn  free_;
-    std::function<void(int64_t, const char*)> claim_;
+    Claim claim_;
+    std::mutex claim_mu_;
+    Lease small_lease_;
+    int64_t small_room_ = 0;
     int64_t claim_min_ = 0;
     mutable std::mutex mu_;
     std::unordered_map<void*, Rec> live_;
@@ -91,6 +119,8 @@ inline void* pin(const char* tag, int64_t bytes, int kind, PinUse use = PinUse::
 /* rad_dev_map_file through the budget. Inline, so the budget's own object file names no device
  * call beyond rad_dev_alloc and rad_dev_free, which host-only tests fake (tests/sched_fakes.h). */
 inline void* map_file(const char* tag, int fd, int64_t off, int64_t bytes, PinUse use = PinUse::Floor) {
+    HostBudget::Lease lease;
+    if (!host_budget().reserve(bytes, tag, lease)) return nullptr;
     void* p = rad_dev_map_file(fd, off, bytes);
     if (p) host_budget().adopt(tag, p, bytes, 3 /* RAD_MEM_HOST_MAPPED */, use, /*file=*/true);
     return p;

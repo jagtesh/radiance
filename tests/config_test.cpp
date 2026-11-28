@@ -59,6 +59,17 @@ struct LogGuard {
 
 }  /* namespace */
 
+TEST(admission_policy_defaults_to_fair_and_accepts_legacy_wait) {
+    Config c;
+    CHECK(c.admission_policy == AdmissionPolicy::Fair);
+    for (const char* name : {"reject", "wait", "fair"}) {
+        CHECK_OK(parse({"--admission-policy", name}, &c));
+        CHECK_EQ(std::string(admission_policy_name(c.admission_policy)),
+                 std::string(name) == "reject" ? "reject" : "fair");
+    }
+    CHECK(parse({"--admission-policy", "unknown"}, &c) < 0);
+}
+
 TEST(tool_strict_level_is_configurable_and_rejects_unknown_levels) {
     for (const char* level : {"off", "function", "parameter"}) {
         Config c;
@@ -882,6 +893,8 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
        
         { "--mem-store-idle-ms", { "10000" } }, { "--mem-host-segment-mib", { "128" } },
         { "--mem-claim-retry-ms", { "500" } },
+        { "--mem-host-claim-reply-ms", { "2000" } }, { "--mem-host-store-reply-ms", { "500" } },
+        { "--mem-kv-park-grow-host", { "off" } },
         { "--mem-publish-ms", { "1000" } }, { "--mem-report-timeout-ms", { "1500" } },
         { "--mem-reclaim-deadline-ms", { "8000" } }, { "--manager-link", {} },
        

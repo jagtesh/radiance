@@ -357,7 +357,7 @@ static const Flag g_flags[] = {
     "                                    N reasoning tokens the reasoning block is closed and the answer follows,\n"
     "                                    so a client's max_tokens is not spent on reasoning alone. Unset is no\n"
     "                                    limit. Needs a reasoning block that ends in one token, as </think> is" },
-    { "--admission-policy", "MODE", "wait (default) | reject: park requests while admission or GPU capacity\n"
+    { "--admission-policy", "MODE", "fair (default, alias wait) | reject: park requests while admission or GPU capacity\n"
     "                                    is temporarily unavailable, or return the legacy 429" },
     { "--thinking-wrapup", "MODE", "on | off (default): remind long reasoning once to wrap up, then\n"
     "                                    end the reasoning block if it is still open" },
@@ -494,6 +494,9 @@ static const Flag g_flags[] = {
     { "--mem-store-idle-ms", "MS", "a fully free host-store segment stays pinned this long (default 5000)" },
     { "--mem-host-segment-mib", "MIB", "the host store pins memory in segments of this size (default 64)" },
     { "--mem-claim-retry-ms", "MS", "how long this engine waits before it asks again for a claim the manager refused (default 250)" },
+    { "--mem-host-claim-reply-ms", "MS", "maximum wait for each pinned host allocation claim reply (default 3000)" },
+    { "--mem-host-store-reply-ms", "MS", "maximum wait for a manager host-store chunk reply (default 1000)" },
+    { "--mem-kv-park-grow-host", "MODE", "allow KV parking to grow the host store (default on); off uses existing slots only" },
     { "--mem-publish-ms", "MS", "this engine pushes its unchanged extents to radiance manager at most this often (default 500)" },
     { "--mem-reclaim-deadline-ms", "MS", "a park of this engine's own idle KV for its own use stops after this long and is\n"
     "                                    asked again; a park radiance manager orders carries the manager's deadline (default 4000)" },
@@ -515,8 +518,8 @@ static const Flag g_flags[] = {
     { "--mem-weights-ram", "MODE", "off (default) | on: a parked layer keeps a copy in host RAM from radiance manager's pool\n"
                                    "(docs/MANAGER.md §7.2), pinned once; its restore copies it back to the card instead of reading\n"
                                    "the file, which stays the source of a layer without a copy. Needs the manager (--mem-kv-hot-cache on)" },
-    { "--mem-host-claim-min-mib", "MIB", "with radiance manager, a pinned host allocation of at least this many MiB asks the\n"
-                                         "manager for host room first (it shrinks its pool before answering); default 64" },
+    { "--mem-host-claim-min-mib", "MIB", "minimum host reservation in MiB; smaller pinned allocations share a grant, larger ones\n"
+                                         "claim their own room before allocation (default 64)" },
     { "--mem-weights-ram-streams", "N", "1 (default) | 2: a RAM copy-back runs on the SDMA engine alone (~40 GiB/s from the pool's\n"
                                         "chunks, the link's rate), or split evenly between it and a blit on a second stream,\n"
                                         "which is slower (~25 GiB/s) on a card whose engine has its own DMA queue" },
@@ -1499,9 +1502,9 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--thinking-token-budget")) { if (!num(0, INT32_MAX, &c->thinking_token_budget)) return RAD_E_INVAL; }
         else if (S("--admission-policy")) {
             if (!(v = need(i))) return RAD_E_INVAL;
-            if (!std::strcmp(v, "wait")) c->admission_wait = true;
-            else if (!std::strcmp(v, "reject")) c->admission_wait = false;
-            else { RAD_ERR("--admission-policy takes wait or reject"); return RAD_E_INVAL; }
+            if (!std::strcmp(v, "fair") || !std::strcmp(v, "wait")) c->admission_policy = AdmissionPolicy::Fair;
+            else if (!std::strcmp(v, "reject")) c->admission_policy = AdmissionPolicy::Reject;
+            else { RAD_ERR("--admission-policy takes fair (alias wait) or reject"); return RAD_E_INVAL; }
         }
         else if (S("--thinking-wrapup")) {
             if (!(v = need(i))) return RAD_E_INVAL;
@@ -1708,6 +1711,14 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-store-idle-ms")) { if (!num(0, 86400000, &c->mem_store_idle_ms)) return RAD_E_INVAL; }
         else if (S("--mem-host-segment-mib")) { if (!num(1, 1048576, &c->mem_host_segment_mib)) return RAD_E_INVAL; }
         else if (S("--mem-claim-retry-ms")) { if (!num(1, 86400000, &c->mem_claim_retry_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-host-claim-reply-ms")) { if (!num(1, 86400000, &c->mem_host_claim_reply_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-host-store-reply-ms")) { if (!num(1, 86400000, &c->mem_host_store_reply_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-kv-park-grow-host")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (!std::strcmp(v, "on")) c->mem_kv_park_grow_host = true;
+            else if (!std::strcmp(v, "off")) c->mem_kv_park_grow_host = false;
+            else { RAD_ERR("--mem-kv-park-grow-host takes on or off"); return RAD_E_INVAL; }
+        }
         else if (S("--mem-publish-ms")) { if (!num(1, 86400000, &c->mem_publish_ms)) return RAD_E_INVAL; }
         else if (S("--mem-reclaim-deadline-ms")) { if (!num(0, 86400000, &c->mem_reclaim_deadline_ms)) return RAD_E_INVAL; }
         else if (S("--mem-report-timeout-ms")) { if (!num(1, 86400000, &c->mem_report_timeout_ms)) return RAD_E_INVAL; }
@@ -2209,7 +2220,7 @@ const ShowRow kShow[] = {
     { "--reasoning-effort-map", [](const Config& c) { return joined(c.reasoning_effort_map, "="); } },
     { "--thinking-token-budget", [](const Config& c) {
           return c.thinking_token_budget < 0 ? std::string("none") : num(c.thinking_token_budget); } },
-    { "--admission-policy", [](const Config& c) { return std::string(c.admission_wait ? "wait" : "reject"); } },
+    { "--admission-policy", [](const Config& c) { return std::string(admission_policy_name(c.admission_policy)); } },
     { "--thinking-wrapup", [](const Config& c) { return onoff(c.thinking_wrapup); } },
     { "--thinking-wrapup-start", [](const Config& c) { return num(c.thinking_wrapup_start); } },
     { "--thinking-wrapup-interval", [](const Config& c) { return num(c.thinking_wrapup_interval); } },
@@ -2297,6 +2308,9 @@ const ShowRow kShow[] = {
     { "--mem-store-idle-ms", [](const Config& c) { return num(c.mem_store_idle_ms) + " ms"; } },
     { "--mem-host-segment-mib", [](const Config& c) { return num(c.mem_host_segment_mib) + " MiB"; } },
     { "--mem-claim-retry-ms", [](const Config& c) { return num(c.mem_claim_retry_ms) + " ms"; } },
+    { "--mem-host-claim-reply-ms", [](const Config& c) { return num(c.mem_host_claim_reply_ms) + " ms"; } },
+    { "--mem-host-store-reply-ms", [](const Config& c) { return num(c.mem_host_store_reply_ms) + " ms"; } },
+    { "--mem-kv-park-grow-host", [](const Config& c) { return std::string(c.mem_kv_park_grow_host ? "on" : "off"); } },
     { "--mem-publish-ms", [](const Config& c) { return num(c.mem_publish_ms) + " ms"; } },
     { "--mem-reclaim-deadline-ms", [](const Config& c) { return num(c.mem_reclaim_deadline_ms) + " ms"; } },
     { "--mem-report-timeout-ms", [](const Config& c) { return num(c.mem_report_timeout_ms) + " ms"; } },

@@ -2528,7 +2528,7 @@ TEST(stop_wakes_waiters) {
 }
 
 TEST(a_full_admission_queue_is_429_with_retry_after) {
-    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.admission_wait = false; }});
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.admission_policy = rad::AdmissionPolicy::Reject; }});
     f.sched.reply = "abcdefgh";
     f.sched.hang = true;
 
@@ -3685,7 +3685,7 @@ TEST(a_429_carries_the_deployments_retry_after) {
     o.max_seqs = 1;
     o.queue_depth = 1;
     o.retry_after_s = 7;
-    o.admission_wait = false;
+    o.admission_policy = rad::AdmissionPolicy::Reject;
     o.default_max_tokens = 32;
     auto srv = std::make_unique<Server>(d, o);
     std::atomic<bool> never{false};
@@ -6238,7 +6238,7 @@ struct SpeechRig {
         o.model_id = "asr-model";
         o.max_seqs = 4;
         o.queue_depth = queue_depth;
-        o.admission_wait = queue_depth == 0; // Explicit rejection fixtures.
+        o.admission_policy = queue_depth == 0 ? rad::AdmissionPolicy::Fair : rad::AdmissionPolicy::Reject; // Explicit rejection fixtures.
         srv.reset(new Server(d, o));
     }
     ~SpeechRig() {
@@ -6953,7 +6953,7 @@ TEST(critic_policy_bounds_expanded_images_and_replies) {
 
 TEST(critic_private_path_reaches_the_shared_scheduler_without_changing_normal_requests) {
     Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) {
-        o.admission_wait=false;
+        o.admission_policy = rad::AdmissionPolicy::Reject;
         o.max_seqs=2; o.queue_depth=1; o.critic_concurrency=1; o.critic_queue_depth=2;
     }});
     const std::string body=R"({"messages":[{"role":"user","content":"Inspect image"}],"max_tokens":256})";
@@ -6970,7 +6970,7 @@ TEST(critic_private_path_reaches_the_shared_scheduler_without_changing_normal_re
 
 TEST(critic_http_queue_stays_available_when_the_normal_queue_is_full) {
     Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) {
-        o.admission_wait=false;
+        o.admission_policy = rad::AdmissionPolicy::Reject;
         o.max_seqs=2; o.queue_depth=1; o.critic_concurrency=1; o.critic_queue_depth=2;
     }});
     f.sched.manual=true;

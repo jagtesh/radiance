@@ -37,7 +37,7 @@ int serve_esrgan_host(const Config& cfg) {
     // large tiled output and workspace. The hold survives HTTP disconnect until work retires.
     options.queue_depth = 1;
     options.max_seqs = 1;
-    options.admission_wait = cfg.admission_wait;
+    options.admission_policy = cfg.admission_policy;
     options.retry_after_s = cfg.retry_after_s;
     options.n_threads = server::idle_workers(cfg.http_threads);
     options.read_timeout_s = cfg.http_read_timeout_s;

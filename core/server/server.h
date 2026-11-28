@@ -139,7 +139,7 @@ struct ServerOptions {
     int64_t     critic_concurrency = 0;
     int64_t     critic_queue_depth = 8;
     int         retry_after_s = 1;
-    bool        admission_wait = true;
+    AdmissionPolicy admission_policy = AdmissionPolicy::Fair;
     /* Requests that may wait for an admission place, in arrival order, per lane
      * (--max-waiting-requests); past it, 429 with Retry-After. Each waiter holds an HTTP worker,
      * so it is bounded well inside the pool's spare workers (kSpareWorkers). */

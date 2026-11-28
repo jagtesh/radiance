@@ -61,7 +61,7 @@ allowance. Chat vision continues to use multiple `image_url` parts in message
 | Router model loads/swaps | Keep unserved requests queued while conflicting active requests finish or a model loads. Unserved callers survive explicit unload/reload reconciliation. |
 | Python workflow queue | Bound parsed jobs to `1 + max_waiting`; overflow waits before its body is parsed. `overflow_policy: wait`, `wait_timeout: 0` waits until cancellation. |
 | Python worker profile/LoRA reload | Check worker readiness after acquiring the execution lock, so another job's temporary reload does not cause an early 503. |
-| Native HTTP admission | `--admission-policy wait` (default) waits for an unfinished-request slot. |
+| Native HTTP admission | `--admission-policy fair` (default) waits for an unfinished-request slot. |
 | Native text KV capacity | Wait before registering any sequence until the whole request batch fits and draining has ended. Full prompt/output/lookahead reservation is preserved. |
 
 An automatic output allowance is resolved again against current context and
@@ -78,6 +78,12 @@ A server restart cannot resume connections owned by the old process. Transport
 body-memory protection, socket/backlog bounds and real-time websocket session
 limits remain separate safety constraints; this does not promise infinite HTTP
 connections or hide those failures.
+
+The default `fair` policy accepts the legacy spelling `wait`. Set `admission-policy` in a model's
+section to select its behavior. The HTTP admission queue retains arrival order. Within the text
+scheduler a smaller request may use spare capacity while an earlier request waits. After
+`preempt-wait-ms`, later arrivals wait for the older request to obtain capacity. Requests keep
+their full histories and retain the scheduler's existing priority classes.
 
 Opt-in legacy rejection remains available with native `--admission-policy reject`
 and Python `queue.overflow_policy: reject`. A positive Python `wait_timeout` is an

@@ -1,4 +1,5 @@
 #include "mem/kvtier.h"
+#include "mempress/hostbudget.h"
 
 #include "rad_internal.h"
 
@@ -445,18 +446,22 @@ void IdleTiers::plan_writeback(int64_t max_entries, std::vector<TierJob>* out) {
     }
 }
 
-void IdleTiers::plan_writeback_for(const std::vector<BlockHash>& keys, std::vector<TierJob>* out,
-                                   std::vector<BlockHash>* refused) {
-    if (!host_on() || keys.empty()) return;
+size_t IdleTiers::plan_writeback_for(const std::vector<BlockHash>& keys, std::vector<TierJob>* out,
+                                     std::vector<BlockHash>* refused, bool grow) {
+    if (!host_on() || keys.empty()) return keys.size();
     std::lock_guard lk(mu_);
-    for (const BlockHash& key : keys) {
+    size_t visited = 0;
+    for (; visited < keys.size() && mp::HostAllocationDeadline::wait_ms(1) > 0; ++visited) {
+        const BlockHash& key = keys[visited];
         auto it = recs_.find(key);
         if (it == recs_.end()) continue;
         Rec& r = it->second;
         if (!wants_copy(r)) continue;
         int32_t got = 0;
-        const int32_t s = arena_->alloc_run(1, &got);
+        const int32_t s = arena_->alloc_run(1, &got, grow);
         if (s < 0) {
+            /* One failed growth says there is no room. Keep looking only for existing slots. */
+            grow = false;
             if (refused) refused->push_back(key);
             continue;
         }
@@ -470,6 +475,7 @@ void IdleTiers::plan_writeback_for(const std::vector<BlockHash>& keys, std::vect
         r.pending = true;
         out->push_back(std::move(j));
     }
+    return visited;
 }
 
 bool IdleTiers::cheaper_host_entry(const BlockHash& than, BlockHash* out) const {

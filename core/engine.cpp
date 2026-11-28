@@ -779,7 +779,8 @@ void Engine::phase_mark(int p) {
  *     refuses new submissions;
  *   - sets `loop_status_`, which run_server watches to stop HTTP, so the process exits with the
  *     error instead of queueing requests nothing will drain (spec §17). */
-int Engine::fail_loop(int st) {
+int Engine::fail_loop(int st, const char* file, int line) {
+    RAD_ERR("step failed at %s:%d: %s", file, line, rad_strerror(st));
     stopping_.store(true, std::memory_order_release);
     if (barrier_) barrier_->abort();
     sched_.shutdown("the engine stopped on an error and is not serving", st < 0 ? st : RAD_E_STATE);
@@ -2987,7 +2988,7 @@ int Engine::run_server() {
     o.keep_alive_timeout_s = cfg_.http_keep_alive_timeout_s;
     o.max_body_bytes  = (size_t)cfg_.http_max_body_mib << 20;
     o.retry_after_s   = cfg_.retry_after_s;
-    o.admission_wait = cfg_.admission_wait;
+    o.admission_policy = cfg_.admission_policy;
     o.cors            = cfg_.cors;
     {
         const std::string moved = request_overrides(cfg_);

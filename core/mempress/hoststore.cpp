@@ -55,6 +55,10 @@ int64_t SlotPool::take_run(int64_t si, int64_t from, int32_t want) {
 }
 
 int32_t SlotPool::alloc_run(int32_t want, int32_t* got) {
+    return alloc_run(want, got, true);
+}
+
+int32_t SlotPool::alloc_run(int32_t want, int32_t* got, bool grow) {
     *got = 0;
     if (want <= 0 || slot_bytes_ <= 0 || !store_) return -1;
     std::lock_guard<std::mutex> lk(store_->mu_);
@@ -79,6 +83,7 @@ int32_t SlotPool::alloc_run(int32_t want, int32_t* got) {
             ++id;
         }
     }
+    if (!grow) return -1;
     /* Nothing free pinned: pin a segment, at the lowest unused index. */
     if (!store_->may_pin(seg_bytes_)) {
         /* H1: give back every wholly free segment of every class, then try once more. */
@@ -261,6 +266,11 @@ int HostStore::tick() {
 int64_t HostStore::trim_idle() {
     std::lock_guard<std::mutex> lk(mu_);
     return trim_locked();
+}
+
+int64_t HostStore::try_trim_idle() {
+    std::unique_lock<std::mutex> lk(mu_, std::try_to_lock);
+    return lk.owns_lock() ? trim_locked() : 0;
 }
 
 int64_t HostStore::pinned_bytes() const {

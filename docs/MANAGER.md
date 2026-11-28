@@ -211,6 +211,8 @@ defaults = { lora_profile = "{profile}" }
 
 `set` and `defaults` apply to a JSON body as llama-swap's `setParamsByID` did (a `defaults` key is
 its `key?`); for a multipart body (an image edit) scalar fields are applied to the form the same way.
+A preset can use `set.model` to pass a text adapter's name to the worker selected by the route's
+top-level `model`.
 A route with `for-each = "lora-profile"` reads the profiles the engine reads (the `[MODEL:PROFILE]`
 sections of the `lora.conf` its `lora-conf` names, `core/gen/lora_conf.h`) and substitutes `{profile}` in the ID,
 `name`, `description` and every string in `set` and `defaults`. A profile whose LoRA file is not
@@ -220,6 +222,20 @@ that is not served, an ID twice, a `skip` naming no profile) refuses the configu
 own card text stays in its `[manager:NAME]` (`display-name`, `description`, capabilities); a route
 shows its model's capabilities and its own name and description. `--print-config` lists each route
 with the fields it sets.
+
+### Swift Pi
+
+`radiance-swift-pi` uses the same worker and base weights as `radiance-swift`, with the
+[harness-hub Pi adapter](https://huggingface.co/harness-hub/Qwen3.8-27B-pi-adapted#thinking)
+loaded at rank 32. The adapter is installed under `models/loras/qwen3.8-27b-pi-adapted`
+from revision `41396a9f14d9c1a1bf5bee4fb89e9dddadaeae7e`. In Pi, set `api` to
+`openai-completions` and the model ID to `radiance-swift-pi`. The route forces thinking off.
+
+Swift's hybrid prefix cache restores both attention KV and a recurrent-state checkpoint. The
+worker keeps 24 checkpoint slots shared by Swift and Swift Pi, with cached prefixes keyed by
+adapter. To measure reuse, compare turn two's attention-cache and linear-checkpoint hits with
+turn one's. The engine currently skips saving the worker's cache at exit when any LoRA has
+been loaded.
 
 ## 4. API surface
 
@@ -232,7 +248,7 @@ multipart, `/v1/responses`, `/v1/messages`). See section 4.1 for who uses what.
 | --- | --- | --- | --- |
 | `GET /health` | no | - | 200 `OK` from the manager itself (router health, as llama-swap) |
 | `GET /v1/models`, `GET /v1/models/{id}` | key | - | the registry: the models, then `routes.toml`'s IDs in its order, with `owned_by`, `created`, `capabilities`, `name`/`description`, and `context_length` once the model has run (the engine's `max_model_len`, read from its own `/v1/models` when it becomes ready and kept in `model-meta-file`); no worker is started |
-| `POST /v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/embeddings`, `/v1/images/generations`, `/v1/audio/*`, `/v1/videos` | key | JSON `model` | resolve the ID, apply a preset, rewrite `model` to the served name, pass through |
+| `POST /v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/embeddings`, `/v1/images/generations`, `/v1/audio/*`, `/v1/videos` | key | JSON `model` | resolve the worker, set `model` to its served name, apply any preset, pass through |
 | `POST /v1/images/edits`, any multipart POST | key | form field `model` | the same; the multipart body is passed through byte for byte except the `model` field (rewritten when it is an alias) and preset fields. JSON edits (`images` as data URLs) work here too: llama-swap refused them |
 | `ANY /upstream/{id}/{path}` | key | path | to the worker's `/{path}`; aliases and preset IDs name their worker (no preset applied). A stopped worker is started, except for `/server_info`, `/internal/critic/*` and static-file paths, which answer 409 (llama-swap's `ignorePaths`) |
 | `/upstream/{id}/admin/*`, `/admin/*` | - | - | 403, never proxied: workers' `/admin/*` are loopback control endpoints of the memory manager |
@@ -514,13 +530,19 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   the sole parked RAM copy. They are deleted after successful restore; they are not startup caches.
   Live copies are protected by file locks, orphaned copies are cleaned on allocation, and the disk
   free-space reserve still applies. Disabling or exhausting the budget refuses the move safely.
+- **Pinned host allocations (protocol 19).** Workers reserve bytes with `HOST_CLAIM`. The manager
+  subtracts the host reserve and unsettled grants before answering. Small allocations share a
+  reservation. `HOST_DONE` settles it after allocation or abandonment, and a disconnected worker
+  returns its outstanding reservations. On a pressure refusal the worker retries twice with backoff.
+  The manager records a rolling minute of host and cgroup measurements at its pressure polling
+  interval and emits the recent samples to its log on an OOM kill or unsuccessful worker exit.
 - **Reclaim (rung H0).** The manager sends `RECLAIM <id> layers`. Before unmapping any sole parked
   RAM copy, the executor seals disk backups for all such groups. If any backup fails, it rolls back
   the new backups and retains every RAM chunk. The manager releases its chunks only after a
   positive `RECLAIMED <id> <bytes>` acknowledgement; refusal or timeout retains ownership. The
   configurable `mem-layer-reclaim-timeout-ms` defaults to 30000 for disk fallback IO.
   Order under pressure, and
-  for an engine's host claim (`ASK host`), only as much as is short: free chunks first (below the
+  for an engine's host claim (`HOST_CLAIM`), only as much as is short: free chunks first (below the
   initial size too: free chunks are room kept ahead, never worth an engine or a worker's copies;
   krea2 was OOM-killed twice beside 14 GiB of them in a Swift/kroma/krea2 alternation with all
   three resident), then layer copies for what is still short, the set that fits best (the
@@ -1076,7 +1098,7 @@ the same commit).
 | The unmap flush and the commit settle (the driver defects) | engine | runs the 2 MiB flush in its own process after every unmap batch, before it reuses the address or reports | Unchanged: it cannot be done from outside the process (probe 4e) |
 | Card accounting: free VRAM, grants not yet committed, what each worker holds | manager (sysfs, its grant list, its block ledger) | reports its own committed and resident bytes; checks its own ledger against its own fdinfo | Deleted: the engine's attribution of other processes' VRAM, the start overhead learned on the board (`mem-overhead-weight`; the manager learns it per model) |
 | Physical VRAM blocks (3e) | manager (`vram.rs`: create, export, the ledger, release) | imports, maps, unmaps and flushes, reports `FILLED` and `UNMAPPED`; never releases what it did not create | Built, gated off. Memory private to a worker (elastic KV, the arena) is still committed by the engine itself until it moves onto blocks; that is execution inside a grant, not ownership of the card |
-| The host-RAM pool: chunks, growth, shrink, the order of reclaim under host pressure | manager (`pool.rs`) | maps and pins the chunks it was given; gives a free one back; obeys `RECLAIM` | Deleted when every pinned allocation asks first: the engine's own host budget (`hostbudget.*`, the MemAvailable rule). Today the `host` ask is advisory |
+| The host-RAM pool: chunks, growth, shrink, the order of reclaim under host pressure | manager (`pool.rs`) | maps and pins the chunks it was given; gives a free one back; obeys `RECLAIM` | Managed pins acquire a host reservation. The engine's host budget records the allocations by tag |
 | Saved KV across a worker's exit (the hot cache) and its persistence at the manager's stop | manager (the chunks, the handoff, the cap, the persisted files) | writes and reads the save format; verifies lineage and checksums | The directory save stays only for a hand-started engine and a dead manager |
 | RAM copies of parked layers | manager owns the memory; engine owns the copy's validity | copies, checks sums, drops a bad copy | Unchanged |
 | The disk tier's budget (spill room) | manager | writes and reads its spill files | The engine reads `statvfs` itself today; moves with the host budget |
