@@ -1,0 +1,38 @@
+I source   /dev/shm/q35/fork-IQ4_XS.gguf (426 tensors)
+I arch     qwen35, quant fp8_e4m3
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I recipe   2 rule(s)
+I plan     347 weight(s): 48 quantised by the recipe, 153 kept as the checkpoint holds them, 146 imported from its packed codes
+I tokenizer: chat template from models/qwen35-4b/hf/chat_template.jinja (7756 bytes), overriding the tokenizer_config.json key
+I tokenizer: models/qwen35-4b/hf/tokenizer.json -> 248070 tokens, 247587 merges, 4 chain steps
+I tokenizer:   NFC
+I tokenizer:   Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+I tokenizer:   ByteLevel(add_prefix_space=0 use_regex=0)
+I tokenizer:   decode ByteLevel
+I weights  347 written in 6 s: 347 a thread each, 0 across every thread
+I finish   0 s
+I wrote /dev/shm/q35/rad/q35-4b-gguf-IQ4_XS.rad: 347 weight(s), 2.78 GiB of weights, 248070 vocab token(s)
+I quantisation error, relative Frobenius norm:
+I   data/recipes/q35-4b-gguf.recipe:10     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-gguf.recipe:11     24 weight(s), mean 1.514e-03
+I   worst 20:
+I     1.534e-03  blk.17.ssm_ab.weight                                 bf16
+I     1.532e-03  blk.6.ssm_ab.weight                                  bf16
+I     1.528e-03  blk.12.ssm_ab.weight                                 bf16
+I     1.527e-03  blk.0.ssm_ab.weight                                  bf16
+I     1.526e-03  blk.10.ssm_ab.weight                                 bf16
+I     1.525e-03  blk.5.ssm_ab.weight                                  bf16
+I     1.524e-03  blk.9.ssm_ab.weight                                  bf16
+I     1.524e-03  blk.14.ssm_ab.weight                                 bf16
+I     1.523e-03  blk.1.ssm_ab.weight                                  bf16
+I     1.521e-03  blk.18.ssm_ab.weight                                 bf16
+I     1.521e-03  blk.16.ssm_ab.weight                                 bf16
+I     1.519e-03  blk.20.ssm_ab.weight                                 bf16
+I     1.518e-03  blk.21.ssm_ab.weight                                 bf16
+I     1.518e-03  blk.4.ssm_ab.weight                                  bf16
+I     1.517e-03  blk.2.ssm_ab.weight                                  bf16
+I     1.516e-03  blk.13.ssm_ab.weight                                 bf16
+I     1.513e-03  blk.24.ssm_ab.weight                                 bf16
+I     1.509e-03  blk.8.ssm_ab.weight                                  bf16
+I     1.498e-03  blk.30.ssm_ab.weight                                 bf16
+I     1.494e-03  blk.22.ssm_ab.weight                                 bf16

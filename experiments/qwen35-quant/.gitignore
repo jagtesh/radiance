@@ -1,0 +1,3 @@
+# the wikitext-2 download (make_corpus.py fetches it) and the engines' server logs
+data/
+results/*.server.log

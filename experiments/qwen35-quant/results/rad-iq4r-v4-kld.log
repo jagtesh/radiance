@@ -1,0 +1,198 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=w8a8_fwht128  32 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248070 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 82 ms, 26.11 MiB
+I chained launches: off -- no drafter whose plugin measured a gain with them decodes speculatively
+I control vectors: not loaded (no --control-vector); a request that asks for one is refused
+I sampler: 248320-token vocabulary (248320 this rank), 8 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 8 of 580 declared ops have no host kernel (rmsnorm_had_quant_i8g, gemm_nt_q, gdn_conv_recurrent_update_had, gated_had_quant_i8g, qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_had_quant_i8g, logits_gemm_vocab). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 580 ops, 503 weights, 50 buffers, 4 KV groups
+I activation arena: not lent -- the 'qwen35_w8a8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (232.09 MiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 100% of the worst case (8 sequences all at 1024 tokens), 8.0 full-length sessions; a larger --host-pool-mib gives the cache more
+I mem: agent: a single engine, started by hand (no radiance manager): it claims from nobody and parks for nobody; extents refreshed every 1000 ms, GET /admin/mem; idle KV is parked to the host store and restored on a hit; calibration from defaults (cannot read runtime/mem/calib.json)
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       232.60 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena     4.06 GiB   computed from the buffer plan
+  step staging       201.75 KiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues    106.05 MiB   3 a card at 35.35 MiB each, measured: the engine's streams
+  expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+  --vram-reserve-mib   1.00 GiB   left unclaimed on purpose
+  ------------------------------
+  claimable           26.45 GiB
+  static weights       2.24 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             24.21 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache         649.00 MiB   3% of it -- backs 8 sequences all at 1024 tokens at once, which is the worst case and
+                                  more would be unusable
+    unusable          23.58 GiB   neither side could take it: both are at their ceiling
+  ==============================
+  vram_weights         2.24 GiB   static + experts
+  vram_kv            650.00 MiB   the cache's share
+  unclaimed           24.58 GiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights     2.24 GiB budget,        0 B used,   2.24 GiB free
+vram_kv        650.00 MiB budget,        0 B used, 650.00 MiB free
+host_pool      233.00 MiB budget,        0 B used, 233.00 MiB free
+
+I placement: 'token_embd.weight' (232.08 MiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow, 0 more kept free out of a loan), 1 pinned pool slots, 2.24 GiB static vram
+I load: rank 0, mover took 2.24 GiB, weights pool 114.25 KiB free of 2.24 GiB
+I layout cache: 2.45 GiB of rearranged weights not kept in /opt/radiance/.claude/worktrees/qbench/build/radiance_home/cache/layout: mkdir /opt/radiance/.claude/worktrees/qbench/build/radiance_home/cache/layout: No such file or directory
+I load: one pass over the container, 2.47 GiB read in 2.4 s (1.1 GB/s) for 1 rank(s); 0.8 s of that was the disk (3.2 GB/s)
+I load: 377 weight(s), 2.45 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 2.44 GiB held at most; done 11.4 s after the read began
+I load: 503 weights, 2.46 GiB placed from 2.47 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 4096 -> prefill chunks of at most 2048 (the checkpoint interval, not the budget)
+I kv: KV layer bundles 8/24/24 (56 real layers)
+    vLLM stock    size  8 ->  7 groups,  56 slots (0 padding)
+    least-waste   size  8 ->  7 groups,  56 slots (0 padding)
+    radiance      per state kind, own pool ->  3 groups,  56 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full     8 layers  block   16 tok  page 512.00 KiB      512 blocks = 256.00 MiB  (8192 tokens)
+    kv_attn        elastic: 16 chunks of 32 blocks (16.00 MiB, 512 tokens), committed as blocks are taken
+    kv_gdn_state   linear  24 layers  state 48.00 MiB        8 slots = 384.00 MiB
+    kv_gdn_conv    conv    24 layers  state 1.12 MiB        8 slots =  9.00 MiB
+    pool at 0x79c343200000, 650.00 MiB; groups at +0..+680525824
+
+I prefix cache: disabled by --no-prefix-cache
+
+I arena: 4.01 GiB device + 50.66 MiB scratch + 0 B for the second lane = 4.06 GiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 649.00 MiB a card -- 8192 tokens of context, 8.0 sessions at 1024 -- with every block it lends the experts taken back; 393.00 MiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 6.30 GiB, of which 2.87 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 24.86 GiB free against 1.03 GiB (the 1.00 GiB --vram-reserve-mib and 35.55 MiB kept for the step staging and for what is built on first use). The split accounted for it: neither pool could address another byte, which is the `unusable` line of the VRAM budget above.
+I draft floor: 1 paged group(s), 0 prefix-cached, 0 in the window snapshot -> a hit leaves a hole in a drafter's own KV
+I step batch: 608.46 KiB pinned staging ring + 201.75 KiB device slab a rank (35.00 KiB of it block tables), 4 KV group(s), 0 derived buffer(s)
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I STARTUP REPORT -- radiance 1.17.0
+I CONFIGURATION -- every option not at its default, the value in force, and where it came from
+I   --model                            /dev/shm/q35/rad/q35-4b-iq4r-v4.rad         [command line]
+I   --no-config                        on                                          [command line]
+I   --radiance-home                    /opt/radiance/.claude/worktrees/qbench/build/radiance_home  [environment (RADIANCE_HOME)]
+I   --kernels                          libavx@0.1.0,libr4d@0.5.0,spechub@0.1.0,libref@0.1.0  [auto]
+I                                        every kernel library under --radiance-home, in the loader's order (a reference implementation last); architecture plugin qwen35_w8a8@0.1.0
+I   --tp                               1                                           [command line]
+I   --p2p                              n/a                                         [auto]
+I                                        one rank: no collective crosses a card
+I   --max-num-batched-tokens           4096                                        [command line]
+I   --prefill-interleave               0                                           [auto]
+I                                        KL mode scores documents and decodes nothing
+I   --max-num-seqs                     8                                           [command line]
+I   --max-model-len                    1024                                        [command line]
+I   --vram-reserve-mib                 1024                                        [command line]
+I   --kv-cache-dtype                   bf16                                        [command line]
+I   --embedding-placement              ram                                         [auto]
+I                                        the table is 232.09 MiB a rank: pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I   --vision-tower-placement           n/a                                         [auto]
+I                                        this server declares no encoder tower
+I   --ngram-placement                  n/a                                         [auto]
+I                                        this model has no n-gram table
+I   --placement                        all_vram                                    [auto]
+I                                        2.24 GiB of weights fit the 2.24 GiB weights pool
+I   --checkpoint-slots                 0                                           [auto]
+I                                        prefix caching is off (--no-prefix-cache)
+I   --no-prefix-cache                  prefix caching off                          [auto]
+I                                        the KL mode: a prefix hit would start a document past positions the reference holds
+I   --num-speculative-tokens           0                                           [command line]
+I                                        the KL mode scores the trunk's own rows
+I   --kld-ref                          /opt/radiance/models/qwen35-4b/kld/rad-bf16 [command line]
+I   --kld-out                          /opt/radiance/experiments/qwen35-quant/results/kld-iq4r-v4.json  [command line]
+I   200 options at their default (-v lists every option; /diagnostics carries them all)
+I ENVIRONMENT -- the RADIANCE_* variables set, by name; their values are not shown
+I   RADIANCE_HOME
+I DERIVED -- what startup worked out that no single option states
+I   chained launches                   off
+I                                        no drafter whose plugin measured a gain with them decodes speculatively
+I   kernel selection                   libavx (host) 543, libr4d 1268 op bands
+I                                        attention:
+I                                        attn_paged -> attn_decode_h256_gqa4_bf16kv
+I                                        attn_paged -> attn_prefill_h256_gqa4_bf16kv
+I                                        attn_paged -> avx_attn_paged
+I                                        kv_store -> avx_kv_store
+I                                        kv_store -> kv_store_bf16
+I                                        qk_norm_rope_gate -> qk_norm_rope_gate
+I                                        qk_norm_rope_gate_kv_store -> qk_norm_rope_gate_kv_store_bf16
+I                                        rope -> avx_rope
+I                                        rope -> rope_bf16
+I                                        rope_table -> avx_rope_table
+I                                        rope_table -> rope_table_f32
+I   vram split                         weights 2.24 GiB (experts 0 B of it), KV cache 649.00 MiB, a card
+I                                        VRAM budget, per card:
+I                                          card total          31.86 GiB
+I                                          already held       232.60 MiB   measured: driver context, code objects, anything else resident
+I                                          driver drift        16.00 MiB   what that moves by after it is read: kept free
+I                                          activation arena     4.06 GiB   computed from the buffer plan
+I                                          step staging       201.75 KiB   the step batch's block tables and media staging, and the
+I                                                                          KV tiers' copy staging
+I                                          hardware queues    106.05 MiB   3 a card at 35.35 MiB each, measured: the engine's streams
+I                                          expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+I                                          --vram-reserve-mib   1.00 GiB   left unclaimed on purpose
+I                                          ------------------------------
+I                                          claimable           26.45 GiB
+I                                          static weights       2.24 GiB   off the top: every rank's own shard, and not a share of anything
+I                                          ------------------------------
+I                                          elastic             24.21 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+I                                                                          and lends what no live request holds to the expert slab
+I                                            experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+I                                                                          cache took everything it could address
+I                                            kv cache         649.00 MiB   3% of it -- backs 8 sequences all at 1024 tokens at once, which is the worst case and
+I                                                                          more would be unusable
+I                                            unusable          23.58 GiB   neither side could take it: both are at their ceiling
+I                                          ==============================
+I                                          vram_weights         2.24 GiB   static + experts
+I                                          vram_kv            650.00 MiB   the cache's share
+I                                          unclaimed           24.58 GiB   the headroom, the unusable above, and what MiB rounding
+I                                                                          could not place
+I   weights by tier                    VRAM 2.24 GiB, host pool 232.08 MiB, container on disk 0 B, mapped 0 B (rank 0)
+I                                        the host pool holds the 232.08 MiB the placement flags put there (the token embedding, the encoder towers, the drafter's experts) beside the weights placed in it
+I   kv cache                           649.00 MiB a card: 8192 tokens, 8.0 sessions at 1024
+I                                        393.00 MiB of it is per-sequence state; nothing is lent: it is all the cache's
+I HARDWARE
+I   host      Intel(R) Core(TM) i9-14900K | 24 cores, 32 threads | RAM 61.04 GiB, 22.22 GiB available | swap 8.00 GiB, 3.85 GiB used
+I   system    kernel 7.0.14-15-pve | Ubuntu 26.04.1 LTS | no container seen | cgroup memory unlimited | memlock unlimited
+I   memory    huge pages madvise (defrag madvise, shmem within_size) | ttm.pages_limit 31.27 GiB | pinned by this process 234.22 MiB
+I   iommu     passthrough (the display devices' IOMMU groups are of type identity)
+I   amdgpu    cwsr_enable 1 | boot parameters: intel_iommu=on iommu=pt
+I   cpu       governor performance, energy preference performance (intel_pstate) | io_uring available
+I   runtime   HIP 7.15.26333 | backend device
+I   media     decoders libavformat 62.3.100
+I   card 0000:00:02.0  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card1
+I       link   00:02.0 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:00:02.1  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver vfio-pci
+I       link   00:02.1 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm suspended (control auto) | iommu group identity
+I   card 0000:00:02.2  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver vfio-pci
+I       link   00:02.2 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm suspended (control auto) | iommu group identity
+I   card 0000:00:02.3  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card3
+I       link   00:02.3 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:00:02.4  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card4
+I       link   00:02.4 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:03:00.0  rank 0 (device 0)  gfx1201 "AMD Radeon AI PRO R9700"  31.86 GiB VRAM  NUMA -1  driver amdgpu card5
+I       link   00:01.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 01:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 02:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 03:00.0 32.0 GT/s x16 (max 32.0 GT/s x16)  [read at 9% busy: a link at rest parks below its maximum]
+I       pcie   0: 32.0GT/s, x16 250Mhz | 1: 32.0GT/s, x16 616Mhz | *2: 32.0GT/s, x16 1143Mhz
+I       dma    copy lists not used: nothing streams weights onto this card
+I       power  cap 300 W (default 300 W, max 300 W) | voltage offset unknown | sclk 500-2350 MHz | mclk 96-1258 MHz | runtime pm active (control auto) | iommu group identity
+I FINDINGS -- 0 warnings, 1 note
+I   note swap-in-use: 3.85 GiB of swap is in use
+I        why: a host thread that faults on a swapped page stalls the step it is part of
+I        fix: free memory, or turn swap off on a machine that only serves
+I kld: scoring 16320 positions over 64 documents against /opt/radiance/models/qwen35-4b/kld/rad-bf16 (/opt/radiance/models/qwen35-4b/hf, the whole vocabulary)
+I kld: 64 documents in 9 s, 0 preemption(s)
+I kld: /dev/shm/q35/rad/q35-4b-iq4r-v4.rad against /opt/radiance/models/qwen35-4b/hf, 16320 positions over 64 documents
+I kld: KLD mean 0.022246  median 0.010422  p99 0.18223  p99.9 0.6756  p99.99 5.2496  max 5.9640
+I kld: top-1 agreement 93.260%   PPL 9.3915 vs reference 9.3858 (x1.0006)
+I kld:   wikitext2                 16320 pos  mean 0.02225  median 0.010422  p99 0.1822  p99.9 0.6756  top-1 93.26%
+I kld: report in /opt/radiance/experiments/qwen35-quant/results/kld-iq4r-v4.json, every position in /opt/radiance/experiments/qwen35-quant/results/kld-iq4r-v4.json.rows
+kld-exit 0

@@ -1,0 +1,50 @@
+I source   models/qwen35-4b/hf (738 tensors)
+I arch     qwen35, quant w8a8_fwht128
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I recipe   13 rule(s)
+I plan     658 weight(s): 224 quantised by the recipe, 434 kept as the checkpoint holds them
+I vocab    models/qwen35-4b/hf/tokenizer.json
+I tokenizer: chat template from models/qwen35-4b/hf/chat_template.jinja (7756 bytes), overriding the tokenizer_config.json key
+I tokenizer: models/qwen35-4b/hf/tokenizer.json -> 248070 tokens, 247587 merges, 4 chain steps
+I tokenizer:   NFC
+I tokenizer:   Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+I tokenizer:   ByteLevel(add_prefix_space=0 use_regex=0)
+I tokenizer:   decode ByteLevel
+I weights  658 written in 185 s: 525 a thread each, 133 across every thread
+I finish   0 s
+I wrote models/qwen35-4b/rad/q35-4b-w8a8.rad: 658 weight(s), 5.91 GiB of weights, 248070 vocab token(s)
+I quantisation error, relative Frobenius norm:
+I   data/recipes/q35-4b-w8a8.recipe:28     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-w8a8.recipe:29     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-w8a8.recipe:30     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-w8a8.recipe:31      1 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-w8a8.recipe:32      9 weight(s), mean 6.342e-03
+I   data/recipes/q35-4b-w8a8.recipe:33      9 weight(s), mean 6.343e-03
+I   data/recipes/q35-4b-w8a8.recipe:34      9 weight(s), mean 6.333e-03
+I   data/recipes/q35-4b-w8a8.recipe:35      9 weight(s), mean 6.335e-03
+I   data/recipes/q35-4b-w8a8.recipe:36     24 weight(s), mean 6.343e-03
+I   data/recipes/q35-4b-w8a8.recipe:37     24 weight(s), mean 6.360e-03
+I   data/recipes/q35-4b-w8a8.recipe:38     33 weight(s), mean 6.346e-03
+I   data/recipes/q35-4b-w8a8.recipe:39     33 weight(s), mean 6.344e-03
+I   data/recipes/q35-4b-w8a8.recipe:40      1 weight(s), mean 6.808e-03
+I   worst 20:
+I     6.808e-03  output.weight                                        i8*bf16[1x128]
+I     6.447e-03  blk.0.ssm_out.weight                                 i8*bf16[1x128]/fwht128
+I     6.415e-03  blk.14.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.396e-03  blk.1.ssm_out.weight                                 i8*bf16[1x128]/fwht128
+I     6.383e-03  blk.16.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.362e-03  blk.21.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.361e-03  blk.5.ssm_out.weight                                 i8*bf16[1x128]/fwht128
+I     6.360e-03  blk.13.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.360e-03  blk.12.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.358e-03  blk.17.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.358e-03  blk.4.ssm_out.weight                                 i8*bf16[1x128]/fwht128
+I     6.357e-03  blk.18.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.356e-03  blk.10.ssm_out.weight                                i8*bf16[1x128]/fwht128
+I     6.355e-03  blk.32.attn_k.weight                                 i8*bf16[1x128]/fwht128
+I     6.354e-03  blk.9.ssm_out.weight                                 i8*bf16[1x128]/fwht128
+I     6.351e-03  blk.2.ssm_out.weight                                 i8*bf16[1x128]/fwht128
+I     6.350e-03  blk.0.ffn_down.weight                                i8*bf16[1x128]/fwht128
+I     6.349e-03  blk.6.ssm_out.weight                                 i8*bf16[1x128]/fwht128
+I     6.349e-03  blk.0.ffn_gate_up.weight                             i8*bf16[1x128]/fwht128
+I     6.349e-03  blk.4.ssm_inz.weight                                 i8*bf16[1x128]/fwht128

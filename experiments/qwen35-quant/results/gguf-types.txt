@@ -1,0 +1,23 @@
+== Qwen3.5-4B-IQ4_XS.gguf  4.691 bits/weight over 4.206B
+  F32       177 tensors   0.00 GiB
+  IQ4_XS    168 tensors   1.63 GiB
+  Q8_0       48 tensors   0.00 GiB
+  Q5_K       32 tensors   0.17 GiB
+  Q6_K        1 tensors   0.49 GiB
+   token_embd.weight Q6_K
+== Qwen3.5-4B-Q4_K_M.gguf  5.193 bits/weight over 4.206B
+  F32       177 tensors   0.00 GiB
+  Q4_K      131 tensors   1.27 GiB
+  Q5_K       48 tensors   0.48 GiB
+  Q8_0       48 tensors   0.00 GiB
+  Q6_K       22 tensors   0.78 GiB
+   token_embd.weight Q6_K
+== Qwen3.5-4B-UD-Q4_K_XL.gguf  5.518 bits/weight over 4.206B
+  F32       177 tensors   0.00 GiB
+  Q4_K       74 tensors   0.80 GiB
+  Q5_K       69 tensors   0.76 GiB
+  F16        48 tensors   0.01 GiB
+  Q6_K       24 tensors   0.77 GiB
+  Q8_0       24 tensors   0.25 GiB
+  IQ4_XS     10 tensors   0.12 GiB
+   token_embd.weight Q6_K

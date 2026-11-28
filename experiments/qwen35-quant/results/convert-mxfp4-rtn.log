@@ -1,0 +1,57 @@
+I source   models/qwen35-4b/hf (738 tensors)
+I arch     qwen35, quant fp8_e4m3
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I recipe   20 rule(s)
+I plan     658 weight(s): 629 quantised by the recipe, 29 kept as the checkpoint holds them
+W data/recipes/q35-4b-mxfp4-rtn.recipe:17: rule 'blk.*.attn_q.weight rtn' matches no weight
+I vocab    models/qwen35-4b/hf/tokenizer.json
+I tokenizer: chat template from models/qwen35-4b/hf/chat_template.jinja (7756 bytes), overriding the tokenizer_config.json key
+I tokenizer: models/qwen35-4b/hf/tokenizer.json -> 248070 tokens, 247587 merges, 4 chain steps
+I tokenizer:   NFC
+I tokenizer:   Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+I tokenizer:   ByteLevel(add_prefix_space=0 use_regex=0)
+I tokenizer:   decode ByteLevel
+I weights  658 written in 45 s: 523 a thread each, 135 across every thread
+I finish   0 s
+I wrote models/qwen35-4b/rad/q35-4b-mxfp4-rtn.rad: 658 weight(s), 4.25 GiB of weights, 248070 vocab token(s)
+I quantisation error, relative Frobenius norm:
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:10     33 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:11      9 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:12      9 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:13     33 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:14     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:15      1 weight(s), mean 2.647e-02
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:16      9 weight(s), mean 1.164e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:18      9 weight(s), mean 1.170e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:19      9 weight(s), mean 1.174e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:20      9 weight(s), mean 1.182e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:21     24 weight(s), mean 1.166e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:22     24 weight(s), mean 1.181e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:23     33 weight(s), mean 1.152e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:24     33 weight(s), mean 1.149e-01
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:25    297 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:6     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:7     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:8     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-mxfp4-rtn.recipe:9      1 weight(s), mean 0.000e+00
+I   worst 20:
+I     1.207e-01  blk.32.attn_output.weight                            fp4_e2m1*e8m0[1x32]
+I     1.205e-01  blk.31.attn_output.weight                            fp4_e2m1*e8m0[1x32]
+I     1.198e-01  blk.32.ffn_down.weight                               fp4_e2m1*e8m0[1x32]
+I     1.196e-01  blk.27.attn_v.weight                                 fp4_e2m1*e8m0[1x32]
+I     1.192e-01  blk.25.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.189e-01  blk.30.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.188e-01  blk.24.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.187e-01  blk.31.attn_v.weight                                 fp4_e2m1*e8m0[1x32]
+I     1.186e-01  blk.28.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.186e-01  blk.21.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.185e-01  blk.26.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.184e-01  blk.22.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.184e-01  blk.20.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.182e-01  blk.29.ssm_out.weight                                fp4_e2m1*e8m0[1x32]
+I     1.181e-01  blk.6.ssm_out.weight                                 fp4_e2m1*e8m0[1x32]
+I     1.181e-01  blk.8.ssm_out.weight                                 fp4_e2m1*e8m0[1x32]
+I     1.180e-01  blk.2.ssm_out.weight                                 fp4_e2m1*e8m0[1x32]
+I     1.180e-01  blk.5.ssm_out.weight                                 fp4_e2m1*e8m0[1x32]
+I     1.180e-01  blk.3.attn_output.weight                             fp4_e2m1*e8m0[1x32]
+I     1.180e-01  blk.4.ssm_out.weight                                 fp4_e2m1*e8m0[1x32]

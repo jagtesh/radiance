@@ -1,0 +1,18 @@
+# q35-4b-iq8r.recipe -- IQ8R for Qwen3.5-4B: q38-27b-iq8r-v4.recipe's int8 GPTQ trunk (one rule a
+# projection, the 27B uses one setting for all 64 layers) with its 6-bit embedding and int8 GPTQ head.
+#   CALIB=<Hessians> rad-convert <Qwen3.5-4B bf16> --recipe data/recipes/q35-4b-iq8r.recipe \
+#       --set quantization_config.quant_method=w8a8 --set quantization_config.fmt=fwht128 -o OUT.rad
+blk.*.ssm_a_log                       cast dtype=f32
+blk.*.ssm_dt.bias                     cast dtype=f32
+blk.*.ssm_norm.weight                 cast dtype=f32
+output_norm.weight                    cast dtype=f32
+blk.*.ssm_inz.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+blk.*.ssm_out.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+blk.*.ffn_gate_up.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+blk.*.ffn_down.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+blk.*.attn_qg.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+blk.*.attn_k.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+blk.*.attn_v.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+blk.*.attn_output.weight gptq  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search calib=$CALIB
+token_embd.weight rtn codes=u6 zero=u6 group=128 scale=bf16 rule=search
+output.weight gptq codes=i8 group=128 scale=bf16 clamp=sym rule=search damp=0.01 calib=$CALIB

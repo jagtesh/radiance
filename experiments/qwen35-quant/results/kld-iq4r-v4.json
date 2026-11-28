@@ -1,0 +1,51 @@
+{
+ "model": "/dev/shm/q35/rad/q35-4b-iq4r-v4.rad",
+ "reference": "/opt/radiance/models/qwen35-4b/hf",
+ "ref_dir": "/opt/radiance/models/qwen35-4b/kld/rad-bf16",
+ "ref_form": "full vocabulary",
+ "corpus": "/opt/radiance/experiments/qwen35-quant/corpus.jsonl",
+ "created": "2026-11-28T01:04:36Z",
+ "docs": 64,
+ "percentile": "linear interpolation between order statistics",
+ "all": {
+  "positions": 16320,
+  "kld": {
+   "mean": 0.02224570361588653,
+   "median": 0.01042152475565672,
+   "p90": 0.044017604365944867,
+   "p95": 0.06907124817371367,
+   "p99": 0.18222909495234466,
+   "p99_9": 0.6756447730064692,
+   "p99_99": 5.2495607280250844,
+   "max": 5.963983058929443
+  },
+  "top1_agreement": 0.9325980392156863,
+  "ppl": {
+   "candidate": 9.3915213000248,
+   "reference": 9.385803221112887,
+   "ratio": 1.0006092263791606
+  }
+ },
+ "by_source": {
+  "wikitext2": {
+   "positions": 16320,
+   "kld": {
+    "mean": 0.02224570361588653,
+    "median": 0.01042152475565672,
+    "p90": 0.044017604365944867,
+    "p95": 0.06907124817371367,
+    "p99": 0.18222909495234466,
+    "p99_9": 0.6756447730064692,
+    "p99_99": 5.2495607280250844,
+    "max": 5.963983058929443
+   },
+   "top1_agreement": 0.9325980392156863,
+   "ppl": {
+    "candidate": 9.3915213000248,
+    "reference": 9.385803221112887,
+    "ratio": 1.0006092263791606
+   },
+   "docs": 64
+  }
+ }
+}

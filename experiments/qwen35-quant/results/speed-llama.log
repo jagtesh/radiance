@@ -1,0 +1,22 @@
+== IQ4_XS
+prefill   512:    4446.1 tok/s
+prefill  2048:    5788.4 tok/s
+decode  x1:   134.3 tok/s a stream,   134.3 aggregate  (chunks [128])
+decode  x4:    48.8 tok/s a stream,   195.0 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:    62.7 tok/s a stream,   500.4 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+== Q4_K_M
+prefill   512:    3826.6 tok/s
+prefill  2048:    4964.5 tok/s
+decode  x1:   127.3 tok/s a stream,   127.3 aggregate  (chunks [128])
+decode  x4:    45.9 tok/s a stream,   183.4 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:    52.6 tok/s a stream,   420.5 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+== UD-Q4_K_XL
+prefill   512:    3908.9 tok/s
+prefill  2048:    5064.3 tok/s
+decode  x1:   123.3 tok/s a stream,   123.3 aggregate  (chunks [128])
+decode  x4:    45.4 tok/s a stream,   181.6 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:    54.2 tok/s a stream,   433.0 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+all-done

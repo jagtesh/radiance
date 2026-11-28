@@ -1,0 +1,12 @@
+I source   models/qwen35-4b/hf (738 tensors)
+I arch     qwen35, quant w8a8_fwht128
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I recipe   150 rule(s)
+I plan     658 weight(s): 219 quantised by the recipe, 439 kept as the checkpoint holds them
+I vocab    models/qwen35-4b/hf/tokenizer.json
+I tokenizer: chat template from models/qwen35-4b/hf/chat_template.jinja (7756 bytes), overriding the tokenizer_config.json key
+I tokenizer: models/qwen35-4b/hf/tokenizer.json -> 248070 tokens, 247587 merges, 4 chain steps
+I tokenizer:   NFC
+I tokenizer:   Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+I tokenizer:   ByteLevel(add_prefix_space=0 use_regex=0)
+I tokenizer:   decode ByteLevel

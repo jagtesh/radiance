@@ -1,0 +1,337 @@
+I source   /dev/shm/q35/vhead (747 tensors)
+I arch     qwen35, quant w8a8_fwht128
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I recipe   153 rule(s)
+W 15 of 747 checkpoint tensors are read by no declared weight and are not written: mtp.layers.0.mlp.down_proj.weight, mtp.layers.0.mlp.gate_proj.weight, mtp.layers.0.mlp.up_proj.weight, mtp.fc.weight, mtp.layers.0.input_layernorm.weight, mtp.layers.0.post_attention_layernorm.weight, mtp.layers.0.self_attn.k_norm.weight, mtp.layers.0.self_attn.k_proj.weight, ...
+I plan     652 weight(s): 222 quantised by the recipe, 430 kept as the checkpoint holds them
+I vocab    /dev/shm/q35/vhead/tokenizer.json
+I tokenizer: chat template from /dev/shm/q35/vhead/chat_template.jinja (7756 bytes), overriding the tokenizer_config.json key
+I tokenizer: /dev/shm/q35/vhead/tokenizer.json -> 248070 tokens, 247587 merges, 4 chain steps
+I tokenizer:   NFC
+I tokenizer:   Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+I tokenizer:   ByteLevel(add_prefix_space=0 use_regex=0)
+I tokenizer:   decode ByteLevel
+libquant: GPTQ quantises 'blk.7.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.15.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.23.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.3.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.23.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.27.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.19.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.27.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.11.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.3.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.7.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.31.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.11.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.31.attn_k' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.15.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.19.attn_v' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'output' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.0.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.0.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.0.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.0.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.1.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.1.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.1.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.1.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.2.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.2.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.2.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.2.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.3.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.3.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.3.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.3.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.4.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.4.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.4.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.4.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.5.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.5.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.5.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.5.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.6.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.6.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.6.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.6.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.7.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.7.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.7.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.7.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.8.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.8.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.8.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.8.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.9.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.9.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.9.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.9.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.10.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.10.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.10.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.10.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.11.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.11.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.11.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.11.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.12.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.12.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.12.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.12.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.13.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.13.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.13.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.13.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.14.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.14.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.14.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.14.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.15.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.15.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.15.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.15.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.16.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.16.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.16.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.16.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.17.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.17.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.17.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.17.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.18.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.18.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.18.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.18.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.19.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.19.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.19.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.19.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.20.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.20.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.20.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.20.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.21.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.21.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.21.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.21.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.22.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.22.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.22.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.22.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.23.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.23.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.23.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.23.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.24.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.24.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.24.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.24.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.25.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.25.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.25.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.25.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.26.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.26.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.26.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.26.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.27.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.27.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.27.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.27.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.28.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.28.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.28.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.28.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.29.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.29.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.29.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.29.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.30.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+libquant: GPTQ quantises 'blk.30.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.30.ssm_inz' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.30.ssm_out' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.31.attn_output' against 1 calibration file(s), K=4096 (factored on the card)
+libquant: GPTQ quantises 'blk.31.attn_qg' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.31.ffn_gate_up' against 1 calibration file(s), K=2560 (factored on the card)
+libquant: GPTQ quantises 'blk.31.ffn_down' against 1 calibration file(s), K=9216 (factored on the card)
+I weights  652 written in 882 s: 519 a thread each, 133 across every thread
+I finish   0 s
+I wrote /dev/shm/q35/rad/q35-4b-iq4r-v4.rad: 652 weight(s), 3.09 GiB of weights, 248070 vocab token(s)
+I quantisation error, relative Frobenius norm:
+I   data/recipes/q35-4b-iq4r-v4.recipe:100      1 weight(s), mean 4.286e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:101      1 weight(s), mean 4.449e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:102      1 weight(s), mean 6.627e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:103      1 weight(s), mean 4.808e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:104      1 weight(s), mean 4.531e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:105      1 weight(s), mean 4.330e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:106      1 weight(s), mean 8.294e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:107      1 weight(s), mean 4.539e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:108      1 weight(s), mean 4.649e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:109      1 weight(s), mean 4.846e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:11     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-iq4r-v4.recipe:110      1 weight(s), mean 8.136e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:111      1 weight(s), mean 4.437e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:112      1 weight(s), mean 4.844e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:113      1 weight(s), mean 5.471e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:114      1 weight(s), mean 8.123e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:115      1 weight(s), mean 4.426e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:116      1 weight(s), mean 4.752e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:117      1 weight(s), mean 9.954e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:118      1 weight(s), mean 4.361e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:119      1 weight(s), mean 4.449e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:12     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-iq4r-v4.recipe:120      1 weight(s), mean 6.204e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:121      1 weight(s), mean 4.610e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:122      1 weight(s), mean 8.007e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:123      1 weight(s), mean 4.510e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:124      1 weight(s), mean 4.129e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:125      1 weight(s), mean 4.438e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:126      1 weight(s), mean 4.960e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:127      1 weight(s), mean 4.497e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:128      1 weight(s), mean 4.112e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:129      1 weight(s), mean 4.549e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:13     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-iq4r-v4.recipe:130      1 weight(s), mean 4.923e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:131      1 weight(s), mean 5.555e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:132      1 weight(s), mean 4.101e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:133      1 weight(s), mean 4.503e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:134      1 weight(s), mean 4.940e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:135      1 weight(s), mean 1.180e-01
+I   data/recipes/q35-4b-iq4r-v4.recipe:136      1 weight(s), mean 4.352e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:137      1 weight(s), mean 4.975e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:138      1 weight(s), mean 6.247e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:139      1 weight(s), mean 5.773e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:14      1 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-iq4r-v4.recipe:140      1 weight(s), mean 4.076e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:141      1 weight(s), mean 4.621e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:142      1 weight(s), mean 4.098e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:143      1 weight(s), mean 4.556e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:144      1 weight(s), mean 2.584e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:145      1 weight(s), mean 4.761e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:146      1 weight(s), mean 4.096e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:147      1 weight(s), mean 4.466e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:148      1 weight(s), mean 2.548e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:149      1 weight(s), mean 5.480e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:15      1 weight(s), mean 8.670e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:150      1 weight(s), mean 4.118e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:151      1 weight(s), mean 4.781e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:152      1 weight(s), mean 2.422e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:153      1 weight(s), mean 1.197e-01
+I   data/recipes/q35-4b-iq4r-v4.recipe:154      1 weight(s), mean 2.349e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:155      1 weight(s), mean 4.826e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:156      1 weight(s), mean 5.896e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:157      1 weight(s), mean 5.654e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:158      1 weight(s), mean 4.176e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:159      1 weight(s), mean 1.383e-01
+I   data/recipes/q35-4b-iq4r-v4.recipe:16      1 weight(s), mean 8.502e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:160      1 weight(s), mean 9.056e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:161      1 weight(s), mean 4.399e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:162      1 weight(s), mean 2.223e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:163      1 weight(s), mean 1.317e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:17      1 weight(s), mean 8.189e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:18      1 weight(s), mean 4.416e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:19      1 weight(s), mean 1.109e-01
+I   data/recipes/q35-4b-iq4r-v4.recipe:20      1 weight(s), mean 8.155e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:21      1 weight(s), mean 8.372e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:22      1 weight(s), mean 4.317e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:23      1 weight(s), mean 8.126e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:24      1 weight(s), mean 7.808e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:25      1 weight(s), mean 8.016e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:26      1 weight(s), mean 4.168e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:27      1 weight(s), mean 8.173e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:28      1 weight(s), mean 4.619e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:29      1 weight(s), mean 7.985e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:30      1 weight(s), mean 7.758e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:31      1 weight(s), mean 7.867e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:32      1 weight(s), mean 7.785e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:33      1 weight(s), mean 7.743e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:34      1 weight(s), mean 7.713e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:35      1 weight(s), mean 7.801e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:36      1 weight(s), mean 8.603e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:37      1 weight(s), mean 7.965e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:38      1 weight(s), mean 7.665e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:39      1 weight(s), mean 7.918e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:40      1 weight(s), mean 8.421e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:41      1 weight(s), mean 1.386e-01
+I   data/recipes/q35-4b-iq4r-v4.recipe:42      1 weight(s), mean 7.849e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:43      1 weight(s), mean 7.917e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:44      1 weight(s), mean 8.493e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:45      1 weight(s), mean 9.449e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:46      1 weight(s), mean 8.810e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:47      1 weight(s), mean 8.007e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:48      1 weight(s), mean 8.820e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:49      1 weight(s), mean 8.004e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:50      1 weight(s), mean 7.628e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:51      1 weight(s), mean 7.988e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:52      1 weight(s), mean 7.664e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:53      1 weight(s), mean 7.940e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:54      1 weight(s), mean 4.017e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:55      1 weight(s), mean 7.884e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:56      1 weight(s), mean 7.718e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:57      1 weight(s), mean 7.975e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:58      1 weight(s), mean 4.082e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:59      1 weight(s), mean 7.853e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:60      1 weight(s), mean 7.800e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:61      1 weight(s), mean 8.055e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:62      1 weight(s), mean 4.063e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:63      1 weight(s), mean 9.672e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:64      1 weight(s), mean 4.288e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:65      1 weight(s), mean 8.080e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:66      1 weight(s), mean 8.891e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:67      1 weight(s), mean 7.994e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:68      1 weight(s), mean 7.765e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:69      1 weight(s), mean 4.214e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:70      1 weight(s), mean 7.892e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:71      1 weight(s), mean 8.193e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:72      1 weight(s), mean 4.106e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:73      1 weight(s), mean 4.033e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:74      1 weight(s), mean 7.876e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:75      1 weight(s), mean 8.113e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:76      1 weight(s), mean 4.036e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:77      1 weight(s), mean 4.122e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:78      1 weight(s), mean 7.926e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:79      1 weight(s), mean 8.139e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:80      1 weight(s), mean 4.436e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:81      1 weight(s), mean 9.921e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:82      1 weight(s), mean 4.279e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:83      1 weight(s), mean 8.262e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:84      1 weight(s), mean 8.372e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:85      1 weight(s), mean 4.089e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:86      1 weight(s), mean 7.906e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:87      1 weight(s), mean 4.117e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:88      1 weight(s), mean 4.222e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:89      1 weight(s), mean 4.355e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:90      1 weight(s), mean 4.084e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:91      1 weight(s), mean 4.328e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:92      1 weight(s), mean 4.335e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:93      1 weight(s), mean 4.454e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:94      1 weight(s), mean 3.979e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:95      1 weight(s), mean 7.769e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:96      1 weight(s), mean 4.709e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:97      1 weight(s), mean 4.461e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:98      1 weight(s), mean 4.227e-02
+I   data/recipes/q35-4b-iq4r-v4.recipe:99      1 weight(s), mean 7.182e-02
+I   worst 20:
+I     1.386e-01  blk.6.ffn_down.weight                                trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     1.383e-01  token_embd.weight                                    trellis:codes=u3[1x1],scale=fp8_e4m3[1x128],scale.1=f32[*x*],trellis=i8{4096x1}/fwht128
+I     1.197e-01  blk.31.attn_k.weight                                 trellis:codes=u5[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     1.180e-01  blk.27.attn_k.weight                                 trellis:codes=u5[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     1.109e-01  blk.1.ffn_down.weight                                trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     9.954e-02  blk.23.attn_k.weight                                 trellis:codes=u5[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     9.921e-02  blk.15.attn_k.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     9.672e-02  blk.11.attn_k.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     9.449e-02  blk.7.attn_k.weight                                  trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     9.056e-02  output.k4.weight                                     trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.891e-02  blk.11.attn_v.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.820e-02  blk.7.attn_v.weight                                  trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.810e-02  blk.7.attn_output.weight                             trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.670e-02  blk.0.ffn_down.weight                                trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.603e-02  blk.4.ssm_out.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.502e-02  blk.0.ffn_gate_up.weight                             trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.493e-02  blk.6.ssm_out.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.421e-02  blk.5.ssm_out.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.372e-02  blk.1.ssm_inz.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+I     8.372e-02  blk.15.attn_v.weight                                 trellis:codes=u4[1x1],scale=f32[1x*],trellis=i8{65536x1},trellis.mad=u32{2x1},scale.col=f32[*x128]/fwht128
+convert-exit 0

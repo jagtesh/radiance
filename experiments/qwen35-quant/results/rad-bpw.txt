@@ -1,0 +1,5 @@
+q35-4b-iq8r.rad: 9.067 bits/weight over 4.206B elements (4.44 GiB text, of which head copy 0.60 GiB)
+q35-4b-m2xfp4.rad: 7.453 bits/weight over 4.206B elements (3.65 GiB text, of which head copy 0.59 GiB)
+q35-4b-mxfp4-rtn.rad: 7.241 bits/weight over 4.206B elements (3.55 GiB text, of which head copy 0.59 GiB)
+q35-4b-w8a8.rad: 10.544 bits/weight over 4.206B elements (5.16 GiB text, of which head copy 0.60 GiB)
+q35-4b-iq4r-v4.rad: 5.035 bits/weight over 4.206B elements (2.47 GiB text, of which head copy 0.33 GiB)

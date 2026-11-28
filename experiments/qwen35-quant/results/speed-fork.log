@@ -1,0 +1,43 @@
+== bf16
+prefill   512:    6297.0 tok/s
+prefill  2048:    9942.1 tok/s
+decode  x1:    61.4 tok/s a stream,    61.4 aggregate  (chunks [128])
+decode  x4:    58.1 tok/s a stream,   229.2 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:    51.1 tok/s a stream,   401.2 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+== iq4r-v4
+prefill   512:   11564.4 tok/s
+prefill  2048:   17250.4 tok/s
+decode  x1:   181.8 tok/s a stream,   181.8 aggregate  (chunks [128])
+decode  x4:   156.1 tok/s a stream,   607.5 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:   136.9 tok/s a stream,  1056.9 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+== m2xfp4
+prefill   512:   12975.2 tok/s
+prefill  2048:   17586.6 tok/s
+decode  x1:   170.1 tok/s a stream,   170.1 aggregate  (chunks [128])
+decode  x4:   149.5 tok/s a stream,   589.6 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:   131.0 tok/s a stream,  1017.2 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+== mxfp4-rtn
+prefill   512:   13950.9 tok/s
+prefill  2048:   19208.6 tok/s
+decode  x1:   177.2 tok/s a stream,   177.2 aggregate  (chunks [128])
+decode  x4:   157.4 tok/s a stream,   621.8 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:   137.7 tok/s a stream,  1068.3 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+== w8a8
+prefill   512:   11861.1 tok/s
+prefill  2048:   16203.1 tok/s
+decode  x1:   120.9 tok/s a stream,   120.9 aggregate  (chunks [128])
+decode  x4:   112.3 tok/s a stream,   441.8 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:   101.4 tok/s a stream,   790.7 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+== iq8r-rtn
+prefill   512:   11919.9 tok/s
+prefill  2048:   16166.7 tok/s
+decode  x1:   121.0 tok/s a stream,   121.0 aggregate  (chunks [128])
+decode  x4:   112.4 tok/s a stream,   442.2 aggregate  (chunks [128, 128, 128, 128])
+decode  x8:   101.6 tok/s a stream,   792.3 aggregate  (chunks [128, 128, 128, 128, 128, 128, 128, 128])
+exit 0
+all-done
