@@ -27,6 +27,11 @@ computed again for want of a snapshot.
   python3 scripts/agentreplay.py --url http://127.0.0.1:8100 --parents 4 --context 200000 \\
       --out run.jsonl
 
+To replay four long prompts with exact first-turn token counts and natural-stop replies:
+  python3 scripts/agentreplay.py --initial-tokens 82830,95096,87248,167835 --turns 3 --reply 32000
+This mode feeds token IDs to /v1/completions. The printed receipts include actual prompt sizes;
+the JSONL also records generated tokens and elapsed time for every turn.
+
 Needs only python3. --api-key-file names a file holding the key, so the key is never on a command
 line.
 """
@@ -93,6 +98,9 @@ class Server:
         except urllib.error.HTTPError as e:
             raise RuntimeError("%s -> HTTP %d: %s" % (path, e.code, e.read()[:400])) from None
 
+    def tokens(self, model, text):
+        return json.loads(self._req("/tokenize", {"model": model, "content": text}))["tokens"]
+
     def model(self):
         return json.loads(self._req("/v1/models"))["data"][0]["id"]
 
@@ -108,14 +116,14 @@ class Server:
                 pass
         return out
 
-    def complete(self, model, prompt, reply):
+    def complete(self, model, prompt, reply, ignore_eos=True):
         body = {"model": model, "prompt": prompt, "max_tokens": reply, "temperature": 0,
-                "ignore_eos": True, "stream": False}
+                "ignore_eos": ignore_eos, "stream": False}
         r = json.loads(self._req("/v1/completions", body))
         u = r.get("usage", {})
         t = r.get("timings", {})
         return (r["choices"][0]["text"], u.get("prompt_tokens", 0),
-                u.get("prompt_tokens_details", {}).get("cached_tokens", 0), t.get("ttft_ms"))
+                u.get("prompt_tokens_details", {}).get("cached_tokens", 0), t.get("ttft_ms"), u.get("completion_tokens", 0))
 
 
 def counter(m, name):
@@ -139,16 +147,36 @@ def parent(i, a, srv, model, text, system, log, lock):
         return text[at:at + n]
 
     def turn(kind, convo, prompt, prev):
-        reply, n_prompt, cached, ttft = srv.complete(model, prompt, a.reply)
+        started = time.monotonic()
+        reply, n_prompt, cached, ttft, generated = srv.complete(model, prompt, a.reply, ignore_eos=not a.initial_tokens)
         rec = {"conversation": convo, "kind": kind, "prompt_tokens": n_prompt,
                "cached_tokens": cached, "ttft_ms": ttft, "prev_prompt_tokens": prev,
-               "t": time.time()}
+               "elapsed_s": time.monotonic() - started, "generated_tokens": generated, "t": time.time()}
         with lock:
             log.append(rec)
             if a.out:
                 a.out.write(json.dumps(rec) + "\n")
                 a.out.flush()
         return reply, n_prompt
+
+    if a.initial_tokens:
+        # Token-ID prompts retain their exact length across tokenizers. Rotate a private
+        # corpus slice per session; only the requested system prefix is shared.
+        target = a.initial_tokens[i]
+        shared = srv.tokens(model, system)[:target]
+        prompt = list(shared)
+        while len(prompt) < target:
+            private = srv.tokens(model, chunk(min(target - len(prompt) + 32, 8192)))
+            if not private:
+                raise RuntimeError("empty tokenized corpus")
+            prompt.extend(private[:target - len(prompt)])
+        prev = 0
+        for _ in range(a.turns):
+            reply, prev = turn(KINDS[0], "p%d" % i, prompt, prev)
+            if prev != len(prompt):
+                raise RuntimeError("requested %d prompt tokens, worker reported %d" % (len(prompt), prev))
+            prompt += srv.tokens(model, reply + "\nTool result:\n" + chunk(rng.randint(*a.turn)))
+        return
 
     # The transcript is `kept`, which every later turn sends again, and under --rewrite a last
     # message `tail`, which the next turn replaces.
@@ -189,6 +217,8 @@ def main():
     p.add_argument("--url", default="http://127.0.0.1:8100")
     p.add_argument("--api-key-file", help="a file holding the server's --api-key")
     p.add_argument("--model", help="default: the first /v1/models lists")
+    p.add_argument("--initial-tokens", help="exact token counts for concurrent conversations, e.g. "
+                   "82830,95096,87248,167835; runs --turns continuations per conversation")
     p.add_argument("--parents", type=int, default=4, help="conversations at once (default 4)")
     p.add_argument("--context", type=int, default=200000,
                    help="a parent stops when its prompt would pass this many tokens")
@@ -207,6 +237,14 @@ def main():
     p.add_argument("--timeout", type=float, default=1800, help="seconds a request may take")
     p.add_argument("--out", help="write one JSON line per turn here")
     a = p.parse_args()
+    if a.initial_tokens:
+        try:
+            a.initial_tokens = [int(x) for x in a.initial_tokens.split(",")]
+        except ValueError:
+            p.error("--initial-tokens needs comma-separated token counts")
+        if min(a.initial_tokens) <= 0 or a.turns <= 0:
+            p.error("--initial-tokens needs positive counts and --turns")
+        a.parents = len(a.initial_tokens)
     a.turn = tuple(int(x) for x in a.turn.split(","))
     key = None
     if a.api_key_file:
