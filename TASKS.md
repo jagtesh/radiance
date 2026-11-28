@@ -481,6 +481,15 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
+- [ ] Deploy and live-test the Swift KV parking deadline fix. On 2026-11-26, the worker
+  stalled in scheduler KV parking for roughly six minutes before resuming without a restart.
+  Exercise an unanswered host claim with two streaming requests and verify that decode resumes
+  within the configured budget, with earlier host copies preserved and no active KV dropped.
+  The code, incident timeline, and settings are in [memory pressure](docs/MEMORY_PRESSURE.md#scheduler-stalls-during-host-allocation).
+- [ ] Implement [live worker handoff](docs/LIVE_WORKER_HANDOFF.md) in a separate commit.
+  Verify uninterrupted manager-owned client streams while a replacement worker restores active
+  text requests from bounded RAM or disk. The plan covers token replay, compatible KV and
+  recurrent checkpoints, and qualification with Swift Pi.
 - [ ] Inkling 2 Mini decode step time (2026-11-21). Measured on the live worker, eight rows, neural
   tree: 33.0 ms a step at 11.5k context (101 tok/s at 3.39 tokens a step), 32-36 ms at short
   context. Per-op profile (profiled steps are about 50 ms; per-call times of small kernels include
