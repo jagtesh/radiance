@@ -183,3 +183,32 @@ model (Swift) to the winner and A/B it end to end.
 - Timing windows: the 4B model fits beside production in VRAM (~8 GB at BF16), so quality runs
   need no downtime; speed runs need the card idle, so production workers are stopped for each
   timing window (asked each time).
+
+## Status, 2026-11-28
+
+The direction changed during the work (2026-11-28): the fork competes with upstream on speed while
+serving the standard GGUF format. So Phase 4 (GGUF on the card) was done first and in full, and
+Phases 2 and 3 (upstream's int8 / IQR kernels, int8 / IQR fusions) were not started.
+
+| phase | state |
+|---|---|
+| 0 setup | done (SOURCES.md; llama.cpp at /opt/llama.cpp; corpus, calibration, containers) |
+| 1 baselines | done for BF16, MXFP4, M2XFP4, int8 round-to-nearest, IQR-V4 and Unsloth's three files in both engines (RESULTS.md). Open: IQ8R by GPTQ (plain GPTQ has no GPU path; conversions run on the card), compact-edge M2XFP4 (`q35-4b-m2xfp4-ce.recipe`, not converted), the outcome benchmark on finalists |
+| 2 upstream's int8 / IQR kernels | not started |
+| 3 int8 / IQR fusions | not started |
+| 4 GGUF on the card | done: Q4_K_M, IQ4_XS and UD-Q4_K_XL served at llama.cpp's KL (GGUF.md, RESULTS.md); code on branch `qbench` |
+| 5 decision | GGUF on the card: yes. Not done: converting a production model |
+
+Open for the GGUF path, in the order they would pay:
+
+1. Merge `qbench` into main. It touches `core/rad_core.h` and `core/engine_bringup.cpp`, which
+   carry other sessions' uncommitted edits in the main tree, so it was left for a go-ahead.
+2. `--model file.gguf` without the Python adapter and the separate `rad-convert` step.
+3. The bar itself: upstream's 2.x engine has not been run on this card (the comparison is against
+   the fork's own IQR-V4 kernels, which predate upstream's refinements). It needs a second build
+   tree; the disk had 11 GB free.
+4. Decode: fuse the gate stage into gate_up (about 2-3%), a cheaper head for top-k sampling
+   (the tied Q6_K table is 13% of a step; changes the tail of the distribution, so a decision).
+5. Prefill: the bf16 body does 103 TFLOP/s, 130 without the decode; the fork's fp8 path about 137.
+6. Larger models: only Qwen3.5-4B was run. Other architectures need their own adapter (llama.cpp's
+   converters differ per architecture) and plugin branch.
