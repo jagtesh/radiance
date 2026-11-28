@@ -956,6 +956,11 @@ static const RadParamSpec pGemmNtGguf[] = {
     { "N",     RAD_P_INT, RAD_REQUIRED },
     { "K",     RAD_P_INT, RAD_REQUIRED },
     { "dtype", RAD_P_STR, RAD_REQUIRED },
+    /* A read through llama.cpp's tiled value-head order (its Qwen3.5 converter's): key heads,
+     * value heads a key head, columns a head; absent is the identity (r4d_gemm_gguf.hip). */
+    { "a_heads_k",   RAD_P_INT, RAD_OPTIONAL },
+    { "a_heads_vpk", RAD_P_INT, RAD_OPTIONAL },
+    { "a_head_dim",  RAD_P_INT, RAD_OPTIONAL },
 };
 static const RadOperandSpec oGemmNtGguf[] = {
     { "a", RAD_OPD_IN,     0 },

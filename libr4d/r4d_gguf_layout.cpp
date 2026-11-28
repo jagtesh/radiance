@@ -22,10 +22,18 @@
 #include <rad_plugin.h>
 
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
 namespace {
+
+/* R4D_GGUF_DEBUG=1: say why a layout was refused. */
+int why(int rc, const char* what) {
+    if (std::getenv("R4D_GGUF_DEBUG")) std::fprintf(stderr, "r4d gguf layout: %s\n", what);
+    return rc;
+}
 
 /* Element i of a packed row, `bits` wide, lowest bits first. */
 inline uint32_t bits_at(const uint8_t* row, int64_t i, int bits) {
@@ -36,6 +44,8 @@ inline uint32_t bits_at(const uint8_t* row, int64_t i, int bits) {
 }
 
 struct Planes {
+    /* At declare the planes carry geometry and null data: presence is tracked apart. */
+    bool has_codes = false, has_scale = false, has_s1 = false, has_mn = false, has_m1 = false;
     const uint8_t* codes = nullptr; int64_t codes_rb = 0; int codes_bits = 0;
     const uint8_t* scale = nullptr; int64_t scale_rb = 0; int scale_bits = 0;
     const uint8_t* s1 = nullptr;    int64_t s1_rb = 0;
@@ -81,32 +91,40 @@ int describe(const RadParam* p, int n_p, int operand, const RadEncoding* enc, co
              int64_t* k_out) {
     if (operand != 1) return RAD_E_UNSUPPORTED;
     const int t = r4d_gguf_type(rad_param_gets(p, n_p, "dtype", nullptr));
-    if (t < 0) return RAD_E_DTYPE;
-    if (!type_matches(t, enc)) return RAD_E_DTYPE;
+    if (t < 0) return why(RAD_E_DTYPE, "dtype param");
+    if (!type_matches(t, enc)) return why(RAD_E_DTYPE, "encoding");
     int64_t rows = 0, K = 0;
-    if (!geometry(p, n_p, &rows, &K) || K % r4d_gguf_qb(t)) return RAD_E_SHAPE;
-    if (!pl || !sel || n < 1) return RAD_E_SHAPE;
+    if (!geometry(p, n_p, &rows, &K) || K % r4d_gguf_qb(t)) return why(RAD_E_SHAPE, "geometry");
+    if (!pl || !sel || n < 1) return why(RAD_E_SHAPE, "no planes");
     Planes Q;
     for (int i = 0; i < n; ++i) {
         const RadEncPlane& ep = enc->plane[sel[i]];
         const RadTensor& tp = pl[i];
-        if (tp.rank != 2 || tp.shape[0] != rows) return RAD_E_SHAPE;
+        if (tp.rank != 2 || tp.shape[0] != rows) {
+            char m[160]; std::snprintf(m, sizeof m, "plane %s rank %u shape %lld x %lld, rows %lld K %lld", ep.role, tp.rank, (long long)tp.shape[0], (long long)tp.shape[1], (long long)rows, (long long)K);
+            return why(RAD_E_SHAPE, m);
+        }
         const int64_t rb = rad_dtype_bytes(ep.dtype, tp.shape[1]);
         const uint8_t* d = (const uint8_t*)tp.data;
         const std::string role = ep.role;
-        if (role == "codes") { Q.codes = d; Q.codes_rb = rb; Q.codes_bits = rad_dtype_bits(ep.dtype);
-                               if (tp.shape[1] != K) return RAD_E_SHAPE; }
-        else if (role == "scale") { Q.scale = d; Q.scale_rb = rb; Q.scale_bits = rad_dtype_bits(ep.dtype); }
-        else if (role == "scale.1") { Q.s1 = d; Q.s1_rb = rb; }
-        else if (role == "min") { Q.mn = d; Q.mn_rb = rb; }
-        else if (role == "min.1") { Q.m1 = d; Q.m1_rb = rb; }
+        if (role == "codes") { Q.has_codes = true; Q.codes = d; Q.codes_rb = rb; Q.codes_bits = rad_dtype_bits(ep.dtype);
+                               if (tp.shape[1] != K) return why(RAD_E_SHAPE, "codes cols"); }
+        else if (role == "scale") { Q.has_scale = true; Q.scale = d; Q.scale_rb = rb; Q.scale_bits = rad_dtype_bits(ep.dtype); }
+        else if (role == "scale.1") { Q.has_s1 = true; Q.s1 = d; Q.s1_rb = rb; }
+        else if (role == "min") { Q.has_mn = true; Q.mn = d; Q.mn_rb = rb; }
+        else if (role == "min.1") { Q.has_m1 = true; Q.m1 = d; Q.m1_rb = rb; }
         else if (role == "table") { /* iq4_xs's fixed kvalues: the block format implies them */ }
-        else return RAD_E_SHAPE;
+        else return why(RAD_E_SHAPE, ep.role);
     }
     /* Every plane the type needs, selected: the plugin names them all for operand 1. */
     const bool kq = t == R4D_GGUF_Q4_K || t == R4D_GGUF_Q5_K;
-    if (!Q.codes || !Q.scale || (t != R4D_GGUF_Q8_0 && !Q.s1) || (kq && (!Q.mn || !Q.m1)))
-        return RAD_E_SHAPE;
+    if (!Q.has_codes || !Q.has_scale || (t != R4D_GGUF_Q8_0 && !Q.has_s1) ||
+        (kq && (!Q.has_mn || !Q.has_m1)))
+    {
+        std::string m = "missing plane; got " + std::to_string(n) + ":";
+        for (int i = 0; i < n; ++i) m += std::string(" ") + enc->plane[sel[i]].role;
+        return why(RAD_E_SHAPE, m.c_str());
+    }
     if (out) {
         std::memset(out, 0, sizeof *out);
         static const char* const tags[R4D_GGUF_N] = { "r4d.gguf.q4_K", "r4d.gguf.q5_K",

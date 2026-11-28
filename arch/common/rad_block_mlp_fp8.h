@@ -127,7 +127,9 @@ inline int MlpFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, int l, co
      * MXFP4 at one to 16 rows (eight where K is short), decl_gated_fold_iqr for an IQR weight
      * whose input and output are the rotated int8 trunk's fed pairs, to 16 rows. Other gate_up
      * encodings (M2XFP4 included), and a clamped (swiglu_limit) product, take the pair. */
-    const bool fold_ok = swiglu_limit <= 0 && !gate_up.f32_scale;
+    bool fold_ok = swiglu_limit <= 0 && !gate_up.f32_scale;
+    /* A GGUF gate_up has no fold (its GEMM is gemm_nt_gguf, then the unfused silu and quantiser). */
+    if (gate_up.gguf) fold_ok = false;
     if (fold_ok && !gate_up.bf16 && !gate_up.mx && !gate_up.m2x && !gate_up.paro5 && !gate_up.w4 &&
         !gate_up.i8)
         op_gated = decl_gated_fold(b, g.max_tok, gate_up.N, gate_up.K, gate_up.w, gate_up.ws,
