@@ -695,7 +695,6 @@ void dot_launch(const uint8_t* W, const uint16_t* A, void* Y, int M, int N, int 
 // the bf16 body this follows: 45% slower (experiments/tilelang). Loading the next step's encoded
 // bytes before the WMMAs, to bring the lines in, was measured: no gain. Timed with no decode at
 // all this body does 117 TFLOP/s at 2048 x 18432 x 2560 (the bf16 WMMA's sustained rate is 170).
-constexpr int GT_BK = 64, GT_PITCH = GT_BK + 8;
 
 // Group g of a block as 32 bf16 values (16 dwords), word-wise: four codes masked at once, a byte
 // convert and one FMA a value, round-half-away into the high half (f2bf2). About four
@@ -770,16 +769,17 @@ __device__ __forceinline__ void gg_group_bf(const uint8_t* blk, int g, r4d_u32x4
 // reads 8 fragments for 16 WMMAs where 4 x 2 reads 6 for 8 (LDS moves 64 bytes a clock a unit, and
 // the 128 x 128 body spends as many clocks there as on its WMMAs). Reading the A fragments from
 // global memory instead was measured: 70 to 79 TFLOP/s against 93 to 100.
-template <int T, bool F32OUT, bool MAPPED, int TM, int TN, int WM, int WN>
+template <int T, bool F32OUT, bool MAPPED, int TM, int TN, int WM, int WN, int BK>
 __global__ __launch_bounds__(32 * WM * WN) void gguf_tiled_kernel(const uint8_t* __restrict__ W,
         const uint16_t* __restrict__ A, void* __restrict__ Y, int M, int N, int K, int lda, int ldy,
         ColMap cm) {
     constexpr int NT = 32 * WM * WN, BM = WM * TM * 16, BN = WN * TN * 16;
-    constexpr int AL = BM * 8 / NT;                 // 16-byte activation chunks a thread
-    static_assert(BM * 8 % NT == 0 && 2 * BN <= NT, "whole chunks a thread; a decode task a thread at most");
-    __shared__ __attribute__((aligned(16))) unsigned short sAW[(BM + BN) * GT_PITCH];
+    constexpr int CPR = BK / 8, NG = BK / 32, PITCH = BK + 8;   // chunks a row, groups a step
+    constexpr int AL = BM * CPR / NT;               // 16-byte activation chunks a thread
+    static_assert(BM * CPR % NT == 0 && NG * BN <= NT, "whole chunks a thread; a decode task a thread at most");
+    __shared__ __attribute__((aligned(16))) unsigned short sAW[(BM + BN) * PITCH];
     unsigned short* const sA = sAW;
-    unsigned short* const sW = sAW + BM * GT_PITCH;
+    unsigned short* const sW = sAW + BM * PITCH;
     constexpr int QB = r4d_gguf_qb(T), BB = r4d_gguf_bb(T), GPB = QB / 32;
     const int tid = threadIdx.x, wave = tid >> 5, lane = tid & 31;
     const int wm = wave / WN, wn = wave % WN;
@@ -789,29 +789,29 @@ __global__ __launch_bounds__(32 * WM * WN) void gguf_tiled_kernel(const uint8_t*
     const unsigned first = lin / per * kGroupM, rr = lin % per;
     const unsigned gm = min(gridDim.y - first, kGroupM);
     const int m0 = (int)(first + rr % gm) * BM, n0 = (int)(rr / gm) * BN;
-    const int nb = K / QB, nk = K / GT_BK;
+    const int nb = K / QB, nk = K / BK;
 
-    // activation staging: chunk c = tid + NT i is row c / 8, elements (c % 8) * 8
+    // activation staging: chunk c = tid + NT i is row c / CPR, elements (c % CPR) * 8
     const uint16_t* arow[AL];
     unsigned short* adst[AL];
     int ae[AL];
 #pragma unroll
     for (int i = 0; i < AL; ++i) {
-        const int c = tid + NT * i, r = c >> 3;
-        ae[i] = (c & 7) * 8;
+        const int c = tid + NT * i, r = c / CPR;
+        ae[i] = (c % CPR) * 8;
         const int gr = m0 + r < M ? m0 + r : M - 1;
         arow[i] = A + (size_t)gr * lda;
-        adst[i] = sA + r * GT_PITCH + ae[i];
+        adst[i] = sA + r * PITCH + ae[i];
     }
-    // weight staging: thread t < 2 BN decodes row t >> 1, group t & 1 of the step's two
-    const bool wdo = tid < 2 * BN;
-    const int wrow = wdo ? tid >> 1 : 0, wgi = tid & 1;
+    // weight staging: thread t < NG BN decodes row t / NG, group t % NG of the step's NG
+    const bool wdo = tid < NG * BN;
+    const int wrow = wdo ? tid / NG : 0, wgi = tid % NG;
     const int gn = n0 + wrow < N ? n0 + wrow : N - 1;
     const uint8_t* wbase = W + (size_t)gn * nb * BB;
-    unsigned short* const wdst = sW + wrow * GT_PITCH + 32 * wgi;
+    unsigned short* const wdst = sW + wrow * PITCH + 32 * wgi;
 
-    const unsigned short* fa = sA + (wm * TM * 16 + (lane & 15)) * GT_PITCH + 4 * (lane >> 4);
-    const unsigned short* fw = sW + (wn * TN * 16 + (lane & 15)) * GT_PITCH + 4 * (lane >> 4);
+    const unsigned short* fa = sA + (wm * TM * 16 + (lane & 15)) * PITCH + 4 * (lane >> 4);
+    const unsigned short* fw = sW + (wn * TN * 16 + (lane & 15)) * PITCH + 4 * (lane >> 4);
 
     v8f acc[TM][TN];
 #pragma unroll
@@ -820,13 +820,13 @@ __global__ __launch_bounds__(32 * WM * WN) void gguf_tiled_kernel(const uint8_t*
         for (int jn = 0; jn < TN; ++jn) acc[i][jn] = (v8f)(0.f);
 
     auto aload = [&](int kt, r4d_u32x4* ra) {
-        int xo = kt * GT_BK;
-        if constexpr (MAPPED) xo = cm(xo);            // a head is whole 64-chunks
+        int xo = kt * BK;
+        if constexpr (MAPPED) xo = cm(xo & ~63) + (xo & 63);   // a head is whole 64-chunks
 #pragma unroll
         for (int i = 0; i < AL; ++i) ra[i] = *(const r4d_u32x4*)(arow[i] + xo + ae[i]);
     };
     auto wdecode = [&](int kt, r4d_u32x4* rw) {
-        const int g = 2 * kt + wgi;
+        const int g = NG * kt + wgi;
         gg_group_bf<T>(wbase + (size_t)(g / GPB) * BB, g % GPB, rw);
     };
 
@@ -845,24 +845,24 @@ __global__ __launch_bounds__(32 * WM * WN) void gguf_tiled_kernel(const uint8_t*
         const bool more = kt + 1 < nk;
         if (more) aload(kt + 1, ra);
 #pragma unroll
-        for (int st = 0; st < GT_BK / 16; ++st) {
+        for (int st = 0; st < BK / 16; ++st) {
             if constexpr (TN > 2) {
                 // one A fragment live at a time: 16 accumulators leave no room for all eight
                 v8bf bf[TN];
 #pragma unroll
-                for (int jn = 0; jn < TN; ++jn) bf[jn] = fragP(fw + jn * 16 * GT_PITCH + st * 16);
+                for (int jn = 0; jn < TN; ++jn) bf[jn] = fragP(fw + jn * 16 * PITCH + st * 16);
 #pragma unroll
                 for (int i = 0; i < TM; ++i) {
-                    const v8bf af = fragP(fa + i * 16 * GT_PITCH + st * 16);
+                    const v8bf af = fragP(fa + i * 16 * PITCH + st * 16);
 #pragma unroll
                     for (int jn = 0; jn < TN; ++jn) acc[i][jn] = mma(af, bf[jn], acc[i][jn]);
                 }
             } else {
                 v8bf af[TM], bf[TN];
 #pragma unroll
-                for (int i = 0; i < TM; ++i) af[i] = fragP(fa + i * 16 * GT_PITCH + st * 16);
+                for (int i = 0; i < TM; ++i) af[i] = fragP(fa + i * 16 * PITCH + st * 16);
 #pragma unroll
-                for (int jn = 0; jn < TN; ++jn) bf[jn] = fragP(fw + jn * 16 * GT_PITCH + st * 16);
+                for (int jn = 0; jn < TN; ++jn) bf[jn] = fragP(fw + jn * 16 * PITCH + st * 16);
 #pragma unroll
                 for (int i = 0; i < TM; ++i)
 #pragma unroll
@@ -944,24 +944,31 @@ int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, i
         else GV(8);
 #undef GV
     } else {
-        // block shape: R4D_GGUF_TILE = 0 (2 x 4 waves of 4 x 2 tiles, 128 x 128), 1 (4 x 2, 256 x 64),
-        // 2 (4 x 4, 256 x 128), 3 (4 x 2 waves of 4 x 4 tiles, 256 x 128)
+        // block shape, R4D_GGUF_TILE: 0 = 2 x 4 waves of 4 x 2 tiles (128 x 128), 3 = 4 x 2 waves of
+        // 4 x 4 tiles (256 x 128), 4 = 2 x 2 waves of 2 x 2 (64 x 64); K steps of 64. Measured and
+        // not kept: K steps of 32 (shape 3: 89 TFLOP/s against 103, the barriers cost more than the
+        // decode they amortise), and with them a 512 x 128 block (93; at 64 its tiles pass the 64 KiB
+        // of LDS a block may hold).
         // Default: 3 once its grid is 96 blocks (it needs the card full: at 2560 weight rows and
         // 1024 activation rows, 80 blocks, it does 86 TFLOP/s where shape 0 does 90; at 2048 rows
         // 104 against 93), else 0. 1 and 2 were measured and lose to one of those everywhere.
         static const int env_shape = getenv("R4D_GGUF_TILE") ? atoi(getenv("R4D_GGUF_TILE")) : -1;
+        // 4 below 41 blocks of 128 x 128 (2560 weight rows at 128 or 256 activation rows: 43 and
+        // 62 TFLOP/s against 37 and 56); it loses everywhere else.
         const long long g3 = ((N + 127ll) / 128) * ((M + 255ll) / 256);
-        const int shape = env_shape >= 0 ? env_shape : g3 >= 96 ? 3 : 0;
-#define TL(F_, MP_, TM_, TN_, WM_, WN_)                                                          \
-        hipLaunchKernelGGL((gguf_tiled_kernel<T, F_, MP_, TM_, TN_, WM_, WN_>),                      \
+        const long long g0 = ((N + 127ll) / 128) * ((M + 127ll) / 128);
+        const int shape = env_shape >= 0 ? env_shape : g3 >= 96 ? 3 : g0 <= 40 ? 4 : 0;
+#define TL(F_, MP_, TM_, TN_, WM_, WN_, BK_)                                                     \
+        hipLaunchKernelGGL((gguf_tiled_kernel<T, F_, MP_, TM_, TN_, WM_, WN_, BK_>),                 \
         dim3((N + 16 * TN_ * WN_ - 1) / (16 * TN_ * WN_), (M + 16 * TM_ * WM_ - 1) / (16 * TM_ * WM_)), \
         dim3(32 * WM_ * WN_), 0, st, W, A, Y, M, N, K, lda, ldy, cm)
-#define TS(TM_, TN_, WM_, WN_) do {                                                              \
-            if (cm.nk) { if (f32) TL(true, true, TM_, TN_, WM_, WN_); else TL(false, true, TM_, TN_, WM_, WN_); } \
-            else { if (f32) TL(true, false, TM_, TN_, WM_, WN_); else TL(false, false, TM_, TN_, WM_, WN_); }     \
+#define TS(TM_, TN_, WM_, WN_, BK_) do {                                                         \
+            if (cm.nk) { if (f32) TL(true, true, TM_, TN_, WM_, WN_, BK_); else TL(false, true, TM_, TN_, WM_, WN_, BK_); } \
+            else { if (f32) TL(true, false, TM_, TN_, WM_, WN_, BK_); else TL(false, false, TM_, TN_, WM_, WN_, BK_); }     \
         } while (0)
-        if (shape == 1) TS(4, 2, 4, 2); else if (shape == 2) TS(4, 2, 4, 4); else if (shape == 3) TS(4, 4, 4, 2);
-        else TS(4, 2, 2, 4);
+        if (shape == 3) TS(4, 4, 4, 2, 64);
+        else if (shape == 4) TS(2, 2, 2, 2, 64);
+        else TS(4, 2, 2, 4, 64);
 #undef TS
 #undef TL
     }
