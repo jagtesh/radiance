@@ -412,6 +412,162 @@ void skinny_launch(const uint8_t* W, const uint16_t* A, void* Y, int M, int N, i
 #undef SKL
 }
 
+
+// ---------------------------------------------------------------- dot2 GEMV (M <= 2, K-quants)
+//
+// The skinny kernel's two bf16 WMMAs a step (16 clocks each, serial with VALU) hold it near
+// 430 GB/s on q4_K where the stream alone reaches 600; at one or two rows the matrix op is
+// mostly wasted. Here the same exact codes, bf16(128 + v) by v_perm, meet x in v_dot2_f32_bf16:
+// one wave a weight row, eight lanes a super-block, a lane's 32 codes against 32 values of each
+// row of x, and the same dot against ones for the group's sum of x. About 1.75 instructions a
+// weight at one row.
+//   q4_K / q5_K: lane j of a super-block takes bytes [16 (j & 1), +16) of chunk c = j >> 1: 16
+//     values of group 2c (low nibbles) and 16 of group 2c + 1 (high), k = 64c (+32) + 16 (j & 1) + i.
+//   q6_K: lane j takes l = 8 (j & 3) .. +8 of half n2 = j >> 2: eight values of each of its four
+//     quarters q (one scale each), k = 128 n2 + 32 q + l.
+typedef __bf16 gg_bf2 __attribute__((ext_vector_type(2)));
+__device__ __forceinline__ float gg_dot2(uint32_t a, uint32_t b, float c) {
+    return __builtin_amdgcn_fdot2_f32_bf16(__builtin_bit_cast(gg_bf2, a), __builtin_bit_cast(gg_bf2, b), c, false);
+}
+__device__ __forceinline__ uint32_t gg_mlo(uint32_t w) { return __builtin_amdgcn_perm(0x43434343u, w, 0x04010400u); }
+__device__ __forceinline__ uint32_t gg_mhi(uint32_t w) { return __builtin_amdgcn_perm(0x43434343u, w, 0x04030402u); }
+
+template <int T, int MT, int R, bool F32OUT, bool MAPPED>
+__global__ __launch_bounds__(32 * R) void gguf_dot_kernel(const uint8_t* __restrict__ W,
+        const uint16_t* __restrict__ X, void* __restrict__ Y, int M, int N, int K, int ldx, int ldy,
+        ColMap cm) {
+    constexpr int BB = r4d_gguf_bb(T);
+    constexpr float OFF = (float)Sk<T>::OFF;
+    constexpr uint32_t ONE2 = 0x3F803F80u;
+    const int lane = threadIdx.x & 31, row = blockIdx.x * R + (threadIdx.x >> 5);
+    if (row >= N) return;
+    const int nsb = K / 256, j = lane & 7;
+    const uint8_t* wr = W + (size_t)row * nsb * BB;
+    const uint16_t* xr[MT];
+#pragma unroll
+    for (int m = 0; m < MT; ++m) xr[m] = X + (size_t)(m < M ? m : M - 1) * ldx;
+    float acc[MT];
+#pragma unroll
+    for (int m = 0; m < MT; ++m) acc[m] = 0.f;
+    for (int sb = lane >> 3; sb < nsb; sb += 4) {
+        const uint8_t* blk = wr + (size_t)sb * BB;
+        const int kb = sb * 256;
+        if constexpr (T == R4D_GGUF_Q4_K || T == R4D_GGUF_Q5_K) {
+            const int c = j >> 1, hb = j & 1;
+            const uint4 hd = *(const uint4*)blk;
+            const uint4 q = *(const uint4*)(blk + (T == R4D_GGUF_Q4_K ? 16 : 48) + 32 * c + 16 * hb);
+            const float d = __half2float(__ushort_as_half((uint16_t)hd.x));
+            const float dmin = __half2float(__ushort_as_half((uint16_t)(hd.x >> 16)));
+            const uint32_t sw[3] = { hd.y, hd.z, hd.w };
+            int sc0, mn0, sc1, mn1;
+            gg_scale_min(2 * c, (const uint8_t*)sw, sc0, mn0);
+            gg_scale_min(2 * c + 1, (const uint8_t*)sw, sc1, mn1);
+            const float ds0 = d * (float)sc0, ds1 = d * (float)sc1;
+            const float nc0 = -(OFF * ds0 + dmin * (float)mn0), nc1 = -(OFF * ds1 + dmin * (float)mn1);
+            const uint32_t qw[4] = { q.x, q.y, q.z, q.w };
+            uint32_t lo[4], hi[4];
+#pragma unroll
+            for (int i = 0; i < 4; ++i) { lo[i] = qw[i] & 0x0F0F0F0Fu; hi[i] = (qw[i] >> 4) & 0x0F0F0F0Fu; }
+            if constexpr (T == R4D_GGUF_Q5_K) {
+                const uint4 qh = *(const uint4*)(blk + 16 + 16 * hb);
+                const uint32_t hw[4] = { qh.x, qh.y, qh.z, qh.w };
+#pragma unroll
+                for (int i = 0; i < 4; ++i) {
+                    lo[i] |= ((hw[i] >> (2 * c)) & 0x01010101u) << 4;
+                    hi[i] |= ((hw[i] >> (2 * c + 1)) & 0x01010101u) << 4;
+                }
+            }
+            uint32_t wl[8], wh[8];
+#pragma unroll
+            for (int i = 0; i < 4; ++i) {
+                wl[2 * i] = gg_mlo(lo[i]); wl[2 * i + 1] = gg_mhi(lo[i]);
+                wh[2 * i] = gg_mlo(hi[i]); wh[2 * i + 1] = gg_mhi(hi[i]);
+            }
+            int xo = kb + 64 * c;
+            if constexpr (MAPPED) xo = cm(xo);
+            xo += 16 * hb;
+#pragma unroll
+            for (int m = 0; m < MT; ++m) {
+                const uint4* xp = (const uint4*)(xr[m] + xo);
+                const uint4 a0 = xp[0], a1 = xp[1], b0 = xp[4], b1 = xp[5];   // low group, high group (+32)
+                const uint32_t xa[8] = { a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w };
+                const uint32_t xb[8] = { b0.x, b0.y, b0.z, b0.w, b1.x, b1.y, b1.z, b1.w };
+                float s0 = 0.f, t0 = 0.f, s1 = 0.f, t1 = 0.f;
+#pragma unroll
+                for (int i = 0; i < 8; ++i) {
+                    s0 = gg_dot2(wl[i], xa[i], s0); t0 = gg_dot2(xa[i], ONE2, t0);
+                    s1 = gg_dot2(wh[i], xb[i], s1); t1 = gg_dot2(xb[i], ONE2, t1);
+                }
+                acc[m] = __builtin_fmaf(nc0, t0, __builtin_fmaf(ds0, s0, acc[m]));
+                acc[m] = __builtin_fmaf(nc1, t1, __builtin_fmaf(ds1, s1, acc[m]));
+            }
+        } else {  // q6_K
+            const int n2 = j >> 2, l = 8 * (j & 3);
+            const uint64_t la = ld64u(blk + 64 * n2 + l), lb = ld64u(blk + 64 * n2 + 32 + l);
+            const uint64_t qh = ld64u(blk + 128 + 32 * n2 + l);
+            const uint64_t ss = ld64u(blk + 192 + 8 * n2);
+            const float d = __half2float(__ushort_as_half(*(const uint16_t*)(blk + 208)));
+            const uint32_t L[2][2] = { { (uint32_t)la, (uint32_t)(la >> 32) }, { (uint32_t)lb, (uint32_t)(lb >> 32) } };
+            const uint32_t H[2] = { (uint32_t)qh, (uint32_t)(qh >> 32) };
+            const int su = (j & 3) >> 1;                       // the 16-value scale inside a quarter
+            uint32_t wq[4][4];
+            float ds[4];
+#pragma unroll
+            for (int qd = 0; qd < 4; ++qd) {
+#pragma unroll
+                for (int i = 0; i < 2; ++i) {
+                    const uint32_t v = ((L[qd & 1][i] >> (4 * (qd >> 1))) & 0x0F0F0F0Fu) |
+                                       (((H[i] >> (2 * qd)) & 0x03030303u) << 4);
+                    wq[qd][2 * i] = gg_mlo(v); wq[qd][2 * i + 1] = gg_mhi(v);
+                }
+                ds[qd] = d * (float)(int8_t)(ss >> (8 * (2 * qd + su)));
+            }
+            int xo[2];
+#pragma unroll
+            for (int cc = 0; cc < 2; ++cc) {
+                xo[cc] = kb + 128 * n2 + 64 * cc;
+                if constexpr (MAPPED) xo[cc] = cm(xo[cc]);
+            }
+#pragma unroll
+            for (int m = 0; m < MT; ++m)
+#pragma unroll
+                for (int qd = 0; qd < 4; ++qd) {
+                    const uint4 a = *(const uint4*)(xr[m] + xo[qd >> 1] + 32 * (qd & 1) + l);
+                    const uint32_t xa[4] = { a.x, a.y, a.z, a.w };
+                    float s0 = 0.f, t0 = 0.f;
+#pragma unroll
+                    for (int i = 0; i < 4; ++i) { s0 = gg_dot2(wq[qd][i], xa[i], s0); t0 = gg_dot2(xa[i], ONE2, t0); }
+                    acc[m] = __builtin_fmaf(ds[qd], __builtin_fmaf(-OFF, t0, s0), acc[m]);
+                }
+        }
+    }
+#pragma unroll
+    for (int m = 0; m < MT; ++m) {
+        float v = acc[m];
+#pragma unroll
+        for (int o = 16; o > 0; o >>= 1) v += __shfl_xor(v, o, 32);
+        if (lane == 0 && m < M) {
+            if constexpr (F32OUT) ((float*)Y)[(size_t)m * ldy + row] = v;
+            else ((uint16_t*)Y)[(size_t)m * ldy + row] = gg_f2bf(v);
+        }
+    }
+}
+
+template <int T, bool F32OUT>
+void dot_launch(const uint8_t* W, const uint16_t* A, void* Y, int M, int N, int K, int lda, int ldy,
+                ColMap cm, hipStream_t st) {
+    constexpr int R = 4;
+    const dim3 grid((N + R - 1) / R), block(32 * R);
+#define DL(MT_, MP_) hipLaunchKernelGGL((gguf_dot_kernel<T, MT_, R, F32OUT, MP_>), grid, block, 0, st, W, A, Y, \
+                                        M, N, K, lda, ldy, cm)
+    if (cm.nk) {
+        if (M == 1) DL(1, true); else if (M == 2) DL(2, true); else DL(4, true);
+    } else {
+        if (M == 1) DL(1, false); else if (M == 2) DL(2, false); else DL(4, false);
+    }
+#undef DL
+}
+
 // The tiled GEMM: r4d_gemm_bf16_nt_tiled's 128 x 128 block (2 x 4 waves of 4 x 2 WMMA tiles) with
 // the weight tile decoded into LDS.
 constexpr int GT_BK = 64, GT_PITCH = GT_BK + 8, GT_TM = 4, GT_TN = 2, GT_BM = 128, GT_BN = 128;
@@ -524,9 +680,15 @@ int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, i
     constexpr int R = 4;
     constexpr bool kq = T == R4D_GGUF_Q4_K || T == R4D_GGUF_Q5_K || T == R4D_GGUF_Q6_K;
     if (kq && M <= 64 && K % 256 == 0 && (cm.nk == 0 || cm.hd % 64 == 0) && !getenv("R4D_GGUF_NO_SKINNY")) {
+        static const int dot_max = getenv("R4D_GGUF_DOT_MAX") ? atoi(getenv("R4D_GGUF_DOT_MAX")) : 2;
         if constexpr (kq) {
-            if (f32) skinny_launch<T, true>(W, A, Y, M, N, K, lda, ldy, cm, st);
-            else skinny_launch<T, false>(W, A, Y, M, N, K, lda, ldy, cm, st);
+            if (M <= dot_max) {
+                if (f32) dot_launch<T, true>(W, A, Y, M, N, K, lda, ldy, cm, st);
+                else dot_launch<T, false>(W, A, Y, M, N, K, lda, ldy, cm, st);
+            } else {
+                if (f32) skinny_launch<T, true>(W, A, Y, M, N, K, lda, ldy, cm, st);
+                else skinny_launch<T, false>(W, A, Y, M, N, K, lda, ldy, cm, st);
+            }
         }
     } else if (M <= 8) {
         const dim3 grid((N + R - 1) / R), block(32 * R);
