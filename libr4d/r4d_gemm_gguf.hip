@@ -182,6 +182,33 @@ template <int T> struct Sk;
 template <> struct Sk<R4D_GGUF_Q4_K> { static constexpr int SU = 2, OFF = 128; };
 template <> struct Sk<R4D_GGUF_Q5_K> { static constexpr int SU = 2, OFF = 128; };
 template <> struct Sk<R4D_GGUF_Q6_K> { static constexpr int SU = 1, OFF = 160; };
+// q8_0 and iq4_xs: the code itself as bf16, exactly (|v| < 256), so no offset and no second op.
+//   q8_0: step s = 2 g + sub of block g (8 a 256): k = 32 g + 16 sub + 8 h + j, a signed byte each.
+//   iq4_xs: step s = 2 ib + sub: k = 32 ib + 16 sub + 8 h + j, nibble `sub` of byte 8 h + j of the
+//     sub-block's 16, through kvalues_iq4nl: the bf16 of each level sits in two 16-byte tables, one
+//     byte a level, each read by two v_perm (eight entries each) and a select on the code's bit 3.
+template <> struct Sk<R4D_GGUF_Q8_0> { static constexpr int SU = 2, OFF = 0; };
+template <> struct Sk<R4D_GGUF_IQ4_XS> { static constexpr int SU = 2, OFF = 0; };
+constexpr uint32_t kIq4L[4] = { 0x82A6D0FEu, 0x20B00C44u, 0x18C85080u, 0xE2B28A54u };
+constexpr uint32_t kIq4H[4] = { 0xC2C2C2C2u, 0xC1C1C2C2u, 0x4241413Fu, 0x42424242u };
+// four signed bytes -> their bf16 values, two dwords (values 0,1 and 2,3)
+__device__ __forceinline__ void gg_i8x4_bf(uint32_t w, uint32_t& o0, uint32_t& o1) {
+    const uint32_t u = w ^ 0x80808080u;
+    const float f0 = (float)(u & 0xFFu) - 128.f, f1 = (float)((u >> 8) & 0xFFu) - 128.f;
+    const float f2 = (float)((u >> 16) & 0xFFu) - 128.f, f3 = (float)(u >> 24) - 128.f;
+    o0 = __builtin_amdgcn_perm(__float_as_uint(f1), __float_as_uint(f0), 0x07060302u);
+    o1 = __builtin_amdgcn_perm(__float_as_uint(f3), __float_as_uint(f2), 0x07060302u);
+}
+// four iq4 codes (a byte each, 0..15) -> the bf16 of their levels
+__device__ __forceinline__ void gg_iq4x4_bf(uint32_t nb, uint32_t& o0, uint32_t& o1) {
+    const uint32_t m = ((nb >> 3) & 0x01010101u) * 255u;          // 0xFF where the code is 8..15
+    const uint32_t s2 = nb ^ 0x08080808u;
+    const uint32_t la = __builtin_amdgcn_perm(kIq4L[1], kIq4L[0], nb), lb = __builtin_amdgcn_perm(kIq4L[3], kIq4L[2], s2);
+    const uint32_t ha = __builtin_amdgcn_perm(kIq4H[1], kIq4H[0], nb), hb = __builtin_amdgcn_perm(kIq4H[3], kIq4H[2], s2);
+    const uint32_t lo = (lb & m) | (la & ~m), hi = (hb & m) | (ha & ~m);
+    o0 = __builtin_amdgcn_perm(hi, lo, 0x05010400u);
+    o1 = __builtin_amdgcn_perm(hi, lo, 0x07030602u);
+}
 
 __device__ __forceinline__ void mg8(uint32_t a, uint32_t b, v8bf& f) {
     union { uint32_t w[4]; v8bf v; } u;
@@ -201,6 +228,8 @@ template <int T> struct SkBlk;
 template <> struct SkBlk<R4D_GGUF_Q4_K> { uint4 hd; uint4 q[4]; };
 template <> struct SkBlk<R4D_GGUF_Q5_K> { uint4 hd; uint4 qh; uint4 q[4]; };
 template <> struct SkBlk<R4D_GGUF_Q6_K> { uint64_t L[2][4]; uint64_t H[2][2]; uint64_t S[2]; uint32_t d; };
+template <> struct SkBlk<R4D_GGUF_Q8_0> { uint64_t q[8][2]; uint32_t d[8]; };
+template <> struct SkBlk<R4D_GGUF_IQ4_XS> { uint64_t hd; uint64_t q[8]; };
 
 template <int T>
 __device__ __forceinline__ SkBlk<T> sk_load(const uint8_t* blk, int h) {
@@ -214,6 +243,18 @@ __device__ __forceinline__ SkBlk<T> sk_load(const uint8_t* blk, int h) {
         b.qh = *(const uint4*)(blk + 16 + 16 * h);
 #pragma unroll
         for (int c = 0; c < 4; ++c) b.q[c] = *(const uint4*)(blk + 48 + 16 * h + 32 * c);
+    } else if constexpr (T == R4D_GGUF_Q8_0) {
+#pragma unroll
+        for (int g = 0; g < 8; ++g) {                 // 34-byte blocks: 2-byte aligned
+            const uint8_t* p = blk + 34 * g;
+            b.d[g] = *(const uint16_t*)p;
+            b.q[g][0] = ld64u(p + 2 + 8 * h);
+            b.q[g][1] = ld64u(p + 18 + 8 * h);
+        }
+    } else if constexpr (T == R4D_GGUF_IQ4_XS) {
+        b.hd = ld64u(blk);                            // d, scales_h, scales_l[4]
+#pragma unroll
+        for (int ib = 0; ib < 8; ++ib) b.q[ib] = ld64u(blk + 8 + 16 * ib + 8 * h);
     } else {
         // super-blocks are 210 bytes: only 2-byte aligned, and the device takes unaligned loads
 #pragma unroll
@@ -234,7 +275,7 @@ template <int T, int MT, bool F32OUT, bool MAPPED>
 __global__ __launch_bounds__(512) void gguf_skinny_kernel(const uint8_t* __restrict__ W,
         const uint16_t* __restrict__ X, void* __restrict__ Y, int M, int N, int K, int ldx, int ldy,
         ColMap cm, int SK) {
-    constexpr int BB = r4d_gguf_bb(T);
+    constexpr int BB = r4d_gguf_bb(T) * (256 / r4d_gguf_qb(T));   // bytes a 256 of K
     constexpr float OFF = (float)Sk<T>::OFF;
     __shared__ float red[16 / MT][32 * 8 * MT];
     const int lane = threadIdx.x & 31, wave = threadIdx.x >> 5;
@@ -324,7 +365,7 @@ __global__ __launch_bounds__(512) void gguf_skinny_kernel(const uint8_t* __restr
                         }
                     }
                 }
-            } else {  // q6_K
+            } else if constexpr (T == R4D_GGUF_Q6_K) {
                 const float d = __half2float(__ushort_as_half((uint16_t)cur.d));
 #pragma unroll
                 for (int n2 = 0; n2 < 2; ++n2)
@@ -354,6 +395,43 @@ __global__ __launch_bounds__(512) void gguf_skinny_kernel(const uint8_t* __restr
                                     acc[t][e] = __builtin_fmaf(nco, cs[e], __builtin_fmaf(ds, cq[e], acc[t][e]));
                             }
                         }
+            } else {  // q8_0, iq4_xs: eight 32-value groups, one scale each, the code exact
+#pragma unroll
+                for (int g = 0; g < 8; ++g) {
+                    v8bf bfrag[2];
+                    float ds;
+                    if constexpr (T == R4D_GGUF_Q8_0) {
+                        ds = __half2float(__ushort_as_half((uint16_t)cur.d[g]));
+#pragma unroll
+                        for (int sub = 0; sub < 2; ++sub) {
+                            union { uint32_t w[4]; v8bf v; } u;
+                            gg_i8x4_bf((uint32_t)cur.q[g][sub], u.w[0], u.w[1]);
+                            gg_i8x4_bf((uint32_t)(cur.q[g][sub] >> 32), u.w[2], u.w[3]);
+                            bfrag[sub] = u.v;
+                        }
+                    } else {
+                        const uint32_t sh = (uint32_t)(cur.hd >> 16) & 0xFFFFu;
+                        const uint32_t sl = (uint32_t)(cur.hd >> (32 + 8 * (g / 2))) & 0xFFu;
+                        const int ls = (int)(((sl >> (4 * (g % 2))) & 0xFu) | (((sh >> (2 * g)) & 3u) << 4));
+                        ds = __half2float(__ushort_as_half((uint16_t)cur.hd)) * (float)(ls - 32);
+#pragma unroll
+                        for (int sub = 0; sub < 2; ++sub) {
+                            union { uint32_t w[4]; v8bf v; } u;
+                            gg_iq4x4_bf(((uint32_t)cur.q[g] >> (4 * sub)) & 0x0F0F0F0Fu, u.w[0], u.w[1]);
+                            gg_iq4x4_bf(((uint32_t)(cur.q[g] >> 32) >> (4 * sub)) & 0x0F0F0F0Fu, u.w[2], u.w[3]);
+                            bfrag[sub] = u.v;
+                        }
+                    }
+#pragma unroll
+                    for (int t = 0; t < MT; ++t) {
+                        v8f cq = (v8f)(0.f);
+#pragma unroll
+                        for (int sub = 0; sub < 2; ++sub)
+                            cq = mma(afrag(t, xo[g >> 1], 32 * (g & 1) + 16 * sub + 8 * h), bfrag[sub], cq);
+#pragma unroll
+                        for (int e = 0; e < 8; ++e) acc[t][e] = __builtin_fmaf(ds, cq[e], acc[t][e]);
+                    }
+                }
             }
         }
     }
@@ -436,7 +514,7 @@ template <int T, int MT, int R, bool F32OUT, bool MAPPED>
 __global__ __launch_bounds__(32 * R) void gguf_dot_kernel(const uint8_t* __restrict__ W,
         const uint16_t* __restrict__ X, void* __restrict__ Y, int M, int N, int K, int ldx, int ldy,
         ColMap cm) {
-    constexpr int BB = r4d_gguf_bb(T);
+    constexpr int BB = r4d_gguf_bb(T) * (256 / r4d_gguf_qb(T));   // bytes a 256 of K
     constexpr float OFF = (float)Sk<T>::OFF;
     constexpr uint32_t ONE2 = 0x3F803F80u;
     const int lane = threadIdx.x & 31, row = blockIdx.x * R + (threadIdx.x >> 5);
@@ -501,7 +579,7 @@ __global__ __launch_bounds__(32 * R) void gguf_dot_kernel(const uint8_t* __restr
                 acc[m] = __builtin_fmaf(nc0, t0, __builtin_fmaf(ds0, s0, acc[m]));
                 acc[m] = __builtin_fmaf(nc1, t1, __builtin_fmaf(ds1, s1, acc[m]));
             }
-        } else {  // q6_K
+        } else if constexpr (T == R4D_GGUF_Q6_K) {
             const int n2 = j >> 2, l = 8 * (j & 3);
             const uint64_t la = ld64u(blk + 64 * n2 + l), lb = ld64u(blk + 64 * n2 + 32 + l);
             const uint64_t qh = ld64u(blk + 128 + 32 * n2 + l);
@@ -539,6 +617,47 @@ __global__ __launch_bounds__(32 * R) void gguf_dot_kernel(const uint8_t* __restr
                     for (int i = 0; i < 4; ++i) { s0 = gg_dot2(wq[qd][i], xa[i], s0); t0 = gg_dot2(xa[i], ONE2, t0); }
                     acc[m] = __builtin_fmaf(ds[qd], __builtin_fmaf(-OFF, t0, s0), acc[m]);
                 }
+        } else {  // q8_0, iq4_xs: lane j takes group j of the 256: 32 exact codes, one scale
+            uint32_t wv[16];
+            float ds;
+            if constexpr (T == R4D_GGUF_Q8_0) {
+                const uint8_t* p = blk + 34 * j;
+                ds = __half2float(__ushort_as_half(*(const uint16_t*)p));
+#pragma unroll
+                for (int i = 0; i < 4; ++i) {
+                    const uint64_t q = ld64u(p + 2 + 8 * i);
+                    gg_i8x4_bf((uint32_t)q, wv[4 * i], wv[4 * i + 1]);
+                    gg_i8x4_bf((uint32_t)(q >> 32), wv[4 * i + 2], wv[4 * i + 3]);
+                }
+            } else {
+                const uint64_t hd = ld64u(blk);
+                const uint32_t sh = (uint32_t)(hd >> 16) & 0xFFFFu;
+                const uint32_t sl = (uint32_t)(hd >> (32 + 8 * (j >> 1))) & 0xFFu;
+                const int ls = (int)(((sl >> (4 * (j & 1))) & 0xFu) | (((sh >> (2 * j)) & 3u) << 4));
+                ds = __half2float(__ushort_as_half((uint16_t)hd)) * (float)(ls - 32);
+                const uint64_t q0 = ld64u(blk + 8 + 16 * j), q1 = ld64u(blk + 16 + 16 * j);
+                const uint32_t qw[4] = { (uint32_t)q0, (uint32_t)(q0 >> 32), (uint32_t)q1, (uint32_t)(q1 >> 32) };
+#pragma unroll
+                for (int i = 0; i < 4; ++i) {      // low nibbles: values 4i..4i+3; high: 16 + 4i..
+                    gg_iq4x4_bf(qw[i] & 0x0F0F0F0Fu, wv[2 * i], wv[2 * i + 1]);
+                    gg_iq4x4_bf((qw[i] >> 4) & 0x0F0F0F0Fu, wv[8 + 2 * i], wv[8 + 2 * i + 1]);
+                }
+            }
+            int xo = kb + 64 * (j >> 1);
+            if constexpr (MAPPED) xo = cm(xo);
+            xo += 32 * (j & 1);
+#pragma unroll
+            for (int m = 0; m < MT; ++m) {
+                const uint4* xp = (const uint4*)(xr[m] + xo);
+                float s0 = 0.f;
+#pragma unroll
+                for (int i = 0; i < 4; ++i) {
+                    const uint4 a = xp[i];
+                    s0 = gg_dot2(wv[4 * i], a.x, s0); s0 = gg_dot2(wv[4 * i + 1], a.y, s0);
+                    s0 = gg_dot2(wv[4 * i + 2], a.z, s0); s0 = gg_dot2(wv[4 * i + 3], a.w, s0);
+                }
+                acc[m] = __builtin_fmaf(ds, s0, acc[m]);
+            }
         }
     }
 #pragma unroll
@@ -798,7 +917,7 @@ template <int T>
 int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, int N, int K, int lda,
                 int ldy, ColMap cm, hipStream_t st) {
     constexpr int R = 4;
-    constexpr bool kq = T == R4D_GGUF_Q4_K || T == R4D_GGUF_Q5_K || T == R4D_GGUF_Q6_K;
+    constexpr bool kq = true;   // every type has the exact-code kernels (K a multiple of 256)
     if (kq && M <= 64 && K % 256 == 0 && (cm.nk == 0 || cm.hd % 64 == 0) && !getenv("R4D_GGUF_NO_SKINNY")) {
         static const int dot_max = getenv("R4D_GGUF_DOT_MAX") ? atoi(getenv("R4D_GGUF_DOT_MAX")) : 2;
         if constexpr (kq) {
@@ -851,6 +970,14 @@ int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, i
 
 }  // namespace
 
+// The weight operand is the stored blocks. The engine hands it as the logical [N][K] view of its
+// layout (whose bytes the layout hook sized: q8_0's 8.5 bits a weight are more bytes than N * K
+// elements); a caller with a flat byte tensor must hold the blocks' bytes.
+static bool gg_weight_fits(const RadTensor* w, long long N, long long K, int t) {
+    if (w->rank == 2 && w->shape[0] == N && w->shape[1] == K) return true;
+    return r4d_numel(w) >= N * r4d_gguf_row_bytes(t, K);
+}
+
 // ============================================================== the plugin ABI entry points
 
 enum { GG_A = 0, GG_B, GG_Y };
@@ -870,7 +997,7 @@ extern "C" int r4d_rad_gemm_gguf(const RadArgs* a, RadStream s) {
     const long long lda = r4d_rows_pitch(x, K, &M), ldy = r4d_rows_pitch(y, N, &My);
     if (lda < 0 || ldy < 0 || lda % 8) return R4D_NO(RAD_E_STRIDE);
     if (M <= 0 || My < M) return R4D_NO(RAD_E_SHAPE);
-    if (r4d_numel(w) < N * r4d_gguf_row_bytes(t, K)) return R4D_NO(RAD_E_SHAPE);
+    if (!gg_weight_fits(w, N, K, t)) return R4D_NO(RAD_E_SHAPE);
     ColMap cm;
     cm.nk = (int)r4d_geti_or(a, "a_heads_k", 0);
     if (cm.nk) {
@@ -908,7 +1035,7 @@ extern "C" int r4d_rad_embed_gguf(const RadArgs* a, RadStream s) {
     const long long n_embd = r4d_geti_or(a, "n_embd", 0), n_vocab = r4d_geti_or(a, "n_vocab", 0);
     const long long voff = r4d_geti_or(a, "vocab_offset", 0);
     if (n_embd <= 0 || n_vocab <= 0 || n_embd % r4d_gguf_qb(t) || voff < 0) return R4D_NO(RAD_E_SHAPE);
-    if (r4d_numel(w) < n_vocab * r4d_gguf_row_bytes(t, n_embd)) return R4D_NO(RAD_E_SHAPE);
+    if (!gg_weight_fits(w, n_vocab, n_embd, t)) return R4D_NO(RAD_E_SHAPE);
     long long M = 0;
     const long long ldx = r4d_rows_pitch(x, n_embd, &M);
     if (ldx < 0) return R4D_NO(RAD_E_STRIDE);

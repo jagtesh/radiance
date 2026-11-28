@@ -100,6 +100,12 @@ int describe(const RadParam* p, int n_p, int operand, const RadEncoding* enc, co
     for (int i = 0; i < n; ++i) {
         const RadEncPlane& ep = enc->plane[sel[i]];
         const RadTensor& tp = pl[i];
+        if (!std::strcmp(ep.role, "table")) {
+            /* iq4_xs's levels: the block format implies them, so only llama.cpp's own are served */
+            static const int8_t kv[16] = { -127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113 };
+            if (tp.data && std::memcmp(tp.data, kv, 16)) return why(RAD_E_UNSUPPORTED, "iq4 table is not kvalues_iq4nl");
+            continue;
+        }
         if (tp.rank != 2 || tp.shape[0] != rows) {
             char m[160]; std::snprintf(m, sizeof m, "plane %s rank %u shape %lld x %lld, rows %lld K %lld", ep.role, tp.rank, (long long)tp.shape[0], (long long)tp.shape[1], (long long)rows, (long long)K);
             return why(RAD_E_SHAPE, m);
@@ -113,7 +119,6 @@ int describe(const RadParam* p, int n_p, int operand, const RadEncoding* enc, co
         else if (role == "scale.1") { Q.has_s1 = true; Q.s1 = d; Q.s1_rb = rb; }
         else if (role == "min") { Q.has_mn = true; Q.mn = d; Q.mn_rb = rb; }
         else if (role == "min.1") { Q.has_m1 = true; Q.m1 = d; Q.m1_rb = rb; }
-        else if (role == "table") { /* iq4_xs's fixed kvalues: the block format implies them */ }
         else return why(RAD_E_SHAPE, ep.role);
     }
     /* Every plane the type needs, selected: the plugin names them all for operand 1. */
