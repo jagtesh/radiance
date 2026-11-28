@@ -1,0 +1,11 @@
+# q35-4b-gguf.recipe -- a llama.cpp Qwen3.5-4B GGUF, adapted by experiments/qwen35-quant/gguf_to_fork.py,
+# as a container: every GGUF block weight imported as its exact planes (libr4d's GGUF rows rebuild
+# the blocks at load), with two casts the plugin's declarations need:
+#   - conv1d: f32 in the GGUF (llama.cpp widened the checkpoint's bf16), back to bf16: exact;
+#   - ssm_ab: the delta net's alpha|beta, Q8_0 in the GGUF, read by the plugin as a bf16 GEMM:
+#     rounded to bf16 (2^-9 relative at most, on 2 x 32 x 2560 weights a layer).
+#
+#   rad-convert fork.gguf --tokenizer tokenizer.json --recipe data/recipes/q35-4b-gguf.recipe \
+#       --set quantization_config.quant_method=fp8 --set quantization_config.fmt=e4m3 -o OUT.rad
+blk.*.ssm_conv1d.weight               cast dtype=bf16
+blk.*.ssm_ab.weight                   cast dtype=bf16
