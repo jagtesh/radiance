@@ -1,0 +1,14 @@
+{
+  "python": "3.12.12",
+  "packages": {
+    "torch": "2.14.1+rocm7.14",
+    "torchvision": "0.29.1+rocm7.14",
+    "numpy": "2.5.3",
+    "Pillow": "12.3.0",
+    "safetensors": "0.8.0",
+    "lpips": "0.1.4"
+  },
+  "lpips": "squeeze 0.1",
+  "lpips_input": "RGB scaled to [-1, 1]",
+  "os": "Linux-7.0.14-15-pve-x86_64-with-glibc2.43"
+}

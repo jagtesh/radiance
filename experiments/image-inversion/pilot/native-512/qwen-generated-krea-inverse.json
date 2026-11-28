@@ -1,0 +1,33 @@
+{
+  "config": {
+    "model": "krea2",
+    "prompt": "A portrait of an astronaut in an orange flight suit holding a helmet, with an American flag behind her.",
+    "size": "512x512",
+    "steps": 8,
+    "seed": 42,
+    "stages": [],
+    "n": 1,
+    "output_format": "png"
+  },
+  "action": "invert",
+  "input_bf16_sha256": "928d87ae632e3df4d9ff9e1a650c10a3968a9b9d37032bdb9f1619d3e2f224cc",
+  "worker_after_response": {
+    "pid": 696830,
+    "state": "ready",
+    "engine_sha256": "b77c0ff18d86105254ed3dfb0db3a06c4383e429618a82eebd2cc8f79396f39b"
+  },
+  "sigmas": [
+    0.0,
+    0.31090107560157776,
+    0.5128441452980042,
+    0.654566764831543,
+    0.7595109343528748,
+    0.8403487801551819,
+    0.9045307636260986,
+    0.956723690032959,
+    1.0
+  ],
+  "evaluations": 8,
+  "output_bf16_sha256": "740a1ed443651385a36067bfe8f8865f326e9acc596f7c890416b618be8f579b",
+  "elapsed_s": 2.185885217040777
+}

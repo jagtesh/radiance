@@ -1,0 +1,319 @@
+{
+  "device": "AMD Radeon AI PRO R9700 (gfx1201)",
+  "model": "radiance-inkling-2-mini",
+  "archive_sha256": "2c4ce3fd011d73c641e9eeaedd28b8951e8d914b9ca211692acf89e4332276ce",
+  "before": [
+    {
+      "run": "cold",
+      "prompt_tokens": 4998,
+      "cached": 0,
+      "output_tokens": 512,
+      "prefill_tps": 359.155,
+      "decode_tps": 9.101,
+      "ttft_ms": 13920.05,
+      "total_ms": 70067.47,
+      "finish": "length",
+      "message_sha256": "d06df97904de9ea3e00a1df1b02dacc23858dcf93d7562ce48ceb2eb6e81a974"
+    },
+    {
+      "run": "warm-1",
+      "prompt_tokens": 4998,
+      "cached": 4976,
+      "output_tokens": 512,
+      "prefill_tps": 80.8,
+      "decode_tps": 9.062,
+      "ttft_ms": 299.57,
+      "total_ms": 56691.89,
+      "finish": "length",
+      "message_sha256": "d06df97904de9ea3e00a1df1b02dacc23858dcf93d7562ce48ceb2eb6e81a974"
+    },
+    {
+      "run": "warm-2",
+      "prompt_tokens": 4998,
+      "cached": 4976,
+      "output_tokens": 512,
+      "prefill_tps": 123.212,
+      "decode_tps": 9.093,
+      "ttft_ms": 180.33,
+      "total_ms": 56375.37,
+      "finish": "length",
+      "message_sha256": "d06df97904de9ea3e00a1df1b02dacc23858dcf93d7562ce48ceb2eb6e81a974"
+    }
+  ],
+  "after": [
+    {
+      "run": "cold",
+      "prompt_tokens": 4998,
+      "cached": 0,
+      "output_tokens": 512,
+      "prefill_tps": 1962.819,
+      "decode_tps": 59.188,
+      "ttft_ms": 2549.26,
+      "total_ms": 11182.72,
+      "finish": "length",
+      "message_sha256": "6dc9945d8135352245977229d2ef9146451015c3c8077931bf435d3455d65def"
+    },
+    {
+      "run": "prime",
+      "prompt_tokens": 4998,
+      "cached": 4976,
+      "output_tokens": 512,
+      "prefill_tps": 234.31,
+      "decode_tps": 58.62,
+      "ttft_ms": 246.08,
+      "total_ms": 8963.19,
+      "finish": "length",
+      "message_sha256": "f9c126cf28880381ec7002981680501e6e55b2d22c0ec7a5f78dafbf6ad2e32e"
+    },
+    {
+      "run": "warm-1",
+      "prompt_tokens": 4998,
+      "cached": 4976,
+      "output_tokens": 512,
+      "prefill_tps": 325.251,
+      "decode_tps": 59.352,
+      "ttft_ms": 70.4,
+      "total_ms": 8680.0,
+      "finish": "length",
+      "message_sha256": "f9c126cf28880381ec7002981680501e6e55b2d22c0ec7a5f78dafbf6ad2e32e"
+    },
+    {
+      "run": "warm-2",
+      "prompt_tokens": 4998,
+      "cached": 4976,
+      "output_tokens": 512,
+      "prefill_tps": 352.929,
+      "decode_tps": 59.388,
+      "ttft_ms": 64.43,
+      "total_ms": 8668.8,
+      "finish": "length",
+      "message_sha256": "f9c126cf28880381ec7002981680501e6e55b2d22c0ec7a5f78dafbf6ad2e32e"
+    }
+  ],
+  "fresh_prefix_after": [
+    {
+      "run": 0,
+      "prompt_tokens": 4998,
+      "cached": 0,
+      "output_tokens": 512,
+      "decode_tps": 58.374,
+      "message_sha256": "96f9dec9a47b9b4614370b922af4d3022886bfc2afe873822849d75ddb606ddd"
+    },
+    {
+      "run": 1,
+      "prompt_tokens": 4998,
+      "cached": 4976,
+      "output_tokens": 512,
+      "decode_tps": 59.311,
+      "message_sha256": "96f9dec9a47b9b4614370b922af4d3022886bfc2afe873822849d75ddb606ddd"
+    },
+    {
+      "run": 2,
+      "prompt_tokens": 4998,
+      "cached": 4976,
+      "output_tokens": 512,
+      "decode_tps": 59.256,
+      "message_sha256": "96f9dec9a47b9b4614370b922af4d3022886bfc2afe873822849d75ddb606ddd"
+    }
+  ],
+  "next_token_probes": [
+    {
+      "prefix_repetitions": 0,
+      "suffix": "The chemical symbol for gold is",
+      "prompt_tokens": 6,
+      "before": " Au",
+      "after": " Au",
+      "before_logprob": -1.1619279384613037,
+      "after_logprob": -1.1619279384613037
+    },
+    {
+      "prefix_repetitions": 0,
+      "suffix": "def square(x):\n    return x",
+      "prompt_tokens": 10,
+      "before": "**",
+      "after": "**",
+      "before_logprob": -1.2351685762405396,
+      "after_logprob": -1.200669527053833
+    },
+    {
+      "prefix_repetitions": 0,
+      "suffix": "Water freezes at zero degrees",
+      "prompt_tokens": 6,
+      "before": " Celsius",
+      "after": " Celsius",
+      "before_logprob": -0.563426673412323,
+      "after_logprob": -0.563426673412323
+    },
+    {
+      "prefix_repetitions": 0,
+      "suffix": "The capital city of Italy is",
+      "prompt_tokens": 6,
+      "before": " Rome",
+      "after": " Rome",
+      "before_logprob": -1.6580501794815063,
+      "after_logprob": -1.6580501794815063
+    },
+    {
+      "prefix_repetitions": 48,
+      "suffix": "To sort the list in Python, call sorted(",
+      "prompt_tokens": 346,
+      "before": "list",
+      "after": "list",
+      "before_logprob": -1.0091174840927124,
+      "after_logprob": -1.0135321617126465
+    },
+    {
+      "prefix_repetitions": 48,
+      "suffix": "One plus two plus three equals",
+      "prompt_tokens": 342,
+      "before": " six",
+      "after": " six",
+      "before_logprob": -0.22217434644699097,
+      "after_logprob": -0.23560290038585663
+    },
+    {
+      "prefix_repetitions": 48,
+      "suffix": "January, February, March,",
+      "prompt_tokens": 342,
+      "before": " April",
+      "after": " April",
+      "before_logprob": -0.12175440043210983,
+      "after_logprob": -0.129546657204628
+    },
+    {
+      "prefix_repetitions": 48,
+      "suffix": "The opposite of east is",
+      "prompt_tokens": 341,
+      "before": " west",
+      "after": " west",
+      "before_logprob": -0.7246298789978027,
+      "after_logprob": -0.7258341908454895
+    },
+    {
+      "prefix_repetitions": 256,
+      "suffix": "The chemical symbol for gold is",
+      "prompt_tokens": 1798,
+      "before": " Au",
+      "after": " Au",
+      "before_logprob": -0.3809750974178314,
+      "after_logprob": -0.4417943060398102
+    },
+    {
+      "prefix_repetitions": 256,
+      "suffix": "def square(x):\n    return x",
+      "prompt_tokens": 1802,
+      "before": " *",
+      "after": " *",
+      "before_logprob": -0.7694445252418518,
+      "after_logprob": -0.902763307094574
+    },
+    {
+      "prefix_repetitions": 256,
+      "suffix": "Water freezes at zero degrees",
+      "prompt_tokens": 1798,
+      "before": " Celsius",
+      "after": " Celsius",
+      "before_logprob": -0.4834528863430023,
+      "after_logprob": -0.4103338122367859
+    },
+    {
+      "prefix_repetitions": 256,
+      "suffix": "The capital city of Italy is",
+      "prompt_tokens": 1798,
+      "before": " Rome",
+      "after": " Rome",
+      "before_logprob": -0.3130197823047638,
+      "after_logprob": -0.35483479499816895
+    },
+    {
+      "prefix_repetitions": 1024,
+      "suffix": "To sort the list in Python, call sorted(",
+      "prompt_tokens": 7178,
+      "before": "list",
+      "after": "list",
+      "before_logprob": -1.1558338403701782,
+      "after_logprob": -1.21195650100708
+    },
+    {
+      "prefix_repetitions": 1024,
+      "suffix": "One plus two plus three equals",
+      "prompt_tokens": 7174,
+      "before": " six",
+      "after": " six",
+      "before_logprob": -0.11539069563150406,
+      "after_logprob": -0.09898365288972855
+    },
+    {
+      "prefix_repetitions": 1024,
+      "suffix": "January, February, March,",
+      "prompt_tokens": 7174,
+      "before": " April",
+      "after": " April",
+      "before_logprob": -0.0835886299610138,
+      "after_logprob": -0.08204104006290436
+    },
+    {
+      "prefix_repetitions": 1024,
+      "suffix": "The opposite of east is",
+      "prompt_tokens": 7173,
+      "before": " west",
+      "after": " west",
+      "before_logprob": -0.17368434369564056,
+      "after_logprob": -0.19322216510772705
+    }
+  ],
+  "probe_prefix": "Wind blew from the sea. ",
+  "natural_stop": {
+    "text": {
+      "finish": "stop",
+      "answer": "42",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 34
+      }
+    },
+    "red": {
+      "finish": "stop",
+      "answer": "red",
+      "usage": {
+        "prompt_tokens": 33,
+        "completion_tokens": 41
+      }
+    },
+    "blue": {
+      "finish": "stop",
+      "answer": "blue",
+      "usage": {
+        "prompt_tokens": 33,
+        "completion_tokens": 54
+      }
+    },
+    "required": {
+      "finish": "tool_calls",
+      "answer": {
+        "name": "get_weather",
+        "arguments": "{\"city\":\"Paris\"}"
+      },
+      "usage": {
+        "prompt_tokens": 111,
+        "completion_tokens": 29
+      }
+    },
+    "result": {
+      "finish": "stop",
+      "answer": "19",
+      "usage": {
+        "prompt_tokens": 87,
+        "completion_tokens": 47
+      }
+    },
+    "high": {
+      "finish": "stop",
+      "answer": "Saffron",
+      "usage": {
+        "prompt_tokens": 13788,
+        "completion_tokens": 51
+      }
+    }
+  }
+}

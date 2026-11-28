@@ -1,0 +1,28 @@
+{
+  "model": "krea",
+  "action": "invert",
+  "sigmas": [
+    0.0,
+    0.5128440856933594,
+    0.7595109343528748,
+    0.9045307636260986,
+    1.0
+  ],
+  "step_seconds": [
+    33.31553486082703,
+    34.90285000111908,
+    37.04290955886245,
+    37.29340192116797
+  ],
+  "source_sha256": "6b240b18ae7dfcf51c99a4e985ad3ecaf15872a7a875c9d0b695195659b69527",
+  "context_sha256": "e7bfcc9b13b18e3f8d516e8ede9e56233f8693dc91e087343779a55fa0f6712b",
+  "caption": "A photograph of an astronaut in a white space suit with an American flag in the background.",
+  "source_key": "krea",
+  "shape": [
+    8,
+    8,
+    64
+  ],
+  "torch_version": "2.14.1+rocm7.14",
+  "output_sha256": "4dd0557c0e934fecd89564c851cccb2f6ccb6aee66f1b3b9742ca83286d74286"
+}

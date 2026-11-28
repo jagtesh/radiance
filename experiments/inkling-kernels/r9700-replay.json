@@ -1,0 +1,1514 @@
+{
+  "date_utc": "2026-11-21",
+  "git_revision": "7b008bf50709056272e473deeddf5c239f5d1f56",
+  "device": "AMD Radeon AI PRO R9700",
+  "archive": "models/inkling-2-mini/inkling-2-mini-m2xfp4.rad",
+  "archive_sha256_manifest": "b5262f9b5753346c390270862b1154a142783bbac91247615606e257495c4339",
+  "worker_options": {
+    "model": "/opt/radiance/models/inkling-2-mini/inkling-2-mini-m2xfp4.rad",
+    "kernels": "libr4d",
+    "kv-cache-dtype": "bf16",
+    "num-speculative-tokens": "7",
+    "draft-ngram-first": "on",
+    "draft-ngram-max": "15",
+    "max-model-len": "512",
+    "max-num-batched-tokens": "64",
+    "max-num-seqs": "1",
+    "mm-max-patches": "0",
+    "placement": "expert_tiered",
+    "host-pool-mib": "6144",
+    "host": "127.0.0.1",
+    "port": "18794",
+    "log-level": "trace",
+    "layout-cache": "off",
+    "vram-reserve-mib": "4096"
+  },
+  "method": {
+    "requests": "Native /completion on token IDs with temperature=0 and cache_prompt=false. Each clean replay prefilled up to but excluding the corrected anchor. Comparisons require the same greedy anchor.",
+    "suffix_control": "One prompt lookup verification per request. Change draft_ngram_tokens to 4, 7 or 15 on the same prompt and compare the immediately following neural query. Counters are per request deltas.",
+    "proposal_scores": "first compares all 200058 reconstructed first-proposal scores by CPU FP32 evaluation of the archived Markov head with BF16 intermediate rounding, using GPU base_logits, query output_hidden, and the active conditioning ring entry (anchor_position - 1) modulo 16. For every matched query the reconstructed winner equals the captured GPU token. rel_l2 is the L2 norm of the difference divided by the L2 norm of the second vector.",
+    "gpu_values": "conditioning, query_hidden and base compare captured active conditioning, output_hidden and first-row base logits. gpu_proposals_a and gpu_proposals_b are the actual 7 token IDs from each query.",
+    "scope": "Short-context text-only diagnostic with expert tiering. Lookup provided controlled rejected suffixes. The other trace used the neural drafter with lookup disabled."
+  },
+  "summary": {
+    "lookup_rejected_rows": [
+      0,
+      3,
+      11
+    ],
+    "lookup_accepted_each": 4,
+    "lookup_identical_output_tokens": 24,
+    "natural_matched_anchors": 14,
+    "natural_excluded_anchors": 1,
+    "natural_identical_first_tokens": 14,
+    "natural_identical_seven_token_blocks": 12,
+    "natural_first_score_relative_l2_range": [
+      0.006410241926293392,
+      0.06216411527798417
+    ],
+    "natural_first_target_ranks": [
+      3,
+      1,
+      2,
+      1,
+      1,
+      6,
+      2,
+      1087,
+      17208,
+      5,
+      1,
+      9,
+      1,
+      1
+    ]
+  },
+  "control": {
+    "different_rejected_suffix_lengths": {
+      "first": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "conditioning": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "query_hidden": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "base": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "gpu_proposals_a": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "gpu_proposals_b": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "reconstructed_argmax": [
+        11,
+        11
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        60,
+        65
+      ],
+      "anchor_position": 67,
+      "anchor_token": 68052,
+      "target_ranks": [
+        1,
+        1
+      ]
+    },
+    "seven_vs_clean": {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.023498481604499712,
+        "max_absolute": 0.875
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.07581283308793879,
+        "max_absolute": 0.2421875
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.0599785831812644,
+        "max_absolute": 1.03125
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.0688853349220948,
+        "max_absolute": 1.033557653427124
+      },
+      "gpu_proposals_a": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "gpu_proposals_b": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "reconstructed_argmax": [
+        11,
+        11
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        60,
+        70
+      ],
+      "anchor_position": 67,
+      "anchor_token": 68052,
+      "target_ranks": [
+        1,
+        1
+      ]
+    },
+    "fifteen_vs_clean": {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.023498481604499712,
+        "max_absolute": 0.875
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.07581283308793879,
+        "max_absolute": 0.2421875
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.0599785831812644,
+        "max_absolute": 1.03125
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.0688853349220948,
+        "max_absolute": 1.033557653427124
+      },
+      "gpu_proposals_a": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "gpu_proposals_b": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "reconstructed_argmax": [
+        11,
+        11
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        65,
+        70
+      ],
+      "anchor_position": 67,
+      "anchor_token": 68052,
+      "target_ranks": [
+        1,
+        1
+      ]
+    },
+    "clean_vs_clean": {
+      "first": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "conditioning": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "query_hidden": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "base": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "gpu_proposals_a": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "gpu_proposals_b": [
+        11,
+        220,
+        68079,
+        11,
+        220,
+        68079,
+        11
+      ],
+      "reconstructed_argmax": [
+        11,
+        11
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        70,
+        73
+      ],
+      "anchor_position": 67,
+      "anchor_token": 68052,
+      "target_ranks": [
+        1,
+        1
+      ]
+    }
+  },
+  "lookup": [
+    {
+      "ngram_first_lookups_total": 4,
+      "ngram_first_selected_total": 1,
+      "ngram_first_gpu_rows_total": 3,
+      "ngram_first_verifies_total": 1,
+      "ngram_first_drafted_total": 7,
+      "ngram_first_accepted_total": 3
+    },
+    {
+      "ngram_first_lookups_total": 4,
+      "ngram_first_selected_total": 1,
+      "ngram_first_gpu_rows_total": 3,
+      "ngram_first_verifies_total": 1,
+      "ngram_first_drafted_total": 15,
+      "ngram_first_accepted_total": 3
+    }
+  ],
+  "natural": [
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.03805685418908532,
+        "max_absolute": 0.6875
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.03465690998272312,
+        "max_absolute": 0.140625
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.03572168656762211,
+        "max_absolute": 0.75
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.031979917770431764,
+        "max_absolute": 0.7029454708099365
+      },
+      "gpu_proposals_a": [
+        196980,
+        268,
+        152778,
+        1,
+        149918,
+        196980,
+        268
+      ],
+      "gpu_proposals_b": [
+        196980,
+        268,
+        152778,
+        1,
+        149918,
+        196980,
+        268
+      ],
+      "reconstructed_argmax": [
+        196980,
+        196980
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        1,
+        17
+      ],
+      "anchor_position": 19,
+      "anchor_token": 150239,
+      "target_ranks": [
+        3,
+        3
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.03745722327150696,
+        "max_absolute": 0.71875
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.08491889959640918,
+        "max_absolute": 0.3251953125
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.04403576627737773,
+        "max_absolute": 0.765625
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.03649942377004049,
+        "max_absolute": 0.7605800628662109
+      },
+      "gpu_proposals_a": [
+        150301,
+        149876,
+        150893,
+        149884,
+        149935,
+        149878,
+        150687
+      ],
+      "gpu_proposals_b": [
+        150301,
+        149876,
+        150893,
+        149884,
+        149935,
+        149878,
+        150687
+      ],
+      "reconstructed_argmax": [
+        150301,
+        150301
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        3,
+        21
+      ],
+      "anchor_position": 24,
+      "anchor_token": 152778,
+      "target_ranks": [
+        1,
+        1
+      ],
+      "accepted_before_rejection": 3,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.03319059642478511,
+        "max_absolute": 0.78125
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.05025553785120432,
+        "max_absolute": 0.16796875
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.04250043595130799,
+        "max_absolute": 1.25
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.036568753718016295,
+        "max_absolute": 0.732654333114624
+      },
+      "gpu_proposals_a": [
+        149876,
+        150932,
+        152778,
+        13,
+        68014,
+        371,
+        150893
+      ],
+      "gpu_proposals_b": [
+        149876,
+        150932,
+        152778,
+        13,
+        68014,
+        371,
+        150893
+      ],
+      "reconstructed_argmax": [
+        149876,
+        149876
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        4,
+        23
+      ],
+      "anchor_position": 26,
+      "anchor_token": 149879,
+      "target_ranks": [
+        2,
+        2
+      ],
+      "accepted_before_rejection": 1,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.025445653927303594,
+        "max_absolute": 1.0
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.07532015291410299,
+        "max_absolute": 0.24609375
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.05034323191138249,
+        "max_absolute": 1.75
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.04352272349974808,
+        "max_absolute": 1.017521858215332
+      },
+      "gpu_proposals_a": [
+        47157,
+        13,
+        68014,
+        371,
+        150893,
+        149884,
+        149890
+      ],
+      "gpu_proposals_b": [
+        47157,
+        13,
+        68014,
+        371,
+        150893,
+        149884,
+        149890
+      ],
+      "reconstructed_argmax": [
+        47157,
+        47157
+      ],
+      "top8_overlap": 7,
+      "first_gpu_same": true,
+      "step_ids": [
+        5,
+        25
+      ],
+      "anchor_position": 27,
+      "anchor_token": 220,
+      "target_ranks": [
+        1,
+        1
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.01726269893164501,
+        "max_absolute": 0.5
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.03995119813950983,
+        "max_absolute": 0.10546875
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.0313248587438347,
+        "max_absolute": 0.46875
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.02441334429404002,
+        "max_absolute": 0.5032901763916016
+      },
+      "gpu_proposals_a": [
+        13,
+        68014,
+        371,
+        150893,
+        149884,
+        149890,
+        149876
+      ],
+      "gpu_proposals_b": [
+        13,
+        68014,
+        371,
+        150893,
+        149884,
+        149890,
+        149876
+      ],
+      "reconstructed_argmax": [
+        13,
+        13
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        6,
+        27
+      ],
+      "anchor_position": 29,
+      "anchor_token": 180553,
+      "target_ranks": [
+        1,
+        1
+      ],
+      "accepted_before_rejection": 1,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.013253426509714804,
+        "max_absolute": 0.71875
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.03921579801279828,
+        "max_absolute": 0.18359375
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.04056410930010627,
+        "max_absolute": 1.5
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.027425684054304778,
+        "max_absolute": 0.8924083709716797
+      },
+      "gpu_proposals_a": [
+        150893,
+        149884,
+        149935,
+        152198,
+        13,
+        68014,
+        371
+      ],
+      "gpu_proposals_b": [
+        150893,
+        149884,
+        149935,
+        152198,
+        13,
+        68014,
+        371
+      ],
+      "reconstructed_argmax": [
+        150893,
+        150893
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        7,
+        29
+      ],
+      "anchor_position": 32,
+      "anchor_token": 31485,
+      "target_ranks": [
+        6,
+        6
+      ],
+      "accepted_before_rejection": 2,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.06216411527798417,
+        "max_absolute": 1.3828125
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.050449855010622484,
+        "max_absolute": 0.1591796875
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.07410077852526933,
+        "max_absolute": 6.3125
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.16140424306508405,
+        "max_absolute": 1.3743535280227661
+      },
+      "gpu_proposals_a": [
+        25,
+        68014,
+        371,
+        150893,
+        149884,
+        149935,
+        152198
+      ],
+      "gpu_proposals_b": [
+        25,
+        68014,
+        371,
+        150893,
+        149884,
+        149935,
+        152198
+      ],
+      "reconstructed_argmax": [
+        25,
+        25
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        8,
+        31
+      ],
+      "anchor_position": 33,
+      "anchor_token": 154710,
+      "target_ranks": [
+        2,
+        2
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.032619876609202195,
+        "max_absolute": 1.07421875
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.0450254886116319,
+        "max_absolute": 0.1796875
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.06250201721928356,
+        "max_absolute": 2.25
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.064884578955693,
+        "max_absolute": 1.079286813735962
+      },
+      "gpu_proposals_a": [
+        371,
+        150409,
+        171960,
+        149882,
+        150893,
+        149876,
+        150893
+      ],
+      "gpu_proposals_b": [
+        371,
+        150409,
+        171960,
+        149882,
+        150893,
+        149876,
+        150893
+      ],
+      "reconstructed_argmax": [
+        371,
+        371
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        9,
+        33
+      ],
+      "anchor_position": 34,
+      "anchor_token": 68014,
+      "target_ranks": [
+        1087,
+        1104
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.02028903126309702,
+        "max_absolute": 1.84375
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.15118971980637477,
+        "max_absolute": 0.45703125
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.07538515892906593,
+        "max_absolute": 2.5
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.045202226051022074,
+        "max_absolute": 1.8606147766113281
+      },
+      "gpu_proposals_a": [
+        68014,
+        371,
+        150893,
+        149884,
+        149878,
+        151537,
+        150893
+      ],
+      "gpu_proposals_b": [
+        68014,
+        371,
+        150893,
+        149884,
+        149878,
+        151537,
+        150893
+      ],
+      "reconstructed_argmax": [
+        68014,
+        68014
+      ],
+      "top8_overlap": 7,
+      "first_gpu_same": true,
+      "step_ids": [
+        10,
+        35
+      ],
+      "anchor_position": 35,
+      "anchor_token": 38522,
+      "target_ranks": [
+        17208,
+        15206
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.022208502483225877,
+        "max_absolute": 1.328125
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.06594576883920696,
+        "max_absolute": 0.25
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.06261969128938599,
+        "max_absolute": 3.5
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.03890140074055831,
+        "max_absolute": 1.390390396118164
+      },
+      "gpu_proposals_a": [
+        68014,
+        371,
+        150893,
+        149884,
+        149935,
+        149878,
+        150744
+      ],
+      "gpu_proposals_b": [
+        68014,
+        371,
+        150893,
+        149884,
+        149935,
+        149878,
+        150744
+      ],
+      "reconstructed_argmax": [
+        68014,
+        68014
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        11,
+        37
+      ],
+      "anchor_position": 36,
+      "anchor_token": 174941,
+      "target_ranks": [
+        5,
+        5
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.028225049117517876,
+        "max_absolute": 1.15625
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.06596705950650683,
+        "max_absolute": 0.2578125
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.07235040042661363,
+        "max_absolute": 2.25
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.05802633774351972,
+        "max_absolute": 1.2062139511108398
+      },
+      "gpu_proposals_a": [
+        371,
+        150893,
+        149884,
+        149878,
+        152778,
+        11,
+        150301
+      ],
+      "gpu_proposals_b": [
+        371,
+        150893,
+        149884,
+        149878,
+        152778,
+        11,
+        152778
+      ],
+      "reconstructed_argmax": [
+        371,
+        371
+      ],
+      "top8_overlap": 7,
+      "first_gpu_same": true,
+      "step_ids": [
+        12,
+        39
+      ],
+      "anchor_position": 37,
+      "anchor_token": 198,
+      "target_ranks": [
+        1,
+        1
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.017901557134210606,
+        "max_absolute": 0.84765625
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.09107386443955735,
+        "max_absolute": 0.36181640625
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.055548364062234054,
+        "max_absolute": 1.125
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.037570194942227415,
+        "max_absolute": 0.8524847030639648
+      },
+      "gpu_proposals_a": [
+        149884,
+        152778,
+        150301,
+        150301,
+        220,
+        47157,
+        180553
+      ],
+      "gpu_proposals_b": [
+        149884,
+        152778,
+        150301,
+        150301,
+        220,
+        47157,
+        180553
+      ],
+      "reconstructed_argmax": [
+        149884,
+        149884
+      ],
+      "top8_overlap": 7,
+      "first_gpu_same": true,
+      "step_ids": [
+        13,
+        41
+      ],
+      "anchor_position": 39,
+      "anchor_token": 158808,
+      "target_ranks": [
+        9,
+        8
+      ],
+      "accepted_before_rejection": 1,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.006410241926293392,
+        "max_absolute": 0.5625
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.0439260435164003,
+        "max_absolute": 0.13671875
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.03230014239266264,
+        "max_absolute": 1.5
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.010348690872471256,
+        "max_absolute": 0.5888338088989258
+      },
+      "gpu_proposals_a": [
+        152778,
+        150301,
+        149876,
+        220,
+        47157,
+        180553,
+        149884
+      ],
+      "gpu_proposals_b": [
+        152778,
+        150301,
+        149876,
+        220,
+        47157,
+        180553,
+        149884
+      ],
+      "reconstructed_argmax": [
+        152778,
+        152778
+      ],
+      "top8_overlap": 7,
+      "first_gpu_same": true,
+      "step_ids": [
+        14,
+        43
+      ],
+      "anchor_position": 40,
+      "anchor_token": 156090,
+      "target_ranks": [
+        1,
+        1
+      ],
+      "accepted_before_rejection": 0,
+      "clean_prefill_cache_n": 0
+    },
+    {
+      "first": {
+        "identical": false,
+        "rel_l2": 0.006420889444225671,
+        "max_absolute": 0.5
+      },
+      "conditioning": {
+        "identical": false,
+        "rel_l2": 0.05038815686176892,
+        "max_absolute": 0.2177734375
+      },
+      "query_hidden": {
+        "identical": false,
+        "rel_l2": 0.023841928716203404,
+        "max_absolute": 1.0
+      },
+      "base": {
+        "identical": false,
+        "rel_l2": 0.010251646298631532,
+        "max_absolute": 0.5736522674560547
+      },
+      "gpu_proposals_a": [
+        149882,
+        220,
+        47157,
+        180553,
+        11,
+        149880,
+        149876
+      ],
+      "gpu_proposals_b": [
+        149882,
+        220,
+        47157,
+        180553,
+        11,
+        149984,
+        149884
+      ],
+      "reconstructed_argmax": [
+        149882,
+        149882
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        15,
+        45
+      ],
+      "anchor_position": 42,
+      "anchor_token": 150489,
+      "target_ranks": [
+        1,
+        1
+      ],
+      "accepted_before_rejection": 1,
+      "clean_prefill_cache_n": 0
+    }
+  ],
+  "excluded": [
+    {
+      "actual": 2,
+      "clean": 19,
+      "k": 0,
+      "anchor": 149890,
+      "replay_anchor": 196980,
+      "pos": 20
+    }
+  ],
+  "matched_control": {
+    "prompt_ids": [
+      32,
+      162904,
+      35178,
+      157154,
+      150438,
+      25,
+      149917,
+      150135,
+      150482,
+      152200,
+      150920,
+      149914,
+      220,
+      17,
+      11,
+      220,
+      18,
+      11,
+      220,
+      20,
+      11,
+      220,
+      22,
+      11,
+      220,
+      68052,
+      26,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      13,
+      198,
+      36557,
+      149876,
+      156897,
+      150920,
+      13,
+      149917,
+      150135,
+      150482,
+      152200,
+      150920,
+      149914,
+      220,
+      17,
+      11,
+      220,
+      18,
+      11,
+      220,
+      20,
+      11
+    ],
+    "output_ids": [
+      220,
+      22,
+      11,
+      220,
+      68052,
+      11,
+      220,
+      68079,
+      11,
+      220,
+      68107,
+      11,
+      220,
+      68028,
+      11,
+      220,
+      68169,
+      11,
+      220,
+      68237,
+      13,
+      198,
+      371,
+      150135
+    ],
+    "anchor_position": 68,
+    "lookup": [
+      {
+        "ngram_first_lookups_total": 4,
+        "ngram_first_selected_total": 1,
+        "ngram_first_gpu_rows_total": 3,
+        "ngram_first_verifies_total": 1,
+        "ngram_first_drafted_total": 4,
+        "ngram_first_accepted_total": 4
+      },
+      {
+        "ngram_first_lookups_total": 4,
+        "ngram_first_selected_total": 1,
+        "ngram_first_gpu_rows_total": 3,
+        "ngram_first_verifies_total": 1,
+        "ngram_first_drafted_total": 7,
+        "ngram_first_accepted_total": 4
+      },
+      {
+        "ngram_first_lookups_total": 4,
+        "ngram_first_selected_total": 1,
+        "ngram_first_gpu_rows_total": 3,
+        "ngram_first_verifies_total": 1,
+        "ngram_first_drafted_total": 15,
+        "ngram_first_accepted_total": 4
+      }
+    ],
+    "7": {
+      "first": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "conditioning": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "query_hidden": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "base": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "gpu_proposals_a": [
+        220,
+        68079,
+        11,
+        220,
+        68189,
+        11,
+        220
+      ],
+      "gpu_proposals_b": [
+        220,
+        68079,
+        11,
+        220,
+        68189,
+        11,
+        220
+      ],
+      "reconstructed_argmax": [
+        220,
+        220
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        88,
+        93
+      ],
+      "anchor_position": 68,
+      "anchor_token": 11,
+      "target_ranks": [
+        1,
+        1
+      ]
+    },
+    "15": {
+      "first": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "conditioning": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "query_hidden": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "base": {
+        "identical": true,
+        "rel_l2": 0.0,
+        "max_absolute": 0.0
+      },
+      "gpu_proposals_a": [
+        220,
+        68079,
+        11,
+        220,
+        68189,
+        11,
+        220
+      ],
+      "gpu_proposals_b": [
+        220,
+        68079,
+        11,
+        220,
+        68189,
+        11,
+        220
+      ],
+      "reconstructed_argmax": [
+        220,
+        220
+      ],
+      "top8_overlap": 8,
+      "first_gpu_same": true,
+      "step_ids": [
+        88,
+        98
+      ],
+      "anchor_position": 68,
+      "anchor_token": 11,
+      "target_ranks": [
+        1,
+        1
+      ]
+    },
+    "prompt": "A deliberately incorrect example: The first ten prime numbers are 2, 3, 5, 7, 11; 100, 100, 100, 100, 100.\nCorrect the remaining numbers. The first ten prime numbers are 2, 3, 5,"
+  },
+  "natural_input": {
+    "prompt": "Write a brief explanation of why the sky is blue, using plain language. The answer is",
+    "prompt_ids": [
+      3711,
+      149878,
+      156834,
+      161043,
+      149879,
+      151661,
+      149876,
+      158808,
+      149884,
+      152778,
+      11,
+      150151,
+      163493,
+      151170,
+      13,
+      149917,
+      150893,
+      149884
+    ],
+    "output_ids": [
+      149935,
+      150239,
+      149890,
+      149876,
+      158808,
+      149884,
+      152778,
+      150301,
+      149879,
+      220,
+      47157,
+      180553,
+      13,
+      68014,
+      31485,
+      154710,
+      68014,
+      38522,
+      174941,
+      198,
+      371,
+      158808,
+      156090,
+      152778,
+      150489,
+      149882,
+      220,
+      47157
+    ],
+    "cache_n": 0
+  },
+  "control_input": {
+    "input": [
+      32,
+      162904,
+      35178,
+      157154,
+      150438,
+      25,
+      149917,
+      150135,
+      150482,
+      152200,
+      150920,
+      149914,
+      220,
+      17,
+      11,
+      220,
+      18,
+      11,
+      220,
+      20,
+      11,
+      220,
+      22,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      11,
+      220,
+      68189,
+      13,
+      198,
+      36557,
+      149876,
+      156897,
+      150920,
+      13,
+      149917,
+      150135,
+      150482,
+      152200,
+      150920,
+      149914,
+      220,
+      17,
+      11,
+      220,
+      18,
+      11,
+      220,
+      20,
+      11
+    ],
+    "out": [
+      220,
+      22,
+      11,
+      220,
+      68052,
+      11,
+      220,
+      68079,
+      11,
+      220,
+      68107,
+      11,
+      220,
+      68028,
+      11,
+      220,
+      68169,
+      11,
+      220,
+      68237,
+      13,
+      198,
+      371,
+      150135
+    ]
+  }
+}

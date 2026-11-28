@@ -1,0 +1,28 @@
+{
+  "model": "qwen",
+  "action": "invert",
+  "sigmas": [
+    0.0,
+    0.39924490451812744,
+    0.6659669280052185,
+    0.8567570447921753,
+    1.0
+  ],
+  "step_seconds": [
+    17.9310207022354,
+    18.463089937344193,
+    19.43891675490886,
+    19.034018961712718
+  ],
+  "source_sha256": "6b240b18ae7dfcf51c99a4e985ad3ecaf15872a7a875c9d0b695195659b69527",
+  "context_sha256": "5b202da961a22c562ff883f20ad666912f766d0b71f40e55ca2ffbdb28ad485b",
+  "caption": "A photograph of an astronaut in a white space suit with an American flag in the background.",
+  "source_key": "qwen",
+  "shape": [
+    8,
+    8,
+    64
+  ],
+  "torch_version": "2.14.1+rocm7.14",
+  "output_sha256": "b43f7022b98c520957d8ae9fed14bff44ab4188f16934c09e753e47d85275c12"
+}

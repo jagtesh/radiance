@@ -1,0 +1,42 @@
+{
+  "source": {
+    "repository": "thinkingmachines/Inkling-2-Mini",
+    "revision": "ed40e7da625f594fc9c4990f5f66be24873c22d7",
+    "weights": "model-00001-of-00001.safetensors",
+    "bytes": 19526019168,
+    "sha256": "65e60f51aa1284d4fb022584908c315270334d991828bb774af60584523539d1"
+  },
+  "path": "models/inkling-2-mini/inkling-2-mini-m2xfp4.rad",
+  "format": "RAD2",
+  "architecture": "inkling2loop",
+  "recipe": "data/recipes/inkling-2-mini-m2xfp4.recipe",
+  "bytes": 17461870808,
+  "sha256": "b5262f9b5753346c390270862b1154a142783bbac91247615606e257495c4339",
+  "weights": 7176,
+  "planes": 19752,
+  "m2xfp4_weights": 6288,
+  "vocab_size": 200058,
+  "encoder": "vision",
+  "target_only_sha256": "2c4ce3fd011d73c641e9eeaedd28b8951e8d914b9ca211692acf89e4332276ce",
+  "dspark": {
+    "weights": "mtp.safetensors",
+    "source_sha256": "7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2",
+    "source_bytes": 635801416,
+    "source_tensors": 54,
+    "derived_tensors": [
+      "markov_head.fold.weight",
+      "markov_head.fold.bias"
+    ],
+    "dtype": "bf16",
+    "taps": [
+      5,
+      23,
+      41,
+      48
+    ],
+    "draft_tokens": 7,
+    "trained_block": 8,
+    "operating_neural_depth": 7,
+    "lookup_capacity": 15
+  }
+}
