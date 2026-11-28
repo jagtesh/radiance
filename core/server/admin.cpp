@@ -91,7 +91,7 @@ HttpResponse Server::handle_capacity(const HttpRequest&) {
     json out = {{"model", opt_.model_id}, {"observed_at_unix", unix_now()},
                 {"snapshot_only", true}, {"in_flight", in_flight()},
                 {"queue_cap", queue_depth_}, {"max_num_seqs", opt_.max_seqs},
-                {"admission_policy", opt_.admission_wait ? "wait" : "reject"},
+                {"admission_policy", admission_policy_name(opt_.admission_policy)},
                 {"waiting", waiting()}, {"max_waiting", opt_.max_waiting},
                 {"retry_after_seconds", opt_.retry_after_s}};
     if (deps_.images) {
@@ -538,7 +538,7 @@ HttpResponse Server::handle_server_info(const HttpRequest&) {
     defs["reasoning_effort_map"] = std::move(emap);
     defs["thinking_token_budget"] = opt_.default_thinking_budget < 0
                                         ? json(nullptr) : json(opt_.default_thinking_budget);
-    defs["admission_policy"] = opt_.admission_wait ? "wait" : "reject";
+    defs["admission_policy"] = admission_policy_name(opt_.admission_policy);
     defs["thinking_wrapup"] = opt_.thinking_wrapup;
     defs["thinking_wrapup_start"] = opt_.thinking_wrapup_start;
     defs["thinking_wrapup_interval"] = opt_.thinking_wrapup_interval;

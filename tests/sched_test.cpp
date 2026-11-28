@@ -7187,20 +7187,23 @@ TEST(a_later_higher_priority_request_is_admitted_first) {
 
 /* The head of the queue blocks admission behind it: a smaller request that would fit waits too,
  * so a large request cannot be starved by a stream of small ones. */
-TEST(the_head_of_the_queue_blocks_admission_behind_it) {
-    Fixture f;
-    f.build(/*blocks=*/20, /*states=*/64);
-    CHECK_OK(f.start());
-    const uint64_t x = f.submit(160, 64);          /* 10 of 20 blocks */
-    REQUIRE(f.sch.step() != nullptr);
-    f.commit_plain();
-    const uint64_t head = f.submit(200, 4);        /* 13 blocks: does not fit beside x */
-    const uint64_t small = f.submit(16, 4);        /* 1 block: would */
-    REQUIRE(f.sch.step() != nullptr);
-    CHECK_EQ((int)f.sch.find(x)->state, (int)ReqState::Running);
-    CHECK_EQ((int)f.sch.find(head)->state, (int)ReqState::Waiting);
-    CHECK_EQ((int)f.sch.find(small)->state, (int)ReqState::Waiting);
-    CHECK_EQ(f.sch.plan().e.size(), (size_t)1);
+TEST(a_small_request_bypasses_a_fresh_head_and_waits_behind_an_aged_one) {
+    for (int64_t wait_ms : {0, 60000}) {
+        Fixture f;
+        f.build(/*blocks=*/20, /*states=*/64);
+        f.cfg.preempt_wait_ms = wait_ms;
+        CHECK_OK(f.start());
+        const uint64_t x = f.submit(160, 64);          /* 10 of 20 blocks */
+        REQUIRE(f.sch.step() != nullptr);
+        f.commit_plain();
+        const uint64_t head = f.submit(200, 4);        /* 13 blocks: does not fit beside x */
+        const uint64_t small = f.submit(16, 4);        /* 1 block: would */
+        REQUIRE(f.sch.step() != nullptr);
+        CHECK_EQ((int)f.sch.find(x)->state, (int)ReqState::Running);
+        CHECK_EQ((int)f.sch.find(head)->state, (int)ReqState::Waiting);
+        CHECK_EQ((int)f.sch.find(small)->state, (int)(wait_ms ? ReqState::Running : ReqState::Waiting));
+        CHECK_EQ(f.sch.plan().e.size(), (size_t)(wait_ms ? 2 : 1));
+    }
 }
 
 /* ================================================================== preemption continues */
@@ -7728,6 +7731,34 @@ TEST(runtime_context_admission_reserves_output_and_shares_capacity) {
     CHECK(f.add(f.request(1, 1)) == 0);
 }
 
+TEST(fair_capacity_protects_an_overdue_batch_from_a_smaller_arrival) {
+    Fixture f;
+    f.build();
+    f.cfg.preempt_wait_ms = 0;
+    CHECK_OK(f.start());
+    { const auto lock = f.sch.hold(); f.sch.runtime_policy(256, 256, 16, false); }
+    const auto active = f.add(f.request(64, 128)); // reserves 208
+    REQUIRE(active != 0);
+    std::unique_ptr<Request> large[] = {f.request(64, 160)};
+    std::unique_ptr<Request> small[] = {f.request(16, 16)};
+    const auto small_id = small[0]->id;
+    std::atomic<bool> waiting{false}, overtook{false}, cancel{false};
+    int a = 999, b = 999;
+    std::thread head([&] { f.sch.add_all_wait(large, 1, &a, [&] { waiting = true; return false; }); });
+    while (!waiting) std::this_thread::yield();
+    std::thread tail([&] { f.sch.add_all_wait(small, 1, &b, [&] { return cancel.load(); }); overtook = true; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    CHECK(!overtook);
+    f.sch.cancel(active);
+    // Cancel the smaller waiter even on regression, so neither join can hang.
+    cancel = true;
+    tail.join();
+    if (b == RAD_OK) f.sch.cancel(small_id);
+    head.join();
+    CHECK_OK(a);
+
+}
+
 TEST(runtime_capacity_parking_reserves_a_batch_only_after_it_fits) {
     Fixture f; f.build(); CHECK_OK(f.start());
     { const auto lock=f.sch.hold(); f.sch.runtime_policy(256,256,16,false); }
@@ -7868,7 +7899,7 @@ TEST(ngram_first_routes_mixed_rows_and_preserves_context_and_provenance) {
     CHECK_EQ(f.sch.find(cpu)->output[8], 300);
 }
 
-TEST(ngram_first_restores_context_pages_released_by_neural_rejection) {
+TEST(ngram_first_retains_context_pages_through_neural_rejection) {
     Fixture f; lookup_config(f); CHECK_OK(f.start());
     auto r = f.request(0, 64);
     r->prompt = {1,2,3,4,5,6,7,8,100,101,102,103,104,105,106,200};
@@ -7883,6 +7914,8 @@ TEST(ngram_first_restores_context_pages_released_by_neural_rejection) {
     CHECK_OK(f.sch.set_draft(id, neural, 7));
     REQUIRE(f.sch.step() != nullptr);
     CHECK_OK(f.commit(8)); // rejects neural drafts; the committed suffix now matches lookup
+    // No free page is available for the context pass to reacquire after rejection.
+    for (auto& group : f.kv.freelist) group.clear();
     CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 0);
     REQUIRE(f.sch.find(id)->n_draft >= 3);
     const auto cb = f.sch.block_context(2);

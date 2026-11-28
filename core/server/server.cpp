@@ -462,7 +462,7 @@ std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, Ap
         ac.total.fetch_add(n, std::memory_order_acq_rel);
         return std::nullopt;
     }
-    if (!opt_.admission_wait) {
+    if (opt_.admission_policy == AdmissionPolicy::Reject) {
         lk.unlock();
         metrics_.observe_rejected();
         return error_response(err_overloaded("the admission queue is full; retry after " +
@@ -703,7 +703,7 @@ int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiEr
     }
     std::vector<uint64_t> ids;
     auto closed = [this, request] { return stopping_.load() || (request && request->peer_gone()); };
-    if (opt_.admission_wait && request) deps_.sched->submit_all_wait(rqs, &ids, closed);
+    if (opt_.admission_policy == AdmissionPolicy::Fair && request) deps_.sched->submit_all_wait(rqs, &ids, closed);
     else deps_.sched->submit_all(rqs, &ids);
     if (closed()) {
         // Retain assigned ids before cancellation, including partial admission
@@ -1966,7 +1966,7 @@ HttpResponse Server::serve_pooled(const HttpRequest& req, bool rerank) {
     }
     std::vector<uint64_t> ids;
     auto closed = [this, &req] { return stopping_.load() || req.peer_gone(); };
-    if (opt_.admission_wait) deps_.sched->submit_all_wait(rqs, &ids, closed);
+    if (opt_.admission_policy == AdmissionPolicy::Fair) deps_.sched->submit_all_wait(rqs, &ids, closed);
     else deps_.sched->submit_all(rqs, &ids);
     for (size_t i = 0; i < ids.size(); ++i) {
         gens[i].id = ids[i];
@@ -2401,7 +2401,7 @@ HttpResponse Server::handle_laya(const HttpRequest& req) {
     }
     std::vector<uint64_t> ids;
     auto closed = [this, &req] { return stopping_.load() || req.peer_gone(); };
-    if (opt_.admission_wait) deps_.sched->submit_all_wait(rqs, &ids, closed);
+    if (opt_.admission_policy == AdmissionPolicy::Fair) deps_.sched->submit_all_wait(rqs, &ids, closed);
     else deps_.sched->submit_all(rqs, &ids);
     for (size_t i = 0; i < ids.size(); ++i) {
         gens[i].id = ids[i];

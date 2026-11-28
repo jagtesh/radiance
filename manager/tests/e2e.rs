@@ -1432,6 +1432,27 @@ fn host_pressure_takes_free_chunks_first_then_layer_copies_then_saved_kv_of_stop
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[test]
+fn host_grants_share_headroom_and_disconnect_returns_the_reservation() {
+    let dir = std::env::temp_dir().join(format!("rm-host-reserve-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let avail = dir.join("avail");
+    std::fs::write(&avail, (30u64 << 20).to_string()).unwrap();
+    let m = Mgr::start_env(
+        "[global]\nmem-host-reserve-mib = 16\n[model:m1]\nfake-host-claim-mib = 12\nfake-hold-host-claim = on\n[model:m2]\nfake-host-claim-mib = 11\n[model:m3]\nfake-host-claim-mib = 13\n",
+        "hot-cache = off\n",
+        &[("RADIANCE_MANAGER_MEMAVAILABLE_FILE", avail.to_str().unwrap())],
+    );
+    for (model, receipt) in [("m1", "12 MiB answered true"), ("m2", "11 MiB answered false")] {
+        assert_eq!(m.post("/v1/chat/completions", json!({"model": model})).status, 200);
+        m.wait_for(receipt, |m| m.logs().contains(receipt));
+    }
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m3"})).status, 200);
+    m.wait_for("released host grant", |m| m.logs().contains("13 MiB answered true"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Audit 2026-11-16 §3.4, the live line "pool: 16.00 GiB given back for an engine's host claim of
 /// 0.06 GiB": a host claim took the layer copies first and the largest worker's whole set, with
 /// free chunks standing by, and Swift's next restore read the file. Room is made from what costs

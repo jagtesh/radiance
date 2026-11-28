@@ -87,8 +87,8 @@ pub fn apply_params(body: &mut Map<String, Value>, params: &Map<String, Value>) 
     }
 }
 
-/// The JSON body's `model`, and the body rewritten for the worker: `model` set to the served name
-/// and a preset's params applied. None for a body that is not a JSON object.
+/// Resolve the worker from the public ID, then use its served name as the request's `model`.
+/// A preset can replace that name with an adapter served by the same worker.
 pub fn rewrite_json(body: &[u8], target_lookup: impl Fn(&str) -> Option<Target>) -> JsonRoute {
     let Ok(Value::Object(mut obj)) = serde_json::from_slice::<Value>(body) else {
         return JsonRoute::NotJson;
@@ -97,10 +97,10 @@ pub fn rewrite_json(body: &[u8], target_lookup: impl Fn(&str) -> Option<Target>)
         return JsonRoute::NoModel;
     };
     let Some(t) = target_lookup(&id) else { return JsonRoute::Unknown(id) };
+    obj.insert("model".into(), Value::String(t.model.clone()));
     if let Some(p) = &t.params {
         apply_params(&mut obj, p);
     }
-    obj.insert("model".into(), Value::String(t.model.clone()));
     JsonRoute::Routed { id, target: t, body: serde_json::to_vec(&Value::Object(obj)).unwrap() }
 }
 
@@ -438,6 +438,28 @@ mod tests {
         assert!(matches!(rewrite_json(br#"{"prompt":"x"}"#, look), JsonRoute::NoModel));
         assert!(matches!(rewrite_json(b"[1]", look), JsonRoute::NotJson));
         assert!(matches!(rewrite_json(b"", look), JsonRoute::NotJson));
+    }
+
+    #[test]
+    fn swift_pi_selects_the_adapter_and_forces_thinking_off() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cfg = crate::config::load(&root.join("radiance.conf")).unwrap();
+        let routes = Routes::new(&cfg);
+        let body = br#"{"model":"radiance-swift-pi","enable_thinking":true,"reasoning_effort":"high",
+            "chat_template_kwargs":{"enable_thinking":true},"thinking":{"type":"adaptive"},
+            "reasoning":{"effort":"high"}}"#;
+        let JsonRoute::Routed { target, body, .. } = rewrite_json(body, |id| routes.resolve(id).cloned())
+            else { panic!() };
+        assert_eq!(target.model, "radiance-swift");
+        let request: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(request["model"], "radiance-swift-pi");
+        assert_eq!(request["enable_thinking"], false);
+        assert_eq!(request["reasoning_effort"], "none");
+        assert_eq!(request["chat_template_kwargs"]["enable_thinking"], false);
+        assert_eq!(request["thinking"]["type"], "disabled");
+        assert_eq!(request["reasoning"]["effort"], "none");
+        assert_eq!(request["temperature"], 0.8);
+        assert_eq!(request["top_p"], 1.0);
     }
 
     fn form(boundary: &str) -> Vec<u8> {

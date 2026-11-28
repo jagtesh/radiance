@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 18
+#define RAD_MANAGER_PROTOCOL_VERSION 19
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -47,9 +47,6 @@
  *   manager -> worker   "ALIVE <id> <n> <chunk_bytes>\n" with n chunks (n <= MAX_CHUNKS)
  *       purpose kv:     the save at exit; all or nothing. n = 0: no room, save to the directories.
  *       purpose layers: a RAM copy of parked weight layers; as many as the pool holds now (maybe 0).
- *       purpose host:   room for a pinned host allocation of <bytes> the engine is about to make;
- *                       the manager frees host RAM first (layer copies, free chunks, stopped
- *                       models' saved KV), then answers n = 0. Advisory: no answer, it allocates.
  *   manager -> worker   "RECLAIM <id> <purpose>\n": give every chunk of that purpose back now
  *   worker  -> manager  "RECLAIMED <id> <bytes>\n": unpinned, unmapped and closed
  * No answer to ASK within a second (a crashed or dying manager): save to the directories.
@@ -101,7 +98,10 @@
 #define RAD_MANAGER_EVENT_EXTENTS "extents"
 #define RAD_MANAGER_PURPOSE_KV    "kv"
 #define RAD_MANAGER_PURPOSE_LAYERS "layers"
-#define RAD_MANAGER_PURPOSE_HOST  "host"
+/* HOST_CLAIM key bytes -> GRANT or REFUSE key; HOST_DONE key after allocation
+ * (also sent after a timeout). Closing the socket releases its outstanding claims. */
+#define RAD_MANAGER_HOST_CLAIM "HOST_CLAIM"
+#define RAD_MANAGER_HOST_DONE "HOST_DONE"
 #define RAD_MANAGER_PURPOSE_STORE "store"
 #define RAD_MANAGER_MAX_CHUNKS    250
 #define RAD_MANAGER_MAX_VRAM_BLOCKS 500

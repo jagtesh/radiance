@@ -93,6 +93,7 @@ public:
         int64_t slack_idle_ms = 30000;   /* --mem-slack-idle-ms */
         bool    shadow_always = false;   /* --mem-kv-shadow always */
         int64_t reclaim_deadline_ms = 0; /* --mem-reclaim-deadline-ms; 0 is none */
+        bool park_grow_host = true;     /* --mem-kv-park-grow-host */
     };
     struct Deps {
         std::vector<Rank> ranks;
@@ -126,11 +127,12 @@ public:
      * false parks only entries whose host copy has landed (the expert loan's drop_clean).
      * `deadline_ms` bounds the whole park (what is left stays resident, `deferred`): an order's
      * own deadline (the manager's), 0 for none; -1 is this engine's own bound for a park it does
-     * for itself, --mem-reclaim-deadline-ms. */
+     * for itself, --mem-reclaim-deadline-ms. Urgent local reserves can evict the remaining idle
+     * candidates at expiry to let active requests advance. */
     ParkResult park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                     const std::unordered_set<BlockHash, BlockHashHash>* spare = nullptr,
                     const std::function<bool(const std::vector<int32_t>&)>& filter = {},
-                    bool copy = true, int64_t deadline_ms = -1);
+                    bool copy = true, int64_t deadline_ms = -1, bool evict_at_deadline = false);
     int64_t drop(const std::vector<BlockHash>& keys, const char* reason);
     /* The tiers dropped an entry on their own (a failed restore that had started): counted. */
     void    note_dropped(const char* reason, int64_t entries);

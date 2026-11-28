@@ -5,6 +5,7 @@
 #include "mem/kvtier.h"
 #include "mem/prefix.h"
 #include "mempress/hoststore.h"
+#include "mempress/hostbudget.h"
 #include "place/heat.h"
 #include "place/mover.h"
 #include "runtime/tierexec.h"
@@ -114,9 +115,10 @@ bool XKv::flush_copies() {
 XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                           const std::unordered_set<BlockHash, BlockHashHash>* spare,
                           const std::function<bool(const std::vector<int32_t>&)>& filter,
-                          bool copy, int64_t deadline_ms) {
+                          bool copy, int64_t deadline_ms, bool evict_at_deadline) {
     ParkResult r;
     const int64_t bound_ms = deadline_ms < 0 ? cfg_.reclaim_deadline_ms : deadline_ms;
+    const HostAllocationDeadline allocation_deadline(bound_ms);
     PrefixCache* pc = d_.prefix;
     if (!pc || !pc->enabled() || bytes <= 0) return r;
     const uint64_t t0 = rad_mono_ns();
@@ -161,33 +163,42 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
          * then its entries leave VRAM. The deadline bounds the whole park: the rest stays
          * resident (`deferred`) for the caller to ask again (I7: a park completes or stops under
          * its own deadline). */
-        const uint64_t deadline = bound_ms > 0 ? t0 + (uint64_t)bound_ms * 1000000ull : UINT64_MAX;
         const size_t step = (size_t)std::max<int64_t>(1, d_.pump->max_copy);
         uint64_t slot_ns = 0, copy_ns = 0;
         size_t at = 0;
-        while (at < cand.size()) {
-            if (at > 0 && rad_mono_ns() >= deadline) break;
-            const std::vector<BlockHash> slice(cand.begin() + (long)at,
-                                               cand.begin() + (long)std::min(cand.size(), at + step));
-            at += slice.size();
+        bool grow = cfg_.park_grow_host;
+        while (at < cand.size() && HostAllocationDeadline::wait_ms(1) > 0) {
+            std::vector<BlockHash> slice(cand.begin() + (long)at,
+                                         cand.begin() + (long)std::min(cand.size(), at + step));
             const uint64_t ts = rad_mono_ns();
             /* 2. A targeted write-back of the entries that have no host copy. */
             std::vector<TierJob> jobs;
             std::vector<BlockHash> refused, lost;
-            T.plan_writeback_for(slice, &jobs, &refused);
+            const size_t visited = T.plan_writeback_for(slice, &jobs, &refused, grow);
+            if (visited == 0) break;
+            at += visited;
+            slice.resize(visited);
+            if (!refused.empty()) grow = false;
             /* 3. The host ladder's stand-in: room from a cheaper host-only entry, else the entry
              * is not kept. */
             for (const BlockHash& k : refused) {
                 bool placed = false;
                 BlockHash v;
                 for (int tries = 0; tries < std::max(1, d_.pump->slow_budget) &&
-                                    T.cheaper_host_entry(k, &v); ++tries) {
+                                    HostAllocationDeadline::wait_ms(1) > 0 &&
+                                    T.cheaper_host_entry(k, &v) &&
+                                    (!spare || !spare->count(v)); ++tries) {
                     (void)drop({ v }, "host_full");
                     std::vector<BlockHash> again;
-                    T.plan_writeback_for({ k }, &jobs, &again);
-                    if (again.empty()) { placed = true; break; }
+                    if (T.plan_writeback_for({ k }, &jobs, &again, false) && again.empty()) {
+                        placed = true;
+                        break;
+                    }
                 }
-                if (!placed) lost.push_back(k);
+                if (!placed) {
+                    if (!evict_at_deadline && HostAllocationDeadline::wait_ms(1) == 0) ++r.deferred;
+                    else lost.push_back(k);
+                }
             }
             const uint64_t tc = rad_mono_ns();
             slot_ns += tc - ts;
@@ -203,11 +214,18 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                 r.dropped_bytes += n * eb;
             }
         }
-        r.deferred = (int64_t)(cand.size() - at);
+        if (evict_at_deadline && at < cand.size()) {
+            const std::vector<BlockHash> expired(cand.begin() + (long)at, cand.end());
+            const int64_t n = drop(expired, "park_deadline");
+            r.dropped += n;
+            r.dropped_bytes += n * eb;
+        } else {
+            r.deferred += (int64_t)(cand.size() - at);
+        }
         t_plan = t0 + slot_ns;
         t_copy = t_plan + copy_ns;
     }
-    if (r.entries <= 0 && r.dropped <= 0) return r;
+    if (r.entries <= 0 && r.dropped <= 0 && r.deferred <= 0) return r;
     const int64_t bs = pc->block_size();
     const double ms = (double)(rad_mono_ns() - t0) / 1e6;
     std::string line = fmt("park kv_idle %lld entries (%lld tok) %s vram->host (%lld copied, %lld "
@@ -221,7 +239,8 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                     (double)(t_copy - t_plan) / 1e6,
                     t_copy > t_plan ? (double)(r.copied * eb) / (double)(1ull << 30) /
                                           ((double)(t_copy - t_plan) / 1e9) : 0.0);
-    if (r.dropped > 0) line += fmt("; %lld entries dropped, the host store full", (long long)r.dropped);
+    if (r.dropped > 0) line += fmt("; %lld entries dropped after host parking could not keep them",
+                                   (long long)r.dropped);
     if (r.deferred > 0)
         line += fmt("; %lld entries left resident at the park's deadline of %lld ms",
                     (long long)r.deferred, (long long)bound_ms);

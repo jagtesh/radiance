@@ -136,7 +136,8 @@ void Engine::mem_open() {
     /* Rung 1b: this engine's own idle KV, parked to host (x_kv). Loop thread, scheduler lock held. */
     hooks.reclaim = [this](int64_t bytes, const char* why) -> int64_t {
         if (!xkv_) return 0;
-        return xkv_->park(rad_mono_ns(), bytes, why).bytes;
+        const auto r = xkv_->park(rad_mono_ns(), bytes, why, nullptr, {}, true, -1, true);
+        return r.bytes + r.dropped_bytes;
     };
     /* A park order (§5.4), on the loop thread: idle KV to host, then free chunks back to the card
      * once every stream has drained (I6). */
@@ -267,7 +268,33 @@ void Engine::mem_open() {
                 };
             }
             mp::host_budget().set_claim(
-                [link](int64_t bytes, const char*) { (void)link->ask(RAD_MANAGER_PURPOSE_HOST, bytes, 3000); },
+                [link, reply_ms = cfg_.mem_host_claim_reply_ms,
+                 retry_ms = cfg_.mem_claim_retry_ms](int64_t bytes, const char* tag) -> mp::HostBudget::Lease {
+                    static std::atomic<uint64_t> serial{0};
+                    const std::string key = "host-" + std::to_string(++serial);
+                    const auto release = [link, key](void*) {
+                        link->send(std::string(RAD_MANAGER_HOST_DONE) + " " + key + "\n");
+                    };
+                    const std::string request = std::string(RAD_MANAGER_HOST_CLAIM) + " " +
+                        key + " " + std::to_string(bytes) + "\n";
+                    std::string answer;
+                    for (int attempt = 0; attempt < 3; ++attempt) {
+                        const auto delay = attempt == 0 ? 0 : retry_ms;
+                        if (mp::HostAllocationDeadline::wait_ms(delay + 1) <= delay) break;
+                        if (delay) std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+                        const auto wait = mp::HostAllocationDeadline::wait_ms(reply_ms);
+                        if (wait <= 0) break;
+                        answer = link->request(request, key, wait);
+                        if (answer != std::string(RAD_MANAGER_REFUSE) + " " + key + " host_pressure") break;
+                    }
+                    if (answer != std::string(RAD_MANAGER_GRANT) + " " + key) {
+                        release(nullptr);   /* a late grant is released on the same ordered socket */
+                        RAD_WARN("host allocation refused: %s needs %lld bytes (%s)", tag ? tag : "unknown",
+                                 (long long)bytes, answer.empty() ? "no manager reply" : answer.c_str());
+                        return {};
+                    }
+                    return mp::HostBudget::Lease(link, release);
+                },
                 cfg_.mem_host_claim_min_mib << 20);
         }
     const std::string calib = ac.calib_source;
@@ -851,6 +878,7 @@ int Engine::mem_open_kv(int64_t max_copy, int64_t slot_bytes) {
     c.slack_idle_ms = cfg_.mem_slack_idle_ms;
     c.shadow_always = cfg_.mem_kv_shadow == "always";
     c.reclaim_deadline_ms = cfg_.mem_reclaim_deadline_ms;
+    c.park_grow_host = cfg_.mem_kv_park_grow_host;
     mp::XKv::Deps d;
     for (auto& r : ranks_)
         d.ranks.push_back({ &r->kv, &r->tierx, &r->mover, &r->heat,
@@ -1047,14 +1075,15 @@ void Engine::mem_install_park(void* binding) {
     b->park_fn = [this, eb](int64_t n) -> int64_t {
         if (n <= 0) return 0;
         const int64_t bytes = n > INT64_MAX / eb ? INT64_MAX : n * eb;
-        const int64_t got = mem_agent_ ? mem_agent_->reclaim_local(bytes, "the scheduler's KV reserve")
-                                       : xkv_->park(rad_mono_ns(), bytes, "the scheduler's KV reserve").bytes;
-        return got / eb;
+        if (mem_agent_) return mem_agent_->reclaim_local(bytes, "the scheduler's KV reserve") / eb;
+        const auto r = xkv_->park(rad_mono_ns(), bytes, "the scheduler's KV reserve", nullptr, {}, true, -1, true);
+        return (r.bytes + r.dropped_bytes) / eb;
     };
     b->park_spare_fn = [this, eb](int64_t n, const std::unordered_set<BlockHash, BlockHashHash>* spare) -> int64_t {
         if (n <= 0) return 0;
         const int64_t bytes = n > INT64_MAX / eb ? INT64_MAX : n * eb;
-        return xkv_->park(rad_mono_ns(), bytes, "room for a restore", spare).entries;
+        const auto r = xkv_->park(rad_mono_ns(), bytes, "room for a restore", spare, {}, true, -1, true);
+        return r.entries + r.dropped;
     };
 }
 

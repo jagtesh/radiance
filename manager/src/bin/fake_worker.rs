@@ -215,7 +215,7 @@ impl Link {
                             println!("I fake: claim answered: {}", line.trim());
                             l.claim_answers.lock().unwrap().insert(w.get(1).unwrap_or(&"").to_string(), *w0 == GRANT);
                             l.cv.notify_all();
-                            if *w0 == GRANT && !(CLAIM_TWICE.load(Ordering::SeqCst) && w.get(1).map(|x| x.ends_with("-1")).unwrap_or(false)) {
+                            if *w0 == GRANT && w.get(1) != Some(&"host-test") && !(CLAIM_TWICE.load(Ordering::SeqCst) && w.get(1).map(|x| x.ends_with("-1")).unwrap_or(false)) {
                                 send_line(&format!("{DONE} {}\n", w.get(1).unwrap_or(&"")));
                             }
                         }
@@ -706,6 +706,7 @@ fn main() {
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
     let layer_mib: Option<u64> = opts.get("fake-layer-copy-mib").and_then(|v| v.parse().ok());
+    let hold_host_claim = opts.get("fake-hold-host-claim").is_some_and(|v| v == "on");
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
     let event_gib: Option<String> = opts.get("fake-event-gib").cloned();
@@ -753,8 +754,13 @@ fn main() {
         // A host claim (fake-host-claim-mib): the manager makes room before the "allocation".
         if let (Some(l), Some(mib)) = (link.as_ref(), host_claim_mib) {
             let t0 = std::time::Instant::now();
-            let got = l.ask(PURPOSE_HOST, mib << 20);
-            println!("I fake: host claim of {mib} MiB answered {} in {} ms", got.is_some(), t0.elapsed().as_millis());
+            let key = "host-test";
+            send_line(&format!("{HOST_CLAIM} {key} {}\n", mib << 20));
+            let (mut answers, _) = l.cv.wait_timeout_while(l.claim_answers.lock().unwrap(),
+                std::time::Duration::from_secs(3), |a| !a.contains_key(key)).unwrap();
+            let got = answers.remove(key) == Some(true);
+            if !hold_host_claim { send_line(&format!("{HOST_DONE} {key}\n")); }
+            println!("I fake: host claim of {mib} MiB answered {got} in {} ms", t0.elapsed().as_millis());
         }
         // Phase 3c (fake-vram-gib): this worker's idle KV pushed as extents, parkable.
         if let (Some(_), Some((_, held))) = (link.as_ref(), st.vram.as_ref()) {

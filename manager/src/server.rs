@@ -417,9 +417,10 @@ pub(crate) async fn inference_body(
         let Some(t) = look(&id) else {
             return error(StatusCode::NOT_FOUND, "not_found_error", &format!("no such model: {id}"));
         };
-        let mut sets = vec![("model".to_string(), t.model.clone(), false)];
-        if let Some(p) = &t.params {
-            sets.extend(routing::params_as_fields(p));
+        let mut sets = t.params.as_ref().map(routing::params_as_fields).unwrap_or_default();
+        if !sets.iter().any(|(name, _, default)| name == "model" && !default) {
+            sets.retain(|(name, _, _)| name != "model");
+            sets.insert(0, ("model".to_string(), t.model.clone(), false));
         }
         let Some(b) = routing::multipart_set(&body, &bnd, &sets) else {
             return error(StatusCode::BAD_REQUEST, "invalid_request_error", "a malformed multipart body");

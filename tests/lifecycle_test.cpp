@@ -384,7 +384,7 @@ TEST(metrics_count_every_request_once_under_its_outcome) {
      * 8f41c2ee) parks the third request instead of refusing it. */
     Fixture f(Fixture::Tweak{ [](ServerOptions& o, Deps&) {
         o.queue_depth = 2;
-        o.admission_wait = false;
+        o.admission_policy = rad::AdmissionPolicy::Reject;
     } });
     /* The tokens request number `i` has produced; a hanging request stops at three. */
     auto produced = [&](size_t i) {

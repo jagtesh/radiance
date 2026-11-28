@@ -893,6 +893,12 @@ struct Request {
 /* --p2p: whether the collectives use the cards' peer access. */
 enum { RAD_P2P_AUTO = 0, RAD_P2P_ON = 1, RAD_P2P_OFF = 2 };
 
+enum class AdmissionPolicy : uint8_t { Fair, Reject };
+
+inline const char* admission_policy_name(AdmissionPolicy policy) {
+    return policy == AdmissionPolicy::Fair ? "fair" : "reject";
+}
+
 struct Config {
     bool esrgan_host = false;          /* explicit F32 host-only 4x-ESRGAN service */
     bool resize_fma = true;            /* --resize-fma: simd::set_resize_fma (util/simd.h) */
@@ -1115,6 +1121,9 @@ struct Config {
     int64_t mem_store_idle_ms = 5000;
     int64_t mem_host_segment_mib = 64;
     int64_t mem_claim_retry_ms = 250;      /* before a refused claim is asked again */
+    int64_t mem_host_claim_reply_ms = 3000;
+    int32_t mem_host_store_reply_ms = 1000;
+    bool mem_kv_park_grow_host = true;
     int64_t mem_publish_ms = 500;          /* unchanged extents are pushed to the manager at most this often */
     int64_t mem_reclaim_deadline_ms = 4000;    /* a park of this engine's own idle KV, for itself, stops after this long */
     int64_t mem_report_timeout_ms = 750;
@@ -1382,7 +1391,7 @@ struct Config {
     int     http_keep_alive_timeout_s = 5;
     int64_t http_max_body_mib = 512;
     int     retry_after_s = 1;
-    bool    admission_wait = true;
+    AdmissionPolicy admission_policy = AdmissionPolicy::Fair;
     bool    cors = true;
 
     /* ---------------- MEDIA PREPROCESSING ----------------

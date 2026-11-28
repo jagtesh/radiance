@@ -415,6 +415,30 @@ The host copy is the first thing host pressure reclaims (H0). Considered: always
 
 ### 6.3 KV parks as prefix-cache block entries, not raw pages
 
+#### Scheduler stalls during host allocation
+
+On 2026-11-26, Swift's decode counter stopped while a single KV park spent 356.4 seconds
+allocating host slots. The copy took 24 ms. The worker logged a 64 MiB host claim timeout
+about every four seconds. The same worker PID resumed after the park returned. One original
+stream completed with a tool call, the other had already disconnected, and later parks took
+324.2 and 96.4 seconds. The service recorded no OOM kill during these stalls.
+
+The park budget now covers slot planning and its manager reply waits. After the first failed
+growth attempt the park uses existing host slots only. A scheduler reserve can evict remaining
+idle candidates when the deadline expires. Completed copies are retained, and active KV and
+the restore's own chain are protected. A manager-ordered park instead defers candidates it has
+not processed. Device calls already in progress still need to return. The control reader also
+returns zero reclaimed bytes when it cannot take the host-store lock immediately, leaving it
+available to deliver allocation replies. The source exhibited this lock cycle, while the
+incident logs showed timeouts without identifying the contested lock.
+
+The defaults are `mem-reclaim-deadline-ms = 4000`, `mem-host-store-reply-ms = 1000`,
+`mem-host-claim-reply-ms = 3000`, and `mem-kv-park-grow-host = on`. Retry backoff for a
+refused claim uses `mem-claim-retry-ms`. A finite park budget caps both per-reply timeouts.
+Set `mem-kv-park-grow-host = off` to restrict synchronous parking to already mapped slots.
+A cache eviction may cause extra prefill on a later turn. Deployment and a multi-stream GPU
+replay remain pending.
+
 KV moves by gather into host slots and scatter back into fresh blocks. Why:
 1. The pool is layer-major and a block is 16 fragments (`kvtier.h:36-43`), so one granule holds many conversations' rows.
 2. Scatter moves restored blocks to the lowest free ids, which compacts the pool for free.

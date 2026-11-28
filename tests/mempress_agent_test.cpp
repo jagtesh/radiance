@@ -256,6 +256,32 @@ TEST(host_budget_records_pinned_kinds_by_tag_and_passes_others_through) {
     CHECK_EQ(frees, 7);
 }
 
+TEST(host_pins_hold_the_grant_through_allocation_and_refuse_without_it) {
+    int reservations = 0, released = 0, allocations = 0;
+    bool refuse = false;
+    mp::HostBudget b([&](int64_t n, int) {
+        CHECK(reservations > released);
+        ++allocations;
+        return std::malloc((size_t)n);
+    }, [](void* p, int) { std::free(p); });
+    b.set_claim([&](int64_t n, const char*) -> mp::HostBudget::Lease {
+        CHECK(n >= 16);
+        if (refuse) return {};
+        ++reservations;
+        return mp::HostBudget::Lease(&reservations, [&](void*) { ++released; });
+    }, 16);
+    for (int i = 0; i < 2; ++i) {
+        void* p = b.pin("small", 8, RAD_MEM_HOST_PINNED);
+        REQUIRE(p != nullptr);
+        b.unpin(p, RAD_MEM_HOST_PINNED);
+    }
+    CHECK_EQ(reservations, 1);
+    CHECK_EQ(released, 1);
+    refuse = true;
+    CHECK(b.pin("large", 32, RAD_MEM_HOST_PINNED) == nullptr);
+    CHECK_EQ(allocations, 2);
+}
+
 TEST(host_budget_records_nothing_when_the_backend_refuses) {
     mp::HostBudget b([](int64_t, int) -> void* { return nullptr; }, [](void*, int) {});
     CHECK(b.pin("x", 4096, RAD_MEM_HOST_PINNED) == nullptr);

@@ -158,9 +158,10 @@ public:
     /* Write-back for these keys only (x_kv::park, docs/MEMORY_PRESSURE.md §6.3): each record that
      * still wants a copy gets a WriteBack job with a host slot, in the order given. A record the
      * store has no slot for is listed in `*refused`; one already pending, clean or off the device
-     * is skipped. Records given here leave the copy queue's turn (it skips them later). */
-    void plan_writeback_for(const std::vector<BlockHash>& keys, std::vector<TierJob>* out,
-                            std::vector<BlockHash>* refused);
+     * is skipped. Records given here leave the copy queue's turn (it skips them later).
+     * Returns the number visited before the enclosing allocation deadline. */
+    size_t plan_writeback_for(const std::vector<BlockHash>& keys, std::vector<TierJob>* out,
+                              std::vector<BlockHash>* refused, bool grow = true);
     /* The host ladder until Stage 7 (docs/MEMORY_PRESSURE.md, Stage 3 notes): the least valuable
      * host-only entry, if it is worth less than `than` (older, or as old and deeper). False when
      * none is, or `than` is unknown. The caller drops it through x_kv::drop(host_full). */
