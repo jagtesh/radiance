@@ -949,6 +949,32 @@ static const RadOperandSpec oPrefetch[] = {
  * (w5a16, w4a16_asym, w4a8i8_asym, w5a8i8): weight rows [0, pb1), [pb1, pb2) and [pb2, N) each
  * meet their own copy of the activation, side by side in a row of `a` ([M, parts * K]). 0 leaves a
  * bound out. Absent on other grids, where a fused projection has one activation. */
+/* gemm_nt_gguf: C[M,N] = A[M,K] @ dequant(B)[N,K]^T over a GGUF block weight (r4d_gemm_gguf.hip),
+ * bf16 A, bf16 or f32 C (f32 for a head writing logits). `dtype` the block type. */
+static const RadParamSpec pGemmNtGguf[] = {
+    { "M",     RAD_P_INT, RAD_REQUIRED },
+    { "N",     RAD_P_INT, RAD_REQUIRED },
+    { "K",     RAD_P_INT, RAD_REQUIRED },
+    { "dtype", RAD_P_STR, RAD_REQUIRED },
+};
+static const RadOperandSpec oGemmNtGguf[] = {
+    { "a", RAD_OPD_IN,     0 },
+    { "b", RAD_OPD_WEIGHT, 0 },
+    { "y", RAD_OPD_OUT,    0 },
+};
+/* embed_lookup_gguf: rows of a GGUF block table, decoded to bf16 (the tied Q6_K table). */
+static const RadParamSpec pEmbedGguf[] = {
+    { "M",            RAD_P_INT, RAD_REQUIRED },
+    { "n_embd",       RAD_P_INT, RAD_REQUIRED },
+    { "n_vocab",      RAD_P_INT, RAD_REQUIRED },
+    { "dtype",        RAD_P_STR, RAD_REQUIRED },
+    { "vocab_offset", RAD_P_INT, RAD_OPTIONAL },
+};
+static const RadOperandSpec oEmbedGguf[] = {
+    { "tok",   RAD_OPD_IN,     0 },
+    { "table", RAD_OPD_WEIGHT, 0 },
+    { "x",     RAD_OPD_OUT,    0 },
+};
 static const RadParamSpec pGemmNtQ[] = {
     { "M",     RAD_P_INT, RAD_REQUIRED },
     { "N",     RAD_P_INT, RAD_REQUIRED },
@@ -3824,6 +3850,12 @@ static const RadOpSchema kSchemas[] = {
            "logit) pairs and an id lane read as f32 is a denormal."),
     SCHEMA("gemm_nt", pGemmNt, oGemmNt,
            "C[M,N] = A[M,K] @ B[N,K]^T, unquantised."),
+    SCHEMA("gemm_nt_gguf", pGemmNtGguf, oGemmNtGguf,
+           "C[M,N] = A[M,K] @ dequant(B)[N,K]^T over a GGUF block weight (q4_K, q5_K, q6_K, q8_0, "
+           "iq4_xs), stored as llama.cpp's blocks; bf16 A, bf16 or f32 C."),
+    SCHEMA("embed_lookup_gguf", pEmbedGguf, oEmbedGguf,
+           "embed_lookup over a GGUF block table: each token's row decoded to bf16; a negative or "
+           "out-of-range id writes a zero row."),
     SCHEMA("gemm_nt_q", pGemmNtQ, oGemmNtQ,
            "C[M,N] = A[M,K] @ dequant(Bq)[N,K]^T. `dtype` names the operand COMBINATION, so one "
            "op covers w4a16 through mxfp4a8 and an architecture plugin that changes quant changes "
@@ -5942,6 +5974,15 @@ static const RadConstraint cGemmMxfp4A8Tiled[] = {
  * string alone separates them -- no skinny M2 row exists, so the decode row takes M <= 128
  * (N <= 36864) and the tiled row the rest: MXDEC outranks TILED wherever both match, as for
  * mxfp4a8. */
+static const RadConstraint cGemmGgufGemv[] = {
+    C_LE("M", 8), C_DIV("K", 256), C_IN("dtype", "q4_K q5_K q6_K q8_0 iq4_xs"),
+};
+static const RadConstraint cGemmGgufTiled[] = {
+    C_GE("M", 1), C_DIV("K", 256), C_IN("dtype", "q4_K q5_K q6_K q8_0 iq4_xs"),
+};
+static const RadConstraint cEmbedGguf[] = {
+    C_DIV("n_embd", 256), C_IN("dtype", "q4_K q5_K q6_K q8_0 iq4_xs"),
+};
 static const RadConstraint cGemmM2xfp4A8Decode[] = {
     C_LE("M", 128), C_LE("N", 36864), C_DIV("K", 64), C_DIV("N", 16), C_IN("dtype", "m2xfp4"),
 };
@@ -9515,6 +9556,33 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
  * same cfg readers) and relayout contract are the OCP rows', with the meta plane in the stored
  * weight's tail (r4d_layout.cpp, m2xfp4) and no skinny row: at these row counts the decode kernel
  * covers the whole M <= 128 band, the tiled one prefill. */
+{ "gemm_gguf_gemv", "gemm_nt_gguf", "gemm",
+  "a GGUF block GEMV for decode: a wave a weight row, each lane decoding 32-value groups to f32 "
+  "once and dotting them with every row of A",
+  "M <= 8; K a multiple of 256; llama.cpp's blocks rebuilt from the container's planes",
+  "bf16 A, q4_K / q5_K / q6_K / q8_0 / iq4_xs W dequantised to f32, bf16 or f32 C, fp32 accumulate",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cGemmGgufGemv), NOTUNE,
+  nullptr, nullptr, r4d_rad_gemm_gguf, nullptr, r4d_rad_layout_gguf, r4d_rad_relayout_gguf },
+
+{ "gemm_gguf_tiled", "gemm_nt_gguf", "gemm",
+  "the GGUF block GEMM tiled for prefill: 128 x 128 bf16 WMMA tiles, the activation staged in LDS "
+  "and the weight tile decoded into LDS as bf16, a 32-value group a thread",
+  "any M; K a multiple of 256; llama.cpp's blocks rebuilt from the container's planes",
+  "bf16 A, q4_K / q5_K / q6_K / q8_0 / iq4_xs W dequantised and rounded to bf16, bf16 or f32 C, "
+  "fp32 accumulate",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY - 1,
+  ROW(cGemmGgufTiled), NOTUNE,
+  nullptr, nullptr, r4d_rad_gemm_gguf, nullptr, r4d_rad_layout_gguf, r4d_rad_relayout_gguf },
+
+{ "embed_lookup_gguf_bf16", "embed_lookup_gguf", "vocab",
+  "a GGUF block table's rows decoded to bf16, a block a token, a thread a 32-value group",
+  "n_embd a multiple of 256; llama.cpp's blocks rebuilt from the container's planes",
+  "i32 tokens, q4_K / q5_K / q6_K / q8_0 / iq4_xs table, bf16 rows",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cEmbedGguf), NOTUNE,
+  nullptr, nullptr, r4d_rad_embed_gguf, nullptr, r4d_rad_layout_gguf, r4d_rad_relayout_gguf },
+
 { "gemm_m2xfp4a8_decode", "gemm_nt_q", "gemm",
   "the M2XFP4 GEMM for the DECODE band: the mxfp4a8 decode kernel's split-K across workgroups with "
   "a fused last-arriver reduction, the weight unpacked through LDS with its per-subgroup meta "
