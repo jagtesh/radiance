@@ -777,6 +777,12 @@ struct LinearFP8 {
     /* Plain bf16 weight read by `gemm_nt` over the bf16 activation (Geom::w_bf16): no scale plane,
      * no quantiser. */
     bool       bf16 = false;
+    /* A GGUF block weight (linear_gguf_type), read by `gemm_nt_gguf` over the bf16 activation, no
+     * quantiser. `a_heads_k` > 0: its K is in llama.cpp's tiled value-head order (out_proj of a
+     * Qwen3.5 GGUF; gguf_to_fork.py), read through that permutation with `a_heads_vpk` value
+     * heads a key head of `a_head_dim` columns. Set before declare(). */
+    const char* gguf = nullptr;
+    int64_t    a_heads_k = 0, a_heads_vpk = 1, a_head_dim = 0;
     /* Block-fp8 weight whose scale plane is f32 rather than bf16 (GLM's checkpoints), read by
      * `gemm_nt_q` at dtype fp8a8f32. Read from the weight's encoding. */
     bool       f32_scale = false;
@@ -948,6 +954,34 @@ inline int map_linear(RadBuilder* b, const char* wn, std::initializer_list<const
 
 /* The int8 weight LinearFP8 serves at i8a8: i8 codes, a bf16 scale per [1 x 128], no transform or
  * other plane (libr4d's i8 block layout hook). */
+/* A GGUF block weight as the importer keeps it (core/format/ggml_planes.h): its llama.cpp type
+ * name, as gemm_nt_gguf's `dtype` spells it, and the planes a view takes, or null for any other
+ * encoding. libr4d's GGUF rows rebuild the blocks from these planes at load. */
+inline const char* linear_gguf_type(const RadEncoding& e, const char** planes = nullptr) {
+    if (!rad_enc_is(&e, "affine") || e.transform[0]) return nullptr;
+    auto pl = [&](const char* role, uint32_t dt, int64_t bc) {
+        const RadEncPlane* p = rad_enc_plane(&e, role);
+        return p && p->dtype == dt && p->block[1] == bc;
+    };
+    const char* t = nullptr;
+    const char* v = nullptr;
+    if (e.n_planes == 5 && pl("scale", RAD_U6, 32) && pl("scale.1", RAD_F16, 256) &&
+        pl("min", RAD_U6, 32) && pl("min.1", RAD_F16, 256)) {
+        if (pl("codes", RAD_U4, 1)) t = "q4_K";
+        else if (pl("codes", RAD_U5, 1)) t = "q5_K";
+        v = "codes,scale,scale.1,min,min.1";
+    } else if (e.n_planes == 3 && pl("codes", RAD_I6, 1) && pl("scale", RAD_I8, 16) &&
+               pl("scale.1", RAD_F16, 256)) {
+        t = "q6_K";
+        v = "codes,scale,scale.1";
+    } else if (e.n_planes == 2 && pl("codes", RAD_I8, 1) && pl("scale", RAD_F16, 32)) {
+        t = "q8_0";
+        v = "codes,scale";
+    }
+    if (t && planes) *planes = v;
+    return t;
+}
+
 inline bool linear_is_w8(const RadEncoding& e) {
     if (!rad_enc_is(&e, "affine") || e.n_planes != 2 || e.transform[0]) return false;
     const RadEncPlane* sc = rad_enc_plane(&e, "scale");
@@ -1148,7 +1182,8 @@ inline int LinearFP8::probe(RadBuilder* b, Names& nm, const Geom& g, const char*
      * quantises it. */
     const bool rotated = known && (linear_is_paro_mxfp4(enc) || linear_is_paro_w5(enc) ||
                                    linear_is_paro_m2xfp4(enc));
-    reads_x = g.w_bf16 || plain || probed_i8 || rotated || (known && linear_is_w4(enc));
+    reads_x = g.w_bf16 || plain || probed_i8 || rotated || (known && linear_is_w4(enc)) ||
+              (known && linear_gguf_type(enc));
     return RAD_OK;
 }
 
@@ -1266,6 +1301,39 @@ inline int LinearFP8::declare(RadBuilder* b, Names& nm, const Geom& g, const cha
     const bool known = weight_enc(b, sw, &enc);
     const bool plain = known && rad_enc_is(&enc, "plain") && enc.n_planes == 1 &&
                        enc.plane[0].dtype == RAD_BF16;
+
+    /* ---- GGUF block weight, `gemm_nt_gguf` over `a.x` (libr4d r4d_gemm_gguf.hip): llama.cpp's
+     * blocks rebuilt from the container's planes, no activation quantiser. One rank only: the head
+     * remap and the row parts of a sharded GGUF weight are not implemented. */
+    {
+        const char* planes = nullptr;
+        gguf = known ? linear_gguf_type(enc, &planes) : nullptr;
+        if (gguf) {
+            if (stored || g.world > 1 || !a.x) {
+                fprintf(stderr, "radiance: '%s' is a GGUF %s weight; served at one rank from the "
+                                "input's bf16 plane only\n", wn, gguf);
+                return RAD_E_UNSUPPORTED;
+            }
+            w = decl_view(b, wn, nullptr, planes, rad_enc_plane(&enc, "codes")->dtype, { N, K },
+                          access, shard, grp);
+            if (!w) return RAD_E_INVAL;
+            const int64_t hi = max_rows > 0 ? max_rows : g.max_tok;
+            op = a_heads_k > 0
+                ? rw(b, RAD_OP(b, "gemm_nt_gguf",
+                         RAD_PARAMS(RAD_RANGE("M", 1, hi), RAD_INT("N", N), RAD_INT("K", K),
+                                    RAD_STR("dtype", gguf), RAD_INT("a_heads_k", a_heads_k),
+                                    RAD_INT("a_heads_vpk", a_heads_vpk),
+                                    RAD_INT("a_head_dim", a_head_dim)),
+                         RAD_WEIGHTS(w)),
+                     { a.x }, { y })
+                : rw(b, RAD_OP(b, "gemm_nt_gguf",
+                         RAD_PARAMS(RAD_RANGE("M", 1, hi), RAD_INT("N", N), RAD_INT("K", K),
+                                    RAD_STR("dtype", gguf)),
+                         RAD_WEIGHTS(w)),
+                     { a.x }, { y });
+            return op ? RAD_OK : RAD_E_INVAL;
+        }
+    }
 
     /* ---- bf16 weight, `gemm_nt` over `a.x`: every linear of a bf16 model, or one a quantised
      * container keeps at checkpoint precision (e.g. the QSA indexer's projection, whose top-k is a
@@ -1727,7 +1795,7 @@ inline void LinearFP8::step(RadCtx* c, const ActFP8& a, rad_buf y, int64_t T, in
                             int64_t rows, int64_t y0) const {
     if (rows <= 0) rows = T - r0;
     const int64_t yr = y0 < 0 ? r0 : y0;
-    if (bf16) {
+    if (bf16 || gguf) {   /* gemm_nt and gemm_nt_gguf: (a, b, y) */
         RAD_ISSUE_N(c, op, rows, brow_slice(a.x, r0, rows, K), RAD_W(w), brow_slice(y, yr, rows, N));
         return;
     }

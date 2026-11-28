@@ -215,6 +215,10 @@ struct Model {
     rad_op   op_tap = 0;
 
     rad_weight w_tok = 0, w_out_norm = 0, w_lm_head = 0;
+    /* GGUF block edges (linear_gguf_type): the table read by embed_lookup_gguf, the head by
+     * gemm_nt_gguf into f32 logits. Null for every other encoding. */
+    const char* tok_gguf = nullptr;
+    const char* head_gguf = nullptr;
     /* A vocabulary-weighted head (logits_gemm_vocab): its width classes' codes, scales and rows'
      * vocabulary ids, and this rank's rows of each. */
     enum { MAX_VCLS = 4 };
@@ -634,7 +638,13 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
      * reference implementation. */
     g.wadd    = 1.0f;
     g.wadd_qk = 1.0f;
-    const float final_wadd = 1.0f;
+    float final_wadd = 1.0f;
+    /* A container converted from a llama.cpp GGUF (gguf_to_fork.py): llama.cpp's converter added
+     * the 1 to every zero-centred gain already, and its out_proj keeps the tiled value heads. */
+    if (const char* vo = rad_meta_gets(meta, "radiance.gguf.vhead_order", nullptr)) {
+        g.wadd = g.wadd_qk = final_wadd = 0.0f;
+        g.gguf_vtiled = !std::strcmp(vo, "tiled_out_proj");
+    }
 
     m.n_rot = meta_int2(meta, "qwen35.rope.dimension_count", "rope_dimension_count", 0);
     if (m.n_rot <= 0) {
@@ -998,6 +1008,13 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     {
         RadEncoding te{};
         const bool q = weight_enc(b, nm.f("token_embd.weight"), &te) && !rad_enc_is(&te, "plain");
+        const char* tp = nullptr;
+        m.tok_gguf = q ? linear_gguf_type(te, &tp) : nullptr;
+        if (m.tok_gguf) {
+            m.w_tok = decl_view(b, nm.f("token_embd.weight"), nullptr, tp,
+                                rad_enc_plane(&te, "codes")->dtype,
+                                {g.n_vocab, g.n_embd}, RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
+        } else
         m.w_tok = q ? decl_view(b, nm.f("token_embd.weight"), nullptr, nullptr, te.plane[0].dtype,
                                 {g.n_vocab, g.n_embd}, RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model())
                     : decl_w(b, nm.f("token_embd.weight"), RAD_BF16, {g.n_vocab, g.n_embd},
@@ -1040,12 +1057,26 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                           RAD_SHARD_ROW, grp_model());
     } else {
         /* Row-sharded with the vocabulary: g.n_vocab is this rank's share (rad_arch.h). */
-        m.w_lm_head = decl_w(b, nm.f("output.weight"),
-                             weight_codes_dtype(b, nm.f("output.weight"), RAD_BF16),
-                             {g.n_vocab, g.n_embd}, RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
+        RadEncoding he{};
+        const char* hp = nullptr;
+        m.head_gguf = weight_enc(b, nm.f("output.weight"), &he) ? linear_gguf_type(he, &hp) : nullptr;
+        m.w_lm_head = m.head_gguf
+            ? decl_view(b, nm.f("output.weight"), nullptr, hp, rad_enc_plane(&he, "codes")->dtype,
+                        {g.n_vocab, g.n_embd},
+                        RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model())
+            : decl_w(b, nm.f("output.weight"),
+                     weight_codes_dtype(b, nm.f("output.weight"), RAD_BF16),
+                     {g.n_vocab, g.n_embd}, RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
     }
 
-    m.op_embed = rw(b, RAD_OP(b, "embed_lookup",
+    m.op_embed = m.tok_gguf
+        ? rw(b, RAD_OP(b, "embed_lookup_gguf",
+                 RAD_PARAMS(RAD_RANGE("M", 1, g.max_tok), RAD_INT("n_embd", g.n_embd),
+                            RAD_INT("n_vocab", g.n_vocab), RAD_STR("dtype", m.tok_gguf),
+                            RAD_INT("vocab_offset", g.vocab_off)),
+                 RAD_WEIGHTS(m.w_tok)),
+             {}, {m.b_x})
+        : rw(b, RAD_OP(b, "embed_lookup",
                         RAD_PARAMS(RAD_RANGE("M", 1, g.max_tok), RAD_INT("n_embd", g.n_embd),
                                    RAD_INT("n_vocab", g.n_vocab), RAD_STR("dtype", g.dtype),
                                    RAD_INT("vocab_offset", g.vocab_off)),
@@ -1306,6 +1337,12 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                  RAD_WEIGHTS(m.w_vw[0], m.w_vs[0], m.w_vi[0], m.w_vw[1], m.w_vs[1], m.w_vi[1],
                              m.w_vw[2], m.w_vs[2], m.w_vi[2], m.w_vw[3], m.w_vs[3], m.w_vi[3],
                              m.w_vrow)),
+             {m.b_hout}, {m.b_logits})
+        : m.head_gguf
+        ? rw(b, RAD_OP(b, "gemm_nt_gguf",
+                 RAD_PARAMS(RAD_RANGE("M", 1, g.max_logit_rows), RAD_INT("N", g.n_vocab),
+                            RAD_INT("K", g.n_embd), RAD_STR("dtype", m.head_gguf)),
+                 RAD_WEIGHTS(m.w_lm_head)),
              {m.b_hout}, {m.b_logits})
         : rw(b, RAD_OP(b, "logits_gemm",
                  RAD_PARAMS(RAD_RANGE("M", 1, g.max_logit_rows), RAD_INT("n_vocab", g.n_vocab),

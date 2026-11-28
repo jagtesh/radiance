@@ -398,6 +398,13 @@ inline int GdnFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, const Con
     }
 
     RAD_ARCH_TRY(q_o.declare(b, g, w.o, v_dim));
+    /* A Qwen3.5 GGUF's out_proj columns are in llama.cpp's tiled value-head order, which its 256-wide
+     * blocks keep; its GEMM reads this block's grouped activation through the permutation. */
+    if (g.gguf_vtiled && cfg.n_head_k > 0) {
+        out.a_heads_k   = cfg.n_head_k;
+        out.a_heads_vpk = cfg.n_head_v / cfg.n_head_k;
+        out.a_head_dim  = cfg.head_v;
+    }
     RAD_ARCH_TRY(out.declare(b, nm, g, nm.f("blk.%d.ssm_out", l), g.n_embd, v_dim,
                              RAD_SHARD_COL, grp_layer(l), { s.out }, w.o, w.h.x, 0, {},
                              cfg.uneven() ? cfg.v_first * cfg.head_v : 0,

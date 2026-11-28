@@ -41,6 +41,21 @@ __device__ __forceinline__ void gg_scale_min(int j, const uint8_t* q, int& d, in
     else { d = (q[j + 4] & 0xF) | ((q[j - 4] >> 6) << 4); m = (q[j + 4] >> 4) | ((q[j] >> 6) << 4); }
 }
 
+// Column `t` of the weight reads column a_col(t) of A. Identity unless the weight's K is in
+// llama.cpp's tiled value-head order (its Qwen3.5 / Qwen3-Next converter reorders the delta net's
+// value heads from grouped-by-key-head to tiled, out_proj's input columns included, and those 128
+// columns sit inside 256-wide blocks, so the weight cannot be put back): then A, written in the
+// grouped order every other kernel uses, is read through the same permutation. nk key heads, vpk
+// value heads a key head, hd columns a head; nk = 0 is the identity.
+struct ColMap {
+    int nk = 0, vpk = 1, hd = 1;
+    __device__ __forceinline__ int operator()(int t) const {
+        if (nk == 0) return t;
+        const int h = t / hd, c = t - h * hd;
+        return ((h % nk) * vpk + h / nk) * hd + c;
+    }
+};
+
 // The 32 values of group g of a super-block (or block, for q8_0), dequantised to f32.
 template <int T>
 __device__ __forceinline__ void gg_group(const uint8_t* blk, int g, float (&w)[32]) {
@@ -101,7 +116,8 @@ __device__ __forceinline__ void gg_group(const uint8_t* blk, int g, float (&w)[3
 // y[m][n] = sum_k x[m][k] w[n][k], M <= MT rows of x.
 template <int T, int MT, int R, bool F32OUT>
 __global__ __launch_bounds__(32 * R) void gguf_gemv_kernel(const uint8_t* __restrict__ W,
-        const uint16_t* __restrict__ X, void* __restrict__ Y, int M, int N, int K, int ldx, int ldy) {
+        const uint16_t* __restrict__ X, void* __restrict__ Y, int M, int N, int K, int ldx, int ldy,
+        ColMap cm) {
     const int lane = threadIdx.x & 31, row = blockIdx.x * R + (threadIdx.x >> 5);
     if (row >= N) return;
     constexpr int QB = r4d_gguf_qb(T), BB = r4d_gguf_bb(T), GPB = QB / 32;
@@ -116,7 +132,7 @@ __global__ __launch_bounds__(32 * R) void gguf_gemv_kernel(const uint8_t* __rest
 #pragma unroll
         for (int m = 0; m < MT; ++m) {
             if (m >= M) break;
-            const uint4* xv = (const uint4*)(X + (size_t)m * ldx + 32 * g);
+            const uint4* xv = (const uint4*)(X + (size_t)m * ldx + cm(32 * g));
             float s = 0.f;
 #pragma unroll
             for (int i = 0; i < 4; ++i) {
@@ -149,7 +165,8 @@ constexpr int GT_BK = 64, GT_PITCH = GT_BK + 8, GT_TM = 4, GT_TN = 2, GT_BM = 12
 
 template <int T, bool F32OUT>
 __global__ __launch_bounds__(256) void gguf_tiled_kernel(const uint8_t* __restrict__ W,
-        const uint16_t* __restrict__ A, void* __restrict__ Y, int M, int N, int K, int lda, int ldy) {
+        const uint16_t* __restrict__ A, void* __restrict__ Y, int M, int N, int K, int lda, int ldy,
+        ColMap cm) {
     __shared__ __attribute__((aligned(16))) unsigned short sA[GT_BM * GT_PITCH];
     __shared__ __attribute__((aligned(16))) unsigned short sW[GT_BN * GT_PITCH];
     constexpr int QB = r4d_gguf_qb(T), BB = r4d_gguf_bb(T), GPB = QB / 32;
@@ -178,7 +195,7 @@ __global__ __launch_bounds__(256) void gguf_tiled_kernel(const uint8_t* __restri
         for (int i = 0; i < 4; ++i) {
             const int c = tid + 256 * i, r = c >> 3, e = (c & 7) * 8;
             const int gr = m0 + r < M ? m0 + r : M - 1;
-            *(r4d_u32x4*)(sA + r * GT_PITCH + e) = *(const r4d_u32x4*)(A + (size_t)gr * lda + k0 + e);
+            *(r4d_u32x4*)(sA + r * GT_PITCH + e) = *(const r4d_u32x4*)(A + (size_t)gr * lda + cm(k0 + e));
         }
         {
             const int g = (k0 >> 5) + wgi;
@@ -250,16 +267,16 @@ __global__ __launch_bounds__(256) void gguf_embed_kernel(const int32_t* __restri
 
 template <int T>
 int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, int N, int K, int lda,
-                int ldy, hipStream_t st) {
+                int ldy, ColMap cm, hipStream_t st) {
     constexpr int R = 4;
     if (M <= 8) {
         const dim3 grid((N + R - 1) / R), block(32 * R);
 #define GV(MT)                                                                                     \
         do {                                                                                       \
             if (f32) hipLaunchKernelGGL((gguf_gemv_kernel<T, MT, R, true>), grid, block, 0, st, W, A, \
-                                        Y, M, N, K, lda, ldy);                                     \
+                                        Y, M, N, K, lda, ldy, cm);                                 \
             else hipLaunchKernelGGL((gguf_gemv_kernel<T, MT, R, false>), grid, block, 0, st, W, A, Y, \
-                                    M, N, K, lda, ldy);                                            \
+                                    M, N, K, lda, ldy, cm);                                        \
         } while (0)
         if (M == 1) GV(1);
         else if (M <= 2) GV(2);
@@ -268,8 +285,8 @@ int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, i
 #undef GV
     } else {
         const dim3 grid((N + GT_BN - 1) / GT_BN, (M + GT_BM - 1) / GT_BM), block(256);
-        if (f32) hipLaunchKernelGGL((gguf_tiled_kernel<T, true>), grid, block, 0, st, W, A, Y, M, N, K, lda, ldy);
-        else hipLaunchKernelGGL((gguf_tiled_kernel<T, false>), grid, block, 0, st, W, A, Y, M, N, K, lda, ldy);
+        if (f32) hipLaunchKernelGGL((gguf_tiled_kernel<T, true>), grid, block, 0, st, W, A, Y, M, N, K, lda, ldy, cm);
+        else hipLaunchKernelGGL((gguf_tiled_kernel<T, false>), grid, block, 0, st, W, A, Y, M, N, K, lda, ldy, cm);
     }
     return hipGetLastError() == hipSuccess ? 0 : -1;
 }
@@ -296,6 +313,14 @@ extern "C" int r4d_rad_gemm_gguf(const RadArgs* a, RadStream s) {
     if (lda < 0 || ldy < 0 || lda % 8) return R4D_NO(RAD_E_STRIDE);
     if (M <= 0 || My < M) return R4D_NO(RAD_E_SHAPE);
     if (r4d_numel(w) < N * r4d_gguf_row_bytes(t, K)) return R4D_NO(RAD_E_SHAPE);
+    ColMap cm;
+    cm.nk = (int)r4d_geti_or(a, "a_heads_k", 0);
+    if (cm.nk) {
+        cm.vpk = (int)r4d_geti_or(a, "a_heads_vpk", 1);
+        cm.hd = (int)r4d_geti_or(a, "a_head_dim", 0);
+        if (cm.vpk < 1 || cm.hd <= 0 || cm.hd % 32 || (long long)cm.nk * cm.vpk * cm.hd != K)
+            return R4D_NO(RAD_E_SHAPE);
+    }
     const uint8_t* W = (const uint8_t*)r4d_addr(w);
     const uint16_t* A = (const uint16_t*)r4d_addr(x);
     void* Y = (void*)r4d_addr(y);
@@ -303,11 +328,11 @@ extern "C" int r4d_rad_gemm_gguf(const RadArgs* a, RadStream s) {
     hipStream_t st = (hipStream_t)(uintptr_t)s;
     int rc = -1;
     switch (t) {
-        case R4D_GGUF_Q4_K:   rc = gemm_launch<R4D_GGUF_Q4_K>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, st); break;
-        case R4D_GGUF_Q5_K:   rc = gemm_launch<R4D_GGUF_Q5_K>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, st); break;
-        case R4D_GGUF_Q6_K:   rc = gemm_launch<R4D_GGUF_Q6_K>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, st); break;
-        case R4D_GGUF_Q8_0:   rc = gemm_launch<R4D_GGUF_Q8_0>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, st); break;
-        case R4D_GGUF_IQ4_XS: rc = gemm_launch<R4D_GGUF_IQ4_XS>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, st); break;
+        case R4D_GGUF_Q4_K:   rc = gemm_launch<R4D_GGUF_Q4_K>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, cm, st); break;
+        case R4D_GGUF_Q5_K:   rc = gemm_launch<R4D_GGUF_Q5_K>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, cm, st); break;
+        case R4D_GGUF_Q6_K:   rc = gemm_launch<R4D_GGUF_Q6_K>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, cm, st); break;
+        case R4D_GGUF_Q8_0:   rc = gemm_launch<R4D_GGUF_Q8_0>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, cm, st); break;
+        case R4D_GGUF_IQ4_XS: rc = gemm_launch<R4D_GGUF_IQ4_XS>(W, A, Y, f32, (int)M, (int)N, (int)K, (int)lda, (int)ldy, cm, st); break;
     }
     return rc == 0 ? RAD_OK : R4D_NO(RAD_E_DEVICE);
 }
