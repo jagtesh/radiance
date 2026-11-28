@@ -568,84 +568,149 @@ void dot_launch(const uint8_t* W, const uint16_t* A, void* Y, int M, int N, int 
 #undef DL
 }
 
-// The tiled GEMM: r4d_gemm_bf16_nt_tiled's 128 x 128 block (2 x 4 waves of 4 x 2 WMMA tiles) with
-// the weight tile decoded into LDS.
+// The tiled GEMM: r4d_gemm_bf16_nt_tiled's body (128 x 128 block, 2 x 4 waves of 4 x 2 WMMA tiles,
+// K in steps of 64, both tiles staged in LDS from registers filled a step ahead, blocks ordered in
+// groups of eight activation bands so a weight tile is shared by the blocks in flight) with the
+// weight tile decoded: a thread owns one 32-value group of one row a step. The step after the
+// current one is touched (its encoded bytes loaded, to bring the lines in) before the WMMAs and
+// decoded into registers after them, so neither the stream's latency nor the decode's waits on it
+// sit in front of the matrix ops. Measured without the step-ahead loads on the bf16 body this
+// follows: 45% slower (experiments/tilelang).
 constexpr int GT_BK = 64, GT_PITCH = GT_BK + 8, GT_TM = 4, GT_TN = 2, GT_BM = 128, GT_BN = 128;
 
-template <int T, bool F32OUT>
+struct __attribute__((packed)) GgU32 { uint32_t v; };
+__device__ __forceinline__ uint32_t ld32u(const uint8_t* p) { return ((const GgU32*)p)->v; }
+
+// A few loads over the bytes group g's decode will read.
+template <int T>
+__device__ __forceinline__ uint32_t gg_touch(const uint8_t* blk, int g) {
+    if constexpr (T == R4D_GGUF_Q4_K) {
+        const uint8_t* qs = blk + 16 + 32 * (g >> 1);
+        return ld32u(blk) ^ ld32u(qs) ^ ld32u(qs + 28);
+    } else if constexpr (T == R4D_GGUF_Q5_K) {
+        const uint8_t* qs = blk + 48 + 32 * (g >> 1);
+        return ld32u(blk) ^ ld32u(blk + 44) ^ ld32u(qs) ^ ld32u(qs + 28);
+    } else if constexpr (T == R4D_GGUF_Q6_K) {
+        const int n = g >> 2, qq = g & 3;
+        const uint8_t* ql = blk + 64 * n + (qq & 1) * 32;
+        const uint8_t* qh = blk + 128 + 32 * n;
+        return ld32u(ql) ^ ld32u(ql + 28) ^ ld32u(qh) ^ ld32u(qh + 28) ^ ld32u(blk + 204);
+    } else if constexpr (T == R4D_GGUF_Q8_0) {
+        return ld32u(blk) ^ ld32u(blk + 30);
+    } else {
+        const uint8_t* qs = blk + 8 + 16 * g;
+        return ld32u(blk) ^ ld32u(qs) ^ ld32u(qs + 12);
+    }
+}
+
+template <int T, bool F32OUT, bool MAPPED>
 __global__ __launch_bounds__(256) void gguf_tiled_kernel(const uint8_t* __restrict__ W,
         const uint16_t* __restrict__ A, void* __restrict__ Y, int M, int N, int K, int lda, int ldy,
         ColMap cm) {
-    __shared__ __attribute__((aligned(16))) unsigned short sA[GT_BM * GT_PITCH];
-    __shared__ __attribute__((aligned(16))) unsigned short sW[GT_BN * GT_PITCH];
+    __shared__ __attribute__((aligned(16))) unsigned short sAW[(GT_BM + GT_BN) * GT_PITCH];
+    __shared__ uint32_t sink[256];
+    unsigned short* const sA = sAW;
+    unsigned short* const sW = sAW + GT_BM * GT_PITCH;
     constexpr int QB = r4d_gguf_qb(T), BB = r4d_gguf_bb(T), GPB = QB / 32;
     const int tid = threadIdx.x, wave = tid >> 5, lane = tid & 31;
     const int wm = wave / 4, wn = wave % 4;
-    const int m0 = blockIdx.y * GT_BM, n0 = blockIdx.x * GT_BN;
-    const int nb = K / QB;
+    // block order: groups of eight activation bands, M fastest inside a group (see the bf16 body)
+    constexpr unsigned kGroupM = 8;
+    const unsigned per = kGroupM * gridDim.x, lin = blockIdx.y * gridDim.x + blockIdx.x;
+    const unsigned first = lin / per * kGroupM, rr = lin % per;
+    const unsigned gm = min(gridDim.y - first, kGroupM);
+    const int m0 = (int)(first + rr % gm) * GT_BM, n0 = (int)(rr / gm) * GT_BN;
+    const int nb = K / QB, nk = K / GT_BK;
+
+    // activation staging: chunk c = tid + 256 i is row c / 8, elements (c % 8) * 8
+    const uint16_t* arow[4];
+    unsigned short* adst[4];
+    int ae[4];
+#pragma unroll
+    for (int i = 0; i < 4; ++i) {
+        const int c = tid + 256 * i, r = c >> 3;
+        ae[i] = (c & 7) * 8;
+        const int gr = m0 + r < M ? m0 + r : M - 1;
+        arow[i] = A + (size_t)gr * lda;
+        adst[i] = sA + r * GT_PITCH + ae[i];
+    }
+    // weight staging: thread t decodes row t >> 1, group t & 1 of the step's two
+    const int wrow = tid >> 1, wgi = tid & 1;
+    const int gn = n0 + wrow < N ? n0 + wrow : N - 1;
+    const uint8_t* wbase = W + (size_t)gn * nb * BB;
+    unsigned short* const wdst = sW + wrow * GT_PITCH + 32 * wgi;
+
+    const unsigned short* fa = sA + (wm * GT_TM * 16 + (lane & 15)) * GT_PITCH + 4 * (lane >> 4);
+    const unsigned short* fw = sW + (wn * GT_TN * 16 + (lane & 15)) * GT_PITCH + 4 * (lane >> 4);
 
     v8f acc[GT_TM][GT_TN];
 #pragma unroll
     for (int i = 0; i < GT_TM; ++i)
 #pragma unroll
-        for (int j = 0; j < GT_TN; ++j) acc[i][j] = (v8f)(0.f);
-    const unsigned short* fa = sA + (wm * GT_TM * 16 + (lane & 15)) * GT_PITCH + 4 * (lane >> 4);
-    const unsigned short* fw = sW + (wn * GT_TN * 16 + (lane & 15)) * GT_PITCH + 4 * (lane >> 4);
+        for (int jn = 0; jn < GT_TN; ++jn) acc[i][jn] = (v8f)(0.f);
 
-    // weight staging: thread t decodes row (t >> 1), group (t & 1) of the step's two groups
-    const int wrow = tid >> 1, wgi = tid & 1;
-    const int gn = n0 + wrow < N ? n0 + wrow : N - 1;
-    const uint8_t* wbase = W + (size_t)gn * nb * BB;
+    auto aload = [&](int kt, r4d_u32x4* ra) {
+        int xo = kt * GT_BK;
+        if constexpr (MAPPED) xo = cm(xo);            // a head is whole 64-chunks
+#pragma unroll
+        for (int i = 0; i < 4; ++i) ra[i] = *(const r4d_u32x4*)(arow[i] + xo + ae[i]);
+    };
+    auto wdecode = [&](int kt, r4d_u32x4* rw) {
+        const int g = 2 * kt + wgi;
+        float w[32];
+        gg_group<T>(wbase + (size_t)(g / GPB) * BB, g % GPB, w);
+#pragma unroll
+        for (int c = 0; c < 4; ++c)
+            rw[c] = r4d_u32x4{ f2bf2(w[8 * c], w[8 * c + 1]), f2bf2(w[8 * c + 2], w[8 * c + 3]),
+                               f2bf2(w[8 * c + 4], w[8 * c + 5]), f2bf2(w[8 * c + 6], w[8 * c + 7]) };
+    };
 
-    for (int k0 = 0; k0 < K; k0 += GT_BK) {
+    r4d_u32x4 ra[4], rw[4];
+    uint32_t snk = 0;
+    aload(0, ra);
+    wdecode(0, rw);
+    for (int kt = 0; kt < nk; ++kt) {
+        __syncthreads();                              // the previous tile's fragments are all read
+#pragma unroll
+        for (int i = 0; i < 4; ++i) *(r4d_u32x4*)adst[i] = ra[i];
+#pragma unroll
+        for (int c = 0; c < 4; ++c) *(r4d_u32x4*)(wdst + 8 * c) = rw[c];
         __syncthreads();
-        // activation: 128 rows x 64 = 1024 16-byte chunks, four a thread
-#pragma unroll
-        for (int i = 0; i < 4; ++i) {
-            const int c = tid + 256 * i, r = c >> 3, e = (c & 7) * 8;
-            const int gr = m0 + r < M ? m0 + r : M - 1;
-            *(r4d_u32x4*)(sA + r * GT_PITCH + e) = *(const r4d_u32x4*)(A + (size_t)gr * lda + cm(k0 + e));
+        const bool more = kt + 1 < nk;
+        if (more) {
+            aload(kt + 1, ra);
+            const int g = 2 * (kt + 1) + wgi;
+            snk ^= gg_touch<T>(wbase + (size_t)(g / GPB) * BB, g % GPB);
         }
-        {
-            const int g = (k0 >> 5) + wgi;
-            float w[32];
-            gg_group<T>(wbase + (size_t)(g / GPB) * BB, g % GPB, w);
-            unsigned short* dst = sW + wrow * GT_PITCH + 32 * wgi;
 #pragma unroll
-            for (int c = 0; c < 4; ++c) {
-                uint32_t o[4];
-#pragma unroll
-                for (int k = 0; k < 4; ++k)
-                    o[k] = (uint32_t)gg_f2bf(w[8 * c + 2 * k]) | ((uint32_t)gg_f2bf(w[8 * c + 2 * k + 1]) << 16);
-                *(r4d_u32x4*)(dst + 8 * c) = r4d_u32x4{ o[0], o[1], o[2], o[3] };
-            }
-        }
-        __syncthreads();
-#pragma unroll
-        for (int s = 0; s < GT_BK / 16; ++s) {
+        for (int st = 0; st < GT_BK / 16; ++st) {
             v8bf af[GT_TM], bf[GT_TN];
 #pragma unroll
-            for (int i = 0; i < GT_TM; ++i) af[i] = fragP(fa + i * 16 * GT_PITCH + s * 16);
+            for (int i = 0; i < GT_TM; ++i) af[i] = fragP(fa + i * 16 * GT_PITCH + st * 16);
 #pragma unroll
-            for (int j = 0; j < GT_TN; ++j) bf[j] = fragP(fw + j * 16 * GT_PITCH + s * 16);
+            for (int jn = 0; jn < GT_TN; ++jn) bf[jn] = fragP(fw + jn * 16 * GT_PITCH + st * 16);
 #pragma unroll
             for (int i = 0; i < GT_TM; ++i)
 #pragma unroll
-                for (int j = 0; j < GT_TN; ++j) acc[i][j] = mma(af[i], bf[j], acc[i][j]);
+                for (int jn = 0; jn < GT_TN; ++jn) acc[i][jn] = mma(af[i], bf[jn], acc[i][jn]);
+            __builtin_amdgcn_sched_group_barrier(0x100, GT_TM + GT_TN, 0);    /* DS reads */
+            __builtin_amdgcn_sched_group_barrier(0x008, GT_TM * GT_TN, 0);    /* WMMA */
         }
+        if (more) wdecode(kt + 1, rw);
     }
+    sink[tid] = snk;                                  // keeps the touches
 #pragma unroll
     for (int i = 0; i < GT_TM; ++i)
 #pragma unroll
-        for (int j = 0; j < GT_TN; ++j) {
-            const int n = n0 + (wn * GT_TN + j) * 16 + (lane & 15);
+        for (int jn = 0; jn < GT_TN; ++jn) {
+            const int n = n0 + (wn * GT_TN + jn) * 16 + (lane & 15);
             const int mb = m0 + (wm * GT_TM + i) * 16 + 8 * (lane >> 4);
 #pragma unroll
             for (int e = 0; e < 8; ++e) {
                 const int m = mb + e;
                 if (n < N && m < M) {
-                    if constexpr (F32OUT) ((float*)Y)[(size_t)m * ldy + n] = acc[i][j][e];
-                    else ((uint16_t*)Y)[(size_t)m * ldy + n] = gg_f2bf(acc[i][j][e]);
+                    if constexpr (F32OUT) ((float*)Y)[(size_t)m * ldy + n] = acc[i][jn][e];
+                    else ((uint16_t*)Y)[(size_t)m * ldy + n] = gg_f2bf(acc[i][jn][e]);
                 }
             }
         }
@@ -706,8 +771,10 @@ int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, i
 #undef GV
     } else {
         const dim3 grid((N + GT_BN - 1) / GT_BN, (M + GT_BM - 1) / GT_BM), block(256);
-        if (f32) hipLaunchKernelGGL((gguf_tiled_kernel<T, true>), grid, block, 0, st, W, A, Y, M, N, K, lda, ldy, cm);
-        else hipLaunchKernelGGL((gguf_tiled_kernel<T, false>), grid, block, 0, st, W, A, Y, M, N, K, lda, ldy, cm);
+#define TL(F_, MP_) hipLaunchKernelGGL((gguf_tiled_kernel<T, F_, MP_>), grid, block, 0, st, W, A, Y, M, N, K, lda, ldy, cm)
+        if (cm.nk) { if (f32) TL(true, true); else TL(false, true); }
+        else { if (f32) TL(true, false); else TL(false, false); }
+#undef TL
     }
     return hipGetLastError() == hipSuccess ? 0 : -1;
 }
@@ -739,7 +806,7 @@ extern "C" int r4d_rad_gemm_gguf(const RadArgs* a, RadStream s) {
     if (cm.nk) {
         cm.vpk = (int)r4d_geti_or(a, "a_heads_vpk", 1);
         cm.hd = (int)r4d_geti_or(a, "a_head_dim", 0);
-        if (cm.vpk < 1 || cm.hd <= 0 || cm.hd % 32 || (long long)cm.nk * cm.vpk * cm.hd != K)
+        if (cm.vpk < 1 || cm.hd <= 0 || cm.hd % 64 || (long long)cm.nk * cm.vpk * cm.hd != K)
             return R4D_NO(RAD_E_SHAPE);
     }
     const uint8_t* W = (const uint8_t*)r4d_addr(w);
