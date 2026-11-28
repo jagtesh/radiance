@@ -8,6 +8,7 @@
 #   description = "..."
 #   listed = false          routed, but not in /v1/models or the MCP catalogue
 #   set = { k = v }         request fields replaced (objects whole)
+#   set.model = "ID"       model name passed to that worker, e.g. a loaded text LoRA
 #   defaults = { k = v }    request fields set only when the client sent none
 #
 # Neither set nor defaults: an alias. An ID with {profile} and for-each = "lora-profile" is one ID per
@@ -122,6 +123,20 @@ set = { size = "1536x1536" }
 
 # ----------------------------------------------------------------------------------------- Swift
 # Fixed sampling: these replace what the client sent.
+
+[radiance-swift-pi]
+model = "radiance-swift"
+name = "Swift Pi"
+description = "Swift with the harness-hub Pi LoRA, tool calling, and thinking disabled."
+defaults = { temperature = 0.8, top_p = 1.0 }
+
+[radiance-swift-pi.set]
+model = "radiance-swift-pi"
+reasoning_effort = "none"
+enable_thinking = false
+chat_template_kwargs = { enable_thinking = false }
+thinking = { type = "disabled" }
+reasoning = { effort = "none" }
 
 [radiance-swift-ftp]
 model = "radiance-swift"
