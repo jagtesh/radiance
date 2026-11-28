@@ -1,0 +1,51 @@
+{
+  "input_sha256": "4557cc79ea2a5f3d3f2de4e452781c92cef6d3e43e779bab91fb2d3e4305a80e",
+  "size": [
+    128,
+    128
+  ],
+  "vae_sha256": {
+    "krea": "2413554bbec24215185662d009893cf4666b8e777efece2d895e03e1a6b63e06",
+    "qwen": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+  },
+  "shape": [
+    8,
+    8,
+    64
+  ],
+  "domain": "normalized clean VAE tokens",
+  "results": {
+    "krea-to-krea": {
+      "psnr_db": 23.993716160138163,
+      "raw_size": [
+        256,
+        256
+      ],
+      "raw_mode": "RGB"
+    },
+    "krea-to-qwen": {
+      "psnr_db": 8.735795123765273,
+      "raw_size": [
+        128,
+        128
+      ],
+      "raw_mode": "RGBA"
+    },
+    "qwen-to-krea": {
+      "psnr_db": 8.296733656487984,
+      "raw_size": [
+        256,
+        256
+      ],
+      "raw_mode": "RGB"
+    },
+    "qwen-to-qwen": {
+      "psnr_db": 27.544068516405325,
+      "raw_size": [
+        128,
+        128
+      ],
+      "raw_mode": "RGBA"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "krea": {
+    "external_decode_size": [
+      1024,
+      1024
+    ],
+    "served_png_comparison_size": [
+      512,
+      512
+    ],
+    "rgb_psnr_between_decoders": 51.912949036198484
+  },
+  "qwen": {
+    "external_decode_size": [
+      512,
+      512
+    ],
+    "served_png_comparison_size": [
+      512,
+      512
+    ],
+    "rgb_psnr_between_decoders": 51.10565165561396
+  }
+}

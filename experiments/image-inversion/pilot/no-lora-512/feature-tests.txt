@@ -1,0 +1,27 @@
+Test project /opt/radiance/build
+    Start 46: gen_test
+    Start 95: qwen_torch_noise_test
+1/9 Test #95: qwen_torch_noise_test ............   Passed    0.05 sec
+    Start 93: qwen_comfy_schedule_test
+2/9 Test #93: qwen_comfy_schedule_test .........   Passed    0.06 sec
+    Start 94: qwen_pipeline_test
+3/9 Test #94: qwen_pipeline_test ...............   Passed    0.12 sec
+    Start 60: krea_edit_test
+4/9 Test #60: krea_edit_test ...................   Passed    0.05 sec
+    Start 54: images_test
+5/9 Test #54: images_test ......................   Passed    0.16 sec
+    Start  7: advance_test
+6/9 Test  #7: advance_test .....................   Passed    0.06 sec
+    Start 59: krea_aux_test
+7/9 Test #59: krea_aux_test ....................   Passed    0.05 sec
+    Start 69: manager_protocol_test
+8/9 Test #69: manager_protocol_test ............   Passed    0.05 sec
+9/9 Test #46: gen_test .........................   Passed    1.20 sec
+
+100% tests passed, 0 tests failed out of 9
+
+Label Time Summary:
+fast    =   1.81 sec*proc (9 tests)
+unit    =   1.81 sec*proc (9 tests)
+
+Total Test time (real) =   1.31 sec

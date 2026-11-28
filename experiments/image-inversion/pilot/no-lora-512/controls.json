@@ -1,0 +1,28 @@
+{
+  "photo-cosines": {
+    "same_image": -0.0046426826156675816,
+    "wrong_image": -0.008982464671134949
+  },
+  "krea-generated-cosines": {
+    "same_image": -0.006779870484024286,
+    "wrong_image": -0.0031908273231238127
+  },
+  "qwen-generated-cosines": {
+    "same_image": 0.0050855474546551704,
+    "wrong_image": -0.000744291115552187
+  },
+  "krea": {
+    "known_noise_rel_l2_from_pixels": 0.8041127324104309,
+    "known_noise_rel_l2_from_clean": 0.742332935333252,
+    "repeat_final_latent_rel_l2": 0.0,
+    "repeat_rgb_psnr": "identical",
+    "normal_seed_parity_psnr": "identical"
+  },
+  "qwen": {
+    "known_noise_rel_l2_from_pixels": 0.615068256855011,
+    "known_noise_rel_l2_from_clean": 0.4866323471069336,
+    "repeat_final_latent_rel_l2": 0.0,
+    "repeat_rgb_psnr": "identical",
+    "normal_seed_parity_psnr": "identical"
+  }
+}

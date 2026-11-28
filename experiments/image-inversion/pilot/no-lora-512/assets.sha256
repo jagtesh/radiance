@@ -1,0 +1,6 @@
+a09d5f06b8e675ccd16938a938b4f3b5c164e7f64e28495ffee9d85e8252f4bf  ../../models/krea2/krea2-edit-vae.rad
+3a84030648696bf38bde415048b3d87a38968e6a75887599e1aafba77de04981  ../../models/qwen-image-2.1/qwen21-quark.rad
+673d0d073155b3e03c9dc83125acf4d8eba07a6fd4fef2375d44e7211f01eaa2  ../../radiance.conf
+9394e2ef4b2b96fd4238a502d20fc996ffc325d1c152045e452e78df488978a8  ../../lora.conf
+23a1d7ca0c9de7a9868fe4a9c4a339670a0ec4e22423595f34cf0b600ab02846  ../../deploy/macpro/krea2-edit-native-adapters.json
+a7cec1ec4ca2e630627e425c7b0371073f2dce86f7ac287724db45aeac3e31eb  ../../deploy/macpro/qwen-native-adapters.json

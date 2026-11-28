@@ -23,3 +23,21 @@ experiments/megacapybara/ptx-port/results/
 
 # Published Inkling safetensors and tokenizer downloaded for native conversion.
 /models/inkling-2-mini/source/
+
+# Weights, conversion leftovers and download logs under models/: their READMEs, manifests, recipes
+# and small configs are tracked, the bytes are not.
+/models/**/*.safetensors
+*.rad.pre-append
+/models/**/tokenizer.json
+/models/qwen35-4b/
+
+# Image experiment outputs (hundreds of MB of pictures and latents): the scripts, receipts and
+# write-ups are tracked.
+/results/eye-artifacts/*.png
+/results/staged-resolution/
+/experiments/image-inversion/pilot/**/*.png
+/experiments/image-inversion/pilot/**/*.jpg
+/experiments/image-inversion/pilot/**/*.safetensors
+
+# editor logs
+.nvimlog

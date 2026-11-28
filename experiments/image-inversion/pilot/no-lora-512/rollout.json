@@ -1,0 +1,68 @@
+{
+  "restart_http": 202,
+  "before": {
+    "krea2": {
+      "pid": 685967,
+      "state": "starting",
+      "in_flight": 1
+    }
+  },
+  "after": {
+    "esrgan-4x": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "krea2": {
+      "pid": 696830,
+      "state": "ready",
+      "in_flight": 0
+    },
+    "kroma": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "kroma-031": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "qwen-image": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "radiance-glimmer": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "radiance-qwen-amd": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "radiance-swift": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "realesrgan-x4plus": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    },
+    "ultrasharp-4x": {
+      "pid": null,
+      "state": "stopped",
+      "in_flight": 0
+    }
+  },
+  "engine_sha256": "b77c0ff18d86105254ed3dfb0db3a06c4383e429618a82eebd2cc8f79396f39b",
+  "manager_sha256": "40f7ee5acd7a7f4454ed0f441f7283040a69f59908201668e90a91fe1bb4bc49",
+  "manager_pid": "685846",
+  "protocol": 17,
+  "radiance_head": "8a8be9a1c9a1610b1185bc8e3ebd0e72a7fa329c",
+  "comfy_head": "2a25f02dd79995d7be37572c1bb1cf7fb704d6f2"
+}
