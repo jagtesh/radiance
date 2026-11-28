@@ -1,4 +1,4 @@
-/* ggml_planes.h -- llama.cpp's Q8_0, Q4_K, Q5_K and Q6_K blocks as the affine planes libquant/lq_ggml.cpp
+/* ggml_planes.h -- llama.cpp's Q8_0, Q4_K, Q5_K, Q6_K and IQ4_XS blocks as the affine planes libquant/lq_ggml.cpp
  * writes them, for reading a GGUF without a recipe. The core cannot call libquant, so this is the
  * reader's copy; quant_ggml_test holds the two to the same encoding, and checkpoint_test decodes
  * the planes against the block definition.
@@ -153,11 +153,44 @@ inline void split_q6_K(const uint8_t* blocks, int64_t nb, size_t bb, uint8_t* co
     c.flush();
 }
 
-/* A plane as lq_ggml's encoding_of lists it: one row high, `block` values wide. */
+/* llama.cpp's kvalues_iq4nl: the 16 levels of IQ4_NL and IQ4_XS, the encoding's `table` plane. */
+inline constexpr int8_t kIq4nl[16] = { -127, -104, -83, -65, -49, -35, -22, -10,
+                                       1,    13,   25,  38,  53,  69,  89,  113 };
+
+/* block_iq4_xs: d f16 @0, scales_h u16 @2, scales_l u8[4] @4, qs u8[128] @8. Sub-block ib's 32
+ * values are the low then the high nibbles of qs[16 ib .. 16 ib + 16); its 6-bit scale is
+ * scales_l's nibble with scales_h's two bits above, stored less 32. The table is the same 16 bytes
+ * for every row: row[1] gets it whenever it is asked for. */
+inline void split_iq4_xs(const uint8_t* blocks, int64_t nb, size_t bb, uint8_t* const* row) {
+    Bits s(row[2]);
+    uint8_t q[32];
+    for (int64_t i = 0; i < nb; ++i) {
+        const uint8_t* b = blocks + bb * i;
+        const uint32_t sh = (uint32_t)b[2] | ((uint32_t)b[3] << 8);
+        for (int ib = 0; ib < kQK_K / 32; ++ib) {
+            const uint8_t* qs = b + 8 + 16 * ib;
+            for (int j = 0; j < 16; ++j) {
+                q[j] = qs[j] & 15;
+                q[j + 16] = qs[j] >> 4;
+            }
+            put_nibbles(row[0] + (kQK_K / 2) * i + 16 * ib, q, 32);
+            const uint32_t ls = ((uint32_t)(b[4 + ib / 2] >> (4 * (ib % 2))) & 0xFu) |
+                                (((sh >> (2 * ib)) & 3u) << 4);
+            s.put(ls - 32u, 6);
+        }
+        copy16(row[3], i, b);
+    }
+    s.flush();
+    if (row[1]) std::memcpy(row[1], kIq4nl, 16);
+}
+
+/* A plane as lq_ggml's encoding_of lists it: one row high, `block` values wide; a TABLE plane
+ * (`table` > 0: its entries, one row of them) is shared by every row. */
 struct Plane {
     const char* role;
     uint32_t    dtype;
     int64_t     block;
+    int64_t     table = 0;
 };
 
 /* A block type this header splits: ggml's type number, its planes in encoding order (the rest
@@ -180,6 +213,10 @@ inline constexpr Type kTypes[] = {
       split_q5_K },
     { 14, { { "codes", RAD_I6, 1 }, { "scale", RAD_I8, 16 }, { "scale.1", RAD_F16, 256 } },
       split_q6_K },
+    { 23,
+      { { "codes", RAD_U4, 1 }, { "table", RAD_I8, 0, 16 }, { "scale", RAD_I6, 32 },
+        { "scale.1", RAD_F16, 256 } },
+      split_iq4_xs },
 };
 
 inline const Type* type_of(uint32_t ggml_type) {
@@ -199,7 +236,8 @@ inline bool ggml_plane_encoding(uint32_t ggml_type, RadEncoding* e) {
     rad_enc_copy_str(e->scheme, "affine");
     for (const ggml_planes::Plane& p : t->planes) {
         if (!p.role) break;
-        rad_enc_add_plane(e, p.role, p.dtype, 1, p.block);
+        if (p.table) rad_enc_add_table(e, p.role, p.dtype, 1, p.table);
+        else rad_enc_add_plane(e, p.role, p.dtype, 1, p.block);
     }
     return true;
 }

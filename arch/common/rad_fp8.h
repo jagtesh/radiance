@@ -977,6 +977,10 @@ inline const char* linear_gguf_type(const RadEncoding& e, const char** planes = 
     } else if (e.n_planes == 2 && pl("codes", RAD_I8, 1) && pl("scale", RAD_F16, 32)) {
         t = "q8_0";
         v = "codes,scale";
+    } else if (e.n_planes == 4 && pl("codes", RAD_U4, 1) && rad_enc_find(&e, "table") >= 0 &&
+               pl("scale", RAD_I6, 32) && pl("scale.1", RAD_F16, 256)) {
+        t = "iq4_xs";
+        v = "codes,table,scale,scale.1";
     }
     if (t && planes) *planes = v;
     return t;
