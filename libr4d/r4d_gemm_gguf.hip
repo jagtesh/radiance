@@ -24,6 +24,7 @@
 #include "r4d_gguf.h"
 #include <hip/hip_fp16.h>
 #include <cstdint>
+#include <cstdlib>
 
 namespace {
 
@@ -159,6 +160,258 @@ __global__ __launch_bounds__(32 * R) void gguf_gemv_kernel(const uint8_t* __rest
     }
 }
 
+
+// ---------------------------------------------------------------- skinny WMMA (M <= 64, K-quants)
+//
+// One wave per 16 weight rows and per K slice (split-K over SK waves of a block, reduced in LDS);
+// 16 x 16 x 16 bf16 WMMAs over MT 16-token tiles. The B fragment holds the weight's integer codes
+// EXACTLY: a code v <= 127 becomes bf16(128 + v) by one v_perm (0x43 as the high byte), and the
+// scale is applied per scale group to that group's own accumulator,
+//     sum_k w x = ds * (sum (128+v) x - off * sum x) - dm * sum x,
+// with sum x from a second WMMA against a fragment of ones. No weight is rounded; the products are
+// exact and the sums f32. off = 128 (q4_K, q5_K: codes 0..31) or 160 (q6_K: codes 0..63 less 32).
+//
+// The K order inside a super-block is permuted so that each lane reads contiguous code bytes and
+// uses all their bits; the A fragment reads x in the same order (any permutation is a valid
+// reduction order as long as A and B agree: element e of lane half h is one k on both sides).
+//   q4_K / q5_K: step s (16 a super-block), chunk c = s >> 2 (64 values), nibble hn = (s >> 1) & 1,
+//     k = 64c + 32hn + 16h + 8(s & 1) + e   -- a lane's 16 bytes of the chunk give its 4 steps;
+//     a scale group (32 values) is two consecutive steps.
+//   q6_K: step s = 8 n2 + 2 j + u, k = 128 n2 + 32 j + 16 u + 8 h + e   -- one step per scale (16).
+template <int T> struct Sk;
+template <> struct Sk<R4D_GGUF_Q4_K> { static constexpr int SU = 2, OFF = 128; };
+template <> struct Sk<R4D_GGUF_Q5_K> { static constexpr int SU = 2, OFF = 128; };
+template <> struct Sk<R4D_GGUF_Q6_K> { static constexpr int SU = 1, OFF = 160; };
+
+__device__ __forceinline__ void mg8(uint32_t a, uint32_t b, v8bf& f) {
+    union { uint32_t w[4]; v8bf v; } u;
+    u.w[0] = __builtin_amdgcn_perm(0x43434343u, a, 0x04010400u);
+    u.w[1] = __builtin_amdgcn_perm(0x43434343u, a, 0x04030402u);
+    u.w[2] = __builtin_amdgcn_perm(0x43434343u, b, 0x04010400u);
+    u.w[3] = __builtin_amdgcn_perm(0x43434343u, b, 0x04030402u);
+    f = u.v;
+}
+
+// One super-block's bytes as one lane needs them. (Loading a super-block ahead of its use was
+// measured: no gain, the kernel is not latency-bound, and it cost registers.)
+struct __attribute__((packed)) GgU64 { uint64_t v; };
+__device__ __forceinline__ uint64_t ld64u(const uint8_t* p) { return ((const GgU64*)p)->v; }
+
+template <int T> struct SkBlk;
+template <> struct SkBlk<R4D_GGUF_Q4_K> { uint4 hd; uint4 q[4]; };
+template <> struct SkBlk<R4D_GGUF_Q5_K> { uint4 hd; uint4 qh; uint4 q[4]; };
+template <> struct SkBlk<R4D_GGUF_Q6_K> { uint64_t L[2][4]; uint64_t H[2][2]; uint64_t S[2]; uint32_t d; };
+
+template <int T>
+__device__ __forceinline__ SkBlk<T> sk_load(const uint8_t* blk, int h) {
+    SkBlk<T> b;
+    if constexpr (T == R4D_GGUF_Q4_K) {
+        b.hd = *(const uint4*)blk;                       // d, dmin, scales[12]
+#pragma unroll
+        for (int c = 0; c < 4; ++c) b.q[c] = *(const uint4*)(blk + 16 + 16 * h + 32 * c);
+    } else if constexpr (T == R4D_GGUF_Q5_K) {
+        b.hd = *(const uint4*)blk;
+        b.qh = *(const uint4*)(blk + 16 + 16 * h);
+#pragma unroll
+        for (int c = 0; c < 4; ++c) b.q[c] = *(const uint4*)(blk + 48 + 16 * h + 32 * c);
+    } else {
+        // super-blocks are 210 bytes: only 2-byte aligned, and the device takes unaligned loads
+#pragma unroll
+        for (int n2 = 0; n2 < 2; ++n2) {
+#pragma unroll
+            for (int i = 0; i < 4; ++i) b.L[n2][i] = ld64u(blk + 64 * n2 + 8 * h + 16 * i);
+#pragma unroll
+            for (int u = 0; u < 2; ++u) b.H[n2][u] = ld64u(blk + 128 + 32 * n2 + 8 * h + 16 * u);
+        }
+        b.S[0] = ld64u(blk + 192);
+        b.S[1] = ld64u(blk + 200);
+        b.d = *(const uint16_t*)(blk + 208);
+    }
+    return b;
+}
+
+template <int T, int MT, bool F32OUT, bool MAPPED>
+__global__ __launch_bounds__(512) void gguf_skinny_kernel(const uint8_t* __restrict__ W,
+        const uint16_t* __restrict__ X, void* __restrict__ Y, int M, int N, int K, int ldx, int ldy,
+        ColMap cm, int SK) {
+    constexpr int BB = r4d_gguf_bb(T);
+    constexpr float OFF = (float)Sk<T>::OFF;
+    __shared__ float red[16 / MT][32 * 8 * MT];
+    const int lane = threadIdx.x & 31, wave = threadIdx.x >> 5;
+    const int h = lane >> 4, li = lane & 15;
+    const int n0 = blockIdx.x * 16;
+    const int n = n0 + li < N ? n0 + li : N - 1;
+    const int nsb = K / 256;
+    const uint8_t* wr = W + (size_t)n * nsb * BB;
+    // A rows: this lane's token row in each tile (clamped; rows past M are discarded at the end)
+    const uint16_t* xr[MT];
+#pragma unroll
+    for (int t = 0; t < MT; ++t) {
+        const int m = 16 * t + li < M ? 16 * t + li : M - 1;
+        xr[t] = X + (size_t)m * ldx;
+    }
+    v8bf ones;
+    {
+        union { uint32_t w[4]; v8bf v; } u;
+        u.w[0] = u.w[1] = u.w[2] = u.w[3] = 0x3F803F80u;
+        ones = u.v;
+    }
+    v8f acc[MT];
+#pragma unroll
+    for (int t = 0; t < MT; ++t) acc[t] = (v8f)(0.f);
+    // x's column for a k: `xo` is the column of the k's 64-chunk start (the identity, or through
+    // the head map, whose heads are whole 64-chunks: one division a chunk, none unmapped), `o` the
+    // offset inside the chunk.
+    auto afrag = [&](int t, int xo, int o) -> v8bf {
+        union { uint4 q; v8bf v; } u;
+        u.q = *(const uint4*)(xr[t] + xo + o);
+        return u.v;
+    };
+
+    for (int sb = wave; sb < nsb; sb += SK) {
+        {
+            const SkBlk<T> cur = sk_load<T>(wr + (size_t)sb * BB, h);
+            const int kb = sb * 256;
+            int xo[4];
+#pragma unroll
+            for (int c = 0; c < 4; ++c) {
+                if constexpr (MAPPED) xo[c] = cm(kb + 64 * c);
+                else xo[c] = kb + 64 * c;
+            }
+            if constexpr (T == R4D_GGUF_Q4_K || T == R4D_GGUF_Q5_K) {
+                const float d = __half2float(__ushort_as_half((uint16_t)cur.hd.x));
+                const float dmin = __half2float(__ushort_as_half((uint16_t)(cur.hd.x >> 16)));
+                const uint32_t sw[3] = { cur.hd.y, cur.hd.z, cur.hd.w };
+                const uint8_t* scb = (const uint8_t*)sw;
+                uint32_t qhw[4] = {};
+                if constexpr (T == R4D_GGUF_Q5_K) {
+                    qhw[0] = cur.qh.x; qhw[1] = cur.qh.y; qhw[2] = cur.qh.z; qhw[3] = cur.qh.w;
+                }
+#pragma unroll
+                for (int c = 0; c < 4; ++c) {
+                    const uint32_t qw[4] = { cur.q[c].x, cur.q[c].y, cur.q[c].z, cur.q[c].w };
+#pragma unroll
+                    for (int hn = 0; hn < 2; ++hn) {
+                        const int g = 2 * c + hn;
+                        int sc, mn;
+                        gg_scale_min(g, scb, sc, mn);
+                        const float ds = d * (float)sc, dm = dmin * (float)mn;
+                        v8bf bfrag[2];
+#pragma unroll
+                        for (int half = 0; half < 2; ++half) {
+                            uint32_t a = qw[2 * half], b = qw[2 * half + 1];
+                            a = hn ? (a >> 4) & 0x0F0F0F0Fu : a & 0x0F0F0F0Fu;
+                            b = hn ? (b >> 4) & 0x0F0F0F0Fu : b & 0x0F0F0F0Fu;
+                            if constexpr (T == R4D_GGUF_Q5_K) {
+                                a |= ((qhw[2 * half] >> g) & 0x01010101u) << 4;
+                                b |= ((qhw[2 * half + 1] >> g) & 0x01010101u) << 4;
+                            }
+                            mg8(a, b, bfrag[half]);
+                        }
+                        const float nco = -(OFF * ds + dm);
+#pragma unroll
+                        for (int t = 0; t < MT; ++t) {
+                            v8f cq = (v8f)(0.f), cs = (v8f)(0.f);
+#pragma unroll
+                            for (int half = 0; half < 2; ++half) {
+                                const v8bf af = afrag(t, xo[c], 32 * hn + 16 * h + 8 * half);
+                                cq = mma(af, bfrag[half], cq);
+                                cs = mma(af, ones, cs);
+                            }
+#pragma unroll
+                            for (int e = 0; e < 8; ++e)
+                                acc[t][e] = __builtin_fmaf(nco, cs[e], __builtin_fmaf(ds, cq[e], acc[t][e]));
+                        }
+                    }
+                }
+            } else {  // q6_K
+                const float d = __half2float(__ushort_as_half((uint16_t)cur.d));
+#pragma unroll
+                for (int n2 = 0; n2 < 2; ++n2)
+#pragma unroll
+                    for (int j = 0; j < 4; ++j)
+#pragma unroll
+                        for (int u = 0; u < 2; ++u) {
+                            const uint64_t l64 = cur.L[n2][(j & 1) * 2 + u];   // ql: +32 (j&1) + 16 u
+                            const uint64_t h64 = cur.H[n2][u];
+                            const int sh = 4 * (j >> 1);
+                            uint32_t a = ((uint32_t)l64 >> sh) & 0x0F0F0F0Fu;
+                            uint32_t b = ((uint32_t)(l64 >> 32) >> sh) & 0x0F0F0F0Fu;
+                            a |= (((uint32_t)h64 >> (2 * j)) & 0x03030303u) << 4;
+                            b |= (((uint32_t)(h64 >> 32) >> (2 * j)) & 0x03030303u) << 4;
+                            v8bf bfrag;
+                            mg8(a, b, bfrag);
+                            const int si = 8 * n2 + 2 * j + u;
+                            const float ds = d * (float)(int8_t)(cur.S[si >> 3] >> (8 * (si & 7)));
+                            const float nco = -OFF * ds;
+#pragma unroll
+                            for (int t = 0; t < MT; ++t) {
+                                const v8bf af = afrag(t, xo[2 * n2 + (j >> 1)], 32 * (j & 1) + 16 * u + 8 * h);
+                                const v8f cq = mma(af, bfrag, (v8f)(0.f));
+                                const v8f cs = mma(af, ones, (v8f)(0.f));
+#pragma unroll
+                                for (int e = 0; e < 8; ++e)
+                                    acc[t][e] = __builtin_fmaf(nco, cs[e], __builtin_fmaf(ds, cq[e], acc[t][e]));
+                            }
+                        }
+            }
+        }
+    }
+    // split-K reduction: every wave's partials into LDS, wave 0 sums in wave order
+    if (SK > 1) {
+#pragma unroll
+        for (int t = 0; t < MT; ++t)
+#pragma unroll
+            for (int e = 0; e < 8; ++e) red[wave][(t * 8 + e) * 32 + lane] = acc[t][e];
+        __syncthreads();
+        if (wave) return;
+#pragma unroll
+        for (int t = 0; t < MT; ++t)
+#pragma unroll
+            for (int e = 0; e < 8; ++e) {
+                float v = 0.f;
+                for (int w = 0; w < SK; ++w) v += red[w][(t * 8 + e) * 32 + lane];
+                acc[t][e] = v;
+            }
+    }
+    const int nn = n0 + li;
+    if (nn >= N) return;
+#pragma unroll
+    for (int t = 0; t < MT; ++t)
+#pragma unroll
+        for (int e = 0; e < 8; ++e) {
+            const int m = 16 * t + 8 * h + e;
+            if (m < M) {
+                if constexpr (F32OUT) ((float*)Y)[(size_t)m * ldy + nn] = acc[t][e];
+                else ((uint16_t*)Y)[(size_t)m * ldy + nn] = gg_f2bf(acc[t][e]);
+            }
+        }
+}
+
+// SK: enough waves to fill the card (about `waves` of them), at most 16 / MT a block (the
+// reduction buffer) and one super-block each. R4D_GGUF_SK / R4D_GGUF_WAVES override, for tuning.
+template <int T, bool F32OUT>
+void skinny_launch(const uint8_t* W, const uint16_t* A, void* Y, int M, int N, int K, int lda,
+                   int ldy, ColMap cm, hipStream_t st) {
+    static const int env_sk = getenv("R4D_GGUF_SK") ? atoi(getenv("R4D_GGUF_SK")) : 0;
+    static const int env_wv = getenv("R4D_GGUF_WAVES") ? atoi(getenv("R4D_GGUF_WAVES")) : 2048;
+    const int mt = M <= 16 ? 1 : M <= 32 ? 2 : 4;
+    const int nt = (N + 15) / 16, nsb = K / 256;
+    int sk = env_sk > 0 ? env_sk : (env_wv + nt - 1) / nt;
+    if (sk > 16 / mt) sk = 16 / mt;
+    if (sk > nsb) sk = nsb;
+    if (sk < 1) sk = 1;
+    const dim3 grid(nt), block(32 * sk);
+#define SKL(MT_, MP_) hipLaunchKernelGGL((gguf_skinny_kernel<T, MT_, F32OUT, MP_>), grid, block, 0, st, W, A, \
+                                         Y, M, N, K, lda, ldy, cm, sk)
+    if (cm.nk) {
+        if (mt == 1) SKL(1, true); else if (mt == 2) SKL(2, true); else SKL(4, true);
+    } else {
+        if (mt == 1) SKL(1, false); else if (mt == 2) SKL(2, false); else SKL(4, false);
+    }
+#undef SKL
+}
+
 // The tiled GEMM: r4d_gemm_bf16_nt_tiled's 128 x 128 block (2 x 4 waves of 4 x 2 WMMA tiles) with
 // the weight tile decoded into LDS.
 constexpr int GT_BK = 64, GT_PITCH = GT_BK + 8, GT_TM = 4, GT_TN = 2, GT_BM = 128, GT_BN = 128;
@@ -269,7 +522,13 @@ template <int T>
 int gemm_launch(const uint8_t* W, const uint16_t* A, void* Y, bool f32, int M, int N, int K, int lda,
                 int ldy, ColMap cm, hipStream_t st) {
     constexpr int R = 4;
-    if (M <= 8) {
+    constexpr bool kq = T == R4D_GGUF_Q4_K || T == R4D_GGUF_Q5_K || T == R4D_GGUF_Q6_K;
+    if (kq && M <= 64 && K % 256 == 0 && (cm.nk == 0 || cm.hd % 64 == 0) && !getenv("R4D_GGUF_NO_SKINNY")) {
+        if constexpr (kq) {
+            if (f32) skinny_launch<T, true>(W, A, Y, M, N, K, lda, ldy, cm, st);
+            else skinny_launch<T, false>(W, A, Y, M, N, K, lda, ldy, cm, st);
+        }
+    } else if (M <= 8) {
         const dim3 grid((N + R - 1) / R), block(32 * R);
 #define GV(MT)                                                                                     \
         do {                                                                                       \
