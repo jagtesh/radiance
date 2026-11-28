@@ -842,6 +842,13 @@ int r4d_rad_embed_lookup    (const RadArgs*, RadStream);
 /* The quantised gather (embed_lookup_q) for the n-gram table, read from VRAM or from pinned host
  * memory over the link. */
 int r4d_rad_embed_lookup_q  (const RadArgs*, RadStream);
+/* GGUF block types (r4d_gemm_gguf.hip, r4d_gguf_layout.cpp). */
+int r4d_rad_gemm_gguf(const RadArgs*, RadStream);
+int r4d_rad_embed_gguf(const RadArgs*, RadStream);
+int r4d_rad_layout_gguf(const RadParam*, int, int, const RadEncoding*, const int*, const RadTensor*,
+                        int, RadLayout*);
+int r4d_rad_relayout_gguf(const RadParam*, int, int, const RadEncoding*, const int*,
+                          const RadTensor*, int, void*, int64_t);
 int r4d_rad_ngram_ids       (const RadArgs*, RadStream);
 int r4d_rad_ple_gate        (const RadArgs*, RadStream);
 int r4d_rad_ple_conv        (const RadArgs*, RadStream);

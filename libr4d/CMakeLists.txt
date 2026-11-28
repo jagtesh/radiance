@@ -163,6 +163,7 @@ set(R4D_UNITS
   # plane more. Same bands and fold as the OCP rows; the meta multipliers ride r4d_m2xfp4.h's table.
   "r4d_gemm_m2xfp4a8_tiled|"
   "r4d_gemm_m2xfp4a8_decode|"
+  "r4d_gemm_gguf|"
   # Block-scaled FP8 (the format Qwen3.8-27B-FP8 ships in). The 128x128 block is fixed by the
   # checkpoint, and the entry points reject a mismatch.
   "r4d_gemm_fp8a16_nt_m1|"
@@ -249,7 +250,7 @@ endforeach()
 # The host sources are declaration only: the row table, weight layouts and relayouts, operand
 # descriptions and fusion claims. They are pure host C++ that includes neither r4d.h nor
 # hip_runtime.h, so these tables compile and can be inspected without ROCm.
-set(R4D_DECLARATION r4d_rows.cpp r4d_layout.cpp r4d_fp8_layout.cpp r4d_iqr_layout.cpp r4d_shapes.cpp
+set(R4D_DECLARATION r4d_rows.cpp r4d_layout.cpp r4d_fp8_layout.cpp r4d_iqr_layout.cpp r4d_gguf_layout.cpp r4d_shapes.cpp
                     r4d_fuse.cpp)
 
 rad_add_plugin(libr4d kernels

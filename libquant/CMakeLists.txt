@@ -23,13 +23,21 @@ file(GLOB LQ_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 set(LQ_HIP_SRC "")
 if(RAD_HIP_FOUND)
   set(LQ_HIP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/lq_tcq_gpu.hip
-                 ${CMAKE_CURRENT_SOURCE_DIR}/lq_m2xfp_gpu.hip)
+                 ${CMAKE_CURRENT_SOURCE_DIR}/lq_m2xfp_gpu.hip
+                 ${CMAKE_CURRENT_SOURCE_DIR}/lq_chol_gpu.hip)
 endif()
 
 rad_add_plugin(libquant quantizers SOURCES ${LQ_SRC} HIP_SOURCES ${LQ_HIP_SRC}
                INCLUDES ${CMAKE_CURRENT_SOURCE_DIR})
 if(LQ_HIP_SRC)
   target_compile_definitions(libquant PRIVATE LQ_CARD=1)
+  # GPTQ's Hessian factor on the card (lq_chol_gpu.hip): rocSOLVER over rocBLAS, beside the runtime.
+  get_filename_component(LQ_ROCM_LIB "${RAD_HIP_RUNTIME}" DIRECTORY)
+  find_library(LQ_ROCSOLVER rocsolver HINTS "${LQ_ROCM_LIB}" REQUIRED)
+  find_library(LQ_ROCBLAS rocblas HINTS "${LQ_ROCM_LIB}" REQUIRED)
+  target_link_libraries(libquant PRIVATE ${LQ_ROCSOLVER} ${LQ_ROCBLAS})
+  # The host process has the HIP runtime loaded already; rocSOLVER and rocBLAS it does not.
+  set_target_properties(libquant PROPERTIES BUILD_RPATH "${LQ_ROCM_LIB}" INSTALL_RPATH "${LQ_ROCM_LIB}")
 endif()
 
 # -ffp-contract=off: quantiser output is a stored file, so two builds must produce the same bytes. A

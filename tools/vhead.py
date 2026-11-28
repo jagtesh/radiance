@@ -86,7 +86,13 @@ def main():
     src, dst, cpath = sys.argv[1:4]
     cls, widths = read_classes(cpath)
     idx = json.load(open(os.path.join(src, "model.safetensors.index.json")))
-    W, dt = st_tensor(os.path.join(src, idx["weight_map"]["lm_head.weight"]), "lm_head.weight")
+    # A tied checkpoint (the small Qwen3.5s) has no lm_head.weight: its head is the embedding,
+    # which the plugins read as the head's second source (map_copy_alt), so the classes cut that.
+    head = "lm_head.weight"
+    if head not in idx["weight_map"]:
+        head = next(n for n in ("model.language_model.embed_tokens.weight", "model.embed_tokens.weight")
+                    if n in idx["weight_map"])
+    W, dt = st_tensor(os.path.join(src, idx["weight_map"][head]), head)
     V = W.shape[0]
     if cls.size != V or V % 2:
         raise SystemExit(f"vhead.py: the class file covers {cls.size} ids, the head has {V} rows")
@@ -103,7 +109,7 @@ def main():
     os.makedirs(dst, exist_ok=True)
     st_write(os.path.join(dst, "vhead.safetensors"), out_ids + [("lm_head.vrow", vrow, "I32")] + out_w)
     wm = dict(idx["weight_map"])
-    del wm["lm_head.weight"]
+    wm.pop("lm_head.weight", None)   # a tied checkpoint keeps its embedding: only the head is replaced
     for name, _, _ in out_ids + out_w + [("lm_head.vrow", None, None)]:
         wm[name] = "vhead.safetensors"
     with open(os.path.join(dst, "model.safetensors.index.json"), "w") as f:

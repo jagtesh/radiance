@@ -20,6 +20,11 @@ int m2xfp_gpu(const float*, int64_t, int64_t, int, int, uint8_t*, uint8_t*, uint
     return RAD_E_UNSUPPORTED;
 }
 
+int gpu_inv_upper(std::vector<double>&, int64_t, float*, std::string* why) {
+    *why = "this libquant was built without a device path";
+    return RAD_E_UNSUPPORTED;
+}
+
 int gptq_tcq_gpu(const Grid&, float*, int32_t*, Scales&, int64_t, int64_t, const float*, bool,
                  std::string* why) {
     *why = "this libquant was built without a device path";

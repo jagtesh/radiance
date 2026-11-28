@@ -327,6 +327,22 @@ Gram factor_impl(const char* dir, const char* name, int64_t K, int64_t domain, d
         std::fprintf(stderr, "libquant: %lld of %lld columns of '%s' were never exercised by the "
                              "calibration corpus\n", (long long)dead, (long long)K, stem.c_str());
     auto u = std::make_shared<std::vector<float>>((size_t)(K * K));
+    /* With --gpus the factor is the card's (lq_chol_gpu.hip): the host's is LAPACK at best and
+     * single-threaded loops without OpenBLAS, hours on a wide projection while the card idles. */
+    if (gpu_enabled()) {
+        std::vector<double> keep_acc = acc;   /* the host path below if the card fails */
+        std::string why;
+        if (gpu_inv_upper(acc, K, u->data(), &why) == RAD_OK) {
+            if (layer)
+                std::fprintf(stderr, "libquant: GPTQ quantises '%s' against %d calibration "
+                                     "file(s), K=%lld (factored on the card)\n", stem.c_str(),
+                             found, (long long)K);
+            return keep(u);
+        }
+        std::fprintf(stderr, "libquant: the card could not factor '%s' (%s); the host does\n",
+                     stem.c_str(), why.c_str());
+        acc.swap(keep_acc);
+    }
 #ifdef RAD_LQ_LAPACK
     if (use_lapack()) {
         if (!inv_upper_lapack(acc, K, u->data())) {

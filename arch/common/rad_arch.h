@@ -746,6 +746,9 @@ struct Geom {
      * Not used by the gated delta net's `ssm_norm`: RMSNormGated is a plain RMS norm in these
      * families too (gains near 0.88) and `gdn_gated_rmsnorm` has no such parameter. */
     float   wadd       = 0.0f;
+    /* A Qwen3.5 GGUF's out_proj keeps llama.cpp's tiled value-head order (gguf_to_fork.py): the
+     * delta net reads its activation through the permutation (LinearFP8::a_heads_k). */
+    bool    gguf_vtiled = false;
     /* The same for the per-head q/k norms, set separately: a different tensor (partly negative
      * gains in this family, which only `1 + w` explains) that a family could treat differently. */
     float   wadd_qk    = 0.0f;
