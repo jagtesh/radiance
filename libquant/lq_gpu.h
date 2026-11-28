@@ -36,6 +36,11 @@ bool gpu_enabled();
 int gptq_tcq_gpu(const Grid& g, float* w, int32_t* codes, Scales& scales, int64_t N, int64_t K,
                  const float* u, bool dynamic, std::string* why);
 
+/* GPTQ's factor on the first card (lq_chol_gpu.hip): `a` the damped Hessian, K x K row-major f64
+ * (consumed), into `u` the upper f32 factor with U^T U = H^-1, as inv_upper_lapack forms it.
+ * RAD_OK, or a failure with the reason in *why. */
+int gpu_inv_upper(std::vector<double>& a, int64_t k, float* u, std::string* why);
+
 /* The cards gpu_set_devices named, in its order; empty on the host alone. */
 const std::vector<int>& gpu_devices();
 
