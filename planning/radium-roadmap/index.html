@@ -118,6 +118,13 @@ h2:first-child { margin-top: 2px; }
 .act.reject[aria-pressed="true"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
 .act.modify[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
 .optrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.kcell { display: flex; gap: 5px; align-items: center; }
+.grip { color: var(--ink-3); cursor: grab; font-size: 13px; line-height: 1; user-select: none; }
+.row[draggable="true"], .optcard[draggable="true"] { cursor: grab; }
+.dragging { opacity: .45; }
+.drop-before { box-shadow: 0 -3px 0 var(--accent); } .drop-after { box-shadow: 0 3px 0 var(--accent); }
+.mv { display: inline-flex; gap: 3px; visibility: hidden; } .row:hover .mv, .row.sel .mv, .row:focus-within .mv { visibility: visible; }
+.mv .btn { padding: 0 6px; line-height: 1.5; }
 .rank { font: 500 11.5px/1 var(--mono); background: var(--ink); color: var(--bg); border-radius: 4px; padding: 3px 5px; white-space: nowrap; }
 .optcard { border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
 .optcard.on { border-color: var(--ok); background: var(--ok-soft); } .optcard.off { opacity: .6; }
@@ -317,16 +324,32 @@ function moot(id, seen = new Set()) {
   return ps.every(p => closed(p) || moot(p, seen));
 }
 // The accepted options of a decision, in the reader's priority order (review[decision].order; unlisted ones follow in graph order).
-function ranked(d) {
+function ordAll(d) {        // every option of a decision, in the reader's order
   const ord = (review[d] && review[d].order) || [];
   const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 + kids[d].indexOf(k) : i; };
-  return kids[d].filter(k => byId[k].kind === "option" && yes(k)).sort((a, b) => pos(a) - pos(b));
+  return kids[d].filter(k => byId[k].kind === "option").sort((a, b) => pos(a) - pos(b));
 }
-function move(d, o, by) {
-  const list = ranked(d), i = list.indexOf(o), j = i + by;
-  if (i < 0 || j < 0 || j >= list.length) return;
-  [list[i], list[j]] = [list[j], list[i]];
+const ranked = d => ordAll(d).filter(yes);
+const rankable = d => byId[d] && byId[d].kind === "decision" && byId[d].choose !== "one";
+function place(d, o, target, after) {      // put option o just before or after option target
+  const list = ordAll(d).filter(x => x !== o), i = list.indexOf(target);
+  if (i < 0 || o === target) return;
+  list.splice(i + (after ? 1 : 0), 0, o);
   (review[d] ||= {}).order = list; commit();
+}
+function move(d, o, by) {                  // one step among its peers: accepted options among the accepted
+  const all = ordAll(d), peers = yes(o) ? all.filter(yes) : all, t = peers[peers.indexOf(o) + by];
+  if (t) place(d, o, t, by > 0);
+}
+let drag = null;
+function draggable(el, d, o) {
+  el.draggable = true;
+  el.addEventListener("dragstart", e => { drag = { d, o }; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", o); } catch (x) {} el.classList.add("dragging"); });
+  el.addEventListener("dragend", () => { drag = null; document.querySelectorAll(".dragging,.drop-before,.drop-after").forEach(x => x.classList.remove("dragging", "drop-before", "drop-after")); });
+  const side = e => { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+  el.addEventListener("dragover", e => { if (!drag || drag.d !== d || drag.o === o) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; const a = side(e); el.classList.toggle("drop-after", a); el.classList.toggle("drop-before", !a); });
+  el.addEventListener("dragleave", () => el.classList.remove("drop-before", "drop-after"));
+  el.addEventListener("drop", e => { if (!drag || drag.d !== d || drag.o === o) return; e.preventDefault(); const src = drag.o; drag = null; place(d, src, o, side(e)); });
 }
 function rankOf(o) {       // "2" when the option is second of several accepted under a choose-any decision
   for (const p of byId[o].parents || []) if (byId[p] && byId[p].kind === "decision" && byId[p].choose !== "one") { const r = ranked(p); if (r.length > 1 && r.includes(o)) return r.indexOf(o) + 1; }
@@ -493,17 +516,25 @@ function chip(id) {
   return h("span", { class: `st ${r.state}${r.auto ? " auto" : ""}`, text: (r.state === "rejected" ? "✕ " : r.state === "modified" ? "✎ " : "✓ ") + label });
 }
 function rowFor(id, path, keep) {
-  const n = byId[id], key = path + "/" + id, children = kids[id].filter(k => !keep || keep.has(k));
+  const n = byId[id], key = path + "/" + id, par = path.split("/").pop();
+  const ordered = rankable(id) ? [...kids[id].filter(k => byId[k].kind !== "option"), ...ordAll(id)] : kids[id];
+  const children = ordered.filter(k => !keep || keep.has(k));
+  const sortable = n.kind === "option" && rankable(par), sibs = sortable ? ordAll(par) : [];
   const open = !ui.closed.has(key);
   const r = review[id] || {};
   const row = h("div", { class: `row k-row-${n.kind}${ui.sel === id ? " sel" : ""}${r.state === "rejected" || moot(id) ? " dim" : ""}`, "data-id": id },
     h("button", { class: "caret", disabled: !children.length, "aria-label": open ? "Collapse" : "Expand", "aria-expanded": children.length ? String(open) : null,
       onclick: () => { open ? ui.closed.add(key) : ui.closed.delete(key); renderMain(); } }, children.length ? (open ? "▼" : "▶") : ""),
-    h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }),
+    h("span", { class: "kcell" }, sortable ? h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }) : null, h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind })),
     h("button", { class: "title", onclick: () => select(id) }, h("span", { class: "tt", text: n.title })),
-    h("span", { class: "tags" }, n.recommended ? h("span", { class: "rec", title: "Claude's recommendation", text: "Recommended" }) : null,
+    h("span", { class: "tags" },
+      sortable && sibs.length > 1 ? h("span", { class: "mv" },
+        h("button", { class: "btn small", "aria-label": "Move earlier", title: "Move earlier", onclick: () => move(par, id, -1) }, "↑"),
+        h("button", { class: "btn small", "aria-label": "Move later", title: "Move later", onclick: () => move(par, id, 1) }, "↓")) : null,
+      n.recommended ? h("span", { class: "rec", title: "Claude's recommendation", text: "Recommended" }) : null,
       (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null,
       n.kind === "option" && rankOf(id) ? h("span", { class: "rank", title: "Your priority order", text: "#" + rankOf(id) }) : null, chip(id)));
+  if (sortable) draggable(row, par, id);
   const li = h("li", null, row);
   if (children.length && open) li.append(h("ul", null, children.map(k => rowFor(k, key, keep))));
   return li;
@@ -559,7 +590,7 @@ function renderDetail() {
   const parts = [h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }), h("h3", { text: n.title })];
   if (n.recommended) parts.push(h("p", { class: "meta" }, h("b", { text: "Recommended by Claude." })));
   if (n.body) parts.push(h("p", { class: "body", text: n.body }));
-  if (n.kind === "decision") parts.push(h("p", { class: "meta", text: n.choose === "one" ? "Choose one option. Accepting an option marks the others not chosen." : "Accept or reject each option, then put the accepted ones in the order you want them done." }));
+  if (n.kind === "decision") parts.push(h("p", { class: "meta", text: n.choose === "one" ? "Choose one option. Accepting an option marks the others not chosen." : "Accept or reject each option, then put them in the order you want them done: drag an option by its handle, or use the arrows." }));
   if (n.evidence && n.evidence.length) parts.push(h("label", { class: "fl", text: "Source" }), h("ul", { class: "ev" }, n.evidence.map(e => h("li", { text: e }))));
   const ps = (n.parents || []).filter(p => byId[p]);
   if (ps.length) parts.push(h("p", { class: "meta" }, h("b", { text: ps.length > 1 ? "Under: " : "Under: " }), ...ps.flatMap((p, i) => [i ? " · " : "", nodeLink(p)])));
@@ -582,6 +613,9 @@ function renderDetail() {
   const lead = ancestors(id).filter(a => byId[a].kind === "option").length;
   let controls = [];
   if (n.kind === "option") controls = [h("label", { class: "fl", style: "margin-top:0", text: "Your decision" }), acts,
+    ...(n.parents || []).filter(rankable).filter(d => ordAll(d).length > 1).map(d => h("div", { class: "bar", style: "margin-top:10px" },
+      h("span", { class: "hint", style: "margin:0", text: rankOf(id) ? `Priority #${rankOf(id)} of ${ranked(d).length}` : "Order" }),
+      h("button", { class: "btn small", onclick: () => move(d, id, -1) }, "↑ Earlier"), h("button", { class: "btn small", onclick: () => move(d, id, 1) }, "↓ Later"))),
     lead ? h("p", { class: "hint", text: `Accepting this also accepts the ${lead} option${lead > 1 ? "s" : ""} leading to it.` }) : null, changeWrap];
   else if (n.kind === "decision") {
     const opts = kids[id].filter(k => byId[k].kind === "option");
@@ -593,13 +627,14 @@ function renderDetail() {
     else {
       const rk = ranked(id), no = opts.filter(o => stateOf(o) === "rejected"), open = opts.filter(o => !yes(o) && stateOf(o) !== "rejected");
       const card = (o, i) => { const on = yes(o), off = stateOf(o) === "rejected";
-        return h("div", { class: "optcard" + (on ? " on" : off ? " off" : "") },
-          h("div", { class: "oc-t" }, on ? h("span", { class: "rank", text: "#" + (i + 1) }) : null, h("button", { class: "linkbtn", title: "Open this option", onclick: () => select(o, true) }, byId[o].title)),
+        const el = h("div", { class: "optcard" + (on ? " on" : off ? " off" : "") },
+          h("div", { class: "oc-t" }, h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }), on ? h("span", { class: "rank", text: "#" + (i + 1) }) : null, h("button", { class: "linkbtn", title: "Open this option", onclick: () => select(o, true) }, byId[o].title)),
           h("div", { class: "oc-b" },
             h("button", { class: "btn small" + (on ? " is-ok" : ""), "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, "✓ Accept"),
             h("button", { class: "btn small" + (off ? " is-no" : ""), "aria-pressed": String(off), onclick: () => setState(o, off ? null : "rejected") }, "✕ Reject"),
-            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === 0, "aria-label": "Move up", title: "Earlier", onclick: () => move(id, o, -1) }, "↑") : null,
-            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === rk.length - 1, "aria-label": "Move down", title: "Later", onclick: () => move(id, o, 1) }, "↓") : null)); };
+            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === 0, onclick: () => move(id, o, -1) }, "↑ Earlier") : null,
+            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === rk.length - 1, onclick: () => move(id, o, 1) }, "↓ Later") : null));
+        draggable(el, id, o); return el; };
       controls = [h("label", { class: "fl", style: "margin-top:0", text: rk.length ? "Accepted, in your order" : "Accept or reject each" }),
         ...rk.map(card), open.length && rk.length ? h("label", { class: "fl", text: "Not decided" }) : null, ...open.map(card),
         no.length ? h("label", { class: "fl", text: "Rejected" }) : null, ...no.map(card), aside];
