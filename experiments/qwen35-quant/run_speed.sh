@@ -20,7 +20,7 @@ case "$ENGINE" in
         QBENCH=${QBENCH:-$ROOT/.claude/worktrees/qbench/build}
         RADIANCE_HOME="$QBENCH/radiance_home" "$QBENCH/bin/radiance" --no-config --model "$MODEL" \
             --tp 1 --kv-cache-dtype bf16 --max-model-len 4096 --max-num-seqs 8 \
-            --max-num-batched-tokens 4096 --num-speculative-tokens 0 --vram-reserve-mib 1024 \
+            --max-num-batched-tokens 4096 --num-speculative-tokens 0 --vram-reserve-mib 1024 ${EXTRA:-} \
             --served-model-name bench --api-key local --host 127.0.0.1 --port $PORT > "$LOG" 2>&1 &
         ;;
     llama)
