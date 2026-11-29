@@ -30,10 +30,13 @@ what each option implies, as one JSON document a project, shown by one viewer.
   its `map`.
 - A decision's `choose` is `one` or `any`. Its options are its `option` children; an option may
   hold further decisions.
-- `review` holds the reader's answers. `state` is `accepted`, `rejected` or `modified` (accepted
-  with the text in `change`). Entries with `auto` are derived, never chosen: accepting a node
-  accepts every node leading to it, and under a `choose: one` decision marks the other options
-  rejected; `via` names the node that caused it.
+- `review` holds the reader's answers. Every node can carry a `note`. Only options carry a
+  `state`: `accepted`, `rejected` or `modified` (accepted with the text in `change`); a decision
+  can only be `rejected`, meaning set aside. Entries with `auto` are derived, never chosen:
+  accepting an option accepts every option leading to it, and under a `choose: one` decision
+  marks the other options rejected; `via` names the option that caused it.
+- A node whose every path passes an option not chosen (or a decision set aside) is not
+  applicable: its decisions are not counted as open.
 - Snapshot names are `<meta.id>-snap-YYYYMMDD-HHMMSS`; label and description are optional.
 - `graph.json` carries no `review`; an exported copy carries the review and the snapshots.
 
