@@ -31,8 +31,10 @@ So there are two real routes:
   (about 3-5k lines in upstream's busiest files), a rewrite of the manager's arbiter at coarser
   granularity, and it runs against upstream's design.
 
-Either route has costs outside memory and manager; the largest is that every production text model
-is MXFP4 or M2XFP4 and would have to be re-converted and re-benchmarked.
+Either route has costs outside memory and manager; the largest is that every production model but
+the three upscalers is MXFP4 or M2XFP4, the image generators included, and would have to be
+re-converted and re-benchmarked. Upstream refuses block FP8 as well. The full accounting, feature by
+feature with the ongoing cost, is [MINIMAL_FORK_EFFORT.md](MINIMAL_FORK_EFFORT.md).
 
 ## What radium changed (code only; the total diff is mostly results and model data)
 
@@ -80,7 +82,7 @@ is MXFP4 or M2XFP4 and would have to be re-converted and re-benchmarked.
 | **Hot cache: KV across exit and restart** | manager side exists | **yes, about 1.5-2k** (about 1.4k portable new files, 300-600 lines of edits in low-churn files) | no | - |
 | Host-RAM pool, host store, host claims | manager pool code exists | (B) only | yes: `memory.host-mib`, `host_room` | - |
 | Driver workarounds (flush, settle) | - | - | yes: `dev_settle_maps` | - |
-| dma-buf VRAM blocks (phase 3e) | - | device layer | rejected by upstream's design | drop (gated off today) |
+| dma-buf VRAM blocks (phase 3e) | - | device layer | rejected by upstream's design | drop (**live in production**: `vram-blocks = on`; corrected 2026-11-29) |
 | Extent report `/admin/mem` | - | (B): about 200-400 | partly: `/admin/fleet`, `/metrics` | - |
 | Routing, keys file, `routes.toml`, LiteLLM, MCP, logs | **yes**, as a reverse proxy | - | partly | - |
 | Hold requests during a start | yes | - | yes: `load-timeout`, keepalive | - |
