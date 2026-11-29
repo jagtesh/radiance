@@ -1,0 +1,61 @@
+I source   /opt/radiance/models/qwen35-4b/hf (738 tensors)
+I arch     qwen35, quant w8a8_fwht128
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I recipe   14 rule(s)
+I plan     658 weight(s): 225 quantised by the recipe, 433 kept as the checkpoint holds them
+I vocab    /opt/radiance/models/qwen35-4b/hf/tokenizer.json
+I tokenizer: chat template from /opt/radiance/models/qwen35-4b/hf/chat_template.jinja (7756 bytes), overriding the tokenizer_config.json key
+I tokenizer: /opt/radiance/models/qwen35-4b/hf/tokenizer.json -> 248070 tokens, 247587 merges, 4 chain steps
+I tokenizer:   NFC
+I tokenizer:   Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+I tokenizer:   ByteLevel(add_prefix_space=0 use_regex=0)
+I tokenizer:   decode ByteLevel
+rad-convert: progress 0/134 large weights complete, 0 resumed, 30s
+rad-convert: progress 1/134 large weights complete, 0 resumed, 60s
+rad-convert: progress 7/134 large weights complete, 0 resumed, 90s
+rad-convert: progress 23/134 large weights complete, 0 resumed, 120s
+rad-convert: progress 39/134 large weights complete, 0 resumed, 150s
+rad-convert: progress 55/134 large weights complete, 0 resumed, 180s
+rad-convert: progress 71/134 large weights complete, 0 resumed, 210s
+rad-convert: progress 87/134 large weights complete, 0 resumed, 240s
+rad-convert: progress 103/134 large weights complete, 0 resumed, 270s
+rad-convert: progress 119/134 large weights complete, 0 resumed, 300s
+I weights  658 written in 326 s: 524 a thread each, 134 across every thread
+I finish   0 s
+I wrote /dev/shm/q35/rad/q35-4b-iq8r-256-rtn.rad: 658 weight(s), 5.15 GiB of weights, 248070 vocab token(s)
+I quantisation error, relative Frobenius norm:
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:10     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:11      1 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:12      9 weight(s), mean 6.901e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:13      9 weight(s), mean 6.931e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:14      9 weight(s), mean 6.928e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:15      9 weight(s), mean 6.887e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:16     24 weight(s), mean 6.901e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:17     24 weight(s), mean 6.954e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:18     33 weight(s), mean 6.896e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:19     33 weight(s), mean 6.893e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:20      1 weight(s), mean 2.504e-02
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:21      1 weight(s), mean 6.808e-03
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:8     24 weight(s), mean 0.000e+00
+I   data/recipes/q35-4b-iq8r-256-rtn.recipe:9     24 weight(s), mean 0.000e+00
+I   worst 20:
+I     2.504e-02  token_embd.weight                                    u6*bf16[1x128]-u6[1x128]
+I     7.095e-03  blk.14.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     7.064e-03  blk.0.ssm_out.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     7.032e-03  blk.1.ssm_out.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.991e-03  blk.16.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.983e-03  blk.21.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.974e-03  blk.13.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.970e-03  blk.31.attn_k.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.963e-03  blk.12.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.957e-03  blk.10.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.956e-03  blk.27.attn_k.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.955e-03  blk.18.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.948e-03  blk.19.attn_v.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.946e-03  blk.17.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.941e-03  blk.2.ssm_out.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.940e-03  blk.7.attn_v.weight                                  i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.939e-03  blk.4.ssm_out.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.938e-03  blk.30.ssm_out.weight                                i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.938e-03  blk.23.attn_v.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128
+I     6.937e-03  blk.6.ssm_out.weight                                 i8*u8[1x256]*bf16[1x*]/fwht128

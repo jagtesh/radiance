@@ -1,0 +1,21 @@
+# q35-4b-iq8r-256-rtn.recipe -- Qwen3.5-4B in upstream Radiance's IQ8R (rotated int8, one u8 scale a
+# 256 of K with a bf16 scale a row: q38-27b-iq8r-rtn.recipe's trunk lines), round to nearest, for
+# upstream's 2.3.0 converter and engine (radium has no kernel for the 256-wide group). The edges are
+# q35-4b-iq8r.recipe's: 6-bit embedding, int8 head. The casts are the 4B's (see q35-4b-w8a8.recipe).
+#
+#   rad-convert <Qwen3.5-4B bf16> --gpus 0 --recipe data/recipes/q35-4b-iq8r-256-rtn.recipe \
+#       --set quantization_config.quant_method=w8a8 --set quantization_config.fmt=fwht128 -o OUT.rad
+blk.*.ssm_a_log                       cast dtype=f32
+blk.*.ssm_dt.bias                     cast dtype=f32
+blk.*.ssm_norm.weight                 cast dtype=f32
+output_norm.weight                    cast dtype=f32
+blk.*.attn_qg.weight                 rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+blk.*.attn_k.weight                  rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+blk.*.attn_v.weight                  rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+blk.*.attn_output.weight             rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+blk.*.ssm_inz.weight                 rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+blk.*.ssm_out.weight                 rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+blk.*.ffn_gate_up.weight             rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+blk.*.ffn_down.weight                rtn   codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+token_embd.weight rtn codes=u6 zero=u6 group=128 scale=bf16 rule=search
+output.weight                        rtn   codes=i8 group=128 scale=bf16 clamp=sym rule=search
