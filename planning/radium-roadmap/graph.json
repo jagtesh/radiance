@@ -1,0 +1,1950 @@
+{
+ "format": "decision-graph",
+ "version": 1,
+ "meta": {
+  "id": "radium-roadmap",
+  "title": "Radium roadmap",
+  "description": "Facts established and decisions open after the radium against upstream Radiance comparison (27 to 29 November 2026).",
+  "created": "2026-11-29",
+  "revision": 1
+ },
+ "maps": [
+  {
+   "id": "direction",
+   "title": "1. Direction",
+   "description": "Radium and upstream Radiance: what was decided, and what that leaves open."
+  },
+  {
+   "id": "kernels",
+   "title": "2. Kernels and launch path",
+   "description": "Bringing radium's kernels level with upstream's."
+  },
+  {
+   "id": "prefill",
+   "title": "3. Prefill and snapshots",
+   "description": "The fixed per-request cost."
+  },
+  {
+   "id": "formats",
+   "title": "4. Formats and models",
+   "description": "IQ8R, FP4, GGUF, and the production models."
+  },
+  {
+   "id": "config",
+   "title": "5. Configuration",
+   "description": "Option names, defaults, and the file format."
+  },
+  {
+   "id": "inkling",
+   "title": "6. Inkling and drafting",
+   "description": "DFlash2 and stacking speculative-decoding techniques."
+  },
+  {
+   "id": "memory",
+   "title": "7. Memory and the manager",
+   "description": "What the trial port found, and what to do with it."
+  },
+  {
+   "id": "ops",
+   "title": "8. Housekeeping",
+   "description": "Production, builds, disk, the blog."
+  }
+ ],
+ "nodes": [
+  {
+   "id": "dir-decided",
+   "kind": "fact",
+   "title": "Decided 2026-11-29: keep radium, converge on upstream step by step",
+   "body": "Radium continues as its own engine for now. The plan is to chip away at inconsequential differences from upstream Radiance so a later merge is cheap: kernels first, then configuration names, later the file format.",
+   "map": "direction",
+   "status": "decided",
+   "evidence": [
+    "memory: radium-continues-converge-on-upstream"
+   ]
+  },
+  {
+   "id": "dir-facts",
+   "kind": "group",
+   "title": "What the comparison established",
+   "map": "direction"
+  },
+  {
+   "id": "dir-f1",
+   "kind": "fact",
+   "title": "Upstream's integer kernels are faster on identical files",
+   "body": "Qwen3.5-4B, same container in both engines, identical KL. IQR-V4: 198.4 against 182.1 tok/s at one stream; prefill 18,719 against 17,257 tok/s at 2,048 tokens. int8: 131.3 against 121.0; 17,465 against 16,167.",
+   "parents": [
+    "dir-facts"
+   ],
+   "evidence": [
+    "experiments/qwen35-quant/RESULTS.md"
+   ]
+  },
+  {
+   "id": "dir-f2",
+   "kind": "fact",
+   "title": "Radium runs Unsloth's GGUF files at llama.cpp's quality and about twice its speed",
+   "body": "Q4_K_M KL 0.0197 (llama.cpp 0.0199). Decode 152.5 against 127.3 tok/s at one stream, 119.8 against 52.6 per stream at eight; prefill 10,266 against 4,965.",
+   "parents": [
+    "dir-facts"
+   ],
+   "evidence": [
+    "experiments/qwen35-quant/RESULTS.md"
+   ]
+  },
+  {
+   "id": "dir-f3",
+   "kind": "fact",
+   "title": "Upstream has its own GGUF kernels, without q4_K or iq4_xs",
+   "body": "Upstream 2.3.0 serves q8_0, q5_K, q6_K and several I-quants for DeepSeek-V4.1, Nemotron and two others, not for Qwen3.5. Kernel against kernel radium's are faster on 16 of 20 shapes.",
+   "parents": [
+    "dir-facts"
+   ],
+   "evidence": [
+    "experiments/qwen35-quant/RESULTS.md"
+   ]
+  },
+  {
+   "id": "dir-f4",
+   "kind": "fact",
+   "title": "Upstream's plugin interface cannot carry memory or manager work",
+   "body": "Three plugin kinds only: kernel library, architecture, quantiser. No hook for memory, lifecycle, the server or admin routes.",
+   "parents": [
+    "dir-facts"
+   ],
+   "evidence": [
+    "docs/UPSTREAM_PLUGIN_FEASIBILITY.md"
+   ]
+  },
+  {
+   "id": "dir-f5",
+   "kind": "fact",
+   "title": "Upstream built its own multi-model memory management (the fleet)",
+   "body": "One process holding every model: VRAM arbitration, eviction, partial park and restore, host-RAM budget, routing, load holds, hot reload. It explicitly rejects one process per model.",
+   "parents": [
+    "dir-facts"
+   ],
+   "evidence": [
+    "docs/UPSTREAM_PLUGIN_FEASIBILITY.md"
+   ]
+  },
+  {
+   "id": "dir-f6",
+   "kind": "fact",
+   "title": "Upstream moves fast",
+   "body": "383 commits in 17 days; releases 1, 4 and 7 days apart; the plugin interface was bumped 8 times.",
+   "parents": [
+    "dir-facts"
+   ],
+   "evidence": [
+    "docs/MINIMAL_FORK_EFFORT.md"
+   ]
+  },
+  {
+   "id": "dir-f7",
+   "kind": "fact",
+   "title": "Effort is not the constraint: the work will be done by agents",
+   "body": "Stated by the owner. What does not parallelise: one GPU for every test, model re-conversion on that card, agents editing the same core files, the production cutover, and 9.5 GB of free disk.",
+   "parents": [
+    "dir-facts"
+   ]
+  },
+  {
+   "id": "dir-d-arch",
+   "kind": "decision",
+   "title": "Long-term process model: one process per model, or upstream's single process?",
+   "body": "The biggest structural difference between the two engines. Radium: a manager in front of one engine process per model. Upstream: one process holding every model. Not needed yet, but every convergence step either keeps this open or closes it.",
+   "map": "direction",
+   "choose": "one"
+  },
+  {
+   "id": "dir-arch-a",
+   "kind": "option",
+   "title": "Keep one process per model (radium's)",
+   "body": "Keeps crash isolation and the manager as orchestrator. Stays against upstream's design: the cross-process memory patches live in upstream's busiest files if a merge ever happens.",
+   "parents": [
+    "dir-d-arch"
+   ]
+  },
+  {
+   "id": "dir-arch-a-i1",
+   "kind": "implication",
+   "title": "A later merge onto upstream costs the most this way",
+   "body": "Estimated 6 to 10 engineer-months of porting and 3 to 8 engineer-days per upstream release if every feature is kept on upstream's code (estimates from reading, not a trial port).",
+   "parents": [
+    "dir-arch-a"
+   ],
+   "evidence": [
+    "docs/MINIMAL_FORK_EFFORT.md"
+   ]
+  },
+  {
+   "id": "dir-arch-b",
+   "kind": "option",
+   "title": "Move toward upstream's single process",
+   "body": "Adopts the fleet. Loses crash isolation; about 3k lines of the manager's arbitration code retire.",
+   "parents": [
+    "dir-d-arch"
+   ]
+  },
+  {
+   "id": "dir-arch-b-i1",
+   "kind": "implication",
+   "title": "One GPU fault takes every model down",
+   "body": "Something like systemd restarts the lot. Radium has per-model isolation today.",
+   "parents": [
+    "dir-arch-b"
+   ]
+  },
+  {
+   "id": "dir-arch-b-d1",
+   "kind": "decision",
+   "title": "What becomes of the manager?",
+   "body": "Upstream lacks: a keys file (it takes one API key), route presets, the MCP catalogue, LiteLLM, log endpoints, the Krea2 Lab pages.",
+   "parents": [
+    "dir-arch-b"
+   ],
+   "choose": "one"
+  },
+  {
+   "id": "dir-mgr-a",
+   "kind": "option",
+   "title": "Keep a thin front for keys, presets and tools",
+   "body": "Request rewriting and tooling in front of one engine process.",
+   "parents": [
+    "dir-arch-b-d1"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "dir-mgr-b",
+   "kind": "option",
+   "title": "Drop it and offer the pieces upstream",
+   "body": "Depends on upstream accepting them.",
+   "parents": [
+    "dir-arch-b-d1"
+   ]
+  },
+  {
+   "id": "dir-arch-c",
+   "kind": "option",
+   "title": "Defer: decide after the kernel and configuration convergence",
+   "body": "Nothing in the next steps forces the choice.",
+   "parents": [
+    "dir-d-arch"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "dir-d-name",
+   "kind": "decision",
+   "title": "Rename the binaries, services and paths to radium?",
+   "body": "Only the write-ups say radium so far. Binaries, the systemd unit, RADIANCE_HOME and paths are still called radiance. Renaming touches production.",
+   "map": "direction",
+   "choose": "one"
+  },
+  {
+   "id": "dir-name-a",
+   "kind": "option",
+   "title": "Rename now",
+   "body": "A production change: unit file, paths, environment variables, AGENTS.md.",
+   "parents": [
+    "dir-d-name"
+   ]
+  },
+  {
+   "id": "dir-name-b",
+   "kind": "option",
+   "title": "Rename at the next planned production restart",
+   "body": "Bundles the risk with a restart that happens anyway.",
+   "parents": [
+    "dir-d-name"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "dir-name-c",
+   "kind": "option",
+   "title": "Keep the radiance names in code",
+   "body": "Cheapest for a later merge: fewer textual differences from upstream.",
+   "parents": [
+    "dir-d-name"
+   ]
+  },
+  {
+   "id": "dir-name-c-i",
+   "kind": "implication",
+   "title": "Fewer differences to carry, but the confusion that prompted the name stays in logs and commands",
+   "parents": [
+    "dir-name-c"
+   ]
+  },
+  {
+   "id": "dir-d-bar",
+   "kind": "decision",
+   "title": "Track upstream continuously, or compare at intervals?",
+   "body": "Upstream at 2.3.0 is built in .claude/worktrees/upstream. origin/main is already 110 commits past it.",
+   "map": "direction",
+   "choose": "one"
+  },
+  {
+   "id": "dir-bar-a",
+   "kind": "option",
+   "title": "Re-measure at each upstream release",
+   "body": "Keeps the comparison honest; costs a build and a GPU window each time.",
+   "parents": [
+    "dir-d-bar"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "dir-bar-b",
+   "kind": "option",
+   "title": "Only when radium has caught up on the current list",
+   "parents": [
+    "dir-d-bar"
+   ]
+  },
+  {
+   "id": "k-facts",
+   "kind": "group",
+   "title": "What the profiles showed",
+   "map": "kernels"
+  },
+  {
+   "id": "k-f1",
+   "kind": "fact",
+   "title": "The big GEMMs take the same time in both engines",
+   "body": "int8, same container, per call: gate/up 83.2 against 81.4 us, down 45.4 against 44.8, delta-net input 59.3 against 59.2, head 1,032 against 1,032.",
+   "parents": [
+    "k-facts"
+   ],
+   "evidence": [
+    "experiments/kernel-convergence/README.md"
+   ]
+  },
+  {
+   "id": "k-f2",
+   "kind": "fact",
+   "title": "Upstream's decode lead is its launch path",
+   "body": "Upstream chains launches for plain decode with kernels that take the queue's acquire themselves, so packets skip the packet processor: about 2 us on each of about 320 launches a step (0.64 ms of 8.26).",
+   "parents": [
+    "k-facts"
+   ],
+   "evidence": [
+    "experiments/kernel-convergence/README.md"
+   ]
+  },
+  {
+   "id": "k-f3",
+   "kind": "fact",
+   "title": "Forcing radium's existing chaining gains nothing",
+   "body": "121.9 against 121.0 tok/s. Its kernels lack the chained forms.",
+   "parents": [
+    "k-facts"
+   ]
+  },
+  {
+   "id": "k-f4",
+   "kind": "fact",
+   "title": "Moving the a|b projection off its second lane makes radium slower",
+   "body": "119.6 against 121.0 tok/s. The profile's 31.8 us for that op was an artifact of profiling a laned op.",
+   "parents": [
+    "k-facts"
+   ]
+  },
+  {
+   "id": "k-f5",
+   "kind": "fact",
+   "title": "Radium's chained wait has two latent bugs upstream fixed",
+   "body": "A stale scalar read behind a chained wait (1 launch in 1,800 in upstream's probe, with the packet acquire still on) and kernel arguments not flushed to the card before the doorbell (a chained launch can then wait forever). Radium chains under its drafters in production.",
+   "parents": [
+    "k-facts"
+   ],
+   "evidence": [
+    "upstream commit 8f2e511f"
+   ]
+  },
+  {
+   "id": "k-f6",
+   "kind": "fact",
+   "title": "A trial cherry-pick of that fix conflicted in two files",
+   "body": "core/device/aql.cpp, aql.h and libr4d/r4d_chain.h applied cleanly; core/device/aql_blit.hip and tests/device_test.cpp conflicted; core/device/chain_kernel.h does not exist in radium. Backed out.",
+   "parents": [
+    "k-facts"
+   ]
+  },
+  {
+   "id": "k-f7",
+   "kind": "fact",
+   "title": "Row inventory: 447 shared, 227 upstream-only, 171 radium-only",
+   "body": "No int8 or IQR GEMM row exists only on radium's side. 68 kernel files changed upstream only (adoption candidates), 27 on both sides (conflicts).",
+   "parents": [
+    "k-facts"
+   ],
+   "evidence": [
+    "docs/KERNEL_CONVERGENCE.md"
+   ]
+  },
+  {
+   "id": "k-d-order",
+   "kind": "decision",
+   "title": "Which port goes first?",
+   "body": "The inventory's order is by expected gain per effort; the first item is a correctness fix.",
+   "map": "kernels",
+   "choose": "one"
+  },
+  {
+   "id": "k-o-fix",
+   "kind": "option",
+   "title": "The chained-wait and flush fix (upstream 8f2e511f)",
+   "body": "Small, and a correctness fix on its own. Device-layer code with a hang risk if done wrong: needs its tests and a careful run on the card.",
+   "parents": [
+    "k-d-order"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "k-o-fix-i1",
+   "kind": "implication",
+   "title": "Production gets the fix only after a full rebuild and rolling restart",
+   "body": "build/ is production; a partial build leaves pieces at different versions.",
+   "parents": [
+    "k-o-fix"
+   ]
+  },
+  {
+   "id": "k-o-fix-r",
+   "kind": "risk",
+   "title": "A wrong change here can hang the card",
+   "body": "The card cannot be reset from inside the container; a wedged card needs the host. One run, a watchdog, stop at the first hang.",
+   "parents": [
+    "k-o-fix"
+   ],
+   "evidence": [
+    "memory: gpu-wedge-needs-host-reset"
+   ]
+  },
+  {
+   "id": "k-o-inkling",
+   "kind": "option",
+   "title": "The Inkling DFlash2 test first",
+   "body": "A 15.5 GB download and a production pause; no code. See map 6.",
+   "parents": [
+    "k-d-order"
+   ]
+  },
+  {
+   "id": "k-o-snap",
+   "kind": "option",
+   "title": "The prefill snapshot first",
+   "body": "The largest user-visible gain per request (9.6 ms on every prompt). See map 3.",
+   "parents": [
+    "k-d-order"
+   ]
+  },
+  {
+   "id": "k-d-ports",
+   "kind": "decision",
+   "title": "Which upstream kernel improvements to port?",
+   "body": "Each is independent unless noted. Pick any.",
+   "map": "kernels",
+   "choose": "any"
+  },
+  {
+   "id": "k-p-kpar",
+   "kind": "option",
+   "title": "K-parallel int8 tile inside gemm_i8a8_nt_m16",
+   "body": "No split-K scratch, counters or barrier; 1 to 4 token tiles a block. Upstream's figure: 768 x 2560 at 16 tokens 8.5 to 6.1 us. Drop-in kernel change.",
+   "parents": [
+    "k-d-ports"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "k-p-kpar-i",
+   "kind": "implication",
+   "title": "The output bits of that row change",
+   "body": "The result is the product within f32 rounding, not the old tile's bytes. Self-tests need updating; greedy outputs can shift at near-ties.",
+   "parents": [
+    "k-p-kpar"
+   ]
+  },
+  {
+   "id": "k-p-iqr",
+   "kind": "option",
+   "title": "IQR kernel changes",
+   "body": "A 16-row reduction (red16), a cheaper trellis decode, chained forms, 2 to 4 token tiles up to 64 rows, the trellis aux shrunk to 8 bytes. Upstream's figure: 6144 x 2560 at 64 tokens 53.8 to 34.6 us.",
+   "parents": [
+    "k-d-ports"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "k-p-iqr-d",
+   "kind": "decision",
+   "title": "Which compile split for the IQR kernels?",
+   "body": "Both sides split the unit differently for build time.",
+   "parents": [
+    "k-p-iqr"
+   ],
+   "choose": "one"
+  },
+  {
+   "id": "k-p-iqr-a",
+   "kind": "option",
+   "title": "Upstream's 4 parts",
+   "body": "Fewer differences to carry.",
+   "parents": [
+    "k-p-iqr-d"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "k-p-iqr-b",
+   "kind": "option",
+   "title": "Radium's 7 parts",
+   "body": "Already in the tree.",
+   "parents": [
+    "k-p-iqr-d"
+   ]
+  },
+  {
+   "id": "k-p-chain",
+   "kind": "option",
+   "title": "Chain plain decode without the packet acquire",
+   "body": "The largest decode lever (about 8% on int8 and IQR-V4 here; upstream cites 32.1 to 22.0 ms a step for a 27B on two cards). The only port that touches the core and the plugin interface.",
+   "parents": [
+    "k-d-ports"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "k-p-chain-i1",
+   "kind": "implication",
+   "title": "Depends on the chained-wait fix and on every decode row having a chained form",
+   "parents": [
+    "k-p-chain",
+    "k-o-fix"
+   ]
+  },
+  {
+   "id": "k-p-chain-i2",
+   "kind": "implication",
+   "title": "Changes the meaning of chain_pays in the plugin interface",
+   "body": "Radium's is a boolean meaning 'with a drafter'; upstream's is an enum with ALWAYS. Every architecture plugin's probe is touched.",
+   "parents": [
+    "k-p-chain"
+   ]
+  },
+  {
+   "id": "k-p-chain-i3",
+   "kind": "implication",
+   "title": "Also speeds up Inkling's verify pass (estimated +1 to 6%)",
+   "body": "Inkling already chains 2,430 of 2,553 dispatches; the gain is the no-acquire packets.",
+   "parents": [
+    "k-p-chain"
+   ],
+   "evidence": [
+    "docs/INKLING_STACKING.md"
+   ]
+  },
+  {
+   "id": "k-p-iq8r",
+   "kind": "option",
+   "title": "IQ8R-256: one scale per 256",
+   "body": "The one real prefill kernel gain (50.0 against 54.5 us a token). Needs two GEMM rows, four activation quantisers, the layout hook, the reference library's rotation cap, and group plumbing through the architecture blocks.",
+   "parents": [
+    "k-d-ports"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "k-p-iq8r-r",
+   "kind": "risk",
+   "title": "The delta-net update never reads a group in radium",
+   "body": "A 256-wide container must be refused or served, never run silently at 128.",
+   "parents": [
+    "k-p-iq8r"
+   ]
+  },
+  {
+   "id": "k-p-iq8r-i",
+   "kind": "implication",
+   "title": "Radium's converter refuses the recipe until the rows exist",
+   "body": "The 4B test container was made with upstream's converter.",
+   "parents": [
+    "k-p-iq8r"
+   ]
+  },
+  {
+   "id": "k-p-multi",
+   "kind": "option",
+   "title": "gemm_nt_q_multi, int8 and IQR MoE GEMMs, row-major int8",
+   "body": "Nothing for dense Qwen3.5; matters for Inkling 2, routed models, vision on the RAM tier.",
+   "parents": [
+    "k-d-ports"
+   ]
+  },
+  {
+   "id": "k-p-i8kv",
+   "kind": "option",
+   "title": "The int8 KV cache (85 attention rows and the KV-store rows)",
+   "body": "Upstream's 8-bit cache; radium's is fp8. Not on the inventory's port list; a large family.",
+   "parents": [
+    "k-d-ports"
+   ]
+  },
+  {
+   "id": "k-p-i8kv-i",
+   "kind": "implication",
+   "title": "Tied to the kv-cache-dtype decision in map 5",
+   "parents": [
+    "k-p-i8kv"
+   ]
+  },
+  {
+   "id": "k-d-determinism",
+   "kind": "decision",
+   "title": "Should radium's GGUF kernels give the same bits at every batch size?",
+   "body": "Radium's GGUF path uses exact codes for 1 to 64 rows and bf16-rounded weights above; the 1-2 row and 3-64 row kernels sum in different orders. On one of three greedy test prompts a near-tie token fell differently across concurrent streams. Upstream's GGUF decode kernel keeps a row's bits the same at every row count; radium's native bf16 GEMMs promise the same.",
+   "map": "kernels",
+   "choose": "one"
+  },
+  {
+   "id": "k-det-a",
+   "kind": "option",
+   "title": "Accept it, as llama.cpp does",
+   "body": "No work. Outputs can differ with batch composition at near-ties.",
+   "parents": [
+    "k-d-determinism"
+   ]
+  },
+  {
+   "id": "k-det-b",
+   "kind": "option",
+   "title": "Make the decode kernels agree with each other",
+   "body": "One summation order for 1 to 64 rows. Costs some single-stream speed (the dot2 path is the fast one).",
+   "parents": [
+    "k-d-determinism"
+   ]
+  },
+  {
+   "id": "k-det-c",
+   "kind": "option",
+   "title": "Make prefill exact too",
+   "body": "Exact codes at prefill cost about 30% of prefill speed by the earlier analysis.",
+   "parents": [
+    "k-d-determinism"
+   ]
+  },
+  {
+   "id": "k-d-ggufup",
+   "kind": "decision",
+   "title": "Offer radium's GGUF kernels to upstream?",
+   "body": "They are the part of radium upstream does not have (q4_K, iq4_xs) and are faster than its own on most shapes. As a kernel-library plugin they would need a port to upstream's interface.",
+   "map": "kernels",
+   "choose": "one"
+  },
+  {
+   "id": "k-gg-a",
+   "kind": "option",
+   "title": "Yes, once the kernels settle",
+   "body": "Anything accepted stops being carried.",
+   "parents": [
+    "k-d-ggufup"
+   ]
+  },
+  {
+   "id": "k-gg-b",
+   "kind": "option",
+   "title": "Keep them as radium's own",
+   "parents": [
+    "k-d-ggufup"
+   ]
+  },
+  {
+   "id": "k-gg-c",
+   "kind": "option",
+   "title": "Decide later",
+   "parents": [
+    "k-d-ggufup"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "k-diff",
+   "kind": "group",
+   "title": "Functional differences that remain after the listed ports",
+   "map": "kernels"
+  },
+  {
+   "id": "k-diff-up",
+   "kind": "fact",
+   "title": "Upstream serves, radium would not",
+   "body": "The int8 KV cache; attn_paged_gate_had_quant; attn_paged_tree and the fused tree delta-net ops (radium does the same work as two ops); int8 producers for image models and MoE; int8 / IQR MoE GEMMs; its ggml kernels; DeepSeek-V4.1, Inkling 2 and Wan / UMT5 ops.",
+   "parents": [
+    "k-diff"
+   ],
+   "evidence": [
+    "docs/KERNEL_CONVERGENCE.md"
+   ]
+  },
+  {
+   "id": "k-diff-rad",
+   "kind": "fact",
+   "title": "Radium serves, upstream does not",
+   "body": "fp8, MXFP4 and M2XFP4 GEMMs and producers (kept on purpose); the fp8 and packed KV caches; GGUF blocks served as stored; gemm_int4; ParoQuant; Inkling v1 ops; LoRA and LoKr kernels.",
+   "parents": [
+    "k-diff"
+   ],
+   "evidence": [
+    "docs/KERNEL_CONVERGENCE.md"
+   ]
+  },
+  {
+   "id": "p-facts",
+   "kind": "group",
+   "title": "What was measured",
+   "map": "prefill"
+  },
+  {
+   "id": "p-f1",
+   "kind": "fact",
+   "title": "Per token, prefill is identical in both engines",
+   "body": "int8: 54.5 us a token in both. IQR-V4: 48.7 against 48.4.",
+   "parents": [
+    "p-facts"
+   ],
+   "evidence": [
+    "experiments/kernel-convergence/README.md"
+   ]
+  },
+  {
+   "id": "p-f2",
+   "kind": "fact",
+   "title": "Radium pays about 9.6 ms more per request",
+   "body": "Fixed part: 13.9 to 15.0 ms in radium against 5.6 in upstream (int8). With --checkpoint-turn-ring 0 radium's drops to 4.3 ms.",
+   "parents": [
+    "p-facts"
+   ]
+  },
+  {
+   "id": "p-f3",
+   "kind": "fact",
+   "title": "The cost is the turn snapshot's extra step",
+   "body": "Every prompt takes a linear-state snapshot a block short of its end, so the next turn can resume there. Radium runs the prompt's tail as a step of its own. Upstream has the same snapshot and takes it inside the last chunk, at about 1.3 ms.",
+   "parents": [
+    "p-facts"
+   ]
+  },
+  {
+   "id": "p-f4",
+   "kind": "fact",
+   "title": "This is the whole '25 to 28% faster at 512 tokens' gap",
+   "body": "A constant per request shows as 25 to 28% at 512 tokens and 8% at 2,048. Porting prefill kernels would not recover it.",
+   "parents": [
+    "p-facts"
+   ]
+  },
+  {
+   "id": "p-d",
+   "kind": "decision",
+   "title": "How to get the 9.6 ms back?",
+   "map": "prefill",
+   "choose": "one"
+  },
+  {
+   "id": "p-o-bg",
+   "kind": "option",
+   "title": "Take the snapshot in the background (the owner's suggestion)",
+   "body": "The reply's first token does not need the snapshot; only the conversation's next turn does. Do it without stalling the kernel or the pipeline for this request or the next.",
+   "parents": [
+    "p-d"
+   ]
+  },
+  {
+   "id": "p-o-bg-q",
+   "kind": "question",
+   "title": "Does the snapshot path survive the convergence with upstream's code?",
+   "body": "The owner's condition for this option. Upstream restructured checkpoints (ckpt_snap_ok, RadBatch.ckpt_cut, rad_ckpt_snap).",
+   "parents": [
+    "p-o-bg"
+   ]
+  },
+  {
+   "id": "p-o-bg-i",
+   "kind": "implication",
+   "title": "A following request must not read a half-taken snapshot",
+   "body": "Needs an ordering rule between the background copy and the next step that touches the same state.",
+   "parents": [
+    "p-o-bg"
+   ]
+  },
+  {
+   "id": "p-o-up",
+   "kind": "option",
+   "title": "Take it inside the last chunk (upstream's way)",
+   "body": "An interface and plugin change: the model's plugin snapshots inside the step.",
+   "parents": [
+    "p-d"
+   ]
+  },
+  {
+   "id": "p-o-up-i",
+   "kind": "implication",
+   "title": "Converges with upstream's checkpoint interface",
+   "body": "Fewer differences to carry; needs the interface additions radium does not have.",
+   "parents": [
+    "p-o-up"
+   ]
+  },
+  {
+   "id": "p-o-both",
+   "kind": "option",
+   "title": "Upstream's way where a plugin supports it, background otherwise",
+   "parents": [
+    "p-d"
+   ]
+  },
+  {
+   "id": "p-o-off",
+   "kind": "option",
+   "title": "Leave it: the cost is acceptable",
+   "body": "Or lower the ring for models where turns are rare.",
+   "parents": [
+    "p-d"
+   ]
+  },
+  {
+   "id": "f-facts",
+   "kind": "group",
+   "title": "Format facts",
+   "map": "formats"
+  },
+  {
+   "id": "f-f1",
+   "kind": "fact",
+   "title": "IQ8R is near-lossless and has the fastest prefill measured",
+   "body": "Upstream IQ8R-256, round to nearest: KL 0.00166, 19,230 tok/s prefill at 2,048 tokens, 131.7 tok/s decode at one stream (IQR-V4: 198.4).",
+   "parents": [
+    "f-facts"
+   ],
+   "evidence": [
+    "experiments/qwen35-quant/RESULTS.md"
+   ]
+  },
+  {
+   "id": "f-f2",
+   "kind": "fact",
+   "title": "The owner prefers IQ8R where the model fits",
+   "body": "Slower decode accepted for precision and prefill.",
+   "parents": [
+    "f-facts"
+   ],
+   "status": "decided",
+   "evidence": [
+    "memory: iq8r-preferred-when-fits"
+   ]
+  },
+  {
+   "id": "f-f3",
+   "kind": "fact",
+   "title": "At about 9 bits a weight a 27B is about 29 GB",
+   "body": "By upstream's published container; it fits a 32 GB card with little room for context.",
+   "parents": [
+    "f-facts"
+   ]
+  },
+  {
+   "id": "f-f4",
+   "kind": "fact",
+   "title": "The FP4 formats are the weakest trade measured on the 4B",
+   "body": "M2XFP4 KL 0.0512 and MXFP4 0.0902, against 0.015 to 0.03 for the four-to-five-bit integer and GGUF formats, at similar speed. Both uncalibrated or round to nearest here.",
+   "parents": [
+    "f-facts"
+   ]
+  },
+  {
+   "id": "f-f5",
+   "kind": "fact",
+   "title": "Every production model except three upscalers is FP4 today",
+   "body": "Swift, qwen-amd, glimmer, both Inkling entries (M2XFP4 or MXFP4), and the image generators krea2, kroma, kroma-031, qwen-image (Quark MXFP4) and moss (M2XFP4).",
+   "parents": [
+    "f-facts"
+   ],
+   "evidence": [
+    "docs/MINIMAL_FORK_EFFORT.md"
+   ]
+  },
+  {
+   "id": "f-f6",
+   "kind": "fact",
+   "title": "The int8 rows measured are round to nearest",
+   "body": "The calibrated (GPTQ) IQ8R was not run: plain GPTQ has no GPU path in either converter, and conversions stay on the card.",
+   "parents": [
+    "f-facts"
+   ]
+  },
+  {
+   "id": "f-f7",
+   "kind": "fact",
+   "title": "GGUF prefill is bound at about 60% of IQR-V4's",
+   "body": "K-quants carry a scale and a min per 32 weights, which rules out the 8-bit matrix ops; the bf16 route does 103 TFLOP/s, 130 with the decode removed.",
+   "parents": [
+    "f-facts"
+   ]
+  },
+  {
+   "id": "f-d-kl",
+   "kind": "decision",
+   "title": "KL review: which formats are acceptable for production?",
+   "body": "The owner said they would review the KLs before deciding. Qwen3.5-4B, KL against BF16: int8 0.0015 to 0.0017; UD-Q4_K_XL 0.0153; Q4_K_M 0.0197; IQR-V4 0.0212; IQ4_XS 0.0298; M2XFP4 0.0512; MXFP4 0.0902.",
+   "map": "formats",
+   "choose": "any"
+  },
+  {
+   "id": "f-kl-i8",
+   "kind": "option",
+   "title": "int8 / IQ8R (KL about 0.0016)",
+   "parents": [
+    "f-d-kl"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "f-kl-q4",
+   "kind": "option",
+   "title": "Four-to-five-bit integer and GGUF formats (KL 0.015 to 0.03)",
+   "parents": [
+    "f-d-kl"
+   ]
+  },
+  {
+   "id": "f-kl-fp4",
+   "kind": "option",
+   "title": "FP4 as it is today (KL 0.05 to 0.09 on the 4B, uncalibrated)",
+   "parents": [
+    "f-d-kl"
+   ]
+  },
+  {
+   "id": "f-kl-q",
+   "kind": "question",
+   "title": "Do the 4B's KLs carry over to the 27B-class production models?",
+   "body": "Only Qwen3.5-4B was measured. Upstream reports smaller KLs on a 27B (0.0004 to 0.0005 for IQ8R).",
+   "parents": [
+    "f-d-kl"
+   ]
+  },
+  {
+   "id": "f-d-rule",
+   "kind": "decision",
+   "title": "Format rule for production",
+   "map": "formats",
+   "choose": "one"
+  },
+  {
+   "id": "f-rule-a",
+   "kind": "option",
+   "title": "IQ8R where the model fits with the context needed, a 4 to 5 bit format where it does not",
+   "body": "The rule stated in the blog post.",
+   "parents": [
+    "f-d-rule"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "f-rule-a-d",
+   "kind": "decision",
+   "title": "Which 4 to 5 bit format when IQ8R does not fit?",
+   "parents": [
+    "f-rule-a"
+   ],
+   "choose": "one"
+  },
+  {
+   "id": "f-rule-a-1",
+   "kind": "option",
+   "title": "IQR-V4",
+   "body": "Fastest decode measured; needs calibration and conversion.",
+   "parents": [
+    "f-rule-a-d"
+   ]
+  },
+  {
+   "id": "f-rule-a-2",
+   "kind": "option",
+   "title": "GGUF, if that is the file at hand",
+   "body": "No conversion of weights; prefill about 60% of IQR-V4's.",
+   "parents": [
+    "f-rule-a-d"
+   ]
+  },
+  {
+   "id": "f-rule-a-3",
+   "kind": "option",
+   "title": "Keep FP4 for those models",
+   "body": "No re-conversion.",
+   "parents": [
+    "f-rule-a-d"
+   ]
+  },
+  {
+   "id": "f-rule-a-i",
+   "kind": "implication",
+   "title": "Radium needs the IQ8R-256 kernels first",
+   "body": "See map 2.",
+   "parents": [
+    "f-rule-a"
+   ]
+  },
+  {
+   "id": "f-rule-b",
+   "kind": "option",
+   "title": "Keep every production model as it is for now",
+   "parents": [
+    "f-d-rule"
+   ]
+  },
+  {
+   "id": "f-d-reconv",
+   "kind": "decision",
+   "title": "Re-convert a production model as a trial?",
+   "body": "Would test a real model in an integer format, with its drafter, at its real context lengths.",
+   "map": "formats",
+   "choose": "one"
+  },
+  {
+   "id": "f-rc-a",
+   "kind": "option",
+   "title": "Swift first",
+   "body": "The main text model; upstream has a recipe for the base. Needs the abliterated bf16 source.",
+   "parents": [
+    "f-d-reconv"
+   ]
+  },
+  {
+   "id": "f-rc-a-q",
+   "kind": "question",
+   "title": "Does the drafter (DFlash2) re-attach and keep its acceptance on an integer trunk?",
+   "body": "Not determined.",
+   "parents": [
+    "f-rc-a"
+   ]
+  },
+  {
+   "id": "f-rc-b",
+   "kind": "option",
+   "title": "An image model first",
+   "body": "krea2 or qwen-image to IQ8R: about twice the four-bit weights, which changes what fits on the card together.",
+   "parents": [
+    "f-d-reconv"
+   ]
+  },
+  {
+   "id": "f-rc-b-i",
+   "kind": "implication",
+   "title": "Every memory setting and image timing is re-tuned",
+   "parents": [
+    "f-rc-b"
+   ]
+  },
+  {
+   "id": "f-rc-c",
+   "kind": "option",
+   "title": "Not yet",
+   "parents": [
+    "f-d-reconv"
+   ]
+  },
+  {
+   "id": "f-d-fp4",
+   "kind": "decision",
+   "title": "What happens to the FP4 formats in radium?",
+   "body": "Upstream removed them, and block FP8 with them.",
+   "map": "formats",
+   "choose": "one"
+  },
+  {
+   "id": "f-fp4-a",
+   "kind": "option",
+   "title": "Keep them until every production model has moved",
+   "parents": [
+    "f-d-fp4"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "f-fp4-b",
+   "kind": "option",
+   "title": "Keep them indefinitely",
+   "body": "A permanent difference from upstream: kernels, quantisers, a LoRA path, 113 KV rows.",
+   "parents": [
+    "f-d-fp4"
+   ]
+  },
+  {
+   "id": "f-fp4-c",
+   "kind": "option",
+   "title": "Remove them now",
+   "body": "Not possible while production runs on them.",
+   "parents": [
+    "f-d-fp4"
+   ]
+  },
+  {
+   "id": "f-d-gguf",
+   "kind": "decision",
+   "title": "GGUF: what next?",
+   "map": "formats",
+   "choose": "any"
+  },
+  {
+   "id": "f-gg-load",
+   "kind": "option",
+   "title": "Serve a .gguf directly (--model file.gguf)",
+   "body": "Move the adapter and the container step into the loader. Each architecture needs its own mapping, because llama.cpp's converters differ per model.",
+   "parents": [
+    "f-d-gguf"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "f-gg-load-d",
+   "kind": "decision",
+   "title": "Which model families first?",
+   "body": "Only Qwen3.5 has an adapter.",
+   "parents": [
+    "f-gg-load"
+   ],
+   "choose": "any"
+  },
+  {
+   "id": "f-gg-fam-1",
+   "kind": "option",
+   "title": "Qwen3.5 / 3.8 text",
+   "parents": [
+    "f-gg-load-d"
+   ]
+  },
+  {
+   "id": "f-gg-fam-2",
+   "kind": "option",
+   "title": "Glimmer (already a Q5 GGUF upstream of its container)",
+   "parents": [
+    "f-gg-load-d"
+   ]
+  },
+  {
+   "id": "f-gg-fam-3",
+   "kind": "option",
+   "title": "Others, to be named",
+   "parents": [
+    "f-gg-load-d"
+   ]
+  },
+  {
+   "id": "f-gg-relayout",
+   "kind": "option",
+   "title": "Lossless relayout at load for prefill",
+   "body": "Pre-folded scales, fragment order. At most about 25% (the ceiling with decode removed), realistically 10 to 15%, estimated.",
+   "parents": [
+    "f-d-gguf"
+   ]
+  },
+  {
+   "id": "f-gg-copy",
+   "kind": "option",
+   "title": "A second, prefill-only 8-bit copy",
+   "body": "Near native prefill speed (estimated, unmeasured) for about 8 extra bits a weight of VRAM and a small added rounding error. Fits a 4B, not a 27B on 32 GB.",
+   "parents": [
+    "f-d-gguf"
+   ]
+  },
+  {
+   "id": "f-gg-copy-q",
+   "kind": "question",
+   "title": "Is a near-exact copy at prefill acceptable, or must the file's values be served exactly everywhere?",
+   "parents": [
+    "f-gg-copy"
+   ]
+  },
+  {
+   "id": "f-gg-head",
+   "kind": "option",
+   "title": "A cheaper head for top-k sampling",
+   "body": "The tied Q6_K table is 13% of a decode step. A small low-precision copy could pick candidates and the exact rows settle them; changes the tail of the distribution.",
+   "parents": [
+    "f-d-gguf"
+   ]
+  },
+  {
+   "id": "f-gg-fuse",
+   "kind": "option",
+   "title": "Fuse the gate stage into gate_up; skip unused fp8 activation codes",
+   "body": "About 2 to 3% of a decode step.",
+   "parents": [
+    "f-d-gguf"
+   ]
+  },
+  {
+   "id": "f-d-gptq",
+   "kind": "decision",
+   "title": "Port plain GPTQ to the GPU?",
+   "body": "Needed for calibrated IQ8R; the factorisation is on the card already, the sweep is not.",
+   "map": "formats",
+   "choose": "one"
+  },
+  {
+   "id": "f-gptq-a",
+   "kind": "option",
+   "title": "Yes",
+   "body": "Unblocks calibrated int8; upstream reports about 20% lower KL than round to nearest on a 27B.",
+   "parents": [
+    "f-d-gptq"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "f-gptq-b",
+   "kind": "option",
+   "title": "No: round to nearest is good enough at int8",
+   "body": "KL 0.0015 already.",
+   "parents": [
+    "f-d-gptq"
+   ]
+  },
+  {
+   "id": "c-facts",
+   "kind": "group",
+   "title": "Inventory",
+   "map": "config"
+  },
+  {
+   "id": "c-f1",
+   "kind": "fact",
+   "title": "124 of the 130 shared options are identical in meaning and default",
+   "body": "Upstream has renamed nothing since the split.",
+   "parents": [
+    "c-facts"
+   ],
+   "evidence": [
+    "docs/CONFIG_CONVERGENCE.md"
+   ]
+  },
+  {
+   "id": "c-f2",
+   "kind": "fact",
+   "title": "95 options are radium's own, 50 upstream's",
+   "body": "55 of radium's are the memory and manager work; 29 of upstream's are newer speculative-decoding controls (a code port, not names).",
+   "parents": [
+    "c-facts"
+   ]
+  },
+  {
+   "id": "c-f3",
+   "kind": "fact",
+   "title": "Upstream's engine takes no command line any more",
+   "body": "Only --config FILE, --check and --help; options are YAML keys.",
+   "parents": [
+    "c-facts"
+   ]
+  },
+  {
+   "id": "c-d-rename",
+   "kind": "decision",
+   "title": "Apply the two renames with aliases?",
+   "body": "vram-reserve-mib becomes gpu-headroom-mib and mem-host-reserve-mib becomes host-headroom-mib, with radium's names kept as accepted aliases.",
+   "map": "config",
+   "choose": "one"
+  },
+  {
+   "id": "c-rn-a",
+   "kind": "option",
+   "title": "Yes, at a time of the owner's choosing",
+   "parents": [
+    "c-d-rename"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "c-rn-a-i1",
+   "kind": "implication",
+   "title": "Every worker restarts once on the next reload",
+   "body": "The reload fingerprint's row names change.",
+   "parents": [
+    "c-rn-a"
+   ]
+  },
+  {
+   "id": "c-rn-a-i2",
+   "kind": "implication",
+   "title": "The manager protocol's flag name stays until a protocol bump",
+   "body": "The alias is accepted meanwhile.",
+   "parents": [
+    "c-rn-a"
+   ]
+  },
+  {
+   "id": "c-rn-b",
+   "kind": "option",
+   "title": "Not yet",
+   "parents": [
+    "c-d-rename"
+   ]
+  },
+  {
+   "id": "c-d-kv",
+   "kind": "decision",
+   "title": "kv-cache-dtype: radium's fp8 or upstream's i8?",
+   "body": "The one shared option whose difference matters: production Swift runs radium's fp8 cache, which upstream allows only for two other models. Upstream's 8-bit cache is i8.",
+   "map": "config",
+   "choose": "one"
+  },
+  {
+   "id": "c-kv-a",
+   "kind": "option",
+   "title": "Keep fp8 (and the packed caches)",
+   "body": "113 KV rows stay radium-only.",
+   "parents": [
+    "c-d-kv"
+   ]
+  },
+  {
+   "id": "c-kv-b",
+   "kind": "option",
+   "title": "Add i8 beside fp8, move models over time",
+   "body": "Needs the int8 KV rows (map 2) and a quality check per model.",
+   "parents": [
+    "c-d-kv"
+   ]
+  },
+  {
+   "id": "c-kv-c",
+   "kind": "option",
+   "title": "Decide with the format rule",
+   "parents": [
+    "c-d-kv"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "c-d-defaults",
+   "kind": "decision",
+   "title": "Defaults that differ: converge any?",
+   "map": "config",
+   "choose": "any"
+  },
+  {
+   "id": "c-df-1",
+   "kind": "option",
+   "title": "Admission: radium waits, upstream answers 429 at once",
+   "body": "Changing it breaks the manager's limit arithmetic and client retry behaviour.",
+   "parents": [
+    "c-d-defaults"
+   ]
+  },
+  {
+   "id": "c-df-2",
+   "kind": "option",
+   "title": "VRAM reserve: 256 MiB against 96",
+   "body": "OOM risk beside other engines on a shared card.",
+   "parents": [
+    "c-d-defaults"
+   ]
+  },
+  {
+   "id": "c-df-3",
+   "kind": "option",
+   "title": "Hold timeout: 300 s against 120 s",
+   "body": "Cold image loads pass 120 s.",
+   "parents": [
+    "c-d-defaults"
+   ]
+  },
+  {
+   "id": "c-df-4",
+   "kind": "option",
+   "title": "Radium-only options that default to on (loop-guard, tool-strict-level, lora-fast, resize-fma)",
+   "body": "Turning them off changes outputs or numerics.",
+   "parents": [
+    "c-d-defaults"
+   ]
+  },
+  {
+   "id": "c-df-0",
+   "kind": "option",
+   "title": "None for now",
+   "parents": [
+    "c-d-defaults"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "c-d-yaml",
+   "kind": "decision",
+   "title": "Move to YAML?",
+   "body": "Both engines turn file keys into the same option tokens, so radium could take upstream's reader as a second front end.",
+   "map": "config",
+   "choose": "one"
+  },
+  {
+   "id": "c-y-a",
+   "kind": "option",
+   "title": "Later, after names and defaults",
+   "body": "As the owner said: a later stage.",
+   "parents": [
+    "c-d-yaml"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "c-y-a-i1",
+   "kind": "implication",
+   "title": "The Rust manager needs a YAML reader too",
+   "parents": [
+    "c-y-a"
+   ]
+  },
+  {
+   "id": "c-y-a-i2",
+   "kind": "implication",
+   "title": "lora.conf, routes.toml and the [manager] sections have no upstream counterpart",
+   "body": "Upstream's reader ignores top-level keys starting with x-, so radium-only data could live under x-radium-*.",
+   "parents": [
+    "c-y-a"
+   ]
+  },
+  {
+   "id": "c-y-a-i3",
+   "kind": "implication",
+   "title": "AGENTS.md names radiance.conf as the only configuration file",
+   "body": "It would have to change.",
+   "parents": [
+    "c-y-a"
+   ]
+  },
+  {
+   "id": "c-y-b",
+   "kind": "option",
+   "title": "Never: keep radiance.conf",
+   "parents": [
+    "c-d-yaml"
+   ]
+  },
+  {
+   "id": "i-facts",
+   "kind": "group",
+   "title": "What the study found",
+   "map": "inkling"
+  },
+  {
+   "id": "i-f1",
+   "kind": "fact",
+   "title": "Radium's Inkling drafter is not MTP-based, only named that way",
+   "body": "It is the model release's own block drafter (DSpark, shipped as mtp.safetensors), requantised to int4 by radium, not trained or adapted. MTP in both codebases means a serial head; this drafts a whole block in one pass.",
+   "parents": [
+    "i-facts"
+   ],
+   "evidence": [
+    "docs/INKLING_STACKING.md"
+   ]
+  },
+  {
+   "id": "i-f2",
+   "kind": "fact",
+   "title": "Most of upstream's newer drafting controls do not apply",
+   "body": "Adaptive depth, suffix drafting and block / traversal verification are for serial chains and are refused on block drafters and trees; hybrid lookup and the acceptance gates duplicate what radium has.",
+   "parents": [
+    "i-facts"
+   ]
+  },
+  {
+   "id": "i-f3",
+   "kind": "fact",
+   "title": "Radium at temperature 1: 127.6 tok/s at 2.04 tokens a step",
+   "body": "Eight fixed prompts, one R9700, 16.0 ms a step. Greedy: 193.4 tok/s at about 3.4.",
+   "parents": [
+    "i-facts"
+   ],
+   "evidence": [
+    "experiments/inkling-kernels/HANDOFF.md"
+   ]
+  },
+  {
+   "id": "i-f4",
+   "kind": "fact",
+   "title": "Upstream's Inkling figures are on two cards",
+   "body": "Essays: 14.98 ms a step, 2.61 tokens a step, 172 tok/s. Tokens a step are roughly comparable; tok/s are not.",
+   "parents": [
+    "i-facts"
+   ]
+  },
+  {
+   "id": "i-f5",
+   "kind": "fact",
+   "title": "The megacapybara learnings are in radium; two were never built",
+   "body": "Tree verify through recurrent layers, the best-first tree, accepted-path-only drafter cache, lookup ahead of a tree, the node floor and the loop guard are in. Sampled sibling drafts with rejection sampling and lookup branches inside the tree are not.",
+   "parents": [
+    "i-facts"
+   ]
+  },
+  {
+   "id": "i-d-e1",
+   "kind": "decision",
+   "title": "Run the cheapest decisive test: upstream with DFlash2 on this card?",
+   "body": "No code. Upstream's existing build with its published Inkling container, against radium on the same eight prompts, at a fixed depth of 7, the adaptive window, and no drafter.",
+   "map": "inkling",
+   "choose": "one"
+  },
+  {
+   "id": "i-e1-a",
+   "kind": "option",
+   "title": "Yes",
+   "parents": [
+    "i-d-e1"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "i-e1-a-i1",
+   "kind": "implication",
+   "title": "A 15.5 GB download to the RAM disk, with both Inkling workers stopped",
+   "body": "9.4 GB of disk does not hold it; the RAM disk holds one such file at a time and host RAM is tight.",
+   "parents": [
+    "i-e1-a"
+   ]
+  },
+  {
+   "id": "i-e1-a-i2",
+   "kind": "implication",
+   "title": "Radium's baselines (E0) are measured first",
+   "body": "Production tree, a 7-chain, and no drafter; about 20 minutes on the card.",
+   "parents": [
+    "i-e1-a"
+   ]
+  },
+  {
+   "id": "i-e1-a-d",
+   "kind": "decision",
+   "title": "What to do with the result?",
+   "body": "Rule proposed by the study, on tokens a step at temperature 1.",
+   "parents": [
+    "i-e1-a"
+   ],
+   "choose": "one"
+  },
+  {
+   "id": "i-e1-go",
+   "kind": "option",
+   "title": "At least 1.25 times DSpark's 7-chain: port DFlash2 into inkling2loop",
+   "body": "As a chain first (the clean A/B on an identical target), then the tree. 3 to 6 days of code, estimated.",
+   "parents": [
+    "i-e1-a-d"
+   ]
+  },
+  {
+   "id": "i-e1-go-i",
+   "kind": "implication",
+   "title": "The archive is rebuilt with dflash rules: 17.4 GB to the RAM disk or freed disk",
+   "parents": [
+    "i-e1-go"
+   ]
+  },
+  {
+   "id": "i-e1-mid",
+   "kind": "option",
+   "title": "Between 1.10 and 1.25: owner's call",
+   "parents": [
+    "i-e1-a-d"
+   ]
+  },
+  {
+   "id": "i-e1-kill",
+   "kind": "option",
+   "title": "Under 1.10: drop the drafter swap",
+   "body": "Stacking reduces to cost-side items.",
+   "parents": [
+    "i-e1-a-d"
+   ]
+  },
+  {
+   "id": "i-e1-b",
+   "kind": "option",
+   "title": "Not now",
+   "parents": [
+    "i-d-e1"
+   ]
+  },
+  {
+   "id": "i-d-more",
+   "kind": "decision",
+   "title": "Other drafting work worth doing?",
+   "map": "inkling",
+   "choose": "any"
+  },
+  {
+   "id": "i-m-chain",
+   "kind": "option",
+   "title": "No-acquire chained packets (shared with map 2)",
+   "body": "Multiplies with whichever drafter wins; estimated +1 to 6% on Inkling.",
+   "parents": [
+    "i-d-more"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "i-m-sib",
+   "kind": "option",
+   "title": "Sampled sibling drafts with traversal verify",
+   "body": "Tokens a step at temperature 1 only; net 0 to 5% after cost; weeks. Estimate the ceiling offline first.",
+   "parents": [
+    "i-d-more"
+   ]
+  },
+  {
+   "id": "i-m-look",
+   "kind": "option",
+   "title": "Lookup branches inside the tree",
+   "body": "About 3% on real work by MegaCapybara's report.",
+   "parents": [
+    "i-d-more"
+   ]
+  },
+  {
+   "id": "i-m-none",
+   "kind": "option",
+   "title": "Nothing further on drafting",
+   "parents": [
+    "i-d-more"
+   ]
+  },
+  {
+   "id": "m-facts",
+   "kind": "group",
+   "title": "Trial port findings",
+   "map": "memory"
+  },
+  {
+   "id": "m-f1",
+   "kind": "fact",
+   "title": "Upstream already keeps RAM copies of parked weights",
+   "body": "A park drops the weights, then a background host fill reads them into pinned RAM, laid out. Later restores copy back: 6.88 GiB in 0.18 s, radium's rate. The budget is a user setting (memory.host-mib).",
+   "parents": [
+    "m-facts"
+   ],
+   "evidence": [
+    "experiments/upstream-port/README.md"
+   ]
+  },
+  {
+   "id": "m-f2",
+   "kind": "fact",
+   "title": "The one-line option only moves the first park's cost",
+   "body": "--park-weights ram: first park 0.74 s against 0.02 s, a restore straight after it 0.22 s against 2.11 s; later parks and restores identical.",
+   "parents": [
+    "m-facts"
+   ]
+  },
+  {
+   "id": "m-f3",
+   "kind": "fact",
+   "title": "Upstream resets a model's conversations when it parks",
+   "body": "The prefix cache is reset at a park; the next turn prefills the whole history again. Radium keeps them through a park and a restart.",
+   "parents": [
+    "m-facts"
+   ]
+  },
+  {
+   "id": "m-f4",
+   "kind": "fact",
+   "title": "Measured on a 4B only",
+   "body": "The background fill takes proportionally longer on a 27B, so the window where a restore is slow is wider.",
+   "parents": [
+    "m-facts"
+   ]
+  },
+  {
+   "id": "m-d-branch",
+   "kind": "decision",
+   "title": "What to do with the trial branch (radium-on-upstream)?",
+   "body": "Radium is staying its own engine, so the branch is no longer the route forward.",
+   "map": "memory",
+   "choose": "one"
+  },
+  {
+   "id": "m-br-a",
+   "kind": "option",
+   "title": "Park it as it is",
+   "body": "One commit; the findings are written up.",
+   "parents": [
+    "m-d-branch"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "m-br-b",
+   "kind": "option",
+   "title": "Still port 'conversations survive a park' onto it",
+   "body": "Would show what the patch takes and could be offered upstream.",
+   "parents": [
+    "m-d-branch"
+   ]
+  },
+  {
+   "id": "m-br-b-i",
+   "kind": "implication",
+   "title": "It is also part 2 of the blog's promised next step",
+   "body": "The draft ends on that.",
+   "parents": [
+    "m-br-b"
+   ]
+  },
+  {
+   "id": "m-br-c",
+   "kind": "option",
+   "title": "Delete the branch and the upstream build tree",
+   "body": "Frees about 1.1 GB.",
+   "parents": [
+    "m-d-branch"
+   ]
+  },
+  {
+   "id": "m-d-borrow",
+   "kind": "decision",
+   "title": "Borrow upstream's background host fill into radium?",
+   "body": "Radium copies weights to RAM at park time; upstream's park is instant and the copying happens when nobody is waiting.",
+   "map": "memory",
+   "choose": "one"
+  },
+  {
+   "id": "m-bo-a",
+   "kind": "option",
+   "title": "Yes, measure it on radium",
+   "parents": [
+    "m-d-borrow"
+   ]
+  },
+  {
+   "id": "m-bo-b",
+   "kind": "option",
+   "title": "No: radium's copies work",
+   "parents": [
+    "m-d-borrow"
+   ]
+  },
+  {
+   "id": "m-bo-c",
+   "kind": "option",
+   "title": "Decide after the kernel work",
+   "parents": [
+    "m-d-borrow"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "m-d-live",
+   "kind": "decision",
+   "title": "Live worker handoff: implement it?",
+   "body": "A plan exists (docs/LIVE_WORKER_HANDOFF.md): pause text requests at a token boundary, checkpoint them in the manager, replace the worker, resume over the same connection. Nothing is implemented.",
+   "map": "memory",
+   "choose": "one"
+  },
+  {
+   "id": "m-lv-a",
+   "kind": "option",
+   "title": "Yes, after the kernel convergence",
+   "parents": [
+    "m-d-live"
+   ]
+  },
+  {
+   "id": "m-lv-b",
+   "kind": "option",
+   "title": "Not while the process model is undecided",
+   "body": "It is specific to one process per model.",
+   "parents": [
+    "m-d-live"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "m-t-park",
+   "kind": "task",
+   "title": "Live-test the KV parking deadline fix",
+   "body": "Committed and running in production since 2026-11-26; the multi-stream replay with an unanswered host claim is still pending.",
+   "map": "memory"
+  },
+  {
+   "id": "o-facts",
+   "kind": "group",
+   "title": "State of things",
+   "map": "ops"
+  },
+  {
+   "id": "o-f1",
+   "kind": "fact",
+   "title": "build/ is production and has not been rebuilt since the merge",
+   "body": "Production runs the pre-merge build; the GGUF path is not live.",
+   "parents": [
+    "o-facts"
+   ]
+  },
+  {
+   "id": "o-f2",
+   "kind": "fact",
+   "title": "The test suites were not re-run on the merged tree",
+   "body": "The engine, converter, libraries and Qwen3.5 plugins were compiled in a separate build; the manager, other plugins and the full tests were not.",
+   "parents": [
+    "o-facts"
+   ]
+  },
+  {
+   "id": "o-f3",
+   "kind": "fact",
+   "title": "Disk is at 98%: 9.5 GB free, and deletes do not free space",
+   "body": "Host snapshots hold deleted blocks. About 20 GB of old 4B containers sit in models/qwen35-4b/rad.",
+   "parents": [
+    "o-facts"
+   ]
+  },
+  {
+   "id": "o-f4",
+   "kind": "fact",
+   "title": "Every timing needs production stopped",
+   "body": "radiance-swift and qwen-image were stopped and restarted for each measurement window.",
+   "parents": [
+    "o-facts"
+   ]
+  },
+  {
+   "id": "o-d-build",
+   "kind": "decision",
+   "title": "Rebuild production and roll out the merged tree?",
+   "body": "Would make the GGUF path and the GPU factorisation live.",
+   "map": "ops",
+   "choose": "one"
+  },
+  {
+   "id": "o-b-a",
+   "kind": "option",
+   "title": "Yes, after running the full tests",
+   "body": "A full ninja build, the tests, then a rolling restart.",
+   "parents": [
+    "o-d-build"
+   ]
+  },
+  {
+   "id": "o-b-a-i",
+   "kind": "implication",
+   "title": "Wait for the chained-wait fix and ship both together",
+   "body": "One restart instead of two.",
+   "parents": [
+    "o-b-a"
+   ]
+  },
+  {
+   "id": "o-b-b",
+   "kind": "option",
+   "title": "Not until the kernel ports land",
+   "parents": [
+    "o-d-build"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "o-d-disk",
+   "kind": "decision",
+   "title": "Free disk space?",
+   "map": "ops",
+   "choose": "any"
+  },
+  {
+   "id": "o-dk-1",
+   "kind": "option",
+   "title": "Ask for host snapshots to be pruned",
+   "body": "The only way deletes turn into free space.",
+   "parents": [
+    "o-d-disk"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "o-dk-2",
+   "kind": "option",
+   "title": "Delete the old 4B test containers",
+   "body": "Regenerable; frees nothing until snapshots go.",
+   "parents": [
+    "o-d-disk"
+   ]
+  },
+  {
+   "id": "o-dk-3",
+   "kind": "option",
+   "title": "Leave it",
+   "parents": [
+    "o-d-disk"
+   ]
+  },
+  {
+   "id": "o-d-blog",
+   "kind": "decision",
+   "title": "Blog part 2: what is it about now?",
+   "body": "The draft is 'We went to port a feature and found it already there' (the RAM-copies result).",
+   "map": "ops",
+   "choose": "one"
+  },
+  {
+   "id": "o-bl-a",
+   "kind": "option",
+   "title": "Publish that as a short part 2",
+   "parents": [
+    "o-d-blog"
+   ]
+  },
+  {
+   "id": "o-bl-b",
+   "kind": "option",
+   "title": "Widen it: the launch path and the snapshot findings too",
+   "body": "'The gap was never in the kernels': chained launches, the turn snapshot, RAM copies.",
+   "parents": [
+    "o-d-blog"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "o-bl-c",
+   "kind": "option",
+   "title": "Hold until a port lands and can be shown working",
+   "parents": [
+    "o-d-blog"
+   ]
+  },
+  {
+   "id": "o-d-p1",
+   "kind": "decision",
+   "title": "Rewrite part 1's cost section?",
+   "body": "It compares the wrong pair of options and carries a dated correction on swap latency.",
+   "map": "ops",
+   "choose": "one"
+  },
+  {
+   "id": "o-p1-a",
+   "kind": "option",
+   "title": "Rewrite it around the two real options",
+   "parents": [
+    "o-d-p1"
+   ]
+  },
+  {
+   "id": "o-p1-b",
+   "kind": "option",
+   "title": "Leave it with its corrections; part 2 supersedes",
+   "parents": [
+    "o-d-p1"
+   ],
+   "recommended": true
+  }
+ ]
+}

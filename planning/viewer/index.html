@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision graph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: three columns. Maps and snapshots on the left, the active map as an outline in the
+   middle, the selected node's detail and review controls on the right. Stacks under 900px. */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --raised: #eef0f3; --ink: #14181d; --ink-2: #4a535f; --ink-3: #79828e;
+  --rule: #d6dbe2; --accent: #1f5fae; --accent-soft: #e2ecf8;
+  --ok: #18794e; --ok-soft: #e0f2e9; --no: #b42318; --no-soft: #fbe6e3; --mod: #9a5b00; --mod-soft: #fbeed5;
+  --fact: #4a535f; --decision: #1f5fae; --option: #6941c6; --impl: #9a5b00; --risk: #b42318; --question: #0e7490;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #14171b; --surface: #1b1f25; --raised: #242a32; --ink: #eceef1; --ink-2: #b3bac4; --ink-3: #838c98;
+    --rule: #343b45; --accent: #7fb2ee; --accent-soft: #1d2f47;
+    --ok: #4ec38e; --ok-soft: #153526; --no: #f0857a; --no-soft: #3d1c19; --mod: #e2a84b; --mod-soft: #3a2b12;
+    --fact: #b3bac4; --decision: #7fb2ee; --option: #b39df0; --impl: #e2a84b; --risk: #f0857a; --question: #5cc8dc;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14171b; --surface: #1b1f25; --raised: #242a32; --ink: #eceef1; --ink-2: #b3bac4; --ink-3: #838c98;
+  --rule: #343b45; --accent: #7fb2ee; --accent-soft: #1d2f47;
+  --ok: #4ec38e; --ok-soft: #153526; --no: #f0857a; --no-soft: #3d1c19; --mod: #e2a84b; --mod-soft: #3a2b12;
+  --fact: #b3bac4; --decision: #7fb2ee; --option: #b39df0; --impl: #e2a84b; --risk: #f0857a; --question: #5cc8dc;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.5 var(--body); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+header { padding: 12px 18px; border-bottom: 1px solid var(--rule); background: var(--surface); display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+header h1 { font: 600 18px/1.2 var(--body); margin: 0; }
+header .desc { color: var(--ink-2); font-size: 13px; flex: 1 1 260px; min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 6px 11px; font-size: 13.5px; }
+.btn:hover { background: var(--raised); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #0d1620; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #0d1620; } }
+.btn.small { padding: 3px 8px; font-size: 12.5px; }
+.sync { font: 12px var(--mono); color: var(--ink-3); }
+.cols { display: grid; grid-template-columns: 270px minmax(0, 1fr) 400px; min-height: 0; }
+.col { min-height: 0; overflow: auto; }
+nav.col { border-right: 1px solid var(--rule); padding: 14px 12px 24px; }
+main.col { padding: 14px 18px 60px; }
+aside.col { border-left: 1px solid var(--rule); background: var(--surface); padding: 16px 18px 40px; }
+h2 { font: 600 12px/1.3 var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); margin: 18px 4px 8px; }
+h2:first-child { margin-top: 2px; }
+.maps { display: flex; flex-direction: column; gap: 3px; }
+.mapbtn { text-align: left; border: 1px solid transparent; background: none; border-radius: 6px; padding: 7px 9px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+.mapbtn:hover { background: var(--raised); }
+.mapbtn[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.mapbtn .t { font-weight: 500; }
+.mapbtn .c { font: 12px var(--mono); color: var(--ink-2); align-self: center; }
+.mapbtn .d { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-2); }
+.meter { grid-column: 1 / -1; height: 4px; background: var(--raised); border-radius: 2px; overflow: hidden; margin-top: 3px; }
+.meter i { display: block; height: 100%; background: var(--ok); }
+.filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 2px; }
+.chipbtn { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; }
+.chipbtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+#search { width: 100%; margin: 8px 0 0; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.snaps { display: flex; flex-direction: column; gap: 6px; }
+.snap { border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; background: var(--surface); }
+.snap .n { font: 11.5px var(--mono); color: var(--ink-2); word-break: break-all; }
+.snap .l { font-weight: 500; }
+.snap .m { font-size: 12.5px; color: var(--ink-2); margin: 2px 0 6px; }
+.snap .a { display: flex; gap: 6px; flex-wrap: wrap; }
+.empty { color: var(--ink-3); font-size: 13px; padding: 2px 4px; }
+.maphead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; margin: 0 0 10px; }
+.maphead h3 { font: 600 20px/1.2 var(--body); margin: 0; }
+.maphead p { margin: 0; color: var(--ink-2); flex: 1 1 240px; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree ul { margin-left: 13px; padding-left: 13px; border-left: 1px solid var(--rule); }
+.row { display: grid; grid-template-columns: 20px auto minmax(0, 1fr) auto; gap: 6px 8px; align-items: start; padding: 4px 6px; border-radius: 6px; border: 1px solid transparent; }
+.row:hover { background: var(--raised); }
+.row.sel { background: var(--accent-soft); border-color: var(--accent); }
+.row.dim { opacity: .55; }
+.caret { border: 0; background: none; width: 20px; height: 22px; padding: 0; color: var(--ink-3); font-size: 11px; }
+.caret[disabled] { visibility: hidden; }
+.kind { font: 500 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; padding: 4px 6px; border-radius: 4px; border: 1px solid currentColor; margin-top: 2px; white-space: nowrap; }
+.k-fact { color: var(--fact); } .k-decision { color: var(--decision); background: var(--accent-soft); } .k-option { color: var(--option); }
+.k-implication { color: var(--impl); } .k-risk { color: var(--risk); } .k-question { color: var(--question); } .k-task { color: var(--question); } .k-group { color: var(--ink-3); border-style: dashed; }
+.title { text-align: left; border: 0; background: none; padding: 1px 0; min-width: 0; }
+.title .tt { font-weight: 500; }
+.row.k-row-decision .tt { font-weight: 600; }
+.title .sub { display: block; font-size: 12.5px; color: var(--ink-2); }
+.tags { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-top: 2px; }
+.st { font: 500 11.5px/1 var(--body); padding: 4px 7px; border-radius: 999px; white-space: nowrap; }
+.st.accepted { background: var(--ok-soft); color: var(--ok); } .st.rejected { background: var(--no-soft); color: var(--no); }
+.st.modified { background: var(--mod-soft); color: var(--mod); } .st.open { background: var(--raised); color: var(--ink-2); }
+.st.auto { border: 1px dashed currentColor; background: none; }
+.rec { font: 500 11px/1 var(--body); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 6px; white-space: nowrap; }
+.notemark { font-size: 11.5px; color: var(--mod); white-space: nowrap; }
+.detail h3 { font: 600 18px/1.25 var(--body); margin: 8px 0 8px; text-wrap: balance; }
+.detail .body { color: var(--ink); margin: 0 0 12px; white-space: pre-wrap; }
+.detail .meta { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
+.detail .meta b { font-weight: 600; color: var(--ink); }
+.detail ul.ev { margin: 0 0 12px; padding-left: 18px; color: var(--ink-2); font: 12.5px var(--mono); }
+.linkbtn { border: 0; background: none; color: var(--accent); padding: 0; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+.review { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 14px; }
+.review .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.act { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 8px 10px; text-align: left; font-weight: 500; }
+.act:hover { background: var(--raised); }
+.act.accept[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.act.reject[aria-pressed="true"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
+.act.modify[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
+label.fl { display: block; font: 600 12px/1.3 var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 5px; }
+textarea { width: 100%; min-height: 78px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); resize: vertical; }
+.hint { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
+.warn { background: var(--mod-soft); color: var(--mod); border-radius: 6px; padding: 7px 10px; font-size: 13px; margin: 10px 0 0; }
+dialog { border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 18px 20px; width: min(560px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(10, 14, 20, .45); }
+dialog h4 { font: 600 16px/1.3 var(--body); margin: 0 0 10px; }
+dialog input[type="text"] { width: 100%; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); }
+dialog .row2 { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity .15s; max-width: calc(100vw - 32px); }
+#toast.on { opacity: 1; }
+@media (max-width: 900px) {
+  .app { height: auto; } html, body { height: auto; }
+  .cols { grid-template-columns: 1fr; } .col { overflow: visible; }
+  nav.col, aside.col { border: 0; border-bottom: 1px solid var(--rule); }
+  aside.col { order: 3; border-top: 1px solid var(--rule); }
+}
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div style="flex: 0 1 auto; min-width: 0">
+      <h1 id="title">Decision graph</h1>
+    </div>
+    <div class="desc" id="desc"></div>
+    <div class="bar">
+      <span class="sync" id="sync" role="status"></span>
+      <button class="btn primary" id="b-snap">Snapshot</button>
+      <button class="btn" id="b-save">Save as…</button>
+      <button class="btn" id="b-import">Import…</button>
+      <button class="btn" id="b-summary">Copy summary</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+  <div class="cols">
+    <nav class="col" aria-label="Maps and snapshots">
+      <h2>Maps</h2>
+      <div class="maps" id="maps"></div>
+      <h2>Show</h2>
+      <div class="filters" id="filters"></div>
+      <input id="search" type="search" placeholder="Search titles and text" aria-label="Search">
+      <h2>Snapshots</h2>
+      <div class="snaps" id="snaps"></div>
+    </nav>
+    <main class="col" id="main"></main>
+    <aside class="col detail" id="detail" aria-label="Selected node"></aside>
+  </div>
+</div>
+
+<dialog id="dlg-snap">
+  <form method="dialog" id="f-snap">
+    <h4>Take a snapshot</h4>
+    <p class="hint" style="margin: 0 0 10px">Saves every decision and note as they are now. The snapshot gets a standard name; a label and a description are optional.</p>
+    <label class="fl" for="snap-label" style="margin-top: 0">Label</label>
+    <input type="text" id="snap-label" maxlength="80" placeholder="e.g. after the kernel review">
+    <label class="fl" for="snap-desc">Description</label>
+    <textarea id="snap-desc" maxlength="600" style="min-height: 60px"></textarea>
+    <div class="row2"><button class="btn" value="cancel" type="button" id="snap-cancel">Cancel</button><button class="btn primary" value="ok">Take snapshot</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-text">
+  <h4 id="text-title">Copy</h4>
+  <p class="hint" id="text-hint" style="margin: 0 0 8px"></p>
+  <textarea id="text-area" readonly style="min-height: 260px; font: 12px var(--mono)"></textarea>
+  <div class="row2"><button class="btn" id="text-copy">Copy to clipboard</button><button class="btn primary" id="text-close">Close</button></div>
+</dialog>
+<dialog id="dlg-confirm">
+  <h4 id="confirm-title">Confirm</h4>
+  <p id="confirm-text" style="margin: 0"></p>
+  <div class="row2"><button class="btn" id="confirm-no">Cancel</button><button class="btn primary" id="confirm-yes">Continue</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script type="application/json" id="embedded-graph"></script>
+<script>
+"use strict";
+/* Decision-graph viewer. The data is one JSON document (format "decision-graph", version 1):
+   { format, version, meta: { id, title, description, revision }, maps: [{ id, title, description }],
+     nodes: [{ id, kind, title, body?, parents?: [id], map?: id, evidence?: [text], recommended?, choose? }],
+     review?: { [nodeId]: { state?: "accepted"|"rejected"|"modified", change?, note?, auto?, via?, at? } },
+     snapshots?: [{ name, label, description, at, review }] }
+   A node belongs under each of its parents (a DAG); a node with no parents is a root of its `map`.
+   A decision's `choose` is "one" (accepting an option marks its sibling options not chosen) or "any". */
+
+const KIND = { fact: "Fact", decision: "Decision", option: "Option", implication: "Implies", risk: "Risk", question: "Open question", task: "To do", group: "Group" };
+const STATE_LABEL = { accepted: "Accepted", rejected: "Rejected", modified: "Accepted with changes" };
+const $ = id => document.getElementById(id);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (props || {})) {
+    const v = props[k];
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2600); }
+const pad = n => String(n).padStart(2, "0");
+function stamp(d = new Date()) { return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`; }
+const clone = o => JSON.parse(JSON.stringify(o));
+
+// ------------------------------------------------------------------ state
+let G = null;                 // the graph document
+let byId = {}, kids = {}, roots = {};
+let review = {};              // nodeId -> { state, change, note, auto, via, at }
+let updatedAt = 0;
+let snapshots = [];           // newest first
+let ui = { map: null, sel: null, filter: "all", q: "", closed: new Set() };
+let store = { db: null, doc: null, snapCol: null, downloads: null, mode: "local" };
+const LS = () => "decision-graph:" + (G ? G.meta.id : "?");
+
+function index() {
+  byId = {}; kids = {}; roots = {};
+  for (const n of G.nodes) { byId[n.id] = n; kids[n.id] = []; }
+  for (const m of G.maps) roots[m.id] = [];
+  for (const n of G.nodes) {
+    const ps = (n.parents || []).filter(p => byId[p]);
+    if (ps.length) for (const p of ps) kids[p].push(n.id);
+    else if (roots[n.map]) roots[n.map].push(n.id);
+  }
+}
+function ancestors(id) {
+  const out = [], seen = new Set(), q = [...(byId[id].parents || [])];
+  while (q.length) { const p = q.shift(); if (!byId[p] || seen.has(p)) continue; seen.add(p); out.push(p); q.push(...(byId[p].parents || [])); }
+  return out;
+}
+function mapOf(id) { let n = byId[id]; const seen = new Set(); while (n && !n.map && n.parents && n.parents.length && !seen.has(n.id)) { seen.add(n.id); n = byId[n.parents[0]]; } return n ? n.map : null; }
+const explicit = id => review[id] && review[id].state && !review[id].auto;
+const stateOf = id => (review[id] && review[id].state) || null;
+const yes = id => stateOf(id) === "accepted" || stateOf(id) === "modified";
+
+/* Everything derived (auto) is recomputed from the explicit choices: accepting a node accepts every
+   node leading up to it, and under a choose-one decision marks the other options not chosen. */
+function rederive() {
+  for (const id in review) {
+    const r = review[id];
+    if (r.auto) { delete r.state; delete r.auto; delete r.via; delete r.at; }
+    if (!r.state && !r.note && !r.change) delete review[id];
+  }
+  const picked = Object.keys(review).filter(id => byId[id] && explicit(id) && yes(id)).sort((a, b) => (review[a].at || 0) - (review[b].at || 0));
+  for (const id of picked) {
+    for (const lead of [id, ...ancestors(id)]) {
+      if (lead !== id && !explicit(lead)) Object.assign(review[lead] ||= {}, { state: "accepted", auto: true, via: id });
+      const n = byId[lead];
+      if (n.kind !== "option") continue;
+      for (const p of n.parents || []) {
+        const dec = byId[p];
+        if (!dec || dec.kind !== "decision" || dec.choose !== "one") continue;
+        for (const sib of kids[p]) if (sib !== lead && byId[sib].kind === "option" && !explicit(sib) && !yes(sib)) Object.assign(review[sib] ||= {}, { state: "rejected", auto: true, via: id });
+      }
+    }
+  }
+}
+function setState(id, state, change) {
+  const r = review[id] ||= {};
+  if (state) {
+    r.state = state; r.at = Date.now(); delete r.auto; delete r.via;
+    if (state === "modified") r.change = change || r.change || ""; else delete r.change;
+    if (state !== "rejected") for (const a of ancestors(id)) if (explicit(a) && stateOf(a) === "rejected") { delete review[a].state; delete review[a].at; }
+  } else { delete r.state; delete r.at; delete r.auto; delete r.via; delete r.change; }
+  commit();
+}
+function setNote(id, note) { const r = review[id] ||= {}; if (note) r.note = note; else delete r.note; commit(false); }
+function commit(redraw = true) { rederive(); updatedAt = Date.now(); persist(); if (redraw) render(); else { renderNav(); markRows(); } }
+
+// decisions: decided when an option under them is accepted, or the decision itself is rejected
+function decisionState(id) {
+  const opts = kids[id].filter(k => byId[k].kind === "option");
+  const chosen = opts.filter(yes);
+  if (stateOf(id) === "rejected" && explicit(id)) return { decided: true, label: "Set aside", cls: "rejected", chosen };
+  if (chosen.length) return { decided: true, label: chosen.length === 1 ? "Decided" : `Decided (${chosen.length} chosen)`, cls: "accepted", chosen, conflict: byId[id].choose === "one" && chosen.length > 1 };
+  return { decided: false, label: "Open", cls: "open", chosen };
+}
+function inMap(mapId) { return G.nodes.filter(n => mapOf(n.id) === mapId); }
+function progress(mapId) { const ds = inMap(mapId).filter(n => n.kind === "decision"); return [ds.filter(d => decisionState(d.id).decided).length, ds.length]; }
+
+// ------------------------------------------------------------------ persistence
+function payload() { return { graphId: G.meta.id, revision: G.meta.revision || 1, updatedAt, review: clone(review) }; }
+function persistLocal() { try { localStorage.setItem(LS(), JSON.stringify({ updatedAt, review, snapshots })); } catch (e) {} }
+let writing = false, dirty = false, timer = null;
+function persist() {
+  persistLocal();
+  if (!store.doc) { setSync(); return; }
+  dirty = true; clearTimeout(timer); timer = setTimeout(flush, 700); setSync("saving…");
+}
+async function flush() {
+  if (writing || !dirty || !store.doc) return;
+  writing = true; dirty = false;
+  try { await store.doc.set(payload()); setSync(); }
+  catch (e) { setSync("could not save to the shared store; kept in this browser"); }
+  writing = false;
+  if (dirty) flush();
+}
+function setSync(msg) {
+  $("sync").textContent = msg || (store.mode === "shared" ? "saved · shared store" : "saved in this browser only");
+}
+function adopt(data) {
+  if (!data || data.graphId !== G.meta.id || !data.review) return;
+  if ((data.updatedAt || 0) <= updatedAt) return;
+  review = clone(data.review); updatedAt = data.updatedAt; rederive(); persistLocal(); render();
+}
+async function connect() {
+  let c = null;
+  try { c = window.claude && typeof window.claude.use === "function" ? window.claude : null; } catch (e) {}
+  if (!c) { setSync(); return; }
+  try { store.downloads = await c.use("downloads"); } catch (e) {}
+  let db = null;
+  try { db = await c.use("db"); } catch (e) {}
+  if (!db) { setSync(); return; }
+  store.db = db; store.mode = "shared";
+  store.doc = db.doc("review/" + G.meta.id);
+  store.snapCol = db.collection("snapshots");
+  store.doc.onSnapshot(snap => {
+    if (snap.metadata && snap.metadata.hasPendingWrites) return;
+    if (snap.exists) adopt(snap.data());
+    else if (Object.keys(review).length) persist();     // first visit with local state: publish it
+    setSync();
+  }, () => { store.mode = "local"; store.doc = null; setSync(); });
+  store.snapCol.onSnapshot(qs => {
+    snapshots = qs.docs.map(d => clone(d.data())).filter(s => s && s.graphId === G.meta.id).sort((a, b) => (b.at || 0) - (a.at || 0));
+    persistLocal(); renderSnaps();
+  }, () => {});
+}
+
+// ------------------------------------------------------------------ snapshots, export, import
+function counts(rv) {
+  const c = { accepted: 0, rejected: 0, modified: 0, notes: 0 };
+  for (const id in rv) { const r = rv[id]; if (r.state && !r.auto) c[r.state]++; if (r.note) c.notes++; }
+  return c;
+}
+async function takeSnapshot(label, description) {
+  let name = `${G.meta.id}-snap-${stamp()}`;
+  if (snapshots.some(s => s.name === name)) name += "-" + (snapshots.length + 1);
+  const snap = { name, graphId: G.meta.id, revision: G.meta.revision || 1, label: label || "", description: description || "", at: Date.now(), counts: counts(review), review: clone(review) };
+  if (store.snapCol) { try { await store.snapCol.doc(name).set(snap); } catch (e) { toast("Could not save the snapshot to the shared store"); return; } }
+  else { snapshots.unshift(snap); persistLocal(); renderSnaps(); }
+  toast("Snapshot " + name);
+}
+async function deleteSnapshot(name) {
+  if (store.snapCol) { try { await store.snapCol.doc(name).delete(); } catch (e) { toast("Could not delete it"); } }
+  else { snapshots = snapshots.filter(s => s.name !== name); persistLocal(); renderSnaps(); }
+}
+function restoreSnapshot(s) { review = clone(s.review || {}); commit(); toast("Restored " + s.name); }
+function fullDoc(rv = review, extra = {}) {
+  return Object.assign({ format: "decision-graph", version: 1, meta: G.meta, maps: G.maps, nodes: G.nodes, review: clone(rv),
+    snapshots: snapshots.map(s => ({ name: s.name, label: s.label, description: s.description, at: s.at, counts: s.counts, review: s.review })),
+    exportedAt: new Date().toISOString() }, extra);
+}
+async function saveFile(filename, text) {
+  if (store.downloads) {
+    try { await store.downloads.save({ filename, data: text }); toast("Saved " + filename); return; }
+    catch (e) { if (e && e.code === "declined") return; }
+  } else if (!window.claude) {
+    try {
+      const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: filename });
+      document.body.append(a); a.click(); a.remove(); toast("Saved " + filename); return;
+    } catch (e) {}
+  }
+  showText("Save as " + filename, "Saving a file is not available in this view. Copy the JSON instead.", text);
+}
+function summaryText() {
+  const L = [`${G.meta.title} (revision ${G.meta.revision || 1}), reviewed ${new Date().toISOString().slice(0, 16).replace("T", " ")}`];
+  for (const m of G.maps) {
+    const ds = inMap(m.id).filter(n => n.kind === "decision"), lines = [];
+    for (const d of ds) {
+      const st = decisionState(d.id);
+      if (st.decided) lines.push(`- ${d.title} -> ${stateOf(d.id) === "rejected" && explicit(d.id) ? "SET ASIDE" : st.chosen.map(c => byId[c].title + (stateOf(c) === "modified" ? ` [with changes: ${review[c].change}]` : "")).join(" + ")}`);
+      else lines.push(`- ${d.title} -> open`);
+    }
+    for (const n of inMap(m.id)) {
+      const r = review[n.id]; if (!r) continue;
+      if (n.kind !== "option" && n.kind !== "decision" && explicit(n.id)) lines.push(`- [${KIND[n.kind]}] ${n.title} -> ${STATE_LABEL[r.state]}${r.change ? ": " + r.change : ""}`);
+      if (n.kind === "option" && explicit(n.id) && r.state === "rejected") lines.push(`- rejected option: ${n.title}`);
+      if (r.note) lines.push(`  note on "${n.title}": ${r.note}`);
+    }
+    if (lines.length) L.push("", m.title, ...lines);
+  }
+  return L.join("\n");
+}
+function showText(title, hint, text) { $("text-title").textContent = title; $("text-hint").textContent = hint; $("text-area").value = text; $("dlg-text").showModal(); }
+function confirmDo(title, text, fn) {
+  $("confirm-title").textContent = title; $("confirm-text").textContent = text;
+  $("confirm-yes").onclick = () => { $("dlg-confirm").close(); fn(); };
+  $("dlg-confirm").showModal();
+}
+function importDoc(doc) {
+  if (!doc || doc.format !== "decision-graph") { toast("Not a decision-graph file"); return; }
+  if (Array.isArray(doc.nodes) && doc.meta && doc.meta.id !== G.meta.id) {
+    confirmDo("Open another graph?", `This file is "${doc.meta.title}". It replaces the graph shown in this browser; the published graph comes back on reload.`, () => { load(doc, true); });
+    return;
+  }
+  confirmDo("Import this review?", "The decisions and notes in the file replace the current ones. Take a snapshot first if you want to keep them.", () => {
+    review = clone(doc.review || {});
+    if (!store.snapCol && Array.isArray(doc.snapshots)) for (const s of doc.snapshots) if (!snapshots.some(x => x.name === s.name)) snapshots.push(Object.assign({ graphId: G.meta.id }, s));
+    commit(); renderSnaps(); toast("Imported");
+  });
+}
+
+// ------------------------------------------------------------------ rendering
+function matches(n) {
+  if (ui.q) { const q = ui.q.toLowerCase(); if (!((n.title || "") + " " + (n.body || "")).toLowerCase().includes(q)) return false; }
+  const r = review[n.id];
+  switch (ui.filter) {
+    case "decisions": return n.kind === "decision";
+    case "open": return n.kind === "decision" && !decisionState(n.id).decided;
+    case "notes": return !!(r && (r.note || r.change));
+    case "rejected": return !!(r && r.state === "rejected" && !r.auto);
+    case "recommended": return !!n.recommended;
+  }
+  return true;
+}
+function visibleSet(mapId) {            // nodes that match, plus everything leading to them
+  if (ui.filter === "all" && !ui.q) return null;
+  const keep = new Set();
+  for (const n of inMap(mapId)) if (matches(n)) { keep.add(n.id); for (const a of ancestors(n.id)) keep.add(a); if (n.kind === "decision") for (const k of kids[n.id]) keep.add(k); }
+  return keep;
+}
+function chip(id) {
+  const n = byId[id], r = review[id] || {};
+  if (n.kind === "decision") { const s = decisionState(id); return h("span", { class: "st " + s.cls, text: s.conflict ? "More than one chosen" : s.label }); }
+  if (!r.state) return n.kind === "option" ? h("span", { class: "st open", text: "Not decided" }) : null;
+  const label = r.auto ? (r.state === "rejected" ? "Not chosen" : "Accepted (follows)") : STATE_LABEL[r.state];
+  return h("span", { class: `st ${r.state}${r.auto ? " auto" : ""}`, text: (r.state === "rejected" ? "✕ " : r.state === "modified" ? "✎ " : "✓ ") + label });
+}
+function rowFor(id, path, keep) {
+  const n = byId[id], key = path + "/" + id, children = kids[id].filter(k => !keep || keep.has(k));
+  const open = !ui.closed.has(key);
+  const r = review[id] || {};
+  const row = h("div", { class: `row k-row-${n.kind}${ui.sel === id ? " sel" : ""}${r.state === "rejected" ? " dim" : ""}`, "data-id": id },
+    h("button", { class: "caret", disabled: !children.length, "aria-label": open ? "Collapse" : "Expand", "aria-expanded": children.length ? String(open) : null,
+      onclick: () => { open ? ui.closed.add(key) : ui.closed.delete(key); renderMain(); } }, children.length ? (open ? "▼" : "▶") : ""),
+    h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }),
+    h("button", { class: "title", onclick: () => select(id) }, h("span", { class: "tt", text: n.title })),
+    h("span", { class: "tags" }, n.recommended ? h("span", { class: "rec", title: "Claude's recommendation", text: "Recommended" }) : null,
+      (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null, chip(id)));
+  const li = h("li", null, row);
+  if (children.length && open) li.append(h("ul", null, children.map(k => rowFor(k, key, keep))));
+  return li;
+}
+function renderMain() {
+  const m = G.maps.find(x => x.id === ui.map), keep = visibleSet(m.id), [d, t] = progress(m.id);
+  const rs = roots[m.id].filter(id => !keep || keep.has(id));
+  $("main").replaceChildren(
+    h("div", { class: "maphead" }, h("h3", { text: m.title }), h("p", { text: m.description || "" }),
+      h("span", { class: "bar" }, h("span", { class: "sync", text: `${d} of ${t} decisions made` }),
+        h("button", { class: "btn small", onclick: () => { ui.closed.clear(); renderMain(); } }, "Expand all"),
+        h("button", { class: "btn small", onclick: () => { for (const n of inMap(m.id)) if (kids[n.id].length && (n.kind === "decision" || n.kind === "option")) collapseAll(n.id); renderMain(); } }, "Collapse options"))),
+    rs.length ? h("ul", { class: "tree" }, rs.map(id => rowFor(id, m.id, keep))) : h("p", { class: "empty", text: "Nothing in this map matches the filter." }));
+}
+function collapseAll(id) { for (const key of pathsOf(id)) ui.closed.add(key); }
+function pathsOf(id) {      // every outline path at which a node appears
+  const n = byId[id], ps = (n.parents || []).filter(p => byId[p]);
+  if (!ps.length) return [n.map + "/" + id];
+  return ps.flatMap(p => pathsOf(p).map(pp => pp + "/" + id));
+}
+function markRows() { renderMain(); }
+function renderNav() {
+  $("maps").replaceChildren(...G.maps.map(m => {
+    const [d, t] = progress(m.id);
+    return h("button", { class: "mapbtn", "aria-current": String(ui.map === m.id), onclick: () => { ui.map = m.id; render(); } },
+      h("span", { class: "t", text: m.title }), h("span", { class: "c", text: t ? `${d}/${t}` : "" }),
+      h("span", { class: "d", text: m.description || "" }),
+      t ? h("span", { class: "meter", role: "img", "aria-label": `${d} of ${t} decisions made` }, h("i", { style: `width:${Math.round(100 * d / t)}%` })) : null);
+  }));
+  const F = [["all", "Everything"], ["decisions", "Decisions"], ["open", "Open decisions"], ["recommended", "Recommended"], ["notes", "With notes"], ["rejected", "Rejected"]];
+  $("filters").replaceChildren(...F.map(([k, l]) => h("button", { class: "chipbtn", "aria-pressed": String(ui.filter === k), onclick: () => { ui.filter = k; render(); } }, l)));
+  const all = G.nodes.filter(n => n.kind === "decision"), done = all.filter(n => decisionState(n.id).decided).length;
+  $("desc").textContent = `${G.meta.description || ""} ${done} of ${all.length} decisions made.`;
+}
+function renderSnaps() {
+  $("snaps").replaceChildren(...(snapshots.length ? snapshots.map(s => {
+    const c = s.counts || counts(s.review || {});
+    return h("div", { class: "snap" },
+      s.label ? h("div", { class: "l", text: s.label }) : null,
+      h("div", { class: "n", text: s.name }),
+      h("div", { class: "m", text: `${new Date(s.at).toLocaleString()} · ${c.accepted + c.modified} accepted, ${c.rejected} rejected, ${c.notes} notes${s.description ? " · " + s.description : ""}` }),
+      h("div", { class: "a" },
+        h("button", { class: "btn small", onclick: () => confirmDo("Restore this snapshot?", "The decisions and notes in it replace the current ones.", () => restoreSnapshot(s)) }, "Restore"),
+        h("button", { class: "btn small", onclick: () => saveFile(s.name + ".json", JSON.stringify(fullDoc(s.review, { snapshot: { name: s.name, label: s.label, description: s.description, at: s.at } }), null, 1)) }, "Save as…"),
+        h("button", { class: "btn small", onclick: () => confirmDo("Delete this snapshot?", s.name, () => deleteSnapshot(s.name)) }, "Delete")));
+  }) : [h("p", { class: "empty", text: "None yet. A snapshot keeps a copy of every decision and note." })]));
+}
+function nodeLink(id) { return h("button", { class: "linkbtn", onclick: () => select(id, true) }, byId[id].title); }
+function renderDetail() {
+  const box = $("detail");
+  if (!ui.sel || !byId[ui.sel]) { box.replaceChildren(h("p", { class: "empty", text: "Select a node to read it, decide on it, or leave a note." })); return; }
+  const id = ui.sel, n = byId[id], r = review[id] || {}, st = r.state, isAuto = !!r.auto;
+  const parts = [h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }), h("h3", { text: n.title })];
+  if (n.recommended) parts.push(h("p", { class: "meta" }, h("b", { text: "Recommended by Claude." })));
+  if (n.body) parts.push(h("p", { class: "body", text: n.body }));
+  if (n.kind === "decision") parts.push(h("p", { class: "meta", text: n.choose === "one" ? "Choose one option. Accepting an option marks the others not chosen." : "Choose any number of options." }));
+  if (n.evidence && n.evidence.length) parts.push(h("label", { class: "fl", text: "Source" }), h("ul", { class: "ev" }, n.evidence.map(e => h("li", { text: e }))));
+  const ps = (n.parents || []).filter(p => byId[p]);
+  if (ps.length) parts.push(h("p", { class: "meta" }, h("b", { text: ps.length > 1 ? "Under: " : "Under: " }), ...ps.flatMap((p, i) => [i ? " · " : "", nodeLink(p)])));
+  if (kids[id].length) parts.push(h("p", { class: "meta" }, h("b", { text: n.kind === "decision" ? "Options: " : "Leads to: " }), ...kids[id].flatMap((k, i) => [i ? " · " : "", nodeLink(k)])));
+  if (n.kind === "decision") { const ds = decisionState(id); if (ds.conflict) parts.push(h("p", { class: "warn", text: "This decision takes one option and more than one is accepted. Reject or clear the ones you do not want." })); }
+  if (isAuto) parts.push(h("p", { class: "warn" }, st === "rejected" ? "Not chosen, because you accepted: " : "Accepted, because you accepted: ", nodeLink(r.via)));
+
+  const change = h("textarea", { id: "change", placeholder: "What should change", "aria-label": "Changes" }); change.value = r.change || "";
+  const changeWrap = h("div", { hidden: !(st === "modified" && !isAuto) }, h("label", { class: "fl", for: "change", text: "Accept with these changes" }), change,
+    h("div", { class: "bar", style: "margin-top:8px" }, h("button", { class: "btn primary small", onclick: () => { if (!change.value.trim()) { toast("Say what should change"); change.focus(); return; } setState(id, "modified", change.value.trim()); toast("Accepted with changes"); } }, "Save changes")));
+  const pressed = s => String(st === s && !isAuto);
+  const acts = h("div", { class: "acts" },
+    h("button", { class: "act accept", "aria-pressed": pressed("accepted"), onclick: () => setState(id, st === "accepted" && !isAuto ? null : "accepted") }, "✓ Accept"),
+    h("button", { class: "act reject", "aria-pressed": pressed("rejected"), onclick: () => setState(id, st === "rejected" && !isAuto ? null : "rejected") }, "✕ Reject"),
+    h("button", { class: "act modify", "aria-pressed": pressed("modified"), onclick: () => { changeWrap.hidden = false; change.focus(); } }, "✎ Accept with changes"),
+    h("button", { class: "act", onclick: () => setState(id, null) }, "Clear"));
+  const note = h("textarea", { id: "note", placeholder: "Anything Claude should know about this node", "aria-label": "Note for Claude" }); note.value = r.note || "";
+  let nt = null; note.addEventListener("input", () => { clearTimeout(nt); nt = setTimeout(() => setNote(id, note.value.trim()), 500); });
+  const lead = ancestors(id).length;
+  parts.push(h("div", { class: "review" }, h("label", { class: "fl", style: "margin-top:0", text: "Your decision" }), acts,
+    lead && n.kind !== "group" ? h("p", { class: "hint", text: `Accepting this also accepts the ${lead} node${lead > 1 ? "s" : ""} leading to it.` }) : null,
+    changeWrap, h("label", { class: "fl", for: "note", text: "Note for Claude" }), note));
+  box.replaceChildren(...parts);
+}
+function select(id, reveal) {
+  ui.sel = id;
+  const m = mapOf(id);
+  if (reveal && m && m !== ui.map) ui.map = m;
+  if (reveal) for (const p of pathsOf(id)) { const segs = p.split("/"); for (let i = 2; i < segs.length; i++) ui.closed.delete(segs.slice(0, i).join("/")); }
+  render();
+  if (reveal) { const el = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: "nearest" }); }
+}
+function render() { renderNav(); renderMain(); renderDetail(); }
+
+// ------------------------------------------------------------------ start
+function load(doc, imported) {
+  G = { format: doc.format, version: doc.version, meta: doc.meta, maps: doc.maps, nodes: doc.nodes };
+  index();
+  review = {}; snapshots = []; updatedAt = 0;
+  try { const s = JSON.parse(localStorage.getItem(LS()) || "null"); if (s) { review = s.review || {}; updatedAt = s.updatedAt || 0; snapshots = s.snapshots || []; } } catch (e) {}
+  if (doc.review && !updatedAt) review = clone(doc.review);
+  if (Array.isArray(doc.snapshots)) for (const s of doc.snapshots) if (!snapshots.some(x => x.name === s.name)) snapshots.push(Object.assign({ graphId: doc.meta.id }, s));
+  for (const id in review) if (!byId[id]) delete review[id];
+  rederive();
+  ui.map = G.maps[0].id; ui.sel = null; ui.closed = new Set();
+  document.title = G.meta.title; $("title").textContent = G.meta.title;
+  render(); renderSnaps(); setSync();
+  if (!imported) connect();
+}
+async function boot() {
+  let doc = null;
+  try { const t = $("embedded-graph").textContent.trim(); if (t) doc = JSON.parse(t); } catch (e) {}
+  if (!doc) { try { const r = await fetch("graph.json", { cache: "no-store" }); if (r.ok) doc = await r.json(); } catch (e) {} }
+  if (!doc) { $("main").replaceChildren(h("p", { class: "empty", text: "No graph loaded. Use Import… to open a decision-graph JSON file." })); G = { meta: { id: "none", title: "Decision graph" }, maps: [], nodes: [] }; return; }
+  load(doc);
+}
+$("b-snap").onclick = () => { $("snap-label").value = ""; $("snap-desc").value = ""; $("dlg-snap").showModal(); };
+$("snap-cancel").onclick = () => $("dlg-snap").close();
+$("f-snap").addEventListener("submit", e => { e.preventDefault(); $("dlg-snap").close(); takeSnapshot($("snap-label").value.trim(), $("snap-desc").value.trim()); });
+$("b-save").onclick = () => saveFile(`${G.meta.id}-${stamp()}.json`, JSON.stringify(fullDoc(), null, 1));
+$("b-import").onclick = () => $("file").click();
+$("file").addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { importDoc(JSON.parse(await f.text())); } catch (err) { toast("That file is not valid JSON"); } });
+$("b-summary").onclick = () => showText("Summary of your review", "Every decision, what was chosen, and your notes, as plain text.", summaryText());
+$("text-close").onclick = () => $("dlg-text").close();
+$("text-copy").onclick = async () => { try { await navigator.clipboard.writeText($("text-area").value); toast("Copied"); } catch (e) { $("text-area").select(); toast("Select all and copy"); } };
+$("confirm-no").onclick = () => $("dlg-confirm").close();
+$("search").addEventListener("input", e => { ui.q = e.target.value.trim(); renderMain(); });
+boot();
+</script>
+</body>
+</html>
