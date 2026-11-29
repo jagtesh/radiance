@@ -6,222 +6,219 @@
 <title>Decision graph</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet">
 <style>
-/* Layout: three columns. Maps and snapshots on the left, the active map as an outline in the
-   middle, the selected node's detail and review controls on the right. Stacks under 900px. */
+/* Layout idea: one question at a time in a single reading column (Focus); the whole graph as a quiet
+   outline for reference (Map). Colour carries one thing only: the state of an answer. */
 :root {
-  --bg: #f4f5f7; --surface: #ffffff; --raised: #eef0f3; --ink: #14181d; --ink-2: #4a535f; --ink-3: #79828e;
-  --rule: #d6dbe2; --accent: #1f5fae; --accent-soft: #e2ecf8;
-  --ok: #18794e; --ok-soft: #e0f2e9; --no: #b42318; --no-soft: #fbe6e3; --mod: #9a5b00; --mod-soft: #fbeed5;
-  --fact: #4a535f; --decision: #1f5fae; --option: #6941c6; --impl: #9a5b00; --risk: #b42318; --question: #0e7490;
-  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --bg: #f2f4f3; --surface: #ffffff; --sunk: #e8ecea; --ink: #17201d; --ink-2: #4a5652; --ink-3: #76827e; --rule: #d3dbd7;
+  --accent: #1d5c63; --accent-soft: #dcebed; --on-accent: #ffffff;
+  --ok: #1c7448; --ok-soft: #dff0e6; --later: #8a5a08; --later-soft: #f7ebd0; --no: #a5332b; --no-soft: #f7e3e0;
+  --display: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #14171b; --surface: #1b1f25; --raised: #242a32; --ink: #eceef1; --ink-2: #b3bac4; --ink-3: #838c98;
-    --rule: #343b45; --accent: #7fb2ee; --accent-soft: #1d2f47;
-    --ok: #4ec38e; --ok-soft: #153526; --no: #f0857a; --no-soft: #3d1c19; --mod: #e2a84b; --mod-soft: #3a2b12;
-    --fact: #b3bac4; --decision: #7fb2ee; --option: #b39df0; --impl: #e2a84b; --risk: #f0857a; --question: #5cc8dc;
+    --bg: #121716; --surface: #1a2120; --sunk: #232c2a; --ink: #e8edeb; --ink-2: #b0bbb7; --ink-3: #84918c; --rule: #323e3b;
+    --accent: #7cc4cc; --accent-soft: #1a383c; --on-accent: #0c1a1c;
+    --ok: #5ac895; --ok-soft: #16372a; --later: #e0aa4f; --later-soft: #392b12; --no: #ef8a80; --no-soft: #3e1d1a;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #14171b; --surface: #1b1f25; --raised: #242a32; --ink: #eceef1; --ink-2: #b3bac4; --ink-3: #838c98;
-  --rule: #343b45; --accent: #7fb2ee; --accent-soft: #1d2f47;
-  --ok: #4ec38e; --ok-soft: #153526; --no: #f0857a; --no-soft: #3d1c19; --mod: #e2a84b; --mod-soft: #3a2b12;
-  --fact: #b3bac4; --decision: #7fb2ee; --option: #b39df0; --impl: #e2a84b; --risk: #f0857a; --question: #5cc8dc;
+  --bg: #121716; --surface: #1a2120; --sunk: #232c2a; --ink: #e8edeb; --ink-2: #b0bbb7; --ink-3: #84918c; --rule: #323e3b;
+  --accent: #7cc4cc; --accent-soft: #1a383c; --on-accent: #0c1a1c;
+  --ok: #5ac895; --ok-soft: #16372a; --later: #e0aa4f; --later-soft: #392b12; --no: #ef8a80; --no-soft: #3e1d1a;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.5 var(--body); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 var(--body); }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-header { padding: 12px 18px; border-bottom: 1px solid var(--rule); background: var(--surface); display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
-header h1 { font: 600 18px/1.2 var(--body); margin: 0; }
-header .desc { color: var(--ink-2); font-size: 13px; flex: 1 1 260px; min-width: 0; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.btn { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 6px 11px; font-size: 13.5px; }
-.btn:hover { background: var(--raised); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-:root[data-theme="dark"] .btn.primary { color: #0d1620; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #0d1620; } }
-.btn.small { padding: 3px 8px; font-size: 12.5px; }
-.sync { font: 12px var(--mono); color: var(--ink-3); }
-.cols { display: grid; grid-template-columns: 270px minmax(0, 1fr) 400px; min-height: 0; }
-.col { min-height: 0; overflow: auto; }
-nav.col { border-right: 1px solid var(--rule); padding: 14px 12px 24px; }
-main.col { padding: 14px 18px 60px; }
-aside.col { border-left: 1px solid var(--rule); background: var(--surface); padding: 16px 18px 40px; }
-h2 { font: 600 12px/1.3 var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); margin: 18px 4px 8px; }
-h2:first-child { margin-top: 2px; }
-.maps { display: flex; flex-direction: column; gap: 3px; }
-.mapbtn { text-align: left; border: 1px solid transparent; background: none; border-radius: 6px; padding: 7px 9px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
-.mapbtn:hover { background: var(--raised); }
-.mapbtn[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
-.mapbtn .t { font-weight: 500; }
-.mapbtn .c { font: 12px var(--mono); color: var(--ink-2); align-self: center; }
-.mapbtn .d { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-2); }
-.meter { grid-column: 1 / -1; height: 4px; background: var(--raised); border-radius: 2px; overflow: hidden; margin-top: 3px; }
-.meter i { display: block; height: 100%; background: var(--ok); }
-.filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 2px; }
-.chipbtn { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; }
-.chipbtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-#search { width: 100%; margin: 8px 0 0; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
-.snaps { display: flex; flex-direction: column; gap: 6px; }
-.snap { border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; background: var(--surface); }
-.snap .n { font: 11.5px var(--mono); color: var(--ink-2); word-break: break-all; }
-.snap .l { font-weight: 500; }
-.snap .m { font-size: 12.5px; color: var(--ink-2); margin: 2px 0 6px; }
-.snap .a { display: flex; gap: 6px; flex-wrap: wrap; }
-.empty { color: var(--ink-3); font-size: 13px; padding: 2px 4px; }
-.maphead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; margin: 0 0 10px; }
-.maphead h3 { font: 600 20px/1.2 var(--body); margin: 0; }
-.maphead p { margin: 0; color: var(--ink-2); flex: 1 1 240px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+p { margin: 0; }
+
+/* top bar */
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--rule); padding: 10px 20px 10px; }
+.top-in { max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.top h1 { font: 500 20px/1.2 var(--display); margin: 0; }
+.count { color: var(--ink-2); font-size: 15px; flex: 1 1 auto; }
+.switch { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.switch button { border: 0; background: none; padding: 5px 14px; font-size: 15px; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.menu { position: relative; }
+.menu summary { list-style: none; border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 5px 12px; font-size: 15px; cursor: pointer; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; min-width: 220px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+.menu .pop button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 6px; font-size: 15px; }
+.menu .pop button:hover { background: var(--sunk); }
+.menu .pop .sync { padding: 8px 10px 4px; font-size: 13px; color: var(--ink-3); border-top: 1px solid var(--rule); margin-top: 4px; }
+.segs { max-width: 1100px; margin: 8px auto 0; display: flex; gap: 3px; }
+.seg { flex: 1 1 0; min-width: 6px; height: 10px; border: 0; border-radius: 3px; background: var(--rule); padding: 0; }
+.seg.gap { margin-left: 8px; }
+.seg.ok { background: var(--ok); } .seg.later { background: var(--later); } .seg.no { background: var(--ink-3); }
+.seg.cur { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* focus view */
+.focus { max-width: 700px; margin: 0 auto; padding: 28px 20px 80px; display: flex; flex-direction: column; gap: 22px; }
+.eyebrow { font-size: 14px; color: var(--ink-3); letter-spacing: .02em; }
+.eyebrow button { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; font-size: 14px; }
+.q { font: 500 34px/1.15 var(--display); margin: 6px 0 0; text-wrap: balance; letter-spacing: -.01em; }
+.lead { font-size: 19px; color: var(--ink-2); max-width: 62ch; }
+.block { display: flex; flex-direction: column; gap: 10px; }
+.label { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+details.more > summary { cursor: pointer; color: var(--accent); font-size: 15px; width: fit-content; }
+details.more > div { margin-top: 8px; color: var(--ink-2); max-width: 62ch; white-space: pre-wrap; }
+.facts { display: flex; flex-direction: column; border-left: 3px solid var(--rule); }
+.fact { padding: 6px 0 6px 14px; }
+.fact > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+.fact > summary::-webkit-details-marker { display: none; }
+.fact > summary::after { content: "+"; color: var(--ink-3); margin-left: auto; padding-left: 10px; }
+.fact[open] > summary::after { content: "−"; }
+.fact .in { color: var(--ink-2); font-size: 16px; padding: 6px 0 4px; max-width: 62ch; display: flex; flex-direction: column; gap: 8px; }
+.src { font: 13px var(--mono); color: var(--ink-3); word-break: break-word; }
+.opts { display: flex; flex-direction: column; gap: 12px; }
+.opt { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.opt.on { border-color: var(--ok); box-shadow: inset 4px 0 0 var(--ok); }
+.opt.later { box-shadow: inset 4px 0 0 var(--later); }
+.opt.no { opacity: .62; }
+.opt[draggable="true"] .grip { cursor: grab; color: var(--ink-3); user-select: none; }
+.opt-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.opt-t { font-weight: 700; font-size: 19px; line-height: 1.3; flex: 1 1 60%; min-width: 0; }
+.rank { background: var(--ink); color: var(--bg); border-radius: 6px; padding: 0 8px; font-weight: 700; font-size: 15px; }
+.rec { font-size: 13px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
+.opt p { color: var(--ink-2); max-width: 60ch; }
+.cons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 16px; }
+.cons li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.cons .k { font-size: 13px; color: var(--ink-3); padding-top: 2px; }
+.cons .k.risk { color: var(--no); font-weight: 700; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 2px; }
+.pick { border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 7px 16px; font-weight: 700; }
+.pick:hover { background: var(--sunk); }
+.pick.yes[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+.pick.later[aria-pressed="true"] { background: var(--later-soft); border-color: var(--later); color: var(--later); }
+.pick.no[aria-pressed="true"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
+.pick.sm { padding: 5px 11px; font-weight: 400; font-size: 15px; }
+.pick[disabled] { opacity: .4; cursor: default; }
+.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; font-size: 15px; }
+.why { font-size: 14px; color: var(--ink-3); }
+textarea { width: 100%; min-height: 76px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); resize: vertical; font-size: 16px; }
+.verdict { border-radius: 10px; padding: 12px 16px; background: var(--sunk); color: var(--ink-2); }
+.verdict.ok { background: var(--ok-soft); color: var(--ok); } .verdict.later { background: var(--later-soft); color: var(--later); } .verdict.no { background: var(--no-soft); color: var(--no); }
+.verdict b { font-weight: 700; }
+.navrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.navrow .sp { flex: 1; }
+.go { border: 0; background: var(--accent); color: var(--on-accent); border-radius: 10px; padding: 11px 22px; font-weight: 700; font-size: 17px; }
+.keys { font-size: 13px; color: var(--ink-3); }
+kbd { font: 12px var(--mono); border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); }
+.dragging { opacity: .45; } .drop-before { box-shadow: 0 -3px 0 var(--accent); } .drop-after { box-shadow: 0 3px 0 var(--accent); }
+
+/* map view */
+.map { max-width: 1100px; margin: 0 auto; padding: 20px 20px 80px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; }
+.mapnav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 96px; align-self: start; }
+.mapnav button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 8px; display: flex; gap: 8px; justify-content: space-between; font-size: 16px; }
+.mapnav button[aria-current="true"] { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); font-weight: 700; }
+.mapnav .n { color: var(--ink-3); font-size: 14px; font-weight: 400; white-space: nowrap; }
+.mapnav .tools { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.mapnav select, .mapnav input { width: 100%; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); font-size: 15px; }
+.maphead h2 { font: 500 28px/1.2 var(--display); margin: 0 0 4px; }
+.maphead p { color: var(--ink-2); margin-bottom: 14px; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
-.tree ul { margin-left: 13px; padding-left: 13px; border-left: 1px solid var(--rule); }
-.row { display: grid; grid-template-columns: 20px auto minmax(0, 1fr) auto; gap: 6px 8px; align-items: start; padding: 4px 6px; border-radius: 6px; border: 1px solid transparent; }
-.row:hover { background: var(--raised); }
-.row.sel { background: var(--accent-soft); border-color: var(--accent); }
+.tree ul { margin-left: 11px; padding-left: 15px; border-left: 1px solid var(--rule); }
+.row { display: grid; grid-template-columns: 18px 74px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 8px; }
+.row:hover { background: var(--sunk); }
 .row.dim { opacity: .55; }
-.caret { border: 0; background: none; width: 20px; height: 22px; padding: 0; color: var(--ink-3); font-size: 11px; }
+.caret { border: 0; background: none; padding: 0; color: var(--ink-3); font-size: 11px; }
 .caret[disabled] { visibility: hidden; }
-.kind { font: 500 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; padding: 4px 6px; border-radius: 4px; border: 1px solid currentColor; margin-top: 2px; white-space: nowrap; }
-.k-fact { color: var(--fact); } .k-decision { color: var(--decision); background: var(--accent-soft); } .k-option { color: var(--option); }
-.k-implication { color: var(--impl); } .k-risk { color: var(--risk); } .k-question { color: var(--question); } .k-task { color: var(--question); } .k-group { color: var(--ink-3); border-style: dashed; }
-.title { text-align: left; border: 0; background: none; padding: 1px 0; min-width: 0; }
-.title .tt { font-weight: 500; }
-.row.k-row-decision .tt { font-weight: 600; }
-.title .sub { display: block; font-size: 12.5px; color: var(--ink-2); }
-.tags { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-top: 2px; }
-.st { font: 500 11.5px/1 var(--body); padding: 4px 7px; border-radius: 999px; white-space: nowrap; }
-.st.accepted { background: var(--ok-soft); color: var(--ok); } .st.rejected { background: var(--no-soft); color: var(--no); }
-.st.modified { background: var(--mod-soft); color: var(--mod); } .st.open { background: var(--raised); color: var(--ink-2); }
-.st.deferred { background: var(--mod-soft); color: var(--mod); }
-.act.defer[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
-.btn.is-mod { border-color: var(--mod); color: var(--mod); }
-.st.auto { border: 1px dashed currentColor; background: none; }
-.rec { font: 500 11px/1 var(--body); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 6px; white-space: nowrap; }
-.notemark { font-size: 11.5px; color: var(--mod); white-space: nowrap; }
-.detail h3 { font: 600 18px/1.25 var(--body); margin: 8px 0 8px; text-wrap: balance; }
-.detail .body { color: var(--ink); margin: 0 0 12px; white-space: pre-wrap; }
-.detail .meta { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
-.detail .meta b { font-weight: 600; color: var(--ink); }
-.detail ul.ev { margin: 0 0 12px; padding-left: 18px; color: var(--ink-2); font: 12.5px var(--mono); }
-.linkbtn { border: 0; background: none; color: var(--accent); padding: 0; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
-.review { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 14px; }
-.review .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.act { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 8px 10px; text-align: left; font-weight: 500; }
-.act:hover { background: var(--raised); }
-.act.accept[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
-.act.reject[aria-pressed="true"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
-.act.modify[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
-.optrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-bottom: 6px; }
-.kcell { display: flex; gap: 5px; align-items: center; }
-.grip { color: var(--ink-3); cursor: grab; font-size: 13px; line-height: 1; user-select: none; }
-.row[draggable="true"], .optcard[draggable="true"] { cursor: grab; }
-.dragging { opacity: .45; }
-.drop-before { box-shadow: 0 -3px 0 var(--accent); } .drop-after { box-shadow: 0 3px 0 var(--accent); }
-.mv { display: inline-flex; gap: 3px; visibility: hidden; } .row:hover .mv, .row.sel .mv, .row:focus-within .mv { visibility: visible; }
-.mv .btn { padding: 0 6px; line-height: 1.5; }
-.rank { font: 500 11.5px/1 var(--mono); background: var(--ink); color: var(--bg); border-radius: 4px; padding: 3px 5px; white-space: nowrap; }
-.optcard { border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
-.optcard.on { border-color: var(--ok); background: var(--ok-soft); } .optcard.off { opacity: .6; }
-.oc-t { display: flex; gap: 7px; align-items: baseline; margin-bottom: 6px; } .oc-t .linkbtn { color: var(--ink); text-decoration: none; font-weight: 500; }
-.oc-b { display: flex; gap: 6px; flex-wrap: wrap; } .btn[disabled] { opacity: .4; cursor: default; }
-.btn.is-ok { border-color: var(--ok); color: var(--ok); } .btn.is-no { border-color: var(--no); color: var(--no); }
-label.fl { display: block; font: 600 12px/1.3 var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 5px; }
-textarea { width: 100%; min-height: 78px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); resize: vertical; }
-.hint { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
-.warn { background: var(--mod-soft); color: var(--mod); border-radius: 6px; padding: 7px 10px; font-size: 13px; margin: 10px 0 0; }
-dialog { border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 18px 20px; width: min(560px, calc(100vw - 32px)); }
-dialog::backdrop { background: rgba(10, 14, 20, .45); }
-dialog h4 { font: 600 16px/1.3 var(--body); margin: 0 0 10px; }
-dialog input[type="text"] { width: 100%; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); }
+.kind { font-size: 13px; color: var(--ink-3); }
+.row.is-decision .kind { color: var(--accent); font-weight: 700; }
+.row .t { border: 0; background: none; padding: 0; text-align: left; min-width: 0; }
+.row.is-decision .t { font-weight: 700; }
+.row.is-fact .t, .row.is-implication .t { color: var(--ink-2); }
+.tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pill { font-size: 13px; border-radius: 999px; padding: 1px 9px; white-space: nowrap; background: var(--sunk); color: var(--ink-2); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.later { background: var(--later-soft); color: var(--later); } .pill.no { background: var(--no-soft); color: var(--no); }
+.pill.auto { background: none; border: 1px dashed currentColor; }
+.notemark { font-size: 13px; color: var(--later); }
+.inline { margin: 4px 0 10px 108px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.inline p { color: var(--ink-2); white-space: pre-wrap; }
+.empty { color: var(--ink-3); }
+
+dialog { border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 20px 22px; width: min(580px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(10, 14, 13, .5); }
+dialog h4 { font: 500 22px/1.25 var(--display); margin: 0 0 10px; }
+dialog input[type="text"] { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); }
 dialog .row2 { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
-#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity .15s; max-width: calc(100vw - 32px); }
+.snap { border: 1px solid var(--rule); border-radius: 8px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
+.snap .n { font: 13px var(--mono); color: var(--ink-3); word-break: break-all; }
+.snap .m { font-size: 14px; color: var(--ink-2); }
+#snaplist { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; margin-bottom: 12px; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .15s; max-width: calc(100vw - 32px); z-index: 20; }
 #toast.on { opacity: 1; }
-@media (max-width: 900px) {
-  .app { height: auto; } html, body { height: auto; }
-  .cols { grid-template-columns: 1fr; } .col { overflow: visible; }
-  nav.col, aside.col { border: 0; border-bottom: 1px solid var(--rule); }
-  aside.col { order: 3; border-top: 1px solid var(--rule); }
+@media (max-width: 760px) {
+  body { font-size: 16px; } .q { font-size: 28px; }
+  .map { grid-template-columns: 1fr; gap: 14px; } .mapnav { position: static; }
+  .row { grid-template-columns: 18px minmax(0, 1fr); } .row .kind { display: none; } .row .tags { grid-column: 2; justify-content: flex-start; }
+  .inline { margin-left: 26px; } .cons li { grid-template-columns: 1fr; gap: 0; }
 }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 </style>
 </head>
 <body>
-<div class="app">
-  <header>
-    <div style="flex: 0 1 auto; min-width: 0">
-      <h1 id="title">Decision graph</h1>
-    </div>
-    <div class="desc" id="desc"></div>
-    <div class="bar">
-      <span class="sync" id="sync" role="status"></span>
-      <button class="btn primary" id="b-snap">Snapshot</button>
-      <button class="btn" id="b-save">Save as…</button>
-      <button class="btn" id="b-import">Import…</button>
-      <button class="btn" id="b-summary">Copy summary</button>
-      <input type="file" id="file" accept=".json,application/json" hidden>
-    </div>
-  </header>
-  <div class="cols">
-    <nav class="col" aria-label="Maps and snapshots">
-      <h2>Maps</h2>
-      <div class="maps" id="maps"></div>
-      <h2>Show</h2>
-      <div class="filters" id="filters"></div>
-      <input id="search" type="search" placeholder="Search titles and text" aria-label="Search">
-      <h2>Snapshots</h2>
-      <div class="snaps" id="snaps"></div>
-    </nav>
-    <main class="col" id="main"></main>
-    <aside class="col detail" id="detail" aria-label="Selected node"></aside>
+<header class="top">
+  <div class="top-in">
+    <h1 id="title">Decision graph</h1>
+    <span class="count" id="count" role="status"></span>
+    <span class="switch" role="group" aria-label="View">
+      <button id="v-focus" aria-pressed="true">Focus</button><button id="v-map" aria-pressed="false">Map</button>
+    </span>
+    <details class="menu" id="menu">
+      <summary>File</summary>
+      <div class="pop">
+        <button id="b-snap">Snapshots…</button>
+        <button id="b-save">Save a copy…</button>
+        <button id="b-import">Import…</button>
+        <button id="b-summary">Summary as text…</button>
+        <span class="sync" id="sync" role="status"></span>
+      </div>
+    </details>
+    <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
-</div>
+  <div class="segs" id="segs" aria-label="Every question; click one to open it"></div>
+</header>
+<main id="main"></main>
 
 <dialog id="dlg-snap">
+  <h4>Snapshots</h4>
+  <div id="snaplist"></div>
   <form method="dialog" id="f-snap">
-    <h4>Take a snapshot</h4>
-    <p class="hint" style="margin: 0 0 10px">Saves every decision and note as they are now. The snapshot gets a standard name; a label and a description are optional.</p>
-    <label class="fl" for="snap-label" style="margin-top: 0">Label</label>
-    <input type="text" id="snap-label" maxlength="80" placeholder="e.g. after the kernel review">
-    <label class="fl" for="snap-desc">Description</label>
-    <textarea id="snap-desc" maxlength="600" style="min-height: 60px"></textarea>
-    <div class="row2"><button class="btn" value="cancel" type="button" id="snap-cancel">Cancel</button><button class="btn primary" value="ok">Take snapshot</button></div>
+    <p class="why" style="margin-bottom:8px">A snapshot keeps a copy of every answer and note as they are now. It gets a standard name; a label and a description are optional.</p>
+    <input type="text" id="snap-label" maxlength="80" placeholder="Label, e.g. after the kernel review" aria-label="Label">
+    <textarea id="snap-desc" maxlength="600" style="min-height:56px;margin-top:8px" placeholder="Description" aria-label="Description"></textarea>
+    <div class="row2"><button class="pick sm" type="button" id="snap-cancel">Close</button><button class="pick yes" aria-pressed="true">Take snapshot</button></div>
   </form>
 </dialog>
 <dialog id="dlg-text">
   <h4 id="text-title">Copy</h4>
-  <p class="hint" id="text-hint" style="margin: 0 0 8px"></p>
-  <textarea id="text-area" readonly style="min-height: 260px; font: 12px var(--mono)"></textarea>
-  <div class="row2"><button class="btn" id="text-copy">Copy to clipboard</button><button class="btn primary" id="text-close">Close</button></div>
+  <p class="why" id="text-hint" style="margin-bottom:8px"></p>
+  <textarea id="text-area" readonly style="min-height:260px;font:13px var(--mono)"></textarea>
+  <div class="row2"><button class="pick sm" id="text-copy">Copy to clipboard</button><button class="pick sm" id="text-close">Close</button></div>
 </dialog>
 <dialog id="dlg-confirm">
   <h4 id="confirm-title">Confirm</h4>
-  <p id="confirm-text" style="margin: 0"></p>
-  <div class="row2"><button class="btn" id="confirm-no">Cancel</button><button class="btn primary" id="confirm-yes">Continue</button></div>
+  <p id="confirm-text"></p>
+  <div class="row2"><button class="pick sm" id="confirm-no">Cancel</button><button class="pick yes" aria-pressed="true" id="confirm-yes">Continue</button></div>
 </dialog>
 <div id="toast" role="status"></div>
 
 <script type="application/json" id="embedded-graph"></script>
 <script>
 "use strict";
-/* Decision-graph viewer. The data is one JSON document (format "decision-graph", version 1):
-   { format, version, meta: { id, title, description, revision }, maps: [{ id, title, description }],
-     nodes: [{ id, kind, title, body?, parents?: [id], map?: id, evidence?: [text], recommended?, choose? }],
-     review?: { [nodeId]: { state?: "accepted"|"rejected"|"modified", change?, note?, auto?, via?, at? } },
-     snapshots?: [{ name, label, description, at, review }] }
-   A node belongs under each of its parents (a DAG); a node with no parents is a root of its `map`.
-   A decision's `choose` is "one" (accepting an option marks its sibling options not chosen) or "any"
-   (each option is accepted or rejected, and review[decision].order ranks the accepted ones). */
-
-const KIND = { fact: "Fact", decision: "Decision", option: "Option", implication: "Implies", risk: "Risk", question: "Open question", task: "To do", group: "Group" };
+/* Decision-graph viewer. The data is one JSON document (format "decision-graph", version 1); see README.md.
+   nodes: [{ id, kind, title, body?, parents?: [id], map?: id, evidence?: [text], recommended?, choose?, lead?, context?: [factId] }]
+   review: { [nodeId]: { state?, change?, note?, order?, auto?, via?, at? } } */
+const KIND = { fact: "Fact", decision: "Question", option: "Option", implication: "Leads to", risk: "Risk", question: "Unknown", task: "To do", group: "" };
 const STATE_LABEL = { accepted: "Accepted", rejected: "Rejected", modified: "Accepted with changes", deferred: "Deferred" };
 const $ = id => document.getElementById(id);
 function h(tag, props, ...kids) {
@@ -248,7 +245,7 @@ let byId = {}, kids = {}, roots = {};
 let review = {};              // nodeId -> { state, change, note, auto, via, at }
 let updatedAt = 0;
 let snapshots = [];           // newest first
-let ui = { map: null, sel: null, filter: "all", q: "", closed: new Set() };
+let ui = { view: "focus", cur: null, done: false, map: null, filter: "all", q: "", closed: new Set(), openRow: null, bits: new Set() };
 let store = { db: null, doc: null, snapCol: null, downloads: null, mode: "local" };
 const LS = () => "decision-graph:" + (G ? G.meta.id : "?");
 
@@ -315,7 +312,7 @@ function setState(id, state, change) {
   } else { delete r.state; delete r.at; delete r.auto; delete r.via; delete r.change; }
   commit();
 }
-function setNote(id, note) { const r = review[id] ||= {}; if (note) r.note = note; else delete r.note; commit(false); }
+function setNote(id, note) { const r = review[id] ||= {}; if (note) r.note = note; else delete r.note; rederive(); updatedAt = Date.now(); persist(); }
 function commit(redraw = true) { rederive(); updatedAt = Date.now(); persist(); if (redraw) render(); else { renderNav(); markRows(); } }
 
 // A node is not applicable when every way to it passes an option that was not chosen or a decision set aside.
@@ -429,7 +426,7 @@ async function takeSnapshot(label, description) {
   let name = `${G.meta.id}-snap-${stamp()}`;
   if (snapshots.some(s => s.name === name)) name += "-" + (snapshots.length + 1);
   const snap = { name, graphId: G.meta.id, revision: G.meta.revision || 1, label: label || "", description: description || "", at: Date.now(), counts: counts(review), review: clone(review) };
-  if (store.snapCol) { try { await store.snapCol.doc(name).set(snap); } catch (e) { toast("Could not save the snapshot to the shared store"); return; } }
+  if (store.snapCol) { try { await store.snapCol.doc(name).set(snap); if (!snapshots.some(s => s.name === name)) snapshots.unshift(snap); } catch (e) { toast("Could not save the snapshot to the shared store"); return; } }
   else { snapshots.unshift(snap); persistLocal(); renderSnaps(); }
   toast("Snapshot " + name);
 }
@@ -494,175 +491,228 @@ function importDoc(doc) {
 }
 
 // ------------------------------------------------------------------ rendering
+// A body's first sentence is what the reader sees; the rest waits behind "More".
+function split(body) {
+  if (!body) return ["", ""];
+  const m = body.match(/^([\s\S]+?[.?!])\s+(?=[A-Z("'])([\s\S]*)$/);
+  if (m && m[1].length <= 190) return [m[1], m[2]];
+  return body.length <= 190 ? [body, ""] : [body.slice(0, body.lastIndexOf(" ", 170)) + "…", body];
+}
+function sequence() {            // every applicable question, in reading order; follow-ups come right after their parent
+  const out = [], seen = new Set();
+  const visit = id => {
+    if (seen.has(id)) return; seen.add(id);
+    const n = byId[id];
+    if (n.kind === "decision" && !moot(id)) out.push(id);
+    (rankable(id) ? [...kids[id].filter(k => byId[k].kind !== "option"), ...ordAll(id)] : kids[id]).forEach(visit);
+  };
+  for (const m of G.maps) roots[m.id].forEach(visit);
+  return out;
+}
+const segClass = id => { const s = decisionState(id); return !s.decided ? "" : s.deferred ? "later" : s.cls === "rejected" ? "no" : "ok"; };
+function goto(id) { ui.view = "focus"; ui.cur = id; ui.done = false; render(); window.scrollTo(0, 0); }
+function nextOpen(from) {
+  const seq = sequence(), i = seq.indexOf(from);
+  return [...seq.slice(i + 1), ...seq.slice(0, Math.max(i, 0))].find(d => !decisionState(d).decided) || null;
+}
+function step(by) { const seq = sequence(), i = seq.indexOf(ui.cur) + by; if (seq[i]) goto(seq[i]); }
+function advance() { const n = nextOpen(ui.cur); if (n) goto(n); else { ui.done = true; render(); window.scrollTo(0, 0); } }
+
+function noteBox(id, placeholder) {
+  const t = h("textarea", { id: "note-" + id, placeholder: placeholder || "Note for Claude", "aria-label": "Note for Claude" });
+  t.value = (review[id] && review[id].note) || "";
+  t.addEventListener("input", () => setNote(id, t.value.trim()));
+  return t;
+}
+function toggler(key, label, build, forceOpen) {     // a link that reveals something small, and stays revealed across redraws
+  const open = forceOpen || ui.bits.has(key);
+  if (open) return build();
+  return h("button", { class: "link", onclick: () => { ui.bits.add(key); render(); const el = document.querySelector(`[data-bit="${CSS.escape(key)}"] textarea`); if (el) el.focus(); } }, label);
+}
+function factItem(id) {
+  const n = byId[id];
+  return h("details", { class: "fact" }, h("summary", null, h("span", { text: n.title })),
+    h("div", { class: "in" }, n.body ? h("span", { text: n.body }) : null,
+      n.evidence && n.evidence.length ? h("span", { class: "src", text: n.evidence.join(" · ") }) : null, noteBox(id, "Note for Claude about this fact")));
+}
+function controls(o, d) {           // the three answers an option can get, plus ordering and "with changes"
+  const r = review[o] || {}, st = r.state, on = yes(o), auto = !!r.auto, one = d && byId[d].choose === "one";
+  const rk = d && rankable(d) ? ranked(d) : [], i = rk.indexOf(o);
+  return h("div", { class: "ctl" },
+    h("button", { class: "pick yes", "aria-pressed": String(on), onclick: () => setState(o, on && !auto ? null : "accepted") }, on ? "✓ " + (one ? "Chosen" : "Yes") : (one ? "Choose this" : "Yes")),
+    h("button", { class: "pick later sm", "aria-pressed": String(st === "deferred"), onclick: () => setState(o, st === "deferred" ? null : "deferred") }, "Not now"),
+    h("button", { class: "pick no sm", "aria-pressed": String(st === "rejected" && !auto), onclick: () => setState(o, st === "rejected" && !auto ? null : "rejected") }, "No"),
+    on && rk.length > 1 ? h("button", { class: "pick sm", disabled: i === 0, onclick: () => move(d, o, -1) }, "↑ Earlier") : null,
+    on && rk.length > 1 ? h("button", { class: "pick sm", disabled: i === rk.length - 1, onclick: () => move(d, o, 1) }, "↓ Later") : null);
+}
+function extras(o) {                // "with changes" and the note, each hidden until wanted
+  const r = review[o] || {};
+  const chg = toggler("chg:" + o, "Yes, with changes…", () => {
+    const t = h("textarea", { placeholder: "What should change", "aria-label": "Changes" }); t.value = r.change || "";
+    return h("div", { class: "block", "data-bit": "chg:" + o }, t, h("div", { class: "ctl" },
+      h("button", { class: "pick sm", onclick: () => { if (!t.value.trim()) { toast("Say what should change"); t.focus(); return; } setState(o, "modified", t.value.trim()); } }, "Save as accepted with these changes")));
+  }, r.state === "modified");
+  const nt = toggler("note:" + o, "Add a note", () => h("div", { "data-bit": "note:" + o }, noteBox(o)), !!r.note);
+  return h("div", { class: "ctl" }, chg, nt);
+}
+function optionCard(d, o) {
+  const n = byId[o], r = review[o] || {}, on = yes(o), [lead, rest] = split(n.body);
+  const cons = kids[o].filter(k => byId[k].kind !== "decision"), follow = kids[o].filter(k => byId[k].kind === "decision");
+  const el = h("div", { class: "opt" + (on ? " on" : r.state === "deferred" ? " later" : r.state === "rejected" ? " no" : "") },
+    h("div", { class: "opt-h" },
+      rankable(d) ? h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }) : null,
+      rankOf(o) ? h("span", { class: "rank", text: rankOf(o) }) : null,
+      h("span", { class: "opt-t", text: n.title }),
+      n.recommended ? h("span", { class: "rec", text: "Claude suggests" }) : null),
+    lead ? h("p", { text: lead }) : null,
+    cons.length || follow.length ? h("ul", { class: "cons" },
+      cons.map(k => h("li", null, h("span", { class: "k" + (byId[k].kind === "risk" ? " risk" : ""), text: KIND[byId[k].kind] }), h("span", { text: byId[k].title }))),
+      follow.map(k => h("li", null, h("span", { class: "k", text: "Then asks" }), h("span", { text: byId[k].title })))) : null,
+    rest || cons.some(k => byId[k].body) ? h("details", { class: "more" }, h("summary", { text: "Details" }),
+      h("div", null, [rest, ...cons.filter(k => byId[k].body).map(k => byId[k].title + ": " + byId[k].body)].filter(Boolean).join("\n\n"))) : null,
+    controls(o, d),
+    r.auto ? h("span", { class: "why", text: (r.state === "rejected" ? "Not chosen because you chose: " : "Counted as yes because you chose: ") + byId[r.via].title }) : null,
+    extras(o));
+  if (rankable(d)) draggable(el, d, o);
+  return el;
+}
+function verdict(id) {
+  const s = decisionState(id);
+  if (!s.decided) return null;
+  if (s.deferred) return h("div", { class: "verdict later" }, h("b", { text: "Deferred. " }), "It stays out of the open list until you come back to it.");
+  if (s.cls === "rejected") return h("div", { class: "verdict no" }, h("b", { text: "Set aside. " }), "You marked this question as not needed.");
+  const follow = s.chosen.flatMap(c => kids[c].filter(k => byId[k].kind === "decision" && !decisionState(k).decided));
+  return h("div", { class: "verdict ok" }, h("b", { text: "Decided: " }), s.chosen.map((c, i) => (s.chosen.length > 1 ? `${i + 1}. ` : "") + byId[c].title).join("  "),
+    follow.length ? h("div", { style: "margin-top:4px" }, `This opens ${follow.length === 1 ? "a follow-up question" : follow.length + " follow-up questions"}, next.`) : null);
+}
+function renderFocus() {
+  const seq = sequence();
+  if (ui.done && !seq.some(d => !decisionState(d).decided)) {
+    const defer = seq.filter(d => decisionState(d).deferred).length;
+    return h("div", { class: "focus" }, h("div", null, h("div", { class: "eyebrow", text: "Review complete" }), h("h2", { class: "q", text: "Every question has an answer." })),
+      h("p", { class: "lead", text: `${seq.length - defer} decided${defer ? `, ${defer} deferred` : ""}. Claude reads your answers and notes from this page. A snapshot keeps a copy of them as they are now.` }),
+      h("div", { class: "navrow" }, h("button", { class: "go", onclick: openSnaps }, "Take a snapshot"), h("button", { class: "pick", onclick: () => $("b-summary").click() }, "See the summary"),
+        h("button", { class: "pick", onclick: () => { ui.view = "map"; render(); } }, "Look over the map")));
+  }
+  ui.done = false;
+  if (!ui.cur || !seq.includes(ui.cur)) ui.cur = seq.find(d => !decisionState(d).decided) || seq[0];
+  const id = ui.cur, n = byId[id], m = G.maps.find(x => x.id === mapOf(id)), inmap = seq.filter(d => mapOf(d) === m.id);
+  const [lead, rest] = n.lead ? [n.lead, n.body || ""] : split(n.body), parentOpt = (n.parents || []).find(p => byId[p] && byId[p].kind === "option");
+  const opts = rankable(id) ? ordAll(id) : kids[id].filter(k => byId[k].kind === "option"), s = decisionState(id), st = stateOf(id);
+  const ctx = (n.context || []).filter(c => byId[c]), others = kids[id].filter(k => byId[k].kind !== "option" && byId[k].kind !== "decision");
+  return h("div", { class: "focus" },
+    h("div", null,
+      h("div", { class: "eyebrow" }, `${m.title} · question ${inmap.indexOf(id) + 1} of ${inmap.length}`,
+        parentOpt ? [" · follows from ", h("button", { onclick: () => goto(byId[parentOpt].parents.find(p => byId[p].kind === "decision")) }, byId[parentOpt].title)] : null),
+      h("h2", { class: "q", text: n.title })),
+    lead ? h("p", { class: "lead", text: lead }) : null,
+    rest ? h("details", { class: "more" }, h("summary", { text: "More background" }), h("div", { text: rest })) : null,
+    ctx.length ? h("div", { class: "block" }, h("span", { class: "label", text: "What we know" }), h("div", { class: "facts" }, ctx.map(factItem))) : null,
+    others.length ? h("ul", { class: "cons" }, others.map(k => h("li", null, h("span", { class: "k", text: KIND[byId[k].kind] }), h("span", { text: byId[k].title })))) : null,
+    h("div", { class: "block" },
+      h("span", { class: "label", text: n.choose === "one" ? "Choose one" : "Yes or no to each, then order the ones you keep" }),
+      h("div", { class: "opts" }, opts.map(o => optionCard(id, o)))),
+    verdict(id),
+    h("div", { class: "ctl" },
+      h("button", { class: "pick later sm", "aria-pressed": String(st === "deferred"), onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "Defer this question"),
+      h("button", { class: "pick no sm", "aria-pressed": String(st === "rejected"), onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "Not needed"),
+      toggler("note:" + id, "Add a note on the question", () => h("div", { "data-bit": "note:" + id, style: "flex:1 1 100%" }, noteBox(id, "Note for Claude about this question")), !!(review[id] && review[id].note))),
+    h("div", { class: "navrow" },
+      h("button", { class: "pick", disabled: seq.indexOf(id) === 0, onclick: () => step(-1) }, "← Back"),
+      h("span", { class: "sp" }),
+      h("span", { class: "keys" }, h("kbd", { text: "←" }), " ", h("kbd", { text: "→" }), " to move"),
+      h("button", { class: "go", onclick: advance }, s.decided ? "Next question →" : "Skip for now →")));
+}
+
 function matches(n) {
   if (ui.q) { const q = ui.q.toLowerCase(); if (!((n.title || "") + " " + (n.body || "")).toLowerCase().includes(q)) return false; }
   const r = review[n.id];
   switch (ui.filter) {
-    case "decisions": return n.kind === "decision";
     case "open": return n.kind === "decision" && !decisionState(n.id).decided && !moot(n.id);
     case "notes": return !!(r && (r.note || r.change));
-    case "rejected": return !!(r && r.state === "rejected" && !r.auto);
     case "deferred": return !!(r && r.state === "deferred");
-    case "recommended": return !!n.recommended;
+    case "rejected": return !!(r && r.state === "rejected" && !r.auto);
   }
   return true;
 }
-function visibleSet(mapId) {            // nodes that match, plus everything leading to them
+function visibleSet(mapId) {
   if (ui.filter === "all" && !ui.q) return null;
   const keep = new Set();
   for (const n of inMap(mapId)) if (matches(n)) { keep.add(n.id); for (const a of ancestors(n.id)) keep.add(a); if (n.kind === "decision") for (const k of kids[n.id]) keep.add(k); }
   return keep;
 }
-function chip(id) {
+function pill(id) {
   const n = byId[id], r = review[id] || {};
-  if (n.kind === "decision") { const s = decisionState(id); return h("span", { class: "st " + s.cls, text: s.conflict ? "More than one chosen" : s.label }); }
+  if (n.kind === "decision") { const s = decisionState(id); return h("span", { class: "pill " + segClass(id), text: s.label }); }
   if (n.kind !== "option") return null;
-  if (!r.state) return h("span", { class: "st open", text: moot(id) ? "Not applicable" : "Not decided" });
-  const label = r.auto ? (r.state === "rejected" ? "Not chosen" : "Accepted (follows)") : STATE_LABEL[r.state];
-  return h("span", { class: `st ${r.state}${r.auto ? " auto" : ""}`, text: (r.state === "rejected" ? "✕ " : r.state === "modified" ? "✎ " : r.state === "deferred" ? "↷ " : "✓ ") + label });
+  if (!r.state) return moot(id) ? h("span", { class: "pill", text: "Not applicable" }) : null;
+  const cls = r.state === "rejected" ? "no" : r.state === "deferred" ? "later" : "ok";
+  return h("span", { class: `pill ${cls}${r.auto ? " auto" : ""}`, text: (rankOf(id) ? rankOf(id) + ". " : "") + (r.auto ? (r.state === "rejected" ? "Not chosen" : "Yes (follows)") : r.state === "modified" ? "Yes, with changes" : r.state === "accepted" ? "Yes" : STATE_LABEL[r.state]) });
+}
+function inlineDetail(id, par) {
+  const n = byId[id];
+  return h("div", { class: "inline" },
+    n.body ? h("p", { text: n.body }) : null,
+    n.evidence && n.evidence.length ? h("span", { class: "src", text: n.evidence.join(" · ") }) : null,
+    n.kind === "decision" ? h("div", { class: "ctl" }, h("button", { class: "pick", onclick: () => goto(id) }, moot(id) ? "Open this question" : "Answer this question →")) : null,
+    n.kind === "option" ? [controls(id, byId[par] && byId[par].kind === "decision" ? par : null), extras(id)] : noteBox(id));
 }
 function rowFor(id, path, keep) {
-  const n = byId[id], key = path + "/" + id, par = path.split("/").pop();
+  const n = byId[id], key = path + "/" + id, par = path.split("/").pop(), r = review[id] || {};
   const ordered = rankable(id) ? [...kids[id].filter(k => byId[k].kind !== "option"), ...ordAll(id)] : kids[id];
-  const children = ordered.filter(k => !keep || keep.has(k));
-  const sortable = n.kind === "option" && rankable(par), sibs = sortable ? ordAll(par) : [];
-  const open = !ui.closed.has(key);
-  const r = review[id] || {};
-  const row = h("div", { class: `row k-row-${n.kind}${ui.sel === id ? " sel" : ""}${r.state === "rejected" || r.state === "deferred" || moot(id) ? " dim" : ""}`, "data-id": id },
-    h("button", { class: "caret", disabled: !children.length, "aria-label": open ? "Collapse" : "Expand", "aria-expanded": children.length ? String(open) : null,
-      onclick: () => { open ? ui.closed.add(key) : ui.closed.delete(key); renderMain(); } }, children.length ? (open ? "▼" : "▶") : ""),
-    h("span", { class: "kcell" }, sortable ? h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }) : null, h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind })),
-    h("button", { class: "title", onclick: () => select(id) }, h("span", { class: "tt", text: n.title })),
-    h("span", { class: "tags" },
-      sortable && sibs.length > 1 ? h("span", { class: "mv" },
-        h("button", { class: "btn small", "aria-label": "Move earlier", title: "Move earlier", onclick: () => move(par, id, -1) }, "↑"),
-        h("button", { class: "btn small", "aria-label": "Move later", title: "Move later", onclick: () => move(par, id, 1) }, "↓")) : null,
-      n.recommended ? h("span", { class: "rec", title: "Claude's recommendation", text: "Recommended" }) : null,
-      (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null,
-      n.kind === "option" && rankOf(id) ? h("span", { class: "rank", title: "Your priority order", text: "#" + rankOf(id) }) : null, chip(id)));
-  if (sortable) draggable(row, par, id);
-  const li = h("li", null, row);
+  const children = ordered.filter(k => !keep || keep.has(k)), open = !ui.closed.has(key), shown = ui.openRow === key;
+  const row = h("div", { class: `row is-${n.kind}${closed(id) || moot(id) ? " dim" : ""}` },
+    h("button", { class: "caret", disabled: !children.length, "aria-label": open ? "Collapse" : "Expand", onclick: () => { open ? ui.closed.add(key) : ui.closed.delete(key); render(); } }, children.length ? (open ? "▼" : "▶") : ""),
+    h("span", { class: "kind", text: KIND[n.kind] }),
+    h("button", { class: "t", "aria-expanded": String(shown), onclick: () => { ui.openRow = shown ? null : key; render(); } }, n.title),
+    h("span", { class: "tags" }, (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null, pill(id)));
+  const li = h("li", null, row, shown ? inlineDetail(id, par) : null);
   if (children.length && open) li.append(h("ul", null, children.map(k => rowFor(k, key, keep))));
   return li;
 }
-function renderMain() {
-  const m = G.maps.find(x => x.id === ui.map), keep = visibleSet(m.id), [d, t] = progress(m.id);
-  const rs = roots[m.id].filter(id => !keep || keep.has(id));
-  $("main").replaceChildren(
-    h("div", { class: "maphead" }, h("h3", { text: m.title }), h("p", { text: m.description || "" }),
-      h("span", { class: "bar" }, h("span", { class: "sync", text: `${d} of ${t} decisions made` }),
-        h("button", { class: "btn small", onclick: () => { ui.closed.clear(); renderMain(); } }, "Expand all"),
-        h("button", { class: "btn small", onclick: () => { for (const n of inMap(m.id)) if (kids[n.id].length && (n.kind === "decision" || n.kind === "option")) collapseAll(n.id); renderMain(); } }, "Collapse options"))),
-    rs.length ? h("ul", { class: "tree" }, rs.map(id => rowFor(id, m.id, keep))) : h("p", { class: "empty", text: "Nothing in this map matches the filter." }));
+function renderMap() {
+  if (!ui.map) ui.map = G.maps[0].id;
+  const m = G.maps.find(x => x.id === ui.map), keep = visibleSet(m.id), rs = roots[m.id].filter(id => !keep || keep.has(id));
+  const F = [["all", "Show everything"], ["open", "Open questions"], ["notes", "With my notes"], ["deferred", "Deferred"], ["rejected", "Rejected"]];
+  const sel = h("select", { id: "filter", "aria-label": "Filter", onchange: e => { ui.filter = e.target.value; render(); } }, F.map(([k, l]) => h("option", { value: k, selected: ui.filter === k }, l)));
+  const q = h("input", { id: "search", type: "search", placeholder: "Search", "aria-label": "Search", value: ui.q || null });
+  q.addEventListener("input", e => { ui.q = e.target.value.trim(); const pos = e.target.selectionStart; render(); const el = $("search"); el.focus(); el.setSelectionRange(pos, pos); });
+  return h("div", { class: "map" },
+    h("nav", { class: "mapnav", "aria-label": "Maps" }, G.maps.map(x => { const [d, t] = progress(x.id);
+      return h("button", { "aria-current": String(x.id === ui.map), onclick: () => { ui.map = x.id; ui.openRow = null; render(); window.scrollTo(0, 0); } }, h("span", { text: x.title }), h("span", { class: "n", text: t ? `${d}/${t}` : "" })); }),
+      h("div", { class: "tools" }, sel, q)),
+    h("div", null, h("div", { class: "maphead" }, h("h2", { text: m.title }), h("p", { text: m.description || "" })),
+      rs.length ? h("ul", { class: "tree" }, rs.map(id => rowFor(id, m.id, keep))) : h("p", { class: "empty", text: "Nothing in this map matches." })));
 }
-function collapseAll(id) { for (const key of pathsOf(id)) ui.closed.add(key); }
-function pathsOf(id) {      // every outline path at which a node appears
-  const n = byId[id], ps = (n.parents || []).filter(p => byId[p]);
-  if (!ps.length) return [n.map + "/" + id];
-  return ps.flatMap(p => pathsOf(p).map(pp => pp + "/" + id));
+function renderNav() {            // the top bar: counts and one segment per question
+  const seq = sequence(), done = seq.filter(d => decisionState(d).decided), later = done.filter(d => decisionState(d).deferred).length;
+  $("count").textContent = `${done.length - later} of ${seq.length} decided` + (later ? ` · ${later} deferred` : "");
+  let last = null;
+  $("segs").replaceChildren(...seq.map(d => { const mp = mapOf(d), gap = last && last !== mp; last = mp;
+    return h("button", { class: `seg ${segClass(d)}${gap ? " gap" : ""}${ui.view === "focus" && !ui.done && d === ui.cur ? " cur" : ""}`, title: byId[d].title, "aria-label": byId[d].title + ": " + decisionState(d).label, onclick: () => goto(d) }); }));
+  $("v-focus").setAttribute("aria-pressed", String(ui.view === "focus")); $("v-map").setAttribute("aria-pressed", String(ui.view === "map"));
 }
-function markRows() { renderMain(); }
-function renderNav() {
-  $("maps").replaceChildren(...G.maps.map(m => {
-    const [d, t] = progress(m.id);
-    return h("button", { class: "mapbtn", "aria-current": String(ui.map === m.id), onclick: () => { ui.map = m.id; render(); } },
-      h("span", { class: "t", text: m.title }), h("span", { class: "c", text: t ? `${d}/${t}` : "" }),
-      h("span", { class: "d", text: m.description || "" }),
-      t ? h("span", { class: "meter", role: "img", "aria-label": `${d} of ${t} decisions made` }, h("i", { style: `width:${Math.round(100 * d / t)}%` })) : null);
-  }));
-  const F = [["all", "Everything"], ["decisions", "Decisions"], ["open", "Open decisions"], ["recommended", "Recommended"], ["notes", "With notes"], ["deferred", "Deferred"], ["rejected", "Rejected"]];
-  $("filters").replaceChildren(...F.map(([k, l]) => h("button", { class: "chipbtn", "aria-pressed": String(ui.filter === k), onclick: () => { ui.filter = k; render(); } }, l)));
-  const all = G.nodes.filter(n => n.kind === "decision" && !moot(n.id)), done = all.filter(n => decisionState(n.id).decided).length;
-  $("desc").textContent = `${G.meta.description || ""} ${done} of ${all.length} decisions made.`;
+function markRows() {}
+function render() {
+  if (!G || !G.maps.length) return;
+  const active = document.activeElement && document.activeElement.id;
+  $("main").replaceChildren(ui.view === "map" ? renderMap() : renderFocus());
+  renderNav();
+  if (active && active.startsWith("note-") && $(active)) $(active).focus();
+  try { localStorage.setItem(LS() + ":ui", JSON.stringify({ view: ui.view, cur: ui.cur, map: ui.map })); } catch (e) {}
 }
 function renderSnaps() {
-  $("snaps").replaceChildren(...(snapshots.length ? snapshots.map(s => {
+  $("snaplist").replaceChildren(...(snapshots.length ? snapshots.map(s => {
     const c = s.counts || counts(s.review || {});
-    return h("div", { class: "snap" },
-      s.label ? h("div", { class: "l", text: s.label }) : null,
-      h("div", { class: "n", text: s.name }),
-      h("div", { class: "m", text: `${new Date(s.at).toLocaleString()} · ${c.accepted + c.modified} accepted, ${c.rejected} rejected, ${c.deferred || 0} deferred, ${c.notes} notes${s.description ? " · " + s.description : ""}` }),
-      h("div", { class: "a" },
-        h("button", { class: "btn small", onclick: () => confirmDo("Restore this snapshot?", "The decisions and notes in it replace the current ones.", () => restoreSnapshot(s)) }, "Restore"),
-        h("button", { class: "btn small", onclick: () => saveFile(s.name + ".json", JSON.stringify(fullDoc(s.review, { snapshot: { name: s.name, label: s.label, description: s.description, at: s.at } }), null, 1)) }, "Save as…"),
-        h("button", { class: "btn small", onclick: () => confirmDo("Delete this snapshot?", s.name, () => deleteSnapshot(s.name)) }, "Delete")));
-  }) : [h("p", { class: "empty", text: "None yet. A snapshot keeps a copy of every decision and note." })]));
+    return h("div", { class: "snap" }, s.label ? h("b", { text: s.label }) : null, h("span", { class: "n", text: s.name }),
+      h("span", { class: "m", text: `${new Date(s.at).toLocaleString()} · ${c.accepted + c.modified} yes, ${c.rejected} no, ${c.deferred || 0} deferred, ${c.notes} notes${s.description ? " · " + s.description : ""}` }),
+      h("div", { class: "ctl" },
+        h("button", { class: "pick sm", onclick: () => confirmDo("Restore this snapshot?", "The answers and notes in it replace the current ones.", () => { restoreSnapshot(s); $("dlg-snap").close(); }) }, "Restore"),
+        h("button", { class: "pick sm", onclick: () => saveFile(s.name + ".json", JSON.stringify(fullDoc(s.review, { snapshot: { name: s.name, label: s.label, description: s.description, at: s.at } }), null, 1)) }, "Save a copy…"),
+        h("button", { class: "pick sm", onclick: () => confirmDo("Delete this snapshot?", s.name, () => deleteSnapshot(s.name)) }, "Delete")));
+  }) : [h("p", { class: "empty", text: "No snapshots yet." })]));
 }
-function nodeLink(id) { return h("button", { class: "linkbtn", onclick: () => select(id, true) }, byId[id].title); }
-function renderDetail() {
-  const box = $("detail");
-  if (!ui.sel || !byId[ui.sel]) { box.replaceChildren(h("p", { class: "empty", text: "Select a node to read it or leave a note. Decisions are made by choosing their options." })); return; }
-  const id = ui.sel, n = byId[id], r = review[id] || {}, st = r.state, isAuto = !!r.auto;
-  const parts = [h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }), h("h3", { text: n.title })];
-  if (n.recommended) parts.push(h("p", { class: "meta" }, h("b", { text: "Recommended by Claude." })));
-  if (n.body) parts.push(h("p", { class: "body", text: n.body }));
-  if (n.kind === "decision") parts.push(h("p", { class: "meta", text: n.choose === "one" ? "Choose one option. Accepting an option marks the others not chosen." : "Accept or reject each option, then put them in the order you want them done: drag an option by its handle, or use the arrows." }));
-  if (n.evidence && n.evidence.length) parts.push(h("label", { class: "fl", text: "Source" }), h("ul", { class: "ev" }, n.evidence.map(e => h("li", { text: e }))));
-  const ps = (n.parents || []).filter(p => byId[p]);
-  if (ps.length) parts.push(h("p", { class: "meta" }, h("b", { text: ps.length > 1 ? "Under: " : "Under: " }), ...ps.flatMap((p, i) => [i ? " · " : "", nodeLink(p)])));
-  if (kids[id].length && n.kind !== "decision") parts.push(h("p", { class: "meta" }, h("b", { text: "Leads to: " }), ...kids[id].flatMap((k, i) => [i ? " · " : "", nodeLink(k)])));
-  if (n.kind === "decision") { const ds = decisionState(id); if (ds.conflict) parts.push(h("p", { class: "warn", text: "This decision takes one option and more than one is accepted. Reject or clear the ones you do not want." })); }
-  if (moot(id)) parts.push(h("p", { class: "warn", text: "Not applicable as things stand: it sits under an option that was not chosen. Choosing it, or anything under it, reopens that branch." }));
-  if (isAuto) parts.push(h("p", { class: "warn" }, st === "rejected" ? "Not chosen, because you accepted: " : "Accepted, because you accepted: ", nodeLink(r.via)));
-
-  const change = h("textarea", { id: "change", placeholder: "What should change", "aria-label": "Changes" }); change.value = r.change || "";
-  const changeWrap = h("div", { hidden: !(st === "modified" && !isAuto) }, h("label", { class: "fl", for: "change", text: "Accept with these changes" }), change,
-    h("div", { class: "bar", style: "margin-top:8px" }, h("button", { class: "btn primary small", onclick: () => { if (!change.value.trim()) { toast("Say what should change"); change.focus(); return; } setState(id, "modified", change.value.trim()); toast("Accepted with changes"); } }, "Save changes")));
-  const pressed = s => String(st === s && !isAuto);
-  const acts = h("div", { class: "acts" },
-    h("button", { class: "act accept", "aria-pressed": pressed("accepted"), onclick: () => setState(id, st === "accepted" && !isAuto ? null : "accepted") }, "✓ Accept"),
-    h("button", { class: "act reject", "aria-pressed": pressed("rejected"), onclick: () => setState(id, st === "rejected" && !isAuto ? null : "rejected") }, "✕ Reject"),
-    h("button", { class: "act modify", "aria-pressed": pressed("modified"), onclick: () => { changeWrap.hidden = false; change.focus(); } }, "✎ Accept with changes"),
-    h("button", { class: "act defer", "aria-pressed": pressed("deferred"), onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "↷ Defer"),
-    h("button", { class: "act", style: "grid-column: 1 / -1", onclick: () => setState(id, null) }, "Clear"));
-  const note = h("textarea", { id: "note", placeholder: "Anything Claude should know about this node", "aria-label": "Note for Claude" }); note.value = r.note || "";
-  let nt = null; note.addEventListener("input", () => { clearTimeout(nt); nt = setTimeout(() => setNote(id, note.value.trim()), 500); });
-  const lead = ancestors(id).filter(a => byId[a].kind === "option").length;
-  let controls = [];
-  if (n.kind === "option") controls = [h("label", { class: "fl", style: "margin-top:0", text: "Your decision" }), acts,
-    ...(n.parents || []).filter(rankable).filter(d => ordAll(d).length > 1).map(d => h("div", { class: "bar", style: "margin-top:10px" },
-      h("span", { class: "hint", style: "margin:0", text: rankOf(id) ? `Priority #${rankOf(id)} of ${ranked(d).length}` : "Order" }),
-      h("button", { class: "btn small", onclick: () => move(d, id, -1) }, "↑ Earlier"), h("button", { class: "btn small", onclick: () => move(d, id, 1) }, "↓ Later"))),
-    lead ? h("p", { class: "hint", text: `Accepting this also accepts the ${lead} option${lead > 1 ? "s" : ""} leading to it.` }) : null, changeWrap];
-  else if (n.kind === "decision") {
-    const opts = kids[id].filter(k => byId[k].kind === "option");
-    const aside = h("div", { class: "acts", style: "margin-top:4px" },
-      h("button", { class: "act defer", "aria-pressed": String(st === "deferred"), title: "Decide later; say when or on what in the note", onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "↷ Defer this decision"),
-      h("button", { class: "act reject", "aria-pressed": String(st === "rejected"), title: "This decision is not needed", onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "✕ Set it aside"));
-    if (n.choose === "one") controls = [h("label", { class: "fl", style: "margin-top:0", text: "Choose one" }),
-      ...opts.map(o => { const on = yes(o); return h("div", { class: "optrow" },
-        h("button", { class: "act accept", "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, (on ? "✓ " : "") + byId[o].title),
-        h("button", { class: "btn small", title: "Open this option: details, accept with changes, note", onclick: () => select(o, true) }, "Open")); }), aside];
-    else {
-      const rk = ranked(id), no = opts.filter(o => stateOf(o) === "rejected"), later = opts.filter(o => stateOf(o) === "deferred"), open = opts.filter(o => !yes(o) && !closed(o));
-      const card = (o, i) => { const on = yes(o), off = stateOf(o) === "rejected", dfr = stateOf(o) === "deferred";
-        const el = h("div", { class: "optcard" + (on ? " on" : off || dfr ? " off" : "") },
-          h("div", { class: "oc-t" }, h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }), on ? h("span", { class: "rank", text: "#" + (i + 1) }) : null, h("button", { class: "linkbtn", title: "Open this option", onclick: () => select(o, true) }, byId[o].title)),
-          h("div", { class: "oc-b" },
-            h("button", { class: "btn small" + (on ? " is-ok" : ""), "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, "✓ Accept"),
-            h("button", { class: "btn small" + (off ? " is-no" : ""), "aria-pressed": String(off), onclick: () => setState(o, off ? null : "rejected") }, "✕ Reject"),
-            h("button", { class: "btn small" + (dfr ? " is-mod" : ""), "aria-pressed": String(dfr), onclick: () => setState(o, dfr ? null : "deferred") }, "↷ Defer"),
-            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === 0, onclick: () => move(id, o, -1) }, "↑ Earlier") : null,
-            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === rk.length - 1, onclick: () => move(id, o, 1) }, "↓ Later") : null));
-        draggable(el, id, o); return el; };
-      controls = [h("label", { class: "fl", style: "margin-top:0", text: rk.length ? "Accepted, in your order" : "Accept or reject each" }),
-        ...rk.map(card), open.length && rk.length ? h("label", { class: "fl", text: "Not decided" }) : null, ...open.map(card),
-        later.length ? h("label", { class: "fl", text: "Deferred" }) : null, ...later.map(card),
-        no.length ? h("label", { class: "fl", text: "Rejected" }) : null, ...no.map(card), aside];
-    }
-  }
-  parts.push(h("div", { class: "review" }, ...controls, h("label", { class: "fl", style: controls.length ? null : "margin-top:0", for: "note", text: "Note for Claude" }), note));
-  box.replaceChildren(...parts);
-}
-function select(id, reveal) {
-  ui.sel = id;
-  const m = mapOf(id);
-  if (reveal && m && m !== ui.map) ui.map = m;
-  if (reveal) for (const p of pathsOf(id)) { const segs = p.split("/"); for (let i = 2; i < segs.length; i++) ui.closed.delete(segs.slice(0, i).join("/")); }
-  render();
-  if (reveal) { const el = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: "nearest" }); }
-}
-function render() { renderNav(); renderMain(); renderDetail(); }
+function openSnaps() { $("menu").open = false; $("snap-label").value = ""; $("snap-desc").value = ""; renderSnaps(); $("dlg-snap").showModal(); }
 
 // ------------------------------------------------------------------ start
 function load(doc, imported) {
@@ -674,7 +724,8 @@ function load(doc, imported) {
   if (Array.isArray(doc.snapshots)) for (const s of doc.snapshots) if (!snapshots.some(x => x.name === s.name)) snapshots.push(Object.assign({ graphId: doc.meta.id }, s));
   for (const id in review) if (!byId[id]) delete review[id];
   rederive();
-  ui.map = G.maps[0].id; ui.sel = null; ui.closed = new Set();
+  ui = { view: "focus", cur: null, done: false, map: G.maps[0].id, filter: "all", q: "", closed: new Set(), openRow: null, bits: new Set() };
+  try { const u = JSON.parse(localStorage.getItem(LS() + ":ui") || "null"); if (u) { if (u.view === "map") ui.view = "map"; if (byId[u.cur]) ui.cur = u.cur; if (G.maps.some(m => m.id === u.map)) ui.map = u.map; } } catch (e) {}
   document.title = G.meta.title; $("title").textContent = G.meta.title;
   render(); renderSnaps(); setSync();
   if (!imported) connect();
@@ -683,20 +734,28 @@ async function boot() {
   let doc = null;
   try { const t = $("embedded-graph").textContent.trim(); if (t) doc = JSON.parse(t); } catch (e) {}
   if (!doc) { try { const r = await fetch("graph.json", { cache: "no-store" }); if (r.ok) doc = await r.json(); } catch (e) {} }
-  if (!doc) { $("main").replaceChildren(h("p", { class: "empty", text: "No graph loaded. Use Import… to open a decision-graph JSON file." })); G = { meta: { id: "none", title: "Decision graph" }, maps: [], nodes: [] }; return; }
+  if (!doc) { $("main").replaceChildren(h("div", { class: "focus" }, h("p", { class: "lead", text: "No graph loaded. Use File, Import to open a decision-graph JSON file." }))); G = { meta: { id: "none", title: "Decision graph" }, maps: [], nodes: [] }; return; }
   load(doc);
 }
-$("b-snap").onclick = () => { $("snap-label").value = ""; $("snap-desc").value = ""; $("dlg-snap").showModal(); };
+$("v-focus").onclick = () => { ui.view = "focus"; render(); };
+$("v-map").onclick = () => { ui.view = "map"; if (ui.cur) ui.map = mapOf(ui.cur) || ui.map; render(); };
+$("b-snap").onclick = openSnaps;
 $("snap-cancel").onclick = () => $("dlg-snap").close();
-$("f-snap").addEventListener("submit", e => { e.preventDefault(); $("dlg-snap").close(); takeSnapshot($("snap-label").value.trim(), $("snap-desc").value.trim()); });
-$("b-save").onclick = () => saveFile(`${G.meta.id}-${stamp()}.json`, JSON.stringify(fullDoc(), null, 1));
-$("b-import").onclick = () => $("file").click();
+$("f-snap").addEventListener("submit", async e => { e.preventDefault(); await takeSnapshot($("snap-label").value.trim(), $("snap-desc").value.trim()); $("snap-label").value = ""; $("snap-desc").value = ""; renderSnaps(); });
+$("b-save").onclick = () => { $("menu").open = false; saveFile(`${G.meta.id}-${stamp()}.json`, JSON.stringify(fullDoc(), null, 1)); };
+$("b-import").onclick = () => { $("menu").open = false; $("file").click(); };
 $("file").addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { importDoc(JSON.parse(await f.text())); } catch (err) { toast("That file is not valid JSON"); } });
-$("b-summary").onclick = () => showText("Summary of your review", "Every decision, what was chosen, and your notes, as plain text.", summaryText());
+$("b-summary").onclick = () => { $("menu").open = false; showText("Summary of your review", "Every question, what was chosen, and your notes, as plain text.", summaryText()); };
 $("text-close").onclick = () => $("dlg-text").close();
 $("text-copy").onclick = async () => { try { await navigator.clipboard.writeText($("text-area").value); toast("Copied"); } catch (e) { $("text-area").select(); toast("Select all and copy"); } };
 $("confirm-no").onclick = () => $("dlg-confirm").close();
-$("search").addEventListener("input", e => { ui.q = e.target.value.trim(); renderMain(); });
+document.addEventListener("click", e => { const m = $("menu"); if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener("keydown", e => {
+  if (ui.view !== "focus" || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+  if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); ui.done ? null : (sequence().indexOf(ui.cur) === sequence().length - 1 ? advance() : step(1)); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); if (ui.done) { ui.done = false; render(); } else step(-1); }
+});
 boot();
 </script>
 </body>

@@ -3,9 +3,10 @@
 Decision graphs: the facts established, the decisions open, the options under each decision and
 what each option implies, as one JSON document a project, shown by one viewer.
 
-- `viewer/index.html`: the viewer and editor (no dependencies). It shows each map as an outline,
-  takes accept / reject / accept with changes and a note on every node, keeps snapshots, and
-  exports and imports the JSON.
+- `viewer/index.html`: the viewer and editor (no dependencies). Focus shows one question at a
+  time with the facts that bear on it and its options; Map shows the whole graph as an outline.
+  Options take yes / not now / no (or yes with changes), decisions can be deferred, every node
+  takes a note, and the page keeps snapshots and exports and imports the JSON.
 - `build.py GRAPH.json OUT.html`: embeds a graph into the viewer as one self-contained page that
   opens from disk or publishes as an artifact.
 - `radium-roadmap/graph.json`: the radium roadmap (2026-11-29). `radium-roadmap/index.html` is
@@ -37,6 +38,8 @@ what each option implies, as one JSON document a project, shown by one viewer.
   meaning set aside. Entries with `auto` are derived, never chosen:
   accepting an option accepts every option leading to it, and under a `choose: one` decision
   marks the other options rejected; `via` names the option that caused it.
+- A decision may carry `lead` (one or two plain sentences shown under the question; `body` then
+  sits behind "More background") and `context` (ids of the facts to show with it).
 - A node whose every path passes an option not chosen (or a decision set aside) is not
   applicable: its decisions are not counted as open.
 - Snapshot names are `<meta.id>-snap-YYYYMMDD-HHMMSS`; label and description are optional.

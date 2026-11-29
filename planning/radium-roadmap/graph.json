@@ -6,7 +6,7 @@
   "title": "Radium roadmap",
   "description": "Facts established and decisions open after the radium against upstream Radiance comparison (27 to 29 November 2026).",
   "created": "2026-11-29",
-  "revision": 3
+  "revision": 5
  },
  "maps": [
   {
@@ -155,7 +155,13 @@
    "title": "Long-term process model: one process per model, or upstream's single process?",
    "body": "The biggest structural difference between the two engines. Radium: a manager in front of one engine process per model. Upstream: one process holding every model. Not needed yet, but every convergence step either keeps this open or closes it. Claude's recommendation: defer until after the kernel and configuration convergence; nothing in the next steps forces the choice.",
    "map": "direction",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "dir-f5",
+    "dir-f4",
+    "dir-f6"
+   ],
+   "lead": "Radium runs one process per model behind a manager; upstream runs every model in one process. Every later step either keeps both paths open or closes one."
   },
   {
    "id": "dir-arch-a",
@@ -204,7 +210,11 @@
    "parents": [
     "dir-arch-b"
    ],
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "dir-f5"
+   ],
+   "lead": "If everything moves into one process, most of the manager's memory work retires. What it still does that upstream does not: keys, route presets and tools."
   },
   {
    "id": "dir-mgr-a",
@@ -231,7 +241,8 @@
    "title": "Rename the binaries, services and paths to radium?",
    "body": "Only the write-ups say radium so far. Binaries, the systemd unit, RADIANCE_HOME and paths are still called radiance. Renaming touches production.",
    "map": "direction",
-   "choose": "one"
+   "choose": "one",
+   "lead": "Only the write-ups say radium. Binaries, the service and paths are still called radiance, and renaming them touches production."
   },
   {
    "id": "dir-name-a",
@@ -275,7 +286,12 @@
    "title": "Track upstream continuously, or compare at intervals?",
    "body": "Upstream at 2.3.0 is built in .claude/worktrees/upstream. origin/main is already 110 commits past it.",
    "map": "direction",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "dir-f6",
+    "dir-f1"
+   ],
+   "lead": "Upstream ships a release every few days. How often should radium be measured against it?"
   },
   {
    "id": "dir-bar-a",
@@ -380,9 +396,16 @@
    "id": "k-d-order",
    "kind": "decision",
    "title": "Which work comes first, and in what order?",
-   "body": "Accept what should be done and put it in order. The inventory's own order is by expected gain per effort; its first item is a correctness fix.",
+   "body": "The inventory's own order is by expected gain per effort; its first item is a correctness fix.",
    "map": "kernels",
-   "choose": "any"
+   "choose": "any",
+   "context": [
+    "k-f5",
+    "k-f2",
+    "p-f2",
+    "i-f3"
+   ],
+   "lead": "Three pieces of work are ready to start. Keep the ones you want and put them in order."
   },
   {
    "id": "k-o-fix",
@@ -437,9 +460,15 @@
    "id": "k-d-ports",
    "kind": "decision",
    "title": "Which upstream kernel improvements to port?",
-   "body": "Each is independent unless noted. Accept the ones to port and put them in the order you want.",
+   "body": "Each is independent unless noted.",
    "map": "kernels",
-   "choose": "any"
+   "choose": "any",
+   "context": [
+    "k-f1",
+    "k-f2",
+    "k-f7"
+   ],
+   "lead": "These are upstream's kernel improvements that radium lacks. Keep the ones to port and put them in order."
   },
   {
    "id": "k-p-kpar",
@@ -478,7 +507,8 @@
    "parents": [
     "k-p-iqr"
    ],
-   "choose": "one"
+   "choose": "one",
+   "lead": "Both engines split the IQR kernel file to shorten builds, but differently. Matching upstream leaves fewer differences to carry."
   },
   {
    "id": "k-p-iqr-a",
@@ -599,7 +629,11 @@
    "title": "Should radium's GGUF kernels give the same bits at every batch size?",
    "body": "Radium's GGUF path uses exact codes for 1 to 64 rows and bf16-rounded weights above; the 1-2 row and 3-64 row kernels sum in different orders. On one of three greedy test prompts a near-tie token fell differently across concurrent streams. Upstream's GGUF decode kernel keeps a row's bits the same at every row count; radium's native bf16 GEMMs promise the same.",
    "map": "kernels",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "dir-f2"
+   ],
+   "lead": "With GGUF files, the same prompt can give a different token when batched with other requests. It is rare and only at near-ties."
   },
   {
    "id": "k-det-a",
@@ -634,7 +668,11 @@
    "title": "Offer radium's GGUF kernels to upstream?",
    "body": "They are the part of radium upstream does not have (q4_K, iq4_xs) and are faster than its own on most shapes. As a kernel-library plugin they would need a port to upstream's interface. Claude's recommendation: defer until the kernels settle.",
    "map": "kernels",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "dir-f3"
+   ],
+   "lead": "Radium's GGUF kernels cover two formats upstream lacks and are faster on most shapes. Anything upstream accepts, radium stops carrying."
   },
   {
    "id": "k-gg-a",
@@ -733,7 +771,13 @@
    "kind": "decision",
    "title": "How to get the 9.6 ms back?",
    "map": "prefill",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "p-f2",
+    "p-f3",
+    "p-f1"
+   ],
+   "lead": "Every prompt pays about 10 ms to save a resume point for the next turn. Upstream saves the same point for about 1 ms."
   },
   {
    "id": "p-o-bg",
@@ -882,7 +926,12 @@
    "title": "KL review: which formats are acceptable for production?",
    "body": "The owner said they would review the KLs before deciding. Qwen3.5-4B, KL against BF16: int8 0.0015 to 0.0017; UD-Q4_K_XL 0.0153; Q4_K_M 0.0197; IQR-V4 0.0212; IQ4_XS 0.0298; M2XFP4 0.0512; MXFP4 0.0902.",
    "map": "formats",
-   "choose": "any"
+   "choose": "any",
+   "context": [
+    "f-f1",
+    "f-f4"
+   ],
+   "lead": "Which quality levels are good enough to serve? Lower KL means closer to the unquantised model."
   },
   {
    "id": "f-kl-i8",
@@ -923,7 +972,13 @@
    "kind": "decision",
    "title": "Format rule for production",
    "map": "formats",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "f-f2",
+    "f-f1",
+    "f-f3"
+   ],
+   "lead": "A single rule for which format a production model gets."
   },
   {
    "id": "f-rule-a",
@@ -942,7 +997,12 @@
    "parents": [
     "f-rule-a"
    ],
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "f-f7",
+    "dir-f1"
+   ],
+   "lead": "Some models are too large for IQ8R on a 32 GB card. They need a smaller format."
   },
   {
    "id": "f-rule-a-1",
@@ -994,7 +1054,11 @@
    "title": "Re-convert a production model as a trial?",
    "body": "Would test a real model in an integer format, with its drafter, at its real context lengths.",
    "map": "formats",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "f-f5"
+   ],
+   "lead": "Every measurement so far is on a 4B test model. Converting one production model would show how an integer format behaves for real."
   },
   {
    "id": "f-rc-a",
@@ -1045,7 +1109,12 @@
    "title": "What happens to the FP4 formats in radium?",
    "body": "Upstream removed them, and block FP8 with them.",
    "map": "formats",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "f-f5",
+    "f-f4"
+   ],
+   "lead": "Upstream removed the FP4 formats. Nearly every production model in radium still uses them."
   },
   {
    "id": "f-fp4-a",
@@ -1080,7 +1149,11 @@
    "title": "GGUF: what next?",
    "map": "formats",
    "choose": "any",
-   "body": "Accept any number and order them."
+   "context": [
+    "dir-f2",
+    "f-f7"
+   ],
+   "lead": "GGUF serving works for three test files. These are the possible next steps; keep the ones you want and order them."
   },
   {
    "id": "f-gg-load",
@@ -1096,11 +1169,12 @@
    "id": "f-gg-load-d",
    "kind": "decision",
    "title": "Which model families first?",
-   "body": "Only Qwen3.5 has an adapter. Accept any number and order them.",
+   "body": "Only Qwen3.5 has an adapter.",
    "parents": [
     "f-gg-load"
    ],
-   "choose": "any"
+   "choose": "any",
+   "lead": "Each model family needs its own mapping from llama.cpp's layout. Only Qwen3.5 has one."
   },
   {
    "id": "f-gg-fam-1",
@@ -1176,7 +1250,11 @@
    "title": "Port plain GPTQ to the GPU?",
    "body": "Needed for calibrated IQ8R; the factorisation is on the card already, the sweep is not.",
    "map": "formats",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "f-f6"
+   ],
+   "lead": "The int8 numbers so far use plain rounding. Calibration would lower the error further, but its last step has no GPU path yet."
   },
   {
    "id": "f-gptq-a",
@@ -1239,7 +1317,11 @@
    "title": "Apply the two renames with aliases?",
    "body": "vram-reserve-mib becomes gpu-headroom-mib and mem-host-reserve-mib becomes host-headroom-mib, with radium's names kept as accepted aliases.",
    "map": "config",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "c-f1"
+   ],
+   "lead": "Two options mean the same in both engines but have different names. Adopting upstream's names, with radium's kept as aliases, removes the difference."
   },
   {
    "id": "c-rn-a",
@@ -1282,7 +1364,11 @@
    "title": "kv-cache-dtype: radium's fp8 or upstream's i8?",
    "body": "The one shared option whose difference matters: production Swift runs radium's fp8 cache, which upstream allows only for two other models. Upstream's 8-bit cache is i8. Claude's recommendation: defer, and decide it together with the format rule in map 4.",
    "map": "config",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "c-f1"
+   ],
+   "lead": "Production Swift uses radium's fp8 cache; upstream's 8-bit cache is a different type. It is the one shared option where the difference matters."
   },
   {
    "id": "c-kv-a",
@@ -1307,7 +1393,12 @@
    "kind": "decision",
    "title": "Defaults that differ: converge any?",
    "map": "config",
-   "choose": "any"
+   "choose": "any",
+   "context": [
+    "c-f1",
+    "c-f2"
+   ],
+   "lead": "A few defaults differ between the two engines. Each change has a cost; keep only the ones worth it."
   },
   {
    "id": "c-df-1",
@@ -1360,7 +1451,11 @@
    "title": "Move to YAML?",
    "body": "Both engines turn file keys into the same option tokens, so radium could take upstream's reader as a second front end.",
    "map": "config",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "c-f3"
+   ],
+   "lead": "Upstream configures everything in YAML. Radium could read the same format later."
   },
   {
    "id": "c-y-a",
@@ -1469,7 +1564,13 @@
    "title": "Run the cheapest decisive test: upstream with DFlash2 on this card?",
    "body": "No code. Upstream's existing build with its published Inkling container, against radium on the same eight prompts, at a fixed depth of 7, the adaptive window, and no drafter.",
    "map": "inkling",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "i-f3",
+    "i-f4",
+    "i-f1"
+   ],
+   "lead": "One test with no code: run upstream's Inkling drafter on this card and compare it with radium's on the same prompts."
   },
   {
    "id": "i-e1-a",
@@ -1506,7 +1607,11 @@
    "parents": [
     "i-e1-a"
    ],
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "i-f3"
+   ],
+   "lead": "The test gives one number: tokens accepted per step, against radium's drafter. What should each outcome lead to?"
   },
   {
    "id": "i-e1-go",
@@ -1556,7 +1661,11 @@
    "title": "Other drafting work worth doing?",
    "map": "inkling",
    "choose": "any",
-   "body": "Accept any number and order them."
+   "context": [
+    "i-f5",
+    "i-f2"
+   ],
+   "lead": "Other ways to speed up drafting, besides swapping the drafter. Keep the ones worth doing and order them."
   },
   {
    "id": "i-m-chain",
@@ -1645,7 +1754,13 @@
    "title": "What to do with the trial branch (radium-on-upstream)?",
    "body": "Radium is staying its own engine, so the branch is no longer the route forward.",
    "map": "memory",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "m-f1",
+    "m-f2",
+    "dir-decided"
+   ],
+   "lead": "The trial branch on upstream showed that upstream already keeps RAM copies of parked weights. Radium is staying, so the branch has done its job."
   },
   {
    "id": "m-br-a",
@@ -1690,7 +1805,11 @@
    "title": "Borrow upstream's background host fill into radium?",
    "body": "Radium copies weights to RAM at park time; upstream's park is instant and the copying happens when nobody is waiting. Claude's recommendation: defer until after the kernel work.",
    "map": "memory",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "m-f1"
+   ],
+   "lead": "Upstream parks a model instantly and copies its weights to RAM afterwards, when nobody is waiting. Radium copies first."
   },
   {
    "id": "m-bo-a",
@@ -1714,7 +1833,8 @@
    "title": "Live worker handoff: implement it?",
    "body": "A plan exists (docs/LIVE_WORKER_HANDOFF.md): pause text requests at a token boundary, checkpoint them in the manager, replace the worker, resume over the same connection. Nothing is implemented.",
    "map": "memory",
-   "choose": "one"
+   "choose": "one",
+   "lead": "A plan exists to replace a running worker without dropping its requests. Nothing is built yet."
   },
   {
    "id": "m-lv-a",
@@ -1789,7 +1909,12 @@
    "title": "Rebuild production and roll out the merged tree?",
    "body": "Would make the GGUF path and the GPU factorisation live.",
    "map": "ops",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "o-f1",
+    "o-f2"
+   ],
+   "lead": "Production still runs the build from before the merge, so GGUF serving is not live there."
   },
   {
    "id": "o-b-a",
@@ -1824,7 +1949,10 @@
    "title": "Free disk space?",
    "map": "ops",
    "choose": "any",
-   "body": "Accept any number and order them."
+   "context": [
+    "o-f3"
+   ],
+   "lead": "The disk is 98% full and deleting files frees nothing, because host snapshots keep the blocks."
   },
   {
    "id": "o-dk-1",
@@ -1859,7 +1987,13 @@
    "title": "Blog part 2: what is it about now?",
    "body": "The draft is 'We went to port a feature and found it already there' (the RAM-copies result).",
    "map": "ops",
-   "choose": "one"
+   "choose": "one",
+   "context": [
+    "m-f1",
+    "k-f2",
+    "p-f3"
+   ],
+   "lead": "Part 2 of the blog is drafted around one finding. Two more findings have come since."
   },
   {
    "id": "o-bl-a",
@@ -1893,7 +2027,8 @@
    "title": "Rewrite part 1's cost section?",
    "body": "It compares the wrong pair of options and carries a dated correction on swap latency.",
    "map": "ops",
-   "choose": "one"
+   "choose": "one",
+   "lead": "Part 1's cost section compares the wrong pair of options and already carries a correction."
   },
   {
    "id": "o-p1-a",

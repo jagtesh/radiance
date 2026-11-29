@@ -6,222 +6,219 @@
 <title>Radium roadmap</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet">
 <style>
-/* Layout: three columns. Maps and snapshots on the left, the active map as an outline in the
-   middle, the selected node's detail and review controls on the right. Stacks under 900px. */
+/* Layout idea: one question at a time in a single reading column (Focus); the whole graph as a quiet
+   outline for reference (Map). Colour carries one thing only: the state of an answer. */
 :root {
-  --bg: #f4f5f7; --surface: #ffffff; --raised: #eef0f3; --ink: #14181d; --ink-2: #4a535f; --ink-3: #79828e;
-  --rule: #d6dbe2; --accent: #1f5fae; --accent-soft: #e2ecf8;
-  --ok: #18794e; --ok-soft: #e0f2e9; --no: #b42318; --no-soft: #fbe6e3; --mod: #9a5b00; --mod-soft: #fbeed5;
-  --fact: #4a535f; --decision: #1f5fae; --option: #6941c6; --impl: #9a5b00; --risk: #b42318; --question: #0e7490;
-  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --bg: #f2f4f3; --surface: #ffffff; --sunk: #e8ecea; --ink: #17201d; --ink-2: #4a5652; --ink-3: #76827e; --rule: #d3dbd7;
+  --accent: #1d5c63; --accent-soft: #dcebed; --on-accent: #ffffff;
+  --ok: #1c7448; --ok-soft: #dff0e6; --later: #8a5a08; --later-soft: #f7ebd0; --no: #a5332b; --no-soft: #f7e3e0;
+  --display: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #14171b; --surface: #1b1f25; --raised: #242a32; --ink: #eceef1; --ink-2: #b3bac4; --ink-3: #838c98;
-    --rule: #343b45; --accent: #7fb2ee; --accent-soft: #1d2f47;
-    --ok: #4ec38e; --ok-soft: #153526; --no: #f0857a; --no-soft: #3d1c19; --mod: #e2a84b; --mod-soft: #3a2b12;
-    --fact: #b3bac4; --decision: #7fb2ee; --option: #b39df0; --impl: #e2a84b; --risk: #f0857a; --question: #5cc8dc;
+    --bg: #121716; --surface: #1a2120; --sunk: #232c2a; --ink: #e8edeb; --ink-2: #b0bbb7; --ink-3: #84918c; --rule: #323e3b;
+    --accent: #7cc4cc; --accent-soft: #1a383c; --on-accent: #0c1a1c;
+    --ok: #5ac895; --ok-soft: #16372a; --later: #e0aa4f; --later-soft: #392b12; --no: #ef8a80; --no-soft: #3e1d1a;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #14171b; --surface: #1b1f25; --raised: #242a32; --ink: #eceef1; --ink-2: #b3bac4; --ink-3: #838c98;
-  --rule: #343b45; --accent: #7fb2ee; --accent-soft: #1d2f47;
-  --ok: #4ec38e; --ok-soft: #153526; --no: #f0857a; --no-soft: #3d1c19; --mod: #e2a84b; --mod-soft: #3a2b12;
-  --fact: #b3bac4; --decision: #7fb2ee; --option: #b39df0; --impl: #e2a84b; --risk: #f0857a; --question: #5cc8dc;
+  --bg: #121716; --surface: #1a2120; --sunk: #232c2a; --ink: #e8edeb; --ink-2: #b0bbb7; --ink-3: #84918c; --rule: #323e3b;
+  --accent: #7cc4cc; --accent-soft: #1a383c; --on-accent: #0c1a1c;
+  --ok: #5ac895; --ok-soft: #16372a; --later: #e0aa4f; --later-soft: #392b12; --no: #ef8a80; --no-soft: #3e1d1a;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.5 var(--body); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 var(--body); }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-header { padding: 12px 18px; border-bottom: 1px solid var(--rule); background: var(--surface); display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
-header h1 { font: 600 18px/1.2 var(--body); margin: 0; }
-header .desc { color: var(--ink-2); font-size: 13px; flex: 1 1 260px; min-width: 0; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.btn { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 6px 11px; font-size: 13.5px; }
-.btn:hover { background: var(--raised); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-:root[data-theme="dark"] .btn.primary { color: #0d1620; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #0d1620; } }
-.btn.small { padding: 3px 8px; font-size: 12.5px; }
-.sync { font: 12px var(--mono); color: var(--ink-3); }
-.cols { display: grid; grid-template-columns: 270px minmax(0, 1fr) 400px; min-height: 0; }
-.col { min-height: 0; overflow: auto; }
-nav.col { border-right: 1px solid var(--rule); padding: 14px 12px 24px; }
-main.col { padding: 14px 18px 60px; }
-aside.col { border-left: 1px solid var(--rule); background: var(--surface); padding: 16px 18px 40px; }
-h2 { font: 600 12px/1.3 var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); margin: 18px 4px 8px; }
-h2:first-child { margin-top: 2px; }
-.maps { display: flex; flex-direction: column; gap: 3px; }
-.mapbtn { text-align: left; border: 1px solid transparent; background: none; border-radius: 6px; padding: 7px 9px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
-.mapbtn:hover { background: var(--raised); }
-.mapbtn[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
-.mapbtn .t { font-weight: 500; }
-.mapbtn .c { font: 12px var(--mono); color: var(--ink-2); align-self: center; }
-.mapbtn .d { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-2); }
-.meter { grid-column: 1 / -1; height: 4px; background: var(--raised); border-radius: 2px; overflow: hidden; margin-top: 3px; }
-.meter i { display: block; height: 100%; background: var(--ok); }
-.filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 2px; }
-.chipbtn { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; }
-.chipbtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-#search { width: 100%; margin: 8px 0 0; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
-.snaps { display: flex; flex-direction: column; gap: 6px; }
-.snap { border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; background: var(--surface); }
-.snap .n { font: 11.5px var(--mono); color: var(--ink-2); word-break: break-all; }
-.snap .l { font-weight: 500; }
-.snap .m { font-size: 12.5px; color: var(--ink-2); margin: 2px 0 6px; }
-.snap .a { display: flex; gap: 6px; flex-wrap: wrap; }
-.empty { color: var(--ink-3); font-size: 13px; padding: 2px 4px; }
-.maphead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; margin: 0 0 10px; }
-.maphead h3 { font: 600 20px/1.2 var(--body); margin: 0; }
-.maphead p { margin: 0; color: var(--ink-2); flex: 1 1 240px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+p { margin: 0; }
+
+/* top bar */
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--rule); padding: 10px 20px 10px; }
+.top-in { max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.top h1 { font: 500 20px/1.2 var(--display); margin: 0; }
+.count { color: var(--ink-2); font-size: 15px; flex: 1 1 auto; }
+.switch { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.switch button { border: 0; background: none; padding: 5px 14px; font-size: 15px; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.menu { position: relative; }
+.menu summary { list-style: none; border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 5px 12px; font-size: 15px; cursor: pointer; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; min-width: 220px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+.menu .pop button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 6px; font-size: 15px; }
+.menu .pop button:hover { background: var(--sunk); }
+.menu .pop .sync { padding: 8px 10px 4px; font-size: 13px; color: var(--ink-3); border-top: 1px solid var(--rule); margin-top: 4px; }
+.segs { max-width: 1100px; margin: 8px auto 0; display: flex; gap: 3px; }
+.seg { flex: 1 1 0; min-width: 6px; height: 10px; border: 0; border-radius: 3px; background: var(--rule); padding: 0; }
+.seg.gap { margin-left: 8px; }
+.seg.ok { background: var(--ok); } .seg.later { background: var(--later); } .seg.no { background: var(--ink-3); }
+.seg.cur { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* focus view */
+.focus { max-width: 700px; margin: 0 auto; padding: 28px 20px 80px; display: flex; flex-direction: column; gap: 22px; }
+.eyebrow { font-size: 14px; color: var(--ink-3); letter-spacing: .02em; }
+.eyebrow button { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; font-size: 14px; }
+.q { font: 500 34px/1.15 var(--display); margin: 6px 0 0; text-wrap: balance; letter-spacing: -.01em; }
+.lead { font-size: 19px; color: var(--ink-2); max-width: 62ch; }
+.block { display: flex; flex-direction: column; gap: 10px; }
+.label { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+details.more > summary { cursor: pointer; color: var(--accent); font-size: 15px; width: fit-content; }
+details.more > div { margin-top: 8px; color: var(--ink-2); max-width: 62ch; white-space: pre-wrap; }
+.facts { display: flex; flex-direction: column; border-left: 3px solid var(--rule); }
+.fact { padding: 6px 0 6px 14px; }
+.fact > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+.fact > summary::-webkit-details-marker { display: none; }
+.fact > summary::after { content: "+"; color: var(--ink-3); margin-left: auto; padding-left: 10px; }
+.fact[open] > summary::after { content: "−"; }
+.fact .in { color: var(--ink-2); font-size: 16px; padding: 6px 0 4px; max-width: 62ch; display: flex; flex-direction: column; gap: 8px; }
+.src { font: 13px var(--mono); color: var(--ink-3); word-break: break-word; }
+.opts { display: flex; flex-direction: column; gap: 12px; }
+.opt { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.opt.on { border-color: var(--ok); box-shadow: inset 4px 0 0 var(--ok); }
+.opt.later { box-shadow: inset 4px 0 0 var(--later); }
+.opt.no { opacity: .62; }
+.opt[draggable="true"] .grip { cursor: grab; color: var(--ink-3); user-select: none; }
+.opt-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.opt-t { font-weight: 700; font-size: 19px; line-height: 1.3; flex: 1 1 60%; min-width: 0; }
+.rank { background: var(--ink); color: var(--bg); border-radius: 6px; padding: 0 8px; font-weight: 700; font-size: 15px; }
+.rec { font-size: 13px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
+.opt p { color: var(--ink-2); max-width: 60ch; }
+.cons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 16px; }
+.cons li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.cons .k { font-size: 13px; color: var(--ink-3); padding-top: 2px; }
+.cons .k.risk { color: var(--no); font-weight: 700; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 2px; }
+.pick { border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 7px 16px; font-weight: 700; }
+.pick:hover { background: var(--sunk); }
+.pick.yes[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+.pick.later[aria-pressed="true"] { background: var(--later-soft); border-color: var(--later); color: var(--later); }
+.pick.no[aria-pressed="true"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
+.pick.sm { padding: 5px 11px; font-weight: 400; font-size: 15px; }
+.pick[disabled] { opacity: .4; cursor: default; }
+.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; font-size: 15px; }
+.why { font-size: 14px; color: var(--ink-3); }
+textarea { width: 100%; min-height: 76px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); resize: vertical; font-size: 16px; }
+.verdict { border-radius: 10px; padding: 12px 16px; background: var(--sunk); color: var(--ink-2); }
+.verdict.ok { background: var(--ok-soft); color: var(--ok); } .verdict.later { background: var(--later-soft); color: var(--later); } .verdict.no { background: var(--no-soft); color: var(--no); }
+.verdict b { font-weight: 700; }
+.navrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.navrow .sp { flex: 1; }
+.go { border: 0; background: var(--accent); color: var(--on-accent); border-radius: 10px; padding: 11px 22px; font-weight: 700; font-size: 17px; }
+.keys { font-size: 13px; color: var(--ink-3); }
+kbd { font: 12px var(--mono); border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); }
+.dragging { opacity: .45; } .drop-before { box-shadow: 0 -3px 0 var(--accent); } .drop-after { box-shadow: 0 3px 0 var(--accent); }
+
+/* map view */
+.map { max-width: 1100px; margin: 0 auto; padding: 20px 20px 80px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; }
+.mapnav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 96px; align-self: start; }
+.mapnav button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 8px; display: flex; gap: 8px; justify-content: space-between; font-size: 16px; }
+.mapnav button[aria-current="true"] { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); font-weight: 700; }
+.mapnav .n { color: var(--ink-3); font-size: 14px; font-weight: 400; white-space: nowrap; }
+.mapnav .tools { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.mapnav select, .mapnav input { width: 100%; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); font-size: 15px; }
+.maphead h2 { font: 500 28px/1.2 var(--display); margin: 0 0 4px; }
+.maphead p { color: var(--ink-2); margin-bottom: 14px; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
-.tree ul { margin-left: 13px; padding-left: 13px; border-left: 1px solid var(--rule); }
-.row { display: grid; grid-template-columns: 20px auto minmax(0, 1fr) auto; gap: 6px 8px; align-items: start; padding: 4px 6px; border-radius: 6px; border: 1px solid transparent; }
-.row:hover { background: var(--raised); }
-.row.sel { background: var(--accent-soft); border-color: var(--accent); }
+.tree ul { margin-left: 11px; padding-left: 15px; border-left: 1px solid var(--rule); }
+.row { display: grid; grid-template-columns: 18px 74px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 8px; }
+.row:hover { background: var(--sunk); }
 .row.dim { opacity: .55; }
-.caret { border: 0; background: none; width: 20px; height: 22px; padding: 0; color: var(--ink-3); font-size: 11px; }
+.caret { border: 0; background: none; padding: 0; color: var(--ink-3); font-size: 11px; }
 .caret[disabled] { visibility: hidden; }
-.kind { font: 500 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; padding: 4px 6px; border-radius: 4px; border: 1px solid currentColor; margin-top: 2px; white-space: nowrap; }
-.k-fact { color: var(--fact); } .k-decision { color: var(--decision); background: var(--accent-soft); } .k-option { color: var(--option); }
-.k-implication { color: var(--impl); } .k-risk { color: var(--risk); } .k-question { color: var(--question); } .k-task { color: var(--question); } .k-group { color: var(--ink-3); border-style: dashed; }
-.title { text-align: left; border: 0; background: none; padding: 1px 0; min-width: 0; }
-.title .tt { font-weight: 500; }
-.row.k-row-decision .tt { font-weight: 600; }
-.title .sub { display: block; font-size: 12.5px; color: var(--ink-2); }
-.tags { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-top: 2px; }
-.st { font: 500 11.5px/1 var(--body); padding: 4px 7px; border-radius: 999px; white-space: nowrap; }
-.st.accepted { background: var(--ok-soft); color: var(--ok); } .st.rejected { background: var(--no-soft); color: var(--no); }
-.st.modified { background: var(--mod-soft); color: var(--mod); } .st.open { background: var(--raised); color: var(--ink-2); }
-.st.deferred { background: var(--mod-soft); color: var(--mod); }
-.act.defer[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
-.btn.is-mod { border-color: var(--mod); color: var(--mod); }
-.st.auto { border: 1px dashed currentColor; background: none; }
-.rec { font: 500 11px/1 var(--body); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 6px; white-space: nowrap; }
-.notemark { font-size: 11.5px; color: var(--mod); white-space: nowrap; }
-.detail h3 { font: 600 18px/1.25 var(--body); margin: 8px 0 8px; text-wrap: balance; }
-.detail .body { color: var(--ink); margin: 0 0 12px; white-space: pre-wrap; }
-.detail .meta { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
-.detail .meta b { font-weight: 600; color: var(--ink); }
-.detail ul.ev { margin: 0 0 12px; padding-left: 18px; color: var(--ink-2); font: 12.5px var(--mono); }
-.linkbtn { border: 0; background: none; color: var(--accent); padding: 0; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
-.review { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 14px; }
-.review .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.act { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 8px 10px; text-align: left; font-weight: 500; }
-.act:hover { background: var(--raised); }
-.act.accept[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
-.act.reject[aria-pressed="true"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
-.act.modify[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
-.optrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-bottom: 6px; }
-.kcell { display: flex; gap: 5px; align-items: center; }
-.grip { color: var(--ink-3); cursor: grab; font-size: 13px; line-height: 1; user-select: none; }
-.row[draggable="true"], .optcard[draggable="true"] { cursor: grab; }
-.dragging { opacity: .45; }
-.drop-before { box-shadow: 0 -3px 0 var(--accent); } .drop-after { box-shadow: 0 3px 0 var(--accent); }
-.mv { display: inline-flex; gap: 3px; visibility: hidden; } .row:hover .mv, .row.sel .mv, .row:focus-within .mv { visibility: visible; }
-.mv .btn { padding: 0 6px; line-height: 1.5; }
-.rank { font: 500 11.5px/1 var(--mono); background: var(--ink); color: var(--bg); border-radius: 4px; padding: 3px 5px; white-space: nowrap; }
-.optcard { border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
-.optcard.on { border-color: var(--ok); background: var(--ok-soft); } .optcard.off { opacity: .6; }
-.oc-t { display: flex; gap: 7px; align-items: baseline; margin-bottom: 6px; } .oc-t .linkbtn { color: var(--ink); text-decoration: none; font-weight: 500; }
-.oc-b { display: flex; gap: 6px; flex-wrap: wrap; } .btn[disabled] { opacity: .4; cursor: default; }
-.btn.is-ok { border-color: var(--ok); color: var(--ok); } .btn.is-no { border-color: var(--no); color: var(--no); }
-label.fl { display: block; font: 600 12px/1.3 var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 5px; }
-textarea { width: 100%; min-height: 78px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); resize: vertical; }
-.hint { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
-.warn { background: var(--mod-soft); color: var(--mod); border-radius: 6px; padding: 7px 10px; font-size: 13px; margin: 10px 0 0; }
-dialog { border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 18px 20px; width: min(560px, calc(100vw - 32px)); }
-dialog::backdrop { background: rgba(10, 14, 20, .45); }
-dialog h4 { font: 600 16px/1.3 var(--body); margin: 0 0 10px; }
-dialog input[type="text"] { width: 100%; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); }
+.kind { font-size: 13px; color: var(--ink-3); }
+.row.is-decision .kind { color: var(--accent); font-weight: 700; }
+.row .t { border: 0; background: none; padding: 0; text-align: left; min-width: 0; }
+.row.is-decision .t { font-weight: 700; }
+.row.is-fact .t, .row.is-implication .t { color: var(--ink-2); }
+.tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pill { font-size: 13px; border-radius: 999px; padding: 1px 9px; white-space: nowrap; background: var(--sunk); color: var(--ink-2); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.later { background: var(--later-soft); color: var(--later); } .pill.no { background: var(--no-soft); color: var(--no); }
+.pill.auto { background: none; border: 1px dashed currentColor; }
+.notemark { font-size: 13px; color: var(--later); }
+.inline { margin: 4px 0 10px 108px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.inline p { color: var(--ink-2); white-space: pre-wrap; }
+.empty { color: var(--ink-3); }
+
+dialog { border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 20px 22px; width: min(580px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(10, 14, 13, .5); }
+dialog h4 { font: 500 22px/1.25 var(--display); margin: 0 0 10px; }
+dialog input[type="text"] { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); }
 dialog .row2 { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
-#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity .15s; max-width: calc(100vw - 32px); }
+.snap { border: 1px solid var(--rule); border-radius: 8px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
+.snap .n { font: 13px var(--mono); color: var(--ink-3); word-break: break-all; }
+.snap .m { font-size: 14px; color: var(--ink-2); }
+#snaplist { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; margin-bottom: 12px; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .15s; max-width: calc(100vw - 32px); z-index: 20; }
 #toast.on { opacity: 1; }
-@media (max-width: 900px) {
-  .app { height: auto; } html, body { height: auto; }
-  .cols { grid-template-columns: 1fr; } .col { overflow: visible; }
-  nav.col, aside.col { border: 0; border-bottom: 1px solid var(--rule); }
-  aside.col { order: 3; border-top: 1px solid var(--rule); }
+@media (max-width: 760px) {
+  body { font-size: 16px; } .q { font-size: 28px; }
+  .map { grid-template-columns: 1fr; gap: 14px; } .mapnav { position: static; }
+  .row { grid-template-columns: 18px minmax(0, 1fr); } .row .kind { display: none; } .row .tags { grid-column: 2; justify-content: flex-start; }
+  .inline { margin-left: 26px; } .cons li { grid-template-columns: 1fr; gap: 0; }
 }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 </style>
 </head>
 <body>
-<div class="app">
-  <header>
-    <div style="flex: 0 1 auto; min-width: 0">
-      <h1 id="title">Decision graph</h1>
-    </div>
-    <div class="desc" id="desc"></div>
-    <div class="bar">
-      <span class="sync" id="sync" role="status"></span>
-      <button class="btn primary" id="b-snap">Snapshot</button>
-      <button class="btn" id="b-save">Save as…</button>
-      <button class="btn" id="b-import">Import…</button>
-      <button class="btn" id="b-summary">Copy summary</button>
-      <input type="file" id="file" accept=".json,application/json" hidden>
-    </div>
-  </header>
-  <div class="cols">
-    <nav class="col" aria-label="Maps and snapshots">
-      <h2>Maps</h2>
-      <div class="maps" id="maps"></div>
-      <h2>Show</h2>
-      <div class="filters" id="filters"></div>
-      <input id="search" type="search" placeholder="Search titles and text" aria-label="Search">
-      <h2>Snapshots</h2>
-      <div class="snaps" id="snaps"></div>
-    </nav>
-    <main class="col" id="main"></main>
-    <aside class="col detail" id="detail" aria-label="Selected node"></aside>
+<header class="top">
+  <div class="top-in">
+    <h1 id="title">Decision graph</h1>
+    <span class="count" id="count" role="status"></span>
+    <span class="switch" role="group" aria-label="View">
+      <button id="v-focus" aria-pressed="true">Focus</button><button id="v-map" aria-pressed="false">Map</button>
+    </span>
+    <details class="menu" id="menu">
+      <summary>File</summary>
+      <div class="pop">
+        <button id="b-snap">Snapshots…</button>
+        <button id="b-save">Save a copy…</button>
+        <button id="b-import">Import…</button>
+        <button id="b-summary">Summary as text…</button>
+        <span class="sync" id="sync" role="status"></span>
+      </div>
+    </details>
+    <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
-</div>
+  <div class="segs" id="segs" aria-label="Every question; click one to open it"></div>
+</header>
+<main id="main"></main>
 
 <dialog id="dlg-snap">
+  <h4>Snapshots</h4>
+  <div id="snaplist"></div>
   <form method="dialog" id="f-snap">
-    <h4>Take a snapshot</h4>
-    <p class="hint" style="margin: 0 0 10px">Saves every decision and note as they are now. The snapshot gets a standard name; a label and a description are optional.</p>
-    <label class="fl" for="snap-label" style="margin-top: 0">Label</label>
-    <input type="text" id="snap-label" maxlength="80" placeholder="e.g. after the kernel review">
-    <label class="fl" for="snap-desc">Description</label>
-    <textarea id="snap-desc" maxlength="600" style="min-height: 60px"></textarea>
-    <div class="row2"><button class="btn" value="cancel" type="button" id="snap-cancel">Cancel</button><button class="btn primary" value="ok">Take snapshot</button></div>
+    <p class="why" style="margin-bottom:8px">A snapshot keeps a copy of every answer and note as they are now. It gets a standard name; a label and a description are optional.</p>
+    <input type="text" id="snap-label" maxlength="80" placeholder="Label, e.g. after the kernel review" aria-label="Label">
+    <textarea id="snap-desc" maxlength="600" style="min-height:56px;margin-top:8px" placeholder="Description" aria-label="Description"></textarea>
+    <div class="row2"><button class="pick sm" type="button" id="snap-cancel">Close</button><button class="pick yes" aria-pressed="true">Take snapshot</button></div>
   </form>
 </dialog>
 <dialog id="dlg-text">
   <h4 id="text-title">Copy</h4>
-  <p class="hint" id="text-hint" style="margin: 0 0 8px"></p>
-  <textarea id="text-area" readonly style="min-height: 260px; font: 12px var(--mono)"></textarea>
-  <div class="row2"><button class="btn" id="text-copy">Copy to clipboard</button><button class="btn primary" id="text-close">Close</button></div>
+  <p class="why" id="text-hint" style="margin-bottom:8px"></p>
+  <textarea id="text-area" readonly style="min-height:260px;font:13px var(--mono)"></textarea>
+  <div class="row2"><button class="pick sm" id="text-copy">Copy to clipboard</button><button class="pick sm" id="text-close">Close</button></div>
 </dialog>
 <dialog id="dlg-confirm">
   <h4 id="confirm-title">Confirm</h4>
-  <p id="confirm-text" style="margin: 0"></p>
-  <div class="row2"><button class="btn" id="confirm-no">Cancel</button><button class="btn primary" id="confirm-yes">Continue</button></div>
+  <p id="confirm-text"></p>
+  <div class="row2"><button class="pick sm" id="confirm-no">Cancel</button><button class="pick yes" aria-pressed="true" id="confirm-yes">Continue</button></div>
 </dialog>
 <div id="toast" role="status"></div>
 
-<script type="application/json" id="embedded-graph">{"format":"decision-graph","version":1,"meta":{"id":"radium-roadmap","title":"Radium roadmap","description":"Facts established and decisions open after the radium against upstream Radiance comparison (27 to 29 November 2026).","created":"2026-11-29","revision":3},"maps":[{"id":"direction","title":"1. Direction","description":"Radium and upstream Radiance: what was decided, and what that leaves open."},{"id":"kernels","title":"2. Kernels and launch path","description":"Bringing radium's kernels level with upstream's."},{"id":"prefill","title":"3. Prefill and snapshots","description":"The fixed per-request cost."},{"id":"formats","title":"4. Formats and models","description":"IQ8R, FP4, GGUF, and the production models."},{"id":"config","title":"5. Configuration","description":"Option names, defaults, and the file format."},{"id":"inkling","title":"6. Inkling and drafting","description":"DFlash2 and stacking speculative-decoding techniques."},{"id":"memory","title":"7. Memory and the manager","description":"What the trial port found, and what to do with it."},{"id":"ops","title":"8. Housekeeping","description":"Production, builds, disk, the blog."}],"nodes":[{"id":"dir-decided","kind":"fact","title":"Decided 2026-11-29: keep radium, converge on upstream step by step","body":"Radium continues as its own engine for now. The plan is to chip away at inconsequential differences from upstream Radiance so a later merge is cheap: kernels first, then configuration names, later the file format.","map":"direction","status":"decided","evidence":["memory: radium-continues-converge-on-upstream"]},{"id":"dir-facts","kind":"group","title":"What the comparison established","map":"direction"},{"id":"dir-f1","kind":"fact","title":"Upstream's integer kernels are faster on identical files","body":"Qwen3.5-4B, same container in both engines, identical KL. IQR-V4: 198.4 against 182.1 tok/s at one stream; prefill 18,719 against 17,257 tok/s at 2,048 tokens. int8: 131.3 against 121.0; 17,465 against 16,167.","parents":["dir-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"dir-f2","kind":"fact","title":"Radium runs Unsloth's GGUF files at llama.cpp's quality and about twice its speed","body":"Q4_K_M KL 0.0197 (llama.cpp 0.0199). Decode 152.5 against 127.3 tok/s at one stream, 119.8 against 52.6 per stream at eight; prefill 10,266 against 4,965.","parents":["dir-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"dir-f3","kind":"fact","title":"Upstream has its own GGUF kernels, without q4_K or iq4_xs","body":"Upstream 2.3.0 serves q8_0, q5_K, q6_K and several I-quants for DeepSeek-V4.1, Nemotron and two others, not for Qwen3.5. Kernel against kernel radium's are faster on 16 of 20 shapes.","parents":["dir-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"dir-f4","kind":"fact","title":"Upstream's plugin interface cannot carry memory or manager work","body":"Three plugin kinds only: kernel library, architecture, quantiser. No hook for memory, lifecycle, the server or admin routes.","parents":["dir-facts"],"evidence":["docs/UPSTREAM_PLUGIN_FEASIBILITY.md"]},{"id":"dir-f5","kind":"fact","title":"Upstream built its own multi-model memory management (the fleet)","body":"One process holding every model: VRAM arbitration, eviction, partial park and restore, host-RAM budget, routing, load holds, hot reload. It explicitly rejects one process per model.","parents":["dir-facts"],"evidence":["docs/UPSTREAM_PLUGIN_FEASIBILITY.md"]},{"id":"dir-f6","kind":"fact","title":"Upstream moves fast","body":"383 commits in 17 days; releases 1, 4 and 7 days apart; the plugin interface was bumped 8 times.","parents":["dir-facts"],"evidence":["docs/MINIMAL_FORK_EFFORT.md"]},{"id":"dir-f7","kind":"fact","title":"Effort is not the constraint: the work will be done by agents","body":"Stated by the owner. What does not parallelise: one GPU for every test, model re-conversion on that card, agents editing the same core files, the production cutover, and 9.5 GB of free disk.","parents":["dir-facts"]},{"id":"dir-d-arch","kind":"decision","title":"Long-term process model: one process per model, or upstream's single process?","body":"The biggest structural difference between the two engines. Radium: a manager in front of one engine process per model. Upstream: one process holding every model. Not needed yet, but every convergence step either keeps this open or closes it. Claude's recommendation: defer until after the kernel and configuration convergence; nothing in the next steps forces the choice.","map":"direction","choose":"one"},{"id":"dir-arch-a","kind":"option","title":"Keep one process per model (radium's)","body":"Keeps crash isolation and the manager as orchestrator. Stays against upstream's design: the cross-process memory patches live in upstream's busiest files if a merge ever happens.","parents":["dir-d-arch"]},{"id":"dir-arch-a-i1","kind":"implication","title":"A later merge onto upstream costs the most this way","body":"Estimated 6 to 10 engineer-months of porting and 3 to 8 engineer-days per upstream release if every feature is kept on upstream's code (estimates from reading, not a trial port).","parents":["dir-arch-a"],"evidence":["docs/MINIMAL_FORK_EFFORT.md"]},{"id":"dir-arch-b","kind":"option","title":"Move toward upstream's single process","body":"Adopts the fleet. Loses crash isolation; about 3k lines of the manager's arbitration code retire.","parents":["dir-d-arch"]},{"id":"dir-arch-b-i1","kind":"implication","title":"One GPU fault takes every model down","body":"Something like systemd restarts the lot. Radium has per-model isolation today.","parents":["dir-arch-b"]},{"id":"dir-arch-b-d1","kind":"decision","title":"What becomes of the manager?","body":"Upstream lacks: a keys file (it takes one API key), route presets, the MCP catalogue, LiteLLM, log endpoints, the Krea2 Lab pages.","parents":["dir-arch-b"],"choose":"one"},{"id":"dir-mgr-a","kind":"option","title":"Keep a thin front for keys, presets and tools","body":"Request rewriting and tooling in front of one engine process.","parents":["dir-arch-b-d1"],"recommended":true},{"id":"dir-mgr-b","kind":"option","title":"Drop it and offer the pieces upstream","body":"Depends on upstream accepting them.","parents":["dir-arch-b-d1"]},{"id":"dir-d-name","kind":"decision","title":"Rename the binaries, services and paths to radium?","body":"Only the write-ups say radium so far. Binaries, the systemd unit, RADIANCE_HOME and paths are still called radiance. Renaming touches production.","map":"direction","choose":"one"},{"id":"dir-name-a","kind":"option","title":"Rename now","body":"A production change: unit file, paths, environment variables, AGENTS.md.","parents":["dir-d-name"]},{"id":"dir-name-b","kind":"option","title":"Rename at the next planned production restart","body":"Bundles the risk with a restart that happens anyway.","parents":["dir-d-name"],"recommended":true},{"id":"dir-name-c","kind":"option","title":"Keep the radiance names in code","body":"Cheapest for a later merge: fewer textual differences from upstream.","parents":["dir-d-name"]},{"id":"dir-name-c-i","kind":"implication","title":"Fewer differences to carry, but the confusion that prompted the name stays in logs and commands","parents":["dir-name-c"]},{"id":"dir-d-bar","kind":"decision","title":"Track upstream continuously, or compare at intervals?","body":"Upstream at 2.3.0 is built in .claude/worktrees/upstream. origin/main is already 110 commits past it.","map":"direction","choose":"one"},{"id":"dir-bar-a","kind":"option","title":"Re-measure at each upstream release","body":"Keeps the comparison honest; costs a build and a GPU window each time.","parents":["dir-d-bar"],"recommended":true},{"id":"dir-bar-b","kind":"option","title":"Only when radium has caught up on the current list","parents":["dir-d-bar"]},{"id":"k-facts","kind":"group","title":"What the profiles showed","map":"kernels"},{"id":"k-f1","kind":"fact","title":"The big GEMMs take the same time in both engines","body":"int8, same container, per call: gate/up 83.2 against 81.4 us, down 45.4 against 44.8, delta-net input 59.3 against 59.2, head 1,032 against 1,032.","parents":["k-facts"],"evidence":["experiments/kernel-convergence/README.md"]},{"id":"k-f2","kind":"fact","title":"Upstream's decode lead is its launch path","body":"Upstream chains launches for plain decode with kernels that take the queue's acquire themselves, so packets skip the packet processor: about 2 us on each of about 320 launches a step (0.64 ms of 8.26).","parents":["k-facts"],"evidence":["experiments/kernel-convergence/README.md"]},{"id":"k-f3","kind":"fact","title":"Forcing radium's existing chaining gains nothing","body":"121.9 against 121.0 tok/s. Its kernels lack the chained forms.","parents":["k-facts"]},{"id":"k-f4","kind":"fact","title":"Moving the a|b projection off its second lane makes radium slower","body":"119.6 against 121.0 tok/s. The profile's 31.8 us for that op was an artifact of profiling a laned op.","parents":["k-facts"]},{"id":"k-f5","kind":"fact","title":"Radium's chained wait has two latent bugs upstream fixed","body":"A stale scalar read behind a chained wait (1 launch in 1,800 in upstream's probe, with the packet acquire still on) and kernel arguments not flushed to the card before the doorbell (a chained launch can then wait forever). Radium chains under its drafters in production.","parents":["k-facts"],"evidence":["upstream commit 8f2e511f"]},{"id":"k-f6","kind":"fact","title":"A trial cherry-pick of that fix conflicted in two files","body":"core/device/aql.cpp, aql.h and libr4d/r4d_chain.h applied cleanly; core/device/aql_blit.hip and tests/device_test.cpp conflicted; core/device/chain_kernel.h does not exist in radium. Backed out.","parents":["k-facts"]},{"id":"k-f7","kind":"fact","title":"Row inventory: 447 shared, 227 upstream-only, 171 radium-only","body":"No int8 or IQR GEMM row exists only on radium's side. 68 kernel files changed upstream only (adoption candidates), 27 on both sides (conflicts).","parents":["k-facts"],"evidence":["docs/KERNEL_CONVERGENCE.md"]},{"id":"k-d-order","kind":"decision","title":"Which work comes first, and in what order?","body":"Accept what should be done and put it in order. The inventory's own order is by expected gain per effort; its first item is a correctness fix.","map":"kernels","choose":"any"},{"id":"k-o-fix","kind":"option","title":"The chained-wait and flush fix (upstream 8f2e511f)","body":"Small, and a correctness fix on its own. Device-layer code with a hang risk if done wrong: needs its tests and a careful run on the card.","parents":["k-d-order"],"recommended":true},{"id":"k-o-fix-i1","kind":"implication","title":"Production gets the fix only after a full rebuild and rolling restart","body":"build/ is production; a partial build leaves pieces at different versions.","parents":["k-o-fix"]},{"id":"k-o-fix-r","kind":"risk","title":"A wrong change here can hang the card","body":"The card cannot be reset from inside the container; a wedged card needs the host. One run, a watchdog, stop at the first hang.","parents":["k-o-fix"],"evidence":["memory: gpu-wedge-needs-host-reset"]},{"id":"k-o-inkling","kind":"option","title":"The Inkling DFlash2 test first","body":"A 15.5 GB download and a production pause; no code. See map 6.","parents":["k-d-order"]},{"id":"k-o-snap","kind":"option","title":"The prefill snapshot first","body":"The largest user-visible gain per request (9.6 ms on every prompt). See map 3.","parents":["k-d-order"]},{"id":"k-d-ports","kind":"decision","title":"Which upstream kernel improvements to port?","body":"Each is independent unless noted. Accept the ones to port and put them in the order you want.","map":"kernels","choose":"any"},{"id":"k-p-kpar","kind":"option","title":"K-parallel int8 tile inside gemm_i8a8_nt_m16","body":"No split-K scratch, counters or barrier; 1 to 4 token tiles a block. Upstream's figure: 768 x 2560 at 16 tokens 8.5 to 6.1 us. Drop-in kernel change.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-kpar-i","kind":"implication","title":"The output bits of that row change","body":"The result is the product within f32 rounding, not the old tile's bytes. Self-tests need updating; greedy outputs can shift at near-ties.","parents":["k-p-kpar"]},{"id":"k-p-iqr","kind":"option","title":"IQR kernel changes","body":"A 16-row reduction (red16), a cheaper trellis decode, chained forms, 2 to 4 token tiles up to 64 rows, the trellis aux shrunk to 8 bytes. Upstream's figure: 6144 x 2560 at 64 tokens 53.8 to 34.6 us.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-iqr-d","kind":"decision","title":"Which compile split for the IQR kernels?","body":"Both sides split the unit differently for build time.","parents":["k-p-iqr"],"choose":"one"},{"id":"k-p-iqr-a","kind":"option","title":"Upstream's 4 parts","body":"Fewer differences to carry.","parents":["k-p-iqr-d"],"recommended":true},{"id":"k-p-iqr-b","kind":"option","title":"Radium's 7 parts","body":"Already in the tree.","parents":["k-p-iqr-d"]},{"id":"k-p-chain","kind":"option","title":"Chain plain decode without the packet acquire","body":"The largest decode lever (about 8% on int8 and IQR-V4 here; upstream cites 32.1 to 22.0 ms a step for a 27B on two cards). The only port that touches the core and the plugin interface.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-chain-i1","kind":"implication","title":"Depends on the chained-wait fix and on every decode row having a chained form","parents":["k-p-chain","k-o-fix"]},{"id":"k-p-chain-i2","kind":"implication","title":"Changes the meaning of chain_pays in the plugin interface","body":"Radium's is a boolean meaning 'with a drafter'; upstream's is an enum with ALWAYS. Every architecture plugin's probe is touched.","parents":["k-p-chain"]},{"id":"k-p-chain-i3","kind":"implication","title":"Also speeds up Inkling's verify pass (estimated +1 to 6%)","body":"Inkling already chains 2,430 of 2,553 dispatches; the gain is the no-acquire packets.","parents":["k-p-chain"],"evidence":["docs/INKLING_STACKING.md"]},{"id":"k-p-iq8r","kind":"option","title":"IQ8R-256: one scale per 256","body":"The one real prefill kernel gain (50.0 against 54.5 us a token). Needs two GEMM rows, four activation quantisers, the layout hook, the reference library's rotation cap, and group plumbing through the architecture blocks.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-iq8r-r","kind":"risk","title":"The delta-net update never reads a group in radium","body":"A 256-wide container must be refused or served, never run silently at 128.","parents":["k-p-iq8r"]},{"id":"k-p-iq8r-i","kind":"implication","title":"Radium's converter refuses the recipe until the rows exist","body":"The 4B test container was made with upstream's converter.","parents":["k-p-iq8r"]},{"id":"k-p-multi","kind":"option","title":"gemm_nt_q_multi, int8 and IQR MoE GEMMs, row-major int8","body":"Nothing for dense Qwen3.5; matters for Inkling 2, routed models, vision on the RAM tier.","parents":["k-d-ports"]},{"id":"k-p-i8kv","kind":"option","title":"The int8 KV cache (85 attention rows and the KV-store rows)","body":"Upstream's 8-bit cache; radium's is fp8. Not on the inventory's port list; a large family.","parents":["k-d-ports"]},{"id":"k-p-i8kv-i","kind":"implication","title":"Tied to the kv-cache-dtype decision in map 5","parents":["k-p-i8kv"]},{"id":"k-d-determinism","kind":"decision","title":"Should radium's GGUF kernels give the same bits at every batch size?","body":"Radium's GGUF path uses exact codes for 1 to 64 rows and bf16-rounded weights above; the 1-2 row and 3-64 row kernels sum in different orders. On one of three greedy test prompts a near-tie token fell differently across concurrent streams. Upstream's GGUF decode kernel keeps a row's bits the same at every row count; radium's native bf16 GEMMs promise the same.","map":"kernels","choose":"one"},{"id":"k-det-a","kind":"option","title":"Accept it, as llama.cpp does","body":"No work. Outputs can differ with batch composition at near-ties.","parents":["k-d-determinism"]},{"id":"k-det-b","kind":"option","title":"Make the decode kernels agree with each other","body":"One summation order for 1 to 64 rows. Costs some single-stream speed (the dot2 path is the fast one).","parents":["k-d-determinism"]},{"id":"k-det-c","kind":"option","title":"Make prefill exact too","body":"Exact codes at prefill cost about 30% of prefill speed by the earlier analysis.","parents":["k-d-determinism"]},{"id":"k-d-ggufup","kind":"decision","title":"Offer radium's GGUF kernels to upstream?","body":"They are the part of radium upstream does not have (q4_K, iq4_xs) and are faster than its own on most shapes. As a kernel-library plugin they would need a port to upstream's interface. Claude's recommendation: defer until the kernels settle.","map":"kernels","choose":"one"},{"id":"k-gg-a","kind":"option","title":"Yes, once the kernels settle","body":"Anything accepted stops being carried.","parents":["k-d-ggufup"]},{"id":"k-gg-b","kind":"option","title":"Keep them as radium's own","parents":["k-d-ggufup"]},{"id":"k-diff","kind":"group","title":"Functional differences that remain after the listed ports","map":"kernels"},{"id":"k-diff-up","kind":"fact","title":"Upstream serves, radium would not","body":"The int8 KV cache; attn_paged_gate_had_quant; attn_paged_tree and the fused tree delta-net ops (radium does the same work as two ops); int8 producers for image models and MoE; int8 / IQR MoE GEMMs; its ggml kernels; DeepSeek-V4.1, Inkling 2 and Wan / UMT5 ops.","parents":["k-diff"],"evidence":["docs/KERNEL_CONVERGENCE.md"]},{"id":"k-diff-rad","kind":"fact","title":"Radium serves, upstream does not","body":"fp8, MXFP4 and M2XFP4 GEMMs and producers (kept on purpose); the fp8 and packed KV caches; GGUF blocks served as stored; gemm_int4; ParoQuant; Inkling v1 ops; LoRA and LoKr kernels.","parents":["k-diff"],"evidence":["docs/KERNEL_CONVERGENCE.md"]},{"id":"p-facts","kind":"group","title":"What was measured","map":"prefill"},{"id":"p-f1","kind":"fact","title":"Per token, prefill is identical in both engines","body":"int8: 54.5 us a token in both. IQR-V4: 48.7 against 48.4.","parents":["p-facts"],"evidence":["experiments/kernel-convergence/README.md"]},{"id":"p-f2","kind":"fact","title":"Radium pays about 9.6 ms more per request","body":"Fixed part: 13.9 to 15.0 ms in radium against 5.6 in upstream (int8). With --checkpoint-turn-ring 0 radium's drops to 4.3 ms.","parents":["p-facts"]},{"id":"p-f3","kind":"fact","title":"The cost is the turn snapshot's extra step","body":"Every prompt takes a linear-state snapshot a block short of its end, so the next turn can resume there. Radium runs the prompt's tail as a step of its own. Upstream has the same snapshot and takes it inside the last chunk, at about 1.3 ms.","parents":["p-facts"]},{"id":"p-f4","kind":"fact","title":"This is the whole '25 to 28% faster at 512 tokens' gap","body":"A constant per request shows as 25 to 28% at 512 tokens and 8% at 2,048. Porting prefill kernels would not recover it.","parents":["p-facts"]},{"id":"p-d","kind":"decision","title":"How to get the 9.6 ms back?","map":"prefill","choose":"one"},{"id":"p-o-bg","kind":"option","title":"Take the snapshot in the background (the owner's suggestion)","body":"The reply's first token does not need the snapshot; only the conversation's next turn does. Do it without stalling the kernel or the pipeline for this request or the next.","parents":["p-d"]},{"id":"p-o-bg-q","kind":"question","title":"Does the snapshot path survive the convergence with upstream's code?","body":"The owner's condition for this option. Upstream restructured checkpoints (ckpt_snap_ok, RadBatch.ckpt_cut, rad_ckpt_snap).","parents":["p-o-bg"]},{"id":"p-o-bg-i","kind":"implication","title":"A following request must not read a half-taken snapshot","body":"Needs an ordering rule between the background copy and the next step that touches the same state.","parents":["p-o-bg"]},{"id":"p-o-up","kind":"option","title":"Take it inside the last chunk (upstream's way)","body":"An interface and plugin change: the model's plugin snapshots inside the step.","parents":["p-d"]},{"id":"p-o-up-i","kind":"implication","title":"Converges with upstream's checkpoint interface","body":"Fewer differences to carry; needs the interface additions radium does not have.","parents":["p-o-up"]},{"id":"p-o-both","kind":"option","title":"Upstream's way where a plugin supports it, background otherwise","parents":["p-d"]},{"id":"p-o-off","kind":"option","title":"Leave it: the cost is acceptable","body":"Or lower the ring for models where turns are rare.","parents":["p-d"]},{"id":"f-facts","kind":"group","title":"Format facts","map":"formats"},{"id":"f-f1","kind":"fact","title":"IQ8R is near-lossless and has the fastest prefill measured","body":"Upstream IQ8R-256, round to nearest: KL 0.00166, 19,230 tok/s prefill at 2,048 tokens, 131.7 tok/s decode at one stream (IQR-V4: 198.4).","parents":["f-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"f-f2","kind":"fact","title":"The owner prefers IQ8R where the model fits","body":"Slower decode accepted for precision and prefill.","parents":["f-facts"],"status":"decided","evidence":["memory: iq8r-preferred-when-fits"]},{"id":"f-f3","kind":"fact","title":"At about 9 bits a weight a 27B is about 29 GB","body":"By upstream's published container; it fits a 32 GB card with little room for context.","parents":["f-facts"]},{"id":"f-f4","kind":"fact","title":"The FP4 formats are the weakest trade measured on the 4B","body":"M2XFP4 KL 0.0512 and MXFP4 0.0902, against 0.015 to 0.03 for the four-to-five-bit integer and GGUF formats, at similar speed. Both uncalibrated or round to nearest here.","parents":["f-facts"]},{"id":"f-f5","kind":"fact","title":"Every production model except three upscalers is FP4 today","body":"Swift, qwen-amd, glimmer, both Inkling entries (M2XFP4 or MXFP4), and the image generators krea2, kroma, kroma-031, qwen-image (Quark MXFP4) and moss (M2XFP4).","parents":["f-facts"],"evidence":["docs/MINIMAL_FORK_EFFORT.md"]},{"id":"f-f6","kind":"fact","title":"The int8 rows measured are round to nearest","body":"The calibrated (GPTQ) IQ8R was not run: plain GPTQ has no GPU path in either converter, and conversions stay on the card.","parents":["f-facts"]},{"id":"f-f7","kind":"fact","title":"GGUF prefill is bound at about 60% of IQR-V4's","body":"K-quants carry a scale and a min per 32 weights, which rules out the 8-bit matrix ops; the bf16 route does 103 TFLOP/s, 130 with the decode removed.","parents":["f-facts"]},{"id":"f-d-kl","kind":"decision","title":"KL review: which formats are acceptable for production?","body":"The owner said they would review the KLs before deciding. Qwen3.5-4B, KL against BF16: int8 0.0015 to 0.0017; UD-Q4_K_XL 0.0153; Q4_K_M 0.0197; IQR-V4 0.0212; IQ4_XS 0.0298; M2XFP4 0.0512; MXFP4 0.0902.","map":"formats","choose":"any"},{"id":"f-kl-i8","kind":"option","title":"int8 / IQ8R (KL about 0.0016)","parents":["f-d-kl"],"recommended":true},{"id":"f-kl-q4","kind":"option","title":"Four-to-five-bit integer and GGUF formats (KL 0.015 to 0.03)","parents":["f-d-kl"]},{"id":"f-kl-fp4","kind":"option","title":"FP4 as it is today (KL 0.05 to 0.09 on the 4B, uncalibrated)","parents":["f-d-kl"]},{"id":"f-kl-q","kind":"question","title":"Do the 4B's KLs carry over to the 27B-class production models?","body":"Only Qwen3.5-4B was measured. Upstream reports smaller KLs on a 27B (0.0004 to 0.0005 for IQ8R).","parents":["f-d-kl"]},{"id":"f-d-rule","kind":"decision","title":"Format rule for production","map":"formats","choose":"one"},{"id":"f-rule-a","kind":"option","title":"IQ8R where the model fits with the context needed, a 4 to 5 bit format where it does not","body":"The rule stated in the blog post.","parents":["f-d-rule"],"recommended":true},{"id":"f-rule-a-d","kind":"decision","title":"Which 4 to 5 bit format when IQ8R does not fit?","parents":["f-rule-a"],"choose":"one"},{"id":"f-rule-a-1","kind":"option","title":"IQR-V4","body":"Fastest decode measured; needs calibration and conversion.","parents":["f-rule-a-d"]},{"id":"f-rule-a-2","kind":"option","title":"GGUF, if that is the file at hand","body":"No conversion of weights; prefill about 60% of IQR-V4's.","parents":["f-rule-a-d"]},{"id":"f-rule-a-3","kind":"option","title":"Keep FP4 for those models","body":"No re-conversion.","parents":["f-rule-a-d"]},{"id":"f-rule-a-i","kind":"implication","title":"Radium needs the IQ8R-256 kernels first","body":"See map 2.","parents":["f-rule-a"]},{"id":"f-rule-b","kind":"option","title":"Keep every production model as it is for now","parents":["f-d-rule"]},{"id":"f-d-reconv","kind":"decision","title":"Re-convert a production model as a trial?","body":"Would test a real model in an integer format, with its drafter, at its real context lengths.","map":"formats","choose":"one"},{"id":"f-rc-a","kind":"option","title":"Swift first","body":"The main text model; upstream has a recipe for the base. Needs the abliterated bf16 source.","parents":["f-d-reconv"]},{"id":"f-rc-a-q","kind":"question","title":"Does the drafter (DFlash2) re-attach and keep its acceptance on an integer trunk?","body":"Not determined.","parents":["f-rc-a"]},{"id":"f-rc-b","kind":"option","title":"An image model first","body":"krea2 or qwen-image to IQ8R: about twice the four-bit weights, which changes what fits on the card together.","parents":["f-d-reconv"]},{"id":"f-rc-b-i","kind":"implication","title":"Every memory setting and image timing is re-tuned","parents":["f-rc-b"]},{"id":"f-rc-c","kind":"option","title":"Not yet","parents":["f-d-reconv"]},{"id":"f-d-fp4","kind":"decision","title":"What happens to the FP4 formats in radium?","body":"Upstream removed them, and block FP8 with them.","map":"formats","choose":"one"},{"id":"f-fp4-a","kind":"option","title":"Keep them until every production model has moved","parents":["f-d-fp4"],"recommended":true},{"id":"f-fp4-b","kind":"option","title":"Keep them indefinitely","body":"A permanent difference from upstream: kernels, quantisers, a LoRA path, 113 KV rows.","parents":["f-d-fp4"]},{"id":"f-fp4-c","kind":"option","title":"Remove them now","body":"Not possible while production runs on them.","parents":["f-d-fp4"]},{"id":"f-d-gguf","kind":"decision","title":"GGUF: what next?","map":"formats","choose":"any","body":"Accept any number and order them."},{"id":"f-gg-load","kind":"option","title":"Serve a .gguf directly (--model file.gguf)","body":"Move the adapter and the container step into the loader. Each architecture needs its own mapping, because llama.cpp's converters differ per model.","parents":["f-d-gguf"],"recommended":true},{"id":"f-gg-load-d","kind":"decision","title":"Which model families first?","body":"Only Qwen3.5 has an adapter. Accept any number and order them.","parents":["f-gg-load"],"choose":"any"},{"id":"f-gg-fam-1","kind":"option","title":"Qwen3.5 / 3.8 text","parents":["f-gg-load-d"]},{"id":"f-gg-fam-2","kind":"option","title":"Glimmer (already a Q5 GGUF upstream of its container)","parents":["f-gg-load-d"]},{"id":"f-gg-fam-3","kind":"option","title":"Others, to be named","parents":["f-gg-load-d"]},{"id":"f-gg-relayout","kind":"option","title":"Lossless relayout at load for prefill","body":"Pre-folded scales, fragment order. At most about 25% (the ceiling with decode removed), realistically 10 to 15%, estimated.","parents":["f-d-gguf"]},{"id":"f-gg-copy","kind":"option","title":"A second, prefill-only 8-bit copy","body":"Near native prefill speed (estimated, unmeasured) for about 8 extra bits a weight of VRAM and a small added rounding error. Fits a 4B, not a 27B on 32 GB.","parents":["f-d-gguf"]},{"id":"f-gg-copy-q","kind":"question","title":"Is a near-exact copy at prefill acceptable, or must the file's values be served exactly everywhere?","parents":["f-gg-copy"]},{"id":"f-gg-head","kind":"option","title":"A cheaper head for top-k sampling","body":"The tied Q6_K table is 13% of a decode step. A small low-precision copy could pick candidates and the exact rows settle them; changes the tail of the distribution.","parents":["f-d-gguf"]},{"id":"f-gg-fuse","kind":"option","title":"Fuse the gate stage into gate_up; skip unused fp8 activation codes","body":"About 2 to 3% of a decode step.","parents":["f-d-gguf"]},{"id":"f-d-gptq","kind":"decision","title":"Port plain GPTQ to the GPU?","body":"Needed for calibrated IQ8R; the factorisation is on the card already, the sweep is not.","map":"formats","choose":"one"},{"id":"f-gptq-a","kind":"option","title":"Yes","body":"Unblocks calibrated int8; upstream reports about 20% lower KL than round to nearest on a 27B.","parents":["f-d-gptq"],"recommended":true},{"id":"f-gptq-b","kind":"option","title":"No: round to nearest is good enough at int8","body":"KL 0.0015 already.","parents":["f-d-gptq"]},{"id":"c-facts","kind":"group","title":"Inventory","map":"config"},{"id":"c-f1","kind":"fact","title":"124 of the 130 shared options are identical in meaning and default","body":"Upstream has renamed nothing since the split.","parents":["c-facts"],"evidence":["docs/CONFIG_CONVERGENCE.md"]},{"id":"c-f2","kind":"fact","title":"95 options are radium's own, 50 upstream's","body":"55 of radium's are the memory and manager work; 29 of upstream's are newer speculative-decoding controls (a code port, not names).","parents":["c-facts"]},{"id":"c-f3","kind":"fact","title":"Upstream's engine takes no command line any more","body":"Only --config FILE, --check and --help; options are YAML keys.","parents":["c-facts"]},{"id":"c-d-rename","kind":"decision","title":"Apply the two renames with aliases?","body":"vram-reserve-mib becomes gpu-headroom-mib and mem-host-reserve-mib becomes host-headroom-mib, with radium's names kept as accepted aliases.","map":"config","choose":"one"},{"id":"c-rn-a","kind":"option","title":"Yes, at a time of the owner's choosing","parents":["c-d-rename"],"recommended":true},{"id":"c-rn-a-i1","kind":"implication","title":"Every worker restarts once on the next reload","body":"The reload fingerprint's row names change.","parents":["c-rn-a"]},{"id":"c-rn-a-i2","kind":"implication","title":"The manager protocol's flag name stays until a protocol bump","body":"The alias is accepted meanwhile.","parents":["c-rn-a"]},{"id":"c-rn-b","kind":"option","title":"Not yet","parents":["c-d-rename"]},{"id":"c-d-kv","kind":"decision","title":"kv-cache-dtype: radium's fp8 or upstream's i8?","body":"The one shared option whose difference matters: production Swift runs radium's fp8 cache, which upstream allows only for two other models. Upstream's 8-bit cache is i8. Claude's recommendation: defer, and decide it together with the format rule in map 4.","map":"config","choose":"one"},{"id":"c-kv-a","kind":"option","title":"Keep fp8 (and the packed caches)","body":"113 KV rows stay radium-only.","parents":["c-d-kv"]},{"id":"c-kv-b","kind":"option","title":"Add i8 beside fp8, move models over time","body":"Needs the int8 KV rows (map 2) and a quality check per model.","parents":["c-d-kv"]},{"id":"c-d-defaults","kind":"decision","title":"Defaults that differ: converge any?","map":"config","choose":"any"},{"id":"c-df-1","kind":"option","title":"Admission: radium waits, upstream answers 429 at once","body":"Changing it breaks the manager's limit arithmetic and client retry behaviour.","parents":["c-d-defaults"]},{"id":"c-df-2","kind":"option","title":"VRAM reserve: 256 MiB against 96","body":"OOM risk beside other engines on a shared card.","parents":["c-d-defaults"]},{"id":"c-df-3","kind":"option","title":"Hold timeout: 300 s against 120 s","body":"Cold image loads pass 120 s.","parents":["c-d-defaults"]},{"id":"c-df-4","kind":"option","title":"Radium-only options that default to on (loop-guard, tool-strict-level, lora-fast, resize-fma)","body":"Turning them off changes outputs or numerics.","parents":["c-d-defaults"]},{"id":"c-df-0","kind":"option","title":"None for now","parents":["c-d-defaults"],"recommended":true},{"id":"c-d-yaml","kind":"decision","title":"Move to YAML?","body":"Both engines turn file keys into the same option tokens, so radium could take upstream's reader as a second front end.","map":"config","choose":"one"},{"id":"c-y-a","kind":"option","title":"Later, after names and defaults","body":"As the owner said: a later stage.","parents":["c-d-yaml"],"recommended":true},{"id":"c-y-a-i1","kind":"implication","title":"The Rust manager needs a YAML reader too","parents":["c-y-a"]},{"id":"c-y-a-i2","kind":"implication","title":"lora.conf, routes.toml and the [manager] sections have no upstream counterpart","body":"Upstream's reader ignores top-level keys starting with x-, so radium-only data could live under x-radium-*.","parents":["c-y-a"]},{"id":"c-y-a-i3","kind":"implication","title":"AGENTS.md names radiance.conf as the only configuration file","body":"It would have to change.","parents":["c-y-a"]},{"id":"c-y-b","kind":"option","title":"Never: keep radiance.conf","parents":["c-d-yaml"]},{"id":"i-facts","kind":"group","title":"What the study found","map":"inkling"},{"id":"i-f1","kind":"fact","title":"Radium's Inkling drafter is not MTP-based, only named that way","body":"It is the model release's own block drafter (DSpark, shipped as mtp.safetensors), requantised to int4 by radium, not trained or adapted. MTP in both codebases means a serial head; this drafts a whole block in one pass.","parents":["i-facts"],"evidence":["docs/INKLING_STACKING.md"]},{"id":"i-f2","kind":"fact","title":"Most of upstream's newer drafting controls do not apply","body":"Adaptive depth, suffix drafting and block / traversal verification are for serial chains and are refused on block drafters and trees; hybrid lookup and the acceptance gates duplicate what radium has.","parents":["i-facts"]},{"id":"i-f3","kind":"fact","title":"Radium at temperature 1: 127.6 tok/s at 2.04 tokens a step","body":"Eight fixed prompts, one R9700, 16.0 ms a step. Greedy: 193.4 tok/s at about 3.4.","parents":["i-facts"],"evidence":["experiments/inkling-kernels/HANDOFF.md"]},{"id":"i-f4","kind":"fact","title":"Upstream's Inkling figures are on two cards","body":"Essays: 14.98 ms a step, 2.61 tokens a step, 172 tok/s. Tokens a step are roughly comparable; tok/s are not.","parents":["i-facts"]},{"id":"i-f5","kind":"fact","title":"The megacapybara learnings are in radium; two were never built","body":"Tree verify through recurrent layers, the best-first tree, accepted-path-only drafter cache, lookup ahead of a tree, the node floor and the loop guard are in. Sampled sibling drafts with rejection sampling and lookup branches inside the tree are not.","parents":["i-facts"]},{"id":"i-d-e1","kind":"decision","title":"Run the cheapest decisive test: upstream with DFlash2 on this card?","body":"No code. Upstream's existing build with its published Inkling container, against radium on the same eight prompts, at a fixed depth of 7, the adaptive window, and no drafter.","map":"inkling","choose":"one"},{"id":"i-e1-a","kind":"option","title":"Yes","parents":["i-d-e1"],"recommended":true},{"id":"i-e1-a-i1","kind":"implication","title":"A 15.5 GB download to the RAM disk, with both Inkling workers stopped","body":"9.4 GB of disk does not hold it; the RAM disk holds one such file at a time and host RAM is tight.","parents":["i-e1-a"]},{"id":"i-e1-a-i2","kind":"implication","title":"Radium's baselines (E0) are measured first","body":"Production tree, a 7-chain, and no drafter; about 20 minutes on the card.","parents":["i-e1-a"]},{"id":"i-e1-a-d","kind":"decision","title":"What to do with the result?","body":"Rule proposed by the study, on tokens a step at temperature 1.","parents":["i-e1-a"],"choose":"one"},{"id":"i-e1-go","kind":"option","title":"At least 1.25 times DSpark's 7-chain: port DFlash2 into inkling2loop","body":"As a chain first (the clean A/B on an identical target), then the tree. 3 to 6 days of code, estimated.","parents":["i-e1-a-d"]},{"id":"i-e1-go-i","kind":"implication","title":"The archive is rebuilt with dflash rules: 17.4 GB to the RAM disk or freed disk","parents":["i-e1-go"]},{"id":"i-e1-mid","kind":"option","title":"Between 1.10 and 1.25: owner's call","parents":["i-e1-a-d"]},{"id":"i-e1-kill","kind":"option","title":"Under 1.10: drop the drafter swap","body":"Stacking reduces to cost-side items.","parents":["i-e1-a-d"]},{"id":"i-e1-b","kind":"option","title":"Not now","parents":["i-d-e1"]},{"id":"i-d-more","kind":"decision","title":"Other drafting work worth doing?","map":"inkling","choose":"any","body":"Accept any number and order them."},{"id":"i-m-chain","kind":"option","title":"No-acquire chained packets (shared with map 2)","body":"Multiplies with whichever drafter wins; estimated +1 to 6% on Inkling.","parents":["i-d-more"],"recommended":true},{"id":"i-m-sib","kind":"option","title":"Sampled sibling drafts with traversal verify","body":"Tokens a step at temperature 1 only; net 0 to 5% after cost; weeks. Estimate the ceiling offline first.","parents":["i-d-more"]},{"id":"i-m-look","kind":"option","title":"Lookup branches inside the tree","body":"About 3% on real work by MegaCapybara's report.","parents":["i-d-more"]},{"id":"i-m-none","kind":"option","title":"Nothing further on drafting","parents":["i-d-more"]},{"id":"m-facts","kind":"group","title":"Trial port findings","map":"memory"},{"id":"m-f1","kind":"fact","title":"Upstream already keeps RAM copies of parked weights","body":"A park drops the weights, then a background host fill reads them into pinned RAM, laid out. Later restores copy back: 6.88 GiB in 0.18 s, radium's rate. The budget is a user setting (memory.host-mib).","parents":["m-facts"],"evidence":["experiments/upstream-port/README.md"]},{"id":"m-f2","kind":"fact","title":"The one-line option only moves the first park's cost","body":"--park-weights ram: first park 0.74 s against 0.02 s, a restore straight after it 0.22 s against 2.11 s; later parks and restores identical.","parents":["m-facts"]},{"id":"m-f3","kind":"fact","title":"Upstream resets a model's conversations when it parks","body":"The prefix cache is reset at a park; the next turn prefills the whole history again. Radium keeps them through a park and a restart.","parents":["m-facts"]},{"id":"m-f4","kind":"fact","title":"Measured on a 4B only","body":"The background fill takes proportionally longer on a 27B, so the window where a restore is slow is wider.","parents":["m-facts"]},{"id":"m-d-branch","kind":"decision","title":"What to do with the trial branch (radium-on-upstream)?","body":"Radium is staying its own engine, so the branch is no longer the route forward.","map":"memory","choose":"one"},{"id":"m-br-a","kind":"option","title":"Park it as it is","body":"One commit; the findings are written up.","parents":["m-d-branch"],"recommended":true},{"id":"m-br-b","kind":"option","title":"Still port 'conversations survive a park' onto it","body":"Would show what the patch takes and could be offered upstream.","parents":["m-d-branch"]},{"id":"m-br-b-i","kind":"implication","title":"It is also part 2 of the blog's promised next step","body":"The draft ends on that.","parents":["m-br-b"]},{"id":"m-br-c","kind":"option","title":"Delete the branch and the upstream build tree","body":"Frees about 1.1 GB.","parents":["m-d-branch"]},{"id":"m-d-borrow","kind":"decision","title":"Borrow upstream's background host fill into radium?","body":"Radium copies weights to RAM at park time; upstream's park is instant and the copying happens when nobody is waiting. Claude's recommendation: defer until after the kernel work.","map":"memory","choose":"one"},{"id":"m-bo-a","kind":"option","title":"Yes, measure it on radium","parents":["m-d-borrow"]},{"id":"m-bo-b","kind":"option","title":"No: radium's copies work","parents":["m-d-borrow"]},{"id":"m-d-live","kind":"decision","title":"Live worker handoff: implement it?","body":"A plan exists (docs/LIVE_WORKER_HANDOFF.md): pause text requests at a token boundary, checkpoint them in the manager, replace the worker, resume over the same connection. Nothing is implemented.","map":"memory","choose":"one"},{"id":"m-lv-a","kind":"option","title":"Yes, after the kernel convergence","parents":["m-d-live"]},{"id":"m-lv-b","kind":"option","title":"Not while the process model is undecided","body":"It is specific to one process per model.","parents":["m-d-live"],"recommended":true},{"id":"m-t-park","kind":"task","title":"Live-test the KV parking deadline fix","body":"Committed and running in production since 2026-11-26; the multi-stream replay with an unanswered host claim is still pending.","map":"memory"},{"id":"o-facts","kind":"group","title":"State of things","map":"ops"},{"id":"o-f1","kind":"fact","title":"build/ is production and has not been rebuilt since the merge","body":"Production runs the pre-merge build; the GGUF path is not live.","parents":["o-facts"]},{"id":"o-f2","kind":"fact","title":"The test suites were not re-run on the merged tree","body":"The engine, converter, libraries and Qwen3.5 plugins were compiled in a separate build; the manager, other plugins and the full tests were not.","parents":["o-facts"]},{"id":"o-f3","kind":"fact","title":"Disk is at 98%: 9.5 GB free, and deletes do not free space","body":"Host snapshots hold deleted blocks. About 20 GB of old 4B containers sit in models/qwen35-4b/rad.","parents":["o-facts"]},{"id":"o-f4","kind":"fact","title":"Every timing needs production stopped","body":"radiance-swift and qwen-image were stopped and restarted for each measurement window.","parents":["o-facts"]},{"id":"o-d-build","kind":"decision","title":"Rebuild production and roll out the merged tree?","body":"Would make the GGUF path and the GPU factorisation live.","map":"ops","choose":"one"},{"id":"o-b-a","kind":"option","title":"Yes, after running the full tests","body":"A full ninja build, the tests, then a rolling restart.","parents":["o-d-build"]},{"id":"o-b-a-i","kind":"implication","title":"Wait for the chained-wait fix and ship both together","body":"One restart instead of two.","parents":["o-b-a"]},{"id":"o-b-b","kind":"option","title":"Not until the kernel ports land","parents":["o-d-build"],"recommended":true},{"id":"o-d-disk","kind":"decision","title":"Free disk space?","map":"ops","choose":"any","body":"Accept any number and order them."},{"id":"o-dk-1","kind":"option","title":"Ask for host snapshots to be pruned","body":"The only way deletes turn into free space.","parents":["o-d-disk"],"recommended":true},{"id":"o-dk-2","kind":"option","title":"Delete the old 4B test containers","body":"Regenerable; frees nothing until snapshots go.","parents":["o-d-disk"]},{"id":"o-dk-3","kind":"option","title":"Leave it","parents":["o-d-disk"]},{"id":"o-d-blog","kind":"decision","title":"Blog part 2: what is it about now?","body":"The draft is 'We went to port a feature and found it already there' (the RAM-copies result).","map":"ops","choose":"one"},{"id":"o-bl-a","kind":"option","title":"Publish that as a short part 2","parents":["o-d-blog"]},{"id":"o-bl-b","kind":"option","title":"Widen it: the launch path and the snapshot findings too","body":"'The gap was never in the kernels': chained launches, the turn snapshot, RAM copies.","parents":["o-d-blog"],"recommended":true},{"id":"o-bl-c","kind":"option","title":"Hold until a port lands and can be shown working","parents":["o-d-blog"]},{"id":"o-d-p1","kind":"decision","title":"Rewrite part 1's cost section?","body":"It compares the wrong pair of options and carries a dated correction on swap latency.","map":"ops","choose":"one"},{"id":"o-p1-a","kind":"option","title":"Rewrite it around the two real options","parents":["o-d-p1"]},{"id":"o-p1-b","kind":"option","title":"Leave it with its corrections; part 2 supersedes","parents":["o-d-p1"],"recommended":true}]}</script>
+<script type="application/json" id="embedded-graph">{"format":"decision-graph","version":1,"meta":{"id":"radium-roadmap","title":"Radium roadmap","description":"Facts established and decisions open after the radium against upstream Radiance comparison (27 to 29 November 2026).","created":"2026-11-29","revision":5},"maps":[{"id":"direction","title":"1. Direction","description":"Radium and upstream Radiance: what was decided, and what that leaves open."},{"id":"kernels","title":"2. Kernels and launch path","description":"Bringing radium's kernels level with upstream's."},{"id":"prefill","title":"3. Prefill and snapshots","description":"The fixed per-request cost."},{"id":"formats","title":"4. Formats and models","description":"IQ8R, FP4, GGUF, and the production models."},{"id":"config","title":"5. Configuration","description":"Option names, defaults, and the file format."},{"id":"inkling","title":"6. Inkling and drafting","description":"DFlash2 and stacking speculative-decoding techniques."},{"id":"memory","title":"7. Memory and the manager","description":"What the trial port found, and what to do with it."},{"id":"ops","title":"8. Housekeeping","description":"Production, builds, disk, the blog."}],"nodes":[{"id":"dir-decided","kind":"fact","title":"Decided 2026-11-29: keep radium, converge on upstream step by step","body":"Radium continues as its own engine for now. The plan is to chip away at inconsequential differences from upstream Radiance so a later merge is cheap: kernels first, then configuration names, later the file format.","map":"direction","status":"decided","evidence":["memory: radium-continues-converge-on-upstream"]},{"id":"dir-facts","kind":"group","title":"What the comparison established","map":"direction"},{"id":"dir-f1","kind":"fact","title":"Upstream's integer kernels are faster on identical files","body":"Qwen3.5-4B, same container in both engines, identical KL. IQR-V4: 198.4 against 182.1 tok/s at one stream; prefill 18,719 against 17,257 tok/s at 2,048 tokens. int8: 131.3 against 121.0; 17,465 against 16,167.","parents":["dir-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"dir-f2","kind":"fact","title":"Radium runs Unsloth's GGUF files at llama.cpp's quality and about twice its speed","body":"Q4_K_M KL 0.0197 (llama.cpp 0.0199). Decode 152.5 against 127.3 tok/s at one stream, 119.8 against 52.6 per stream at eight; prefill 10,266 against 4,965.","parents":["dir-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"dir-f3","kind":"fact","title":"Upstream has its own GGUF kernels, without q4_K or iq4_xs","body":"Upstream 2.3.0 serves q8_0, q5_K, q6_K and several I-quants for DeepSeek-V4.1, Nemotron and two others, not for Qwen3.5. Kernel against kernel radium's are faster on 16 of 20 shapes.","parents":["dir-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"dir-f4","kind":"fact","title":"Upstream's plugin interface cannot carry memory or manager work","body":"Three plugin kinds only: kernel library, architecture, quantiser. No hook for memory, lifecycle, the server or admin routes.","parents":["dir-facts"],"evidence":["docs/UPSTREAM_PLUGIN_FEASIBILITY.md"]},{"id":"dir-f5","kind":"fact","title":"Upstream built its own multi-model memory management (the fleet)","body":"One process holding every model: VRAM arbitration, eviction, partial park and restore, host-RAM budget, routing, load holds, hot reload. It explicitly rejects one process per model.","parents":["dir-facts"],"evidence":["docs/UPSTREAM_PLUGIN_FEASIBILITY.md"]},{"id":"dir-f6","kind":"fact","title":"Upstream moves fast","body":"383 commits in 17 days; releases 1, 4 and 7 days apart; the plugin interface was bumped 8 times.","parents":["dir-facts"],"evidence":["docs/MINIMAL_FORK_EFFORT.md"]},{"id":"dir-f7","kind":"fact","title":"Effort is not the constraint: the work will be done by agents","body":"Stated by the owner. What does not parallelise: one GPU for every test, model re-conversion on that card, agents editing the same core files, the production cutover, and 9.5 GB of free disk.","parents":["dir-facts"]},{"id":"dir-d-arch","kind":"decision","title":"Long-term process model: one process per model, or upstream's single process?","body":"The biggest structural difference between the two engines. Radium: a manager in front of one engine process per model. Upstream: one process holding every model. Not needed yet, but every convergence step either keeps this open or closes it. Claude's recommendation: defer until after the kernel and configuration convergence; nothing in the next steps forces the choice.","map":"direction","choose":"one","context":["dir-f5","dir-f4","dir-f6"],"lead":"Radium runs one process per model behind a manager; upstream runs every model in one process. Every later step either keeps both paths open or closes one."},{"id":"dir-arch-a","kind":"option","title":"Keep one process per model (radium's)","body":"Keeps crash isolation and the manager as orchestrator. Stays against upstream's design: the cross-process memory patches live in upstream's busiest files if a merge ever happens.","parents":["dir-d-arch"]},{"id":"dir-arch-a-i1","kind":"implication","title":"A later merge onto upstream costs the most this way","body":"Estimated 6 to 10 engineer-months of porting and 3 to 8 engineer-days per upstream release if every feature is kept on upstream's code (estimates from reading, not a trial port).","parents":["dir-arch-a"],"evidence":["docs/MINIMAL_FORK_EFFORT.md"]},{"id":"dir-arch-b","kind":"option","title":"Move toward upstream's single process","body":"Adopts the fleet. Loses crash isolation; about 3k lines of the manager's arbitration code retire.","parents":["dir-d-arch"]},{"id":"dir-arch-b-i1","kind":"implication","title":"One GPU fault takes every model down","body":"Something like systemd restarts the lot. Radium has per-model isolation today.","parents":["dir-arch-b"]},{"id":"dir-arch-b-d1","kind":"decision","title":"What becomes of the manager?","body":"Upstream lacks: a keys file (it takes one API key), route presets, the MCP catalogue, LiteLLM, log endpoints, the Krea2 Lab pages.","parents":["dir-arch-b"],"choose":"one","context":["dir-f5"],"lead":"If everything moves into one process, most of the manager's memory work retires. What it still does that upstream does not: keys, route presets and tools."},{"id":"dir-mgr-a","kind":"option","title":"Keep a thin front for keys, presets and tools","body":"Request rewriting and tooling in front of one engine process.","parents":["dir-arch-b-d1"],"recommended":true},{"id":"dir-mgr-b","kind":"option","title":"Drop it and offer the pieces upstream","body":"Depends on upstream accepting them.","parents":["dir-arch-b-d1"]},{"id":"dir-d-name","kind":"decision","title":"Rename the binaries, services and paths to radium?","body":"Only the write-ups say radium so far. Binaries, the systemd unit, RADIANCE_HOME and paths are still called radiance. Renaming touches production.","map":"direction","choose":"one","lead":"Only the write-ups say radium. Binaries, the service and paths are still called radiance, and renaming them touches production."},{"id":"dir-name-a","kind":"option","title":"Rename now","body":"A production change: unit file, paths, environment variables, AGENTS.md.","parents":["dir-d-name"]},{"id":"dir-name-b","kind":"option","title":"Rename at the next planned production restart","body":"Bundles the risk with a restart that happens anyway.","parents":["dir-d-name"],"recommended":true},{"id":"dir-name-c","kind":"option","title":"Keep the radiance names in code","body":"Cheapest for a later merge: fewer textual differences from upstream.","parents":["dir-d-name"]},{"id":"dir-name-c-i","kind":"implication","title":"Fewer differences to carry, but the confusion that prompted the name stays in logs and commands","parents":["dir-name-c"]},{"id":"dir-d-bar","kind":"decision","title":"Track upstream continuously, or compare at intervals?","body":"Upstream at 2.3.0 is built in .claude/worktrees/upstream. origin/main is already 110 commits past it.","map":"direction","choose":"one","context":["dir-f6","dir-f1"],"lead":"Upstream ships a release every few days. How often should radium be measured against it?"},{"id":"dir-bar-a","kind":"option","title":"Re-measure at each upstream release","body":"Keeps the comparison honest; costs a build and a GPU window each time.","parents":["dir-d-bar"],"recommended":true},{"id":"dir-bar-b","kind":"option","title":"Only when radium has caught up on the current list","parents":["dir-d-bar"]},{"id":"k-facts","kind":"group","title":"What the profiles showed","map":"kernels"},{"id":"k-f1","kind":"fact","title":"The big GEMMs take the same time in both engines","body":"int8, same container, per call: gate/up 83.2 against 81.4 us, down 45.4 against 44.8, delta-net input 59.3 against 59.2, head 1,032 against 1,032.","parents":["k-facts"],"evidence":["experiments/kernel-convergence/README.md"]},{"id":"k-f2","kind":"fact","title":"Upstream's decode lead is its launch path","body":"Upstream chains launches for plain decode with kernels that take the queue's acquire themselves, so packets skip the packet processor: about 2 us on each of about 320 launches a step (0.64 ms of 8.26).","parents":["k-facts"],"evidence":["experiments/kernel-convergence/README.md"]},{"id":"k-f3","kind":"fact","title":"Forcing radium's existing chaining gains nothing","body":"121.9 against 121.0 tok/s. Its kernels lack the chained forms.","parents":["k-facts"]},{"id":"k-f4","kind":"fact","title":"Moving the a|b projection off its second lane makes radium slower","body":"119.6 against 121.0 tok/s. The profile's 31.8 us for that op was an artifact of profiling a laned op.","parents":["k-facts"]},{"id":"k-f5","kind":"fact","title":"Radium's chained wait has two latent bugs upstream fixed","body":"A stale scalar read behind a chained wait (1 launch in 1,800 in upstream's probe, with the packet acquire still on) and kernel arguments not flushed to the card before the doorbell (a chained launch can then wait forever). Radium chains under its drafters in production.","parents":["k-facts"],"evidence":["upstream commit 8f2e511f"]},{"id":"k-f6","kind":"fact","title":"A trial cherry-pick of that fix conflicted in two files","body":"core/device/aql.cpp, aql.h and libr4d/r4d_chain.h applied cleanly; core/device/aql_blit.hip and tests/device_test.cpp conflicted; core/device/chain_kernel.h does not exist in radium. Backed out.","parents":["k-facts"]},{"id":"k-f7","kind":"fact","title":"Row inventory: 447 shared, 227 upstream-only, 171 radium-only","body":"No int8 or IQR GEMM row exists only on radium's side. 68 kernel files changed upstream only (adoption candidates), 27 on both sides (conflicts).","parents":["k-facts"],"evidence":["docs/KERNEL_CONVERGENCE.md"]},{"id":"k-d-order","kind":"decision","title":"Which work comes first, and in what order?","body":"The inventory's own order is by expected gain per effort; its first item is a correctness fix.","map":"kernels","choose":"any","context":["k-f5","k-f2","p-f2","i-f3"],"lead":"Three pieces of work are ready to start. Keep the ones you want and put them in order."},{"id":"k-o-fix","kind":"option","title":"The chained-wait and flush fix (upstream 8f2e511f)","body":"Small, and a correctness fix on its own. Device-layer code with a hang risk if done wrong: needs its tests and a careful run on the card.","parents":["k-d-order"],"recommended":true},{"id":"k-o-fix-i1","kind":"implication","title":"Production gets the fix only after a full rebuild and rolling restart","body":"build/ is production; a partial build leaves pieces at different versions.","parents":["k-o-fix"]},{"id":"k-o-fix-r","kind":"risk","title":"A wrong change here can hang the card","body":"The card cannot be reset from inside the container; a wedged card needs the host. One run, a watchdog, stop at the first hang.","parents":["k-o-fix"],"evidence":["memory: gpu-wedge-needs-host-reset"]},{"id":"k-o-inkling","kind":"option","title":"The Inkling DFlash2 test first","body":"A 15.5 GB download and a production pause; no code. See map 6.","parents":["k-d-order"]},{"id":"k-o-snap","kind":"option","title":"The prefill snapshot first","body":"The largest user-visible gain per request (9.6 ms on every prompt). See map 3.","parents":["k-d-order"]},{"id":"k-d-ports","kind":"decision","title":"Which upstream kernel improvements to port?","body":"Each is independent unless noted.","map":"kernels","choose":"any","context":["k-f1","k-f2","k-f7"],"lead":"These are upstream's kernel improvements that radium lacks. Keep the ones to port and put them in order."},{"id":"k-p-kpar","kind":"option","title":"K-parallel int8 tile inside gemm_i8a8_nt_m16","body":"No split-K scratch, counters or barrier; 1 to 4 token tiles a block. Upstream's figure: 768 x 2560 at 16 tokens 8.5 to 6.1 us. Drop-in kernel change.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-kpar-i","kind":"implication","title":"The output bits of that row change","body":"The result is the product within f32 rounding, not the old tile's bytes. Self-tests need updating; greedy outputs can shift at near-ties.","parents":["k-p-kpar"]},{"id":"k-p-iqr","kind":"option","title":"IQR kernel changes","body":"A 16-row reduction (red16), a cheaper trellis decode, chained forms, 2 to 4 token tiles up to 64 rows, the trellis aux shrunk to 8 bytes. Upstream's figure: 6144 x 2560 at 64 tokens 53.8 to 34.6 us.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-iqr-d","kind":"decision","title":"Which compile split for the IQR kernels?","body":"Both sides split the unit differently for build time.","parents":["k-p-iqr"],"choose":"one","lead":"Both engines split the IQR kernel file to shorten builds, but differently. Matching upstream leaves fewer differences to carry."},{"id":"k-p-iqr-a","kind":"option","title":"Upstream's 4 parts","body":"Fewer differences to carry.","parents":["k-p-iqr-d"],"recommended":true},{"id":"k-p-iqr-b","kind":"option","title":"Radium's 7 parts","body":"Already in the tree.","parents":["k-p-iqr-d"]},{"id":"k-p-chain","kind":"option","title":"Chain plain decode without the packet acquire","body":"The largest decode lever (about 8% on int8 and IQR-V4 here; upstream cites 32.1 to 22.0 ms a step for a 27B on two cards). The only port that touches the core and the plugin interface.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-chain-i1","kind":"implication","title":"Depends on the chained-wait fix and on every decode row having a chained form","parents":["k-p-chain","k-o-fix"]},{"id":"k-p-chain-i2","kind":"implication","title":"Changes the meaning of chain_pays in the plugin interface","body":"Radium's is a boolean meaning 'with a drafter'; upstream's is an enum with ALWAYS. Every architecture plugin's probe is touched.","parents":["k-p-chain"]},{"id":"k-p-chain-i3","kind":"implication","title":"Also speeds up Inkling's verify pass (estimated +1 to 6%)","body":"Inkling already chains 2,430 of 2,553 dispatches; the gain is the no-acquire packets.","parents":["k-p-chain"],"evidence":["docs/INKLING_STACKING.md"]},{"id":"k-p-iq8r","kind":"option","title":"IQ8R-256: one scale per 256","body":"The one real prefill kernel gain (50.0 against 54.5 us a token). Needs two GEMM rows, four activation quantisers, the layout hook, the reference library's rotation cap, and group plumbing through the architecture blocks.","parents":["k-d-ports"],"recommended":true},{"id":"k-p-iq8r-r","kind":"risk","title":"The delta-net update never reads a group in radium","body":"A 256-wide container must be refused or served, never run silently at 128.","parents":["k-p-iq8r"]},{"id":"k-p-iq8r-i","kind":"implication","title":"Radium's converter refuses the recipe until the rows exist","body":"The 4B test container was made with upstream's converter.","parents":["k-p-iq8r"]},{"id":"k-p-multi","kind":"option","title":"gemm_nt_q_multi, int8 and IQR MoE GEMMs, row-major int8","body":"Nothing for dense Qwen3.5; matters for Inkling 2, routed models, vision on the RAM tier.","parents":["k-d-ports"]},{"id":"k-p-i8kv","kind":"option","title":"The int8 KV cache (85 attention rows and the KV-store rows)","body":"Upstream's 8-bit cache; radium's is fp8. Not on the inventory's port list; a large family.","parents":["k-d-ports"]},{"id":"k-p-i8kv-i","kind":"implication","title":"Tied to the kv-cache-dtype decision in map 5","parents":["k-p-i8kv"]},{"id":"k-d-determinism","kind":"decision","title":"Should radium's GGUF kernels give the same bits at every batch size?","body":"Radium's GGUF path uses exact codes for 1 to 64 rows and bf16-rounded weights above; the 1-2 row and 3-64 row kernels sum in different orders. On one of three greedy test prompts a near-tie token fell differently across concurrent streams. Upstream's GGUF decode kernel keeps a row's bits the same at every row count; radium's native bf16 GEMMs promise the same.","map":"kernels","choose":"one","context":["dir-f2"],"lead":"With GGUF files, the same prompt can give a different token when batched with other requests. It is rare and only at near-ties."},{"id":"k-det-a","kind":"option","title":"Accept it, as llama.cpp does","body":"No work. Outputs can differ with batch composition at near-ties.","parents":["k-d-determinism"]},{"id":"k-det-b","kind":"option","title":"Make the decode kernels agree with each other","body":"One summation order for 1 to 64 rows. Costs some single-stream speed (the dot2 path is the fast one).","parents":["k-d-determinism"]},{"id":"k-det-c","kind":"option","title":"Make prefill exact too","body":"Exact codes at prefill cost about 30% of prefill speed by the earlier analysis.","parents":["k-d-determinism"]},{"id":"k-d-ggufup","kind":"decision","title":"Offer radium's GGUF kernels to upstream?","body":"They are the part of radium upstream does not have (q4_K, iq4_xs) and are faster than its own on most shapes. As a kernel-library plugin they would need a port to upstream's interface. Claude's recommendation: defer until the kernels settle.","map":"kernels","choose":"one","context":["dir-f3"],"lead":"Radium's GGUF kernels cover two formats upstream lacks and are faster on most shapes. Anything upstream accepts, radium stops carrying."},{"id":"k-gg-a","kind":"option","title":"Yes, once the kernels settle","body":"Anything accepted stops being carried.","parents":["k-d-ggufup"]},{"id":"k-gg-b","kind":"option","title":"Keep them as radium's own","parents":["k-d-ggufup"]},{"id":"k-diff","kind":"group","title":"Functional differences that remain after the listed ports","map":"kernels"},{"id":"k-diff-up","kind":"fact","title":"Upstream serves, radium would not","body":"The int8 KV cache; attn_paged_gate_had_quant; attn_paged_tree and the fused tree delta-net ops (radium does the same work as two ops); int8 producers for image models and MoE; int8 / IQR MoE GEMMs; its ggml kernels; DeepSeek-V4.1, Inkling 2 and Wan / UMT5 ops.","parents":["k-diff"],"evidence":["docs/KERNEL_CONVERGENCE.md"]},{"id":"k-diff-rad","kind":"fact","title":"Radium serves, upstream does not","body":"fp8, MXFP4 and M2XFP4 GEMMs and producers (kept on purpose); the fp8 and packed KV caches; GGUF blocks served as stored; gemm_int4; ParoQuant; Inkling v1 ops; LoRA and LoKr kernels.","parents":["k-diff"],"evidence":["docs/KERNEL_CONVERGENCE.md"]},{"id":"p-facts","kind":"group","title":"What was measured","map":"prefill"},{"id":"p-f1","kind":"fact","title":"Per token, prefill is identical in both engines","body":"int8: 54.5 us a token in both. IQR-V4: 48.7 against 48.4.","parents":["p-facts"],"evidence":["experiments/kernel-convergence/README.md"]},{"id":"p-f2","kind":"fact","title":"Radium pays about 9.6 ms more per request","body":"Fixed part: 13.9 to 15.0 ms in radium against 5.6 in upstream (int8). With --checkpoint-turn-ring 0 radium's drops to 4.3 ms.","parents":["p-facts"]},{"id":"p-f3","kind":"fact","title":"The cost is the turn snapshot's extra step","body":"Every prompt takes a linear-state snapshot a block short of its end, so the next turn can resume there. Radium runs the prompt's tail as a step of its own. Upstream has the same snapshot and takes it inside the last chunk, at about 1.3 ms.","parents":["p-facts"]},{"id":"p-f4","kind":"fact","title":"This is the whole '25 to 28% faster at 512 tokens' gap","body":"A constant per request shows as 25 to 28% at 512 tokens and 8% at 2,048. Porting prefill kernels would not recover it.","parents":["p-facts"]},{"id":"p-d","kind":"decision","title":"How to get the 9.6 ms back?","map":"prefill","choose":"one","context":["p-f2","p-f3","p-f1"],"lead":"Every prompt pays about 10 ms to save a resume point for the next turn. Upstream saves the same point for about 1 ms."},{"id":"p-o-bg","kind":"option","title":"Take the snapshot in the background (the owner's suggestion)","body":"The reply's first token does not need the snapshot; only the conversation's next turn does. Do it without stalling the kernel or the pipeline for this request or the next.","parents":["p-d"]},{"id":"p-o-bg-q","kind":"question","title":"Does the snapshot path survive the convergence with upstream's code?","body":"The owner's condition for this option. Upstream restructured checkpoints (ckpt_snap_ok, RadBatch.ckpt_cut, rad_ckpt_snap).","parents":["p-o-bg"]},{"id":"p-o-bg-i","kind":"implication","title":"A following request must not read a half-taken snapshot","body":"Needs an ordering rule between the background copy and the next step that touches the same state.","parents":["p-o-bg"]},{"id":"p-o-up","kind":"option","title":"Take it inside the last chunk (upstream's way)","body":"An interface and plugin change: the model's plugin snapshots inside the step.","parents":["p-d"]},{"id":"p-o-up-i","kind":"implication","title":"Converges with upstream's checkpoint interface","body":"Fewer differences to carry; needs the interface additions radium does not have.","parents":["p-o-up"]},{"id":"p-o-both","kind":"option","title":"Upstream's way where a plugin supports it, background otherwise","parents":["p-d"]},{"id":"p-o-off","kind":"option","title":"Leave it: the cost is acceptable","body":"Or lower the ring for models where turns are rare.","parents":["p-d"]},{"id":"f-facts","kind":"group","title":"Format facts","map":"formats"},{"id":"f-f1","kind":"fact","title":"IQ8R is near-lossless and has the fastest prefill measured","body":"Upstream IQ8R-256, round to nearest: KL 0.00166, 19,230 tok/s prefill at 2,048 tokens, 131.7 tok/s decode at one stream (IQR-V4: 198.4).","parents":["f-facts"],"evidence":["experiments/qwen35-quant/RESULTS.md"]},{"id":"f-f2","kind":"fact","title":"The owner prefers IQ8R where the model fits","body":"Slower decode accepted for precision and prefill.","parents":["f-facts"],"status":"decided","evidence":["memory: iq8r-preferred-when-fits"]},{"id":"f-f3","kind":"fact","title":"At about 9 bits a weight a 27B is about 29 GB","body":"By upstream's published container; it fits a 32 GB card with little room for context.","parents":["f-facts"]},{"id":"f-f4","kind":"fact","title":"The FP4 formats are the weakest trade measured on the 4B","body":"M2XFP4 KL 0.0512 and MXFP4 0.0902, against 0.015 to 0.03 for the four-to-five-bit integer and GGUF formats, at similar speed. Both uncalibrated or round to nearest here.","parents":["f-facts"]},{"id":"f-f5","kind":"fact","title":"Every production model except three upscalers is FP4 today","body":"Swift, qwen-amd, glimmer, both Inkling entries (M2XFP4 or MXFP4), and the image generators krea2, kroma, kroma-031, qwen-image (Quark MXFP4) and moss (M2XFP4).","parents":["f-facts"],"evidence":["docs/MINIMAL_FORK_EFFORT.md"]},{"id":"f-f6","kind":"fact","title":"The int8 rows measured are round to nearest","body":"The calibrated (GPTQ) IQ8R was not run: plain GPTQ has no GPU path in either converter, and conversions stay on the card.","parents":["f-facts"]},{"id":"f-f7","kind":"fact","title":"GGUF prefill is bound at about 60% of IQR-V4's","body":"K-quants carry a scale and a min per 32 weights, which rules out the 8-bit matrix ops; the bf16 route does 103 TFLOP/s, 130 with the decode removed.","parents":["f-facts"]},{"id":"f-d-kl","kind":"decision","title":"KL review: which formats are acceptable for production?","body":"The owner said they would review the KLs before deciding. Qwen3.5-4B, KL against BF16: int8 0.0015 to 0.0017; UD-Q4_K_XL 0.0153; Q4_K_M 0.0197; IQR-V4 0.0212; IQ4_XS 0.0298; M2XFP4 0.0512; MXFP4 0.0902.","map":"formats","choose":"any","context":["f-f1","f-f4"],"lead":"Which quality levels are good enough to serve? Lower KL means closer to the unquantised model."},{"id":"f-kl-i8","kind":"option","title":"int8 / IQ8R (KL about 0.0016)","parents":["f-d-kl"],"recommended":true},{"id":"f-kl-q4","kind":"option","title":"Four-to-five-bit integer and GGUF formats (KL 0.015 to 0.03)","parents":["f-d-kl"]},{"id":"f-kl-fp4","kind":"option","title":"FP4 as it is today (KL 0.05 to 0.09 on the 4B, uncalibrated)","parents":["f-d-kl"]},{"id":"f-kl-q","kind":"question","title":"Do the 4B's KLs carry over to the 27B-class production models?","body":"Only Qwen3.5-4B was measured. Upstream reports smaller KLs on a 27B (0.0004 to 0.0005 for IQ8R).","parents":["f-d-kl"]},{"id":"f-d-rule","kind":"decision","title":"Format rule for production","map":"formats","choose":"one","context":["f-f2","f-f1","f-f3"],"lead":"A single rule for which format a production model gets."},{"id":"f-rule-a","kind":"option","title":"IQ8R where the model fits with the context needed, a 4 to 5 bit format where it does not","body":"The rule stated in the blog post.","parents":["f-d-rule"],"recommended":true},{"id":"f-rule-a-d","kind":"decision","title":"Which 4 to 5 bit format when IQ8R does not fit?","parents":["f-rule-a"],"choose":"one","context":["f-f7","dir-f1"],"lead":"Some models are too large for IQ8R on a 32 GB card. They need a smaller format."},{"id":"f-rule-a-1","kind":"option","title":"IQR-V4","body":"Fastest decode measured; needs calibration and conversion.","parents":["f-rule-a-d"]},{"id":"f-rule-a-2","kind":"option","title":"GGUF, if that is the file at hand","body":"No conversion of weights; prefill about 60% of IQR-V4's.","parents":["f-rule-a-d"]},{"id":"f-rule-a-3","kind":"option","title":"Keep FP4 for those models","body":"No re-conversion.","parents":["f-rule-a-d"]},{"id":"f-rule-a-i","kind":"implication","title":"Radium needs the IQ8R-256 kernels first","body":"See map 2.","parents":["f-rule-a"]},{"id":"f-rule-b","kind":"option","title":"Keep every production model as it is for now","parents":["f-d-rule"]},{"id":"f-d-reconv","kind":"decision","title":"Re-convert a production model as a trial?","body":"Would test a real model in an integer format, with its drafter, at its real context lengths.","map":"formats","choose":"one","context":["f-f5"],"lead":"Every measurement so far is on a 4B test model. Converting one production model would show how an integer format behaves for real."},{"id":"f-rc-a","kind":"option","title":"Swift first","body":"The main text model; upstream has a recipe for the base. Needs the abliterated bf16 source.","parents":["f-d-reconv"]},{"id":"f-rc-a-q","kind":"question","title":"Does the drafter (DFlash2) re-attach and keep its acceptance on an integer trunk?","body":"Not determined.","parents":["f-rc-a"]},{"id":"f-rc-b","kind":"option","title":"An image model first","body":"krea2 or qwen-image to IQ8R: about twice the four-bit weights, which changes what fits on the card together.","parents":["f-d-reconv"]},{"id":"f-rc-b-i","kind":"implication","title":"Every memory setting and image timing is re-tuned","parents":["f-rc-b"]},{"id":"f-rc-c","kind":"option","title":"Not yet","parents":["f-d-reconv"]},{"id":"f-d-fp4","kind":"decision","title":"What happens to the FP4 formats in radium?","body":"Upstream removed them, and block FP8 with them.","map":"formats","choose":"one","context":["f-f5","f-f4"],"lead":"Upstream removed the FP4 formats. Nearly every production model in radium still uses them."},{"id":"f-fp4-a","kind":"option","title":"Keep them until every production model has moved","parents":["f-d-fp4"],"recommended":true},{"id":"f-fp4-b","kind":"option","title":"Keep them indefinitely","body":"A permanent difference from upstream: kernels, quantisers, a LoRA path, 113 KV rows.","parents":["f-d-fp4"]},{"id":"f-fp4-c","kind":"option","title":"Remove them now","body":"Not possible while production runs on them.","parents":["f-d-fp4"]},{"id":"f-d-gguf","kind":"decision","title":"GGUF: what next?","map":"formats","choose":"any","context":["dir-f2","f-f7"],"lead":"GGUF serving works for three test files. These are the possible next steps; keep the ones you want and order them."},{"id":"f-gg-load","kind":"option","title":"Serve a .gguf directly (--model file.gguf)","body":"Move the adapter and the container step into the loader. Each architecture needs its own mapping, because llama.cpp's converters differ per model.","parents":["f-d-gguf"],"recommended":true},{"id":"f-gg-load-d","kind":"decision","title":"Which model families first?","body":"Only Qwen3.5 has an adapter.","parents":["f-gg-load"],"choose":"any","lead":"Each model family needs its own mapping from llama.cpp's layout. Only Qwen3.5 has one."},{"id":"f-gg-fam-1","kind":"option","title":"Qwen3.5 / 3.8 text","parents":["f-gg-load-d"]},{"id":"f-gg-fam-2","kind":"option","title":"Glimmer (already a Q5 GGUF upstream of its container)","parents":["f-gg-load-d"]},{"id":"f-gg-fam-3","kind":"option","title":"Others, to be named","parents":["f-gg-load-d"]},{"id":"f-gg-relayout","kind":"option","title":"Lossless relayout at load for prefill","body":"Pre-folded scales, fragment order. At most about 25% (the ceiling with decode removed), realistically 10 to 15%, estimated.","parents":["f-d-gguf"]},{"id":"f-gg-copy","kind":"option","title":"A second, prefill-only 8-bit copy","body":"Near native prefill speed (estimated, unmeasured) for about 8 extra bits a weight of VRAM and a small added rounding error. Fits a 4B, not a 27B on 32 GB.","parents":["f-d-gguf"]},{"id":"f-gg-copy-q","kind":"question","title":"Is a near-exact copy at prefill acceptable, or must the file's values be served exactly everywhere?","parents":["f-gg-copy"]},{"id":"f-gg-head","kind":"option","title":"A cheaper head for top-k sampling","body":"The tied Q6_K table is 13% of a decode step. A small low-precision copy could pick candidates and the exact rows settle them; changes the tail of the distribution.","parents":["f-d-gguf"]},{"id":"f-gg-fuse","kind":"option","title":"Fuse the gate stage into gate_up; skip unused fp8 activation codes","body":"About 2 to 3% of a decode step.","parents":["f-d-gguf"]},{"id":"f-d-gptq","kind":"decision","title":"Port plain GPTQ to the GPU?","body":"Needed for calibrated IQ8R; the factorisation is on the card already, the sweep is not.","map":"formats","choose":"one","context":["f-f6"],"lead":"The int8 numbers so far use plain rounding. Calibration would lower the error further, but its last step has no GPU path yet."},{"id":"f-gptq-a","kind":"option","title":"Yes","body":"Unblocks calibrated int8; upstream reports about 20% lower KL than round to nearest on a 27B.","parents":["f-d-gptq"],"recommended":true},{"id":"f-gptq-b","kind":"option","title":"No: round to nearest is good enough at int8","body":"KL 0.0015 already.","parents":["f-d-gptq"]},{"id":"c-facts","kind":"group","title":"Inventory","map":"config"},{"id":"c-f1","kind":"fact","title":"124 of the 130 shared options are identical in meaning and default","body":"Upstream has renamed nothing since the split.","parents":["c-facts"],"evidence":["docs/CONFIG_CONVERGENCE.md"]},{"id":"c-f2","kind":"fact","title":"95 options are radium's own, 50 upstream's","body":"55 of radium's are the memory and manager work; 29 of upstream's are newer speculative-decoding controls (a code port, not names).","parents":["c-facts"]},{"id":"c-f3","kind":"fact","title":"Upstream's engine takes no command line any more","body":"Only --config FILE, --check and --help; options are YAML keys.","parents":["c-facts"]},{"id":"c-d-rename","kind":"decision","title":"Apply the two renames with aliases?","body":"vram-reserve-mib becomes gpu-headroom-mib and mem-host-reserve-mib becomes host-headroom-mib, with radium's names kept as accepted aliases.","map":"config","choose":"one","context":["c-f1"],"lead":"Two options mean the same in both engines but have different names. Adopting upstream's names, with radium's kept as aliases, removes the difference."},{"id":"c-rn-a","kind":"option","title":"Yes, at a time of the owner's choosing","parents":["c-d-rename"],"recommended":true},{"id":"c-rn-a-i1","kind":"implication","title":"Every worker restarts once on the next reload","body":"The reload fingerprint's row names change.","parents":["c-rn-a"]},{"id":"c-rn-a-i2","kind":"implication","title":"The manager protocol's flag name stays until a protocol bump","body":"The alias is accepted meanwhile.","parents":["c-rn-a"]},{"id":"c-rn-b","kind":"option","title":"Not yet","parents":["c-d-rename"]},{"id":"c-d-kv","kind":"decision","title":"kv-cache-dtype: radium's fp8 or upstream's i8?","body":"The one shared option whose difference matters: production Swift runs radium's fp8 cache, which upstream allows only for two other models. Upstream's 8-bit cache is i8. Claude's recommendation: defer, and decide it together with the format rule in map 4.","map":"config","choose":"one","context":["c-f1"],"lead":"Production Swift uses radium's fp8 cache; upstream's 8-bit cache is a different type. It is the one shared option where the difference matters."},{"id":"c-kv-a","kind":"option","title":"Keep fp8 (and the packed caches)","body":"113 KV rows stay radium-only.","parents":["c-d-kv"]},{"id":"c-kv-b","kind":"option","title":"Add i8 beside fp8, move models over time","body":"Needs the int8 KV rows (map 2) and a quality check per model.","parents":["c-d-kv"]},{"id":"c-d-defaults","kind":"decision","title":"Defaults that differ: converge any?","map":"config","choose":"any","context":["c-f1","c-f2"],"lead":"A few defaults differ between the two engines. Each change has a cost; keep only the ones worth it."},{"id":"c-df-1","kind":"option","title":"Admission: radium waits, upstream answers 429 at once","body":"Changing it breaks the manager's limit arithmetic and client retry behaviour.","parents":["c-d-defaults"]},{"id":"c-df-2","kind":"option","title":"VRAM reserve: 256 MiB against 96","body":"OOM risk beside other engines on a shared card.","parents":["c-d-defaults"]},{"id":"c-df-3","kind":"option","title":"Hold timeout: 300 s against 120 s","body":"Cold image loads pass 120 s.","parents":["c-d-defaults"]},{"id":"c-df-4","kind":"option","title":"Radium-only options that default to on (loop-guard, tool-strict-level, lora-fast, resize-fma)","body":"Turning them off changes outputs or numerics.","parents":["c-d-defaults"]},{"id":"c-df-0","kind":"option","title":"None for now","parents":["c-d-defaults"],"recommended":true},{"id":"c-d-yaml","kind":"decision","title":"Move to YAML?","body":"Both engines turn file keys into the same option tokens, so radium could take upstream's reader as a second front end.","map":"config","choose":"one","context":["c-f3"],"lead":"Upstream configures everything in YAML. Radium could read the same format later."},{"id":"c-y-a","kind":"option","title":"Later, after names and defaults","body":"As the owner said: a later stage.","parents":["c-d-yaml"],"recommended":true},{"id":"c-y-a-i1","kind":"implication","title":"The Rust manager needs a YAML reader too","parents":["c-y-a"]},{"id":"c-y-a-i2","kind":"implication","title":"lora.conf, routes.toml and the [manager] sections have no upstream counterpart","body":"Upstream's reader ignores top-level keys starting with x-, so radium-only data could live under x-radium-*.","parents":["c-y-a"]},{"id":"c-y-a-i3","kind":"implication","title":"AGENTS.md names radiance.conf as the only configuration file","body":"It would have to change.","parents":["c-y-a"]},{"id":"c-y-b","kind":"option","title":"Never: keep radiance.conf","parents":["c-d-yaml"]},{"id":"i-facts","kind":"group","title":"What the study found","map":"inkling"},{"id":"i-f1","kind":"fact","title":"Radium's Inkling drafter is not MTP-based, only named that way","body":"It is the model release's own block drafter (DSpark, shipped as mtp.safetensors), requantised to int4 by radium, not trained or adapted. MTP in both codebases means a serial head; this drafts a whole block in one pass.","parents":["i-facts"],"evidence":["docs/INKLING_STACKING.md"]},{"id":"i-f2","kind":"fact","title":"Most of upstream's newer drafting controls do not apply","body":"Adaptive depth, suffix drafting and block / traversal verification are for serial chains and are refused on block drafters and trees; hybrid lookup and the acceptance gates duplicate what radium has.","parents":["i-facts"]},{"id":"i-f3","kind":"fact","title":"Radium at temperature 1: 127.6 tok/s at 2.04 tokens a step","body":"Eight fixed prompts, one R9700, 16.0 ms a step. Greedy: 193.4 tok/s at about 3.4.","parents":["i-facts"],"evidence":["experiments/inkling-kernels/HANDOFF.md"]},{"id":"i-f4","kind":"fact","title":"Upstream's Inkling figures are on two cards","body":"Essays: 14.98 ms a step, 2.61 tokens a step, 172 tok/s. Tokens a step are roughly comparable; tok/s are not.","parents":["i-facts"]},{"id":"i-f5","kind":"fact","title":"The megacapybara learnings are in radium; two were never built","body":"Tree verify through recurrent layers, the best-first tree, accepted-path-only drafter cache, lookup ahead of a tree, the node floor and the loop guard are in. Sampled sibling drafts with rejection sampling and lookup branches inside the tree are not.","parents":["i-facts"]},{"id":"i-d-e1","kind":"decision","title":"Run the cheapest decisive test: upstream with DFlash2 on this card?","body":"No code. Upstream's existing build with its published Inkling container, against radium on the same eight prompts, at a fixed depth of 7, the adaptive window, and no drafter.","map":"inkling","choose":"one","context":["i-f3","i-f4","i-f1"],"lead":"One test with no code: run upstream's Inkling drafter on this card and compare it with radium's on the same prompts."},{"id":"i-e1-a","kind":"option","title":"Yes","parents":["i-d-e1"],"recommended":true},{"id":"i-e1-a-i1","kind":"implication","title":"A 15.5 GB download to the RAM disk, with both Inkling workers stopped","body":"9.4 GB of disk does not hold it; the RAM disk holds one such file at a time and host RAM is tight.","parents":["i-e1-a"]},{"id":"i-e1-a-i2","kind":"implication","title":"Radium's baselines (E0) are measured first","body":"Production tree, a 7-chain, and no drafter; about 20 minutes on the card.","parents":["i-e1-a"]},{"id":"i-e1-a-d","kind":"decision","title":"What to do with the result?","body":"Rule proposed by the study, on tokens a step at temperature 1.","parents":["i-e1-a"],"choose":"one","context":["i-f3"],"lead":"The test gives one number: tokens accepted per step, against radium's drafter. What should each outcome lead to?"},{"id":"i-e1-go","kind":"option","title":"At least 1.25 times DSpark's 7-chain: port DFlash2 into inkling2loop","body":"As a chain first (the clean A/B on an identical target), then the tree. 3 to 6 days of code, estimated.","parents":["i-e1-a-d"]},{"id":"i-e1-go-i","kind":"implication","title":"The archive is rebuilt with dflash rules: 17.4 GB to the RAM disk or freed disk","parents":["i-e1-go"]},{"id":"i-e1-mid","kind":"option","title":"Between 1.10 and 1.25: owner's call","parents":["i-e1-a-d"]},{"id":"i-e1-kill","kind":"option","title":"Under 1.10: drop the drafter swap","body":"Stacking reduces to cost-side items.","parents":["i-e1-a-d"]},{"id":"i-e1-b","kind":"option","title":"Not now","parents":["i-d-e1"]},{"id":"i-d-more","kind":"decision","title":"Other drafting work worth doing?","map":"inkling","choose":"any","context":["i-f5","i-f2"],"lead":"Other ways to speed up drafting, besides swapping the drafter. Keep the ones worth doing and order them."},{"id":"i-m-chain","kind":"option","title":"No-acquire chained packets (shared with map 2)","body":"Multiplies with whichever drafter wins; estimated +1 to 6% on Inkling.","parents":["i-d-more"],"recommended":true},{"id":"i-m-sib","kind":"option","title":"Sampled sibling drafts with traversal verify","body":"Tokens a step at temperature 1 only; net 0 to 5% after cost; weeks. Estimate the ceiling offline first.","parents":["i-d-more"]},{"id":"i-m-look","kind":"option","title":"Lookup branches inside the tree","body":"About 3% on real work by MegaCapybara's report.","parents":["i-d-more"]},{"id":"i-m-none","kind":"option","title":"Nothing further on drafting","parents":["i-d-more"]},{"id":"m-facts","kind":"group","title":"Trial port findings","map":"memory"},{"id":"m-f1","kind":"fact","title":"Upstream already keeps RAM copies of parked weights","body":"A park drops the weights, then a background host fill reads them into pinned RAM, laid out. Later restores copy back: 6.88 GiB in 0.18 s, radium's rate. The budget is a user setting (memory.host-mib).","parents":["m-facts"],"evidence":["experiments/upstream-port/README.md"]},{"id":"m-f2","kind":"fact","title":"The one-line option only moves the first park's cost","body":"--park-weights ram: first park 0.74 s against 0.02 s, a restore straight after it 0.22 s against 2.11 s; later parks and restores identical.","parents":["m-facts"]},{"id":"m-f3","kind":"fact","title":"Upstream resets a model's conversations when it parks","body":"The prefix cache is reset at a park; the next turn prefills the whole history again. Radium keeps them through a park and a restart.","parents":["m-facts"]},{"id":"m-f4","kind":"fact","title":"Measured on a 4B only","body":"The background fill takes proportionally longer on a 27B, so the window where a restore is slow is wider.","parents":["m-facts"]},{"id":"m-d-branch","kind":"decision","title":"What to do with the trial branch (radium-on-upstream)?","body":"Radium is staying its own engine, so the branch is no longer the route forward.","map":"memory","choose":"one","context":["m-f1","m-f2","dir-decided"],"lead":"The trial branch on upstream showed that upstream already keeps RAM copies of parked weights. Radium is staying, so the branch has done its job."},{"id":"m-br-a","kind":"option","title":"Park it as it is","body":"One commit; the findings are written up.","parents":["m-d-branch"],"recommended":true},{"id":"m-br-b","kind":"option","title":"Still port 'conversations survive a park' onto it","body":"Would show what the patch takes and could be offered upstream.","parents":["m-d-branch"]},{"id":"m-br-b-i","kind":"implication","title":"It is also part 2 of the blog's promised next step","body":"The draft ends on that.","parents":["m-br-b"]},{"id":"m-br-c","kind":"option","title":"Delete the branch and the upstream build tree","body":"Frees about 1.1 GB.","parents":["m-d-branch"]},{"id":"m-d-borrow","kind":"decision","title":"Borrow upstream's background host fill into radium?","body":"Radium copies weights to RAM at park time; upstream's park is instant and the copying happens when nobody is waiting. Claude's recommendation: defer until after the kernel work.","map":"memory","choose":"one","context":["m-f1"],"lead":"Upstream parks a model instantly and copies its weights to RAM afterwards, when nobody is waiting. Radium copies first."},{"id":"m-bo-a","kind":"option","title":"Yes, measure it on radium","parents":["m-d-borrow"]},{"id":"m-bo-b","kind":"option","title":"No: radium's copies work","parents":["m-d-borrow"]},{"id":"m-d-live","kind":"decision","title":"Live worker handoff: implement it?","body":"A plan exists (docs/LIVE_WORKER_HANDOFF.md): pause text requests at a token boundary, checkpoint them in the manager, replace the worker, resume over the same connection. Nothing is implemented.","map":"memory","choose":"one","lead":"A plan exists to replace a running worker without dropping its requests. Nothing is built yet."},{"id":"m-lv-a","kind":"option","title":"Yes, after the kernel convergence","parents":["m-d-live"]},{"id":"m-lv-b","kind":"option","title":"Not while the process model is undecided","body":"It is specific to one process per model.","parents":["m-d-live"],"recommended":true},{"id":"m-t-park","kind":"task","title":"Live-test the KV parking deadline fix","body":"Committed and running in production since 2026-11-26; the multi-stream replay with an unanswered host claim is still pending.","map":"memory"},{"id":"o-facts","kind":"group","title":"State of things","map":"ops"},{"id":"o-f1","kind":"fact","title":"build/ is production and has not been rebuilt since the merge","body":"Production runs the pre-merge build; the GGUF path is not live.","parents":["o-facts"]},{"id":"o-f2","kind":"fact","title":"The test suites were not re-run on the merged tree","body":"The engine, converter, libraries and Qwen3.5 plugins were compiled in a separate build; the manager, other plugins and the full tests were not.","parents":["o-facts"]},{"id":"o-f3","kind":"fact","title":"Disk is at 98%: 9.5 GB free, and deletes do not free space","body":"Host snapshots hold deleted blocks. About 20 GB of old 4B containers sit in models/qwen35-4b/rad.","parents":["o-facts"]},{"id":"o-f4","kind":"fact","title":"Every timing needs production stopped","body":"radiance-swift and qwen-image were stopped and restarted for each measurement window.","parents":["o-facts"]},{"id":"o-d-build","kind":"decision","title":"Rebuild production and roll out the merged tree?","body":"Would make the GGUF path and the GPU factorisation live.","map":"ops","choose":"one","context":["o-f1","o-f2"],"lead":"Production still runs the build from before the merge, so GGUF serving is not live there."},{"id":"o-b-a","kind":"option","title":"Yes, after running the full tests","body":"A full ninja build, the tests, then a rolling restart.","parents":["o-d-build"]},{"id":"o-b-a-i","kind":"implication","title":"Wait for the chained-wait fix and ship both together","body":"One restart instead of two.","parents":["o-b-a"]},{"id":"o-b-b","kind":"option","title":"Not until the kernel ports land","parents":["o-d-build"],"recommended":true},{"id":"o-d-disk","kind":"decision","title":"Free disk space?","map":"ops","choose":"any","context":["o-f3"],"lead":"The disk is 98% full and deleting files frees nothing, because host snapshots keep the blocks."},{"id":"o-dk-1","kind":"option","title":"Ask for host snapshots to be pruned","body":"The only way deletes turn into free space.","parents":["o-d-disk"],"recommended":true},{"id":"o-dk-2","kind":"option","title":"Delete the old 4B test containers","body":"Regenerable; frees nothing until snapshots go.","parents":["o-d-disk"]},{"id":"o-dk-3","kind":"option","title":"Leave it","parents":["o-d-disk"]},{"id":"o-d-blog","kind":"decision","title":"Blog part 2: what is it about now?","body":"The draft is 'We went to port a feature and found it already there' (the RAM-copies result).","map":"ops","choose":"one","context":["m-f1","k-f2","p-f3"],"lead":"Part 2 of the blog is drafted around one finding. Two more findings have come since."},{"id":"o-bl-a","kind":"option","title":"Publish that as a short part 2","parents":["o-d-blog"]},{"id":"o-bl-b","kind":"option","title":"Widen it: the launch path and the snapshot findings too","body":"'The gap was never in the kernels': chained launches, the turn snapshot, RAM copies.","parents":["o-d-blog"],"recommended":true},{"id":"o-bl-c","kind":"option","title":"Hold until a port lands and can be shown working","parents":["o-d-blog"]},{"id":"o-d-p1","kind":"decision","title":"Rewrite part 1's cost section?","body":"It compares the wrong pair of options and carries a dated correction on swap latency.","map":"ops","choose":"one","lead":"Part 1's cost section compares the wrong pair of options and already carries a correction."},{"id":"o-p1-a","kind":"option","title":"Rewrite it around the two real options","parents":["o-d-p1"]},{"id":"o-p1-b","kind":"option","title":"Leave it with its corrections; part 2 supersedes","parents":["o-d-p1"],"recommended":true}]}</script>
 <script>
 "use strict";
-/* Decision-graph viewer. The data is one JSON document (format "decision-graph", version 1):
-   { format, version, meta: { id, title, description, revision }, maps: [{ id, title, description }],
-     nodes: [{ id, kind, title, body?, parents?: [id], map?: id, evidence?: [text], recommended?, choose? }],
-     review?: { [nodeId]: { state?: "accepted"|"rejected"|"modified", change?, note?, auto?, via?, at? } },
-     snapshots?: [{ name, label, description, at, review }] }
-   A node belongs under each of its parents (a DAG); a node with no parents is a root of its `map`.
-   A decision's `choose` is "one" (accepting an option marks its sibling options not chosen) or "any"
-   (each option is accepted or rejected, and review[decision].order ranks the accepted ones). */
-
-const KIND = { fact: "Fact", decision: "Decision", option: "Option", implication: "Implies", risk: "Risk", question: "Open question", task: "To do", group: "Group" };
+/* Decision-graph viewer. The data is one JSON document (format "decision-graph", version 1); see README.md.
+   nodes: [{ id, kind, title, body?, parents?: [id], map?: id, evidence?: [text], recommended?, choose?, lead?, context?: [factId] }]
+   review: { [nodeId]: { state?, change?, note?, order?, auto?, via?, at? } } */
+const KIND = { fact: "Fact", decision: "Question", option: "Option", implication: "Leads to", risk: "Risk", question: "Unknown", task: "To do", group: "" };
 const STATE_LABEL = { accepted: "Accepted", rejected: "Rejected", modified: "Accepted with changes", deferred: "Deferred" };
 const $ = id => document.getElementById(id);
 function h(tag, props, ...kids) {
@@ -248,7 +245,7 @@ let byId = {}, kids = {}, roots = {};
 let review = {};              // nodeId -> { state, change, note, auto, via, at }
 let updatedAt = 0;
 let snapshots = [];           // newest first
-let ui = { map: null, sel: null, filter: "all", q: "", closed: new Set() };
+let ui = { view: "focus", cur: null, done: false, map: null, filter: "all", q: "", closed: new Set(), openRow: null, bits: new Set() };
 let store = { db: null, doc: null, snapCol: null, downloads: null, mode: "local" };
 const LS = () => "decision-graph:" + (G ? G.meta.id : "?");
 
@@ -315,7 +312,7 @@ function setState(id, state, change) {
   } else { delete r.state; delete r.at; delete r.auto; delete r.via; delete r.change; }
   commit();
 }
-function setNote(id, note) { const r = review[id] ||= {}; if (note) r.note = note; else delete r.note; commit(false); }
+function setNote(id, note) { const r = review[id] ||= {}; if (note) r.note = note; else delete r.note; rederive(); updatedAt = Date.now(); persist(); }
 function commit(redraw = true) { rederive(); updatedAt = Date.now(); persist(); if (redraw) render(); else { renderNav(); markRows(); } }
 
 // A node is not applicable when every way to it passes an option that was not chosen or a decision set aside.
@@ -429,7 +426,7 @@ async function takeSnapshot(label, description) {
   let name = `${G.meta.id}-snap-${stamp()}`;
   if (snapshots.some(s => s.name === name)) name += "-" + (snapshots.length + 1);
   const snap = { name, graphId: G.meta.id, revision: G.meta.revision || 1, label: label || "", description: description || "", at: Date.now(), counts: counts(review), review: clone(review) };
-  if (store.snapCol) { try { await store.snapCol.doc(name).set(snap); } catch (e) { toast("Could not save the snapshot to the shared store"); return; } }
+  if (store.snapCol) { try { await store.snapCol.doc(name).set(snap); if (!snapshots.some(s => s.name === name)) snapshots.unshift(snap); } catch (e) { toast("Could not save the snapshot to the shared store"); return; } }
   else { snapshots.unshift(snap); persistLocal(); renderSnaps(); }
   toast("Snapshot " + name);
 }
@@ -494,175 +491,228 @@ function importDoc(doc) {
 }
 
 // ------------------------------------------------------------------ rendering
+// A body's first sentence is what the reader sees; the rest waits behind "More".
+function split(body) {
+  if (!body) return ["", ""];
+  const m = body.match(/^([\s\S]+?[.?!])\s+(?=[A-Z("'])([\s\S]*)$/);
+  if (m && m[1].length <= 190) return [m[1], m[2]];
+  return body.length <= 190 ? [body, ""] : [body.slice(0, body.lastIndexOf(" ", 170)) + "…", body];
+}
+function sequence() {            // every applicable question, in reading order; follow-ups come right after their parent
+  const out = [], seen = new Set();
+  const visit = id => {
+    if (seen.has(id)) return; seen.add(id);
+    const n = byId[id];
+    if (n.kind === "decision" && !moot(id)) out.push(id);
+    (rankable(id) ? [...kids[id].filter(k => byId[k].kind !== "option"), ...ordAll(id)] : kids[id]).forEach(visit);
+  };
+  for (const m of G.maps) roots[m.id].forEach(visit);
+  return out;
+}
+const segClass = id => { const s = decisionState(id); return !s.decided ? "" : s.deferred ? "later" : s.cls === "rejected" ? "no" : "ok"; };
+function goto(id) { ui.view = "focus"; ui.cur = id; ui.done = false; render(); window.scrollTo(0, 0); }
+function nextOpen(from) {
+  const seq = sequence(), i = seq.indexOf(from);
+  return [...seq.slice(i + 1), ...seq.slice(0, Math.max(i, 0))].find(d => !decisionState(d).decided) || null;
+}
+function step(by) { const seq = sequence(), i = seq.indexOf(ui.cur) + by; if (seq[i]) goto(seq[i]); }
+function advance() { const n = nextOpen(ui.cur); if (n) goto(n); else { ui.done = true; render(); window.scrollTo(0, 0); } }
+
+function noteBox(id, placeholder) {
+  const t = h("textarea", { id: "note-" + id, placeholder: placeholder || "Note for Claude", "aria-label": "Note for Claude" });
+  t.value = (review[id] && review[id].note) || "";
+  t.addEventListener("input", () => setNote(id, t.value.trim()));
+  return t;
+}
+function toggler(key, label, build, forceOpen) {     // a link that reveals something small, and stays revealed across redraws
+  const open = forceOpen || ui.bits.has(key);
+  if (open) return build();
+  return h("button", { class: "link", onclick: () => { ui.bits.add(key); render(); const el = document.querySelector(`[data-bit="${CSS.escape(key)}"] textarea`); if (el) el.focus(); } }, label);
+}
+function factItem(id) {
+  const n = byId[id];
+  return h("details", { class: "fact" }, h("summary", null, h("span", { text: n.title })),
+    h("div", { class: "in" }, n.body ? h("span", { text: n.body }) : null,
+      n.evidence && n.evidence.length ? h("span", { class: "src", text: n.evidence.join(" · ") }) : null, noteBox(id, "Note for Claude about this fact")));
+}
+function controls(o, d) {           // the three answers an option can get, plus ordering and "with changes"
+  const r = review[o] || {}, st = r.state, on = yes(o), auto = !!r.auto, one = d && byId[d].choose === "one";
+  const rk = d && rankable(d) ? ranked(d) : [], i = rk.indexOf(o);
+  return h("div", { class: "ctl" },
+    h("button", { class: "pick yes", "aria-pressed": String(on), onclick: () => setState(o, on && !auto ? null : "accepted") }, on ? "✓ " + (one ? "Chosen" : "Yes") : (one ? "Choose this" : "Yes")),
+    h("button", { class: "pick later sm", "aria-pressed": String(st === "deferred"), onclick: () => setState(o, st === "deferred" ? null : "deferred") }, "Not now"),
+    h("button", { class: "pick no sm", "aria-pressed": String(st === "rejected" && !auto), onclick: () => setState(o, st === "rejected" && !auto ? null : "rejected") }, "No"),
+    on && rk.length > 1 ? h("button", { class: "pick sm", disabled: i === 0, onclick: () => move(d, o, -1) }, "↑ Earlier") : null,
+    on && rk.length > 1 ? h("button", { class: "pick sm", disabled: i === rk.length - 1, onclick: () => move(d, o, 1) }, "↓ Later") : null);
+}
+function extras(o) {                // "with changes" and the note, each hidden until wanted
+  const r = review[o] || {};
+  const chg = toggler("chg:" + o, "Yes, with changes…", () => {
+    const t = h("textarea", { placeholder: "What should change", "aria-label": "Changes" }); t.value = r.change || "";
+    return h("div", { class: "block", "data-bit": "chg:" + o }, t, h("div", { class: "ctl" },
+      h("button", { class: "pick sm", onclick: () => { if (!t.value.trim()) { toast("Say what should change"); t.focus(); return; } setState(o, "modified", t.value.trim()); } }, "Save as accepted with these changes")));
+  }, r.state === "modified");
+  const nt = toggler("note:" + o, "Add a note", () => h("div", { "data-bit": "note:" + o }, noteBox(o)), !!r.note);
+  return h("div", { class: "ctl" }, chg, nt);
+}
+function optionCard(d, o) {
+  const n = byId[o], r = review[o] || {}, on = yes(o), [lead, rest] = split(n.body);
+  const cons = kids[o].filter(k => byId[k].kind !== "decision"), follow = kids[o].filter(k => byId[k].kind === "decision");
+  const el = h("div", { class: "opt" + (on ? " on" : r.state === "deferred" ? " later" : r.state === "rejected" ? " no" : "") },
+    h("div", { class: "opt-h" },
+      rankable(d) ? h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }) : null,
+      rankOf(o) ? h("span", { class: "rank", text: rankOf(o) }) : null,
+      h("span", { class: "opt-t", text: n.title }),
+      n.recommended ? h("span", { class: "rec", text: "Claude suggests" }) : null),
+    lead ? h("p", { text: lead }) : null,
+    cons.length || follow.length ? h("ul", { class: "cons" },
+      cons.map(k => h("li", null, h("span", { class: "k" + (byId[k].kind === "risk" ? " risk" : ""), text: KIND[byId[k].kind] }), h("span", { text: byId[k].title }))),
+      follow.map(k => h("li", null, h("span", { class: "k", text: "Then asks" }), h("span", { text: byId[k].title })))) : null,
+    rest || cons.some(k => byId[k].body) ? h("details", { class: "more" }, h("summary", { text: "Details" }),
+      h("div", null, [rest, ...cons.filter(k => byId[k].body).map(k => byId[k].title + ": " + byId[k].body)].filter(Boolean).join("\n\n"))) : null,
+    controls(o, d),
+    r.auto ? h("span", { class: "why", text: (r.state === "rejected" ? "Not chosen because you chose: " : "Counted as yes because you chose: ") + byId[r.via].title }) : null,
+    extras(o));
+  if (rankable(d)) draggable(el, d, o);
+  return el;
+}
+function verdict(id) {
+  const s = decisionState(id);
+  if (!s.decided) return null;
+  if (s.deferred) return h("div", { class: "verdict later" }, h("b", { text: "Deferred. " }), "It stays out of the open list until you come back to it.");
+  if (s.cls === "rejected") return h("div", { class: "verdict no" }, h("b", { text: "Set aside. " }), "You marked this question as not needed.");
+  const follow = s.chosen.flatMap(c => kids[c].filter(k => byId[k].kind === "decision" && !decisionState(k).decided));
+  return h("div", { class: "verdict ok" }, h("b", { text: "Decided: " }), s.chosen.map((c, i) => (s.chosen.length > 1 ? `${i + 1}. ` : "") + byId[c].title).join("  "),
+    follow.length ? h("div", { style: "margin-top:4px" }, `This opens ${follow.length === 1 ? "a follow-up question" : follow.length + " follow-up questions"}, next.`) : null);
+}
+function renderFocus() {
+  const seq = sequence();
+  if (ui.done && !seq.some(d => !decisionState(d).decided)) {
+    const defer = seq.filter(d => decisionState(d).deferred).length;
+    return h("div", { class: "focus" }, h("div", null, h("div", { class: "eyebrow", text: "Review complete" }), h("h2", { class: "q", text: "Every question has an answer." })),
+      h("p", { class: "lead", text: `${seq.length - defer} decided${defer ? `, ${defer} deferred` : ""}. Claude reads your answers and notes from this page. A snapshot keeps a copy of them as they are now.` }),
+      h("div", { class: "navrow" }, h("button", { class: "go", onclick: openSnaps }, "Take a snapshot"), h("button", { class: "pick", onclick: () => $("b-summary").click() }, "See the summary"),
+        h("button", { class: "pick", onclick: () => { ui.view = "map"; render(); } }, "Look over the map")));
+  }
+  ui.done = false;
+  if (!ui.cur || !seq.includes(ui.cur)) ui.cur = seq.find(d => !decisionState(d).decided) || seq[0];
+  const id = ui.cur, n = byId[id], m = G.maps.find(x => x.id === mapOf(id)), inmap = seq.filter(d => mapOf(d) === m.id);
+  const [lead, rest] = n.lead ? [n.lead, n.body || ""] : split(n.body), parentOpt = (n.parents || []).find(p => byId[p] && byId[p].kind === "option");
+  const opts = rankable(id) ? ordAll(id) : kids[id].filter(k => byId[k].kind === "option"), s = decisionState(id), st = stateOf(id);
+  const ctx = (n.context || []).filter(c => byId[c]), others = kids[id].filter(k => byId[k].kind !== "option" && byId[k].kind !== "decision");
+  return h("div", { class: "focus" },
+    h("div", null,
+      h("div", { class: "eyebrow" }, `${m.title} · question ${inmap.indexOf(id) + 1} of ${inmap.length}`,
+        parentOpt ? [" · follows from ", h("button", { onclick: () => goto(byId[parentOpt].parents.find(p => byId[p].kind === "decision")) }, byId[parentOpt].title)] : null),
+      h("h2", { class: "q", text: n.title })),
+    lead ? h("p", { class: "lead", text: lead }) : null,
+    rest ? h("details", { class: "more" }, h("summary", { text: "More background" }), h("div", { text: rest })) : null,
+    ctx.length ? h("div", { class: "block" }, h("span", { class: "label", text: "What we know" }), h("div", { class: "facts" }, ctx.map(factItem))) : null,
+    others.length ? h("ul", { class: "cons" }, others.map(k => h("li", null, h("span", { class: "k", text: KIND[byId[k].kind] }), h("span", { text: byId[k].title })))) : null,
+    h("div", { class: "block" },
+      h("span", { class: "label", text: n.choose === "one" ? "Choose one" : "Yes or no to each, then order the ones you keep" }),
+      h("div", { class: "opts" }, opts.map(o => optionCard(id, o)))),
+    verdict(id),
+    h("div", { class: "ctl" },
+      h("button", { class: "pick later sm", "aria-pressed": String(st === "deferred"), onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "Defer this question"),
+      h("button", { class: "pick no sm", "aria-pressed": String(st === "rejected"), onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "Not needed"),
+      toggler("note:" + id, "Add a note on the question", () => h("div", { "data-bit": "note:" + id, style: "flex:1 1 100%" }, noteBox(id, "Note for Claude about this question")), !!(review[id] && review[id].note))),
+    h("div", { class: "navrow" },
+      h("button", { class: "pick", disabled: seq.indexOf(id) === 0, onclick: () => step(-1) }, "← Back"),
+      h("span", { class: "sp" }),
+      h("span", { class: "keys" }, h("kbd", { text: "←" }), " ", h("kbd", { text: "→" }), " to move"),
+      h("button", { class: "go", onclick: advance }, s.decided ? "Next question →" : "Skip for now →")));
+}
+
 function matches(n) {
   if (ui.q) { const q = ui.q.toLowerCase(); if (!((n.title || "") + " " + (n.body || "")).toLowerCase().includes(q)) return false; }
   const r = review[n.id];
   switch (ui.filter) {
-    case "decisions": return n.kind === "decision";
     case "open": return n.kind === "decision" && !decisionState(n.id).decided && !moot(n.id);
     case "notes": return !!(r && (r.note || r.change));
-    case "rejected": return !!(r && r.state === "rejected" && !r.auto);
     case "deferred": return !!(r && r.state === "deferred");
-    case "recommended": return !!n.recommended;
+    case "rejected": return !!(r && r.state === "rejected" && !r.auto);
   }
   return true;
 }
-function visibleSet(mapId) {            // nodes that match, plus everything leading to them
+function visibleSet(mapId) {
   if (ui.filter === "all" && !ui.q) return null;
   const keep = new Set();
   for (const n of inMap(mapId)) if (matches(n)) { keep.add(n.id); for (const a of ancestors(n.id)) keep.add(a); if (n.kind === "decision") for (const k of kids[n.id]) keep.add(k); }
   return keep;
 }
-function chip(id) {
+function pill(id) {
   const n = byId[id], r = review[id] || {};
-  if (n.kind === "decision") { const s = decisionState(id); return h("span", { class: "st " + s.cls, text: s.conflict ? "More than one chosen" : s.label }); }
+  if (n.kind === "decision") { const s = decisionState(id); return h("span", { class: "pill " + segClass(id), text: s.label }); }
   if (n.kind !== "option") return null;
-  if (!r.state) return h("span", { class: "st open", text: moot(id) ? "Not applicable" : "Not decided" });
-  const label = r.auto ? (r.state === "rejected" ? "Not chosen" : "Accepted (follows)") : STATE_LABEL[r.state];
-  return h("span", { class: `st ${r.state}${r.auto ? " auto" : ""}`, text: (r.state === "rejected" ? "✕ " : r.state === "modified" ? "✎ " : r.state === "deferred" ? "↷ " : "✓ ") + label });
+  if (!r.state) return moot(id) ? h("span", { class: "pill", text: "Not applicable" }) : null;
+  const cls = r.state === "rejected" ? "no" : r.state === "deferred" ? "later" : "ok";
+  return h("span", { class: `pill ${cls}${r.auto ? " auto" : ""}`, text: (rankOf(id) ? rankOf(id) + ". " : "") + (r.auto ? (r.state === "rejected" ? "Not chosen" : "Yes (follows)") : r.state === "modified" ? "Yes, with changes" : r.state === "accepted" ? "Yes" : STATE_LABEL[r.state]) });
+}
+function inlineDetail(id, par) {
+  const n = byId[id];
+  return h("div", { class: "inline" },
+    n.body ? h("p", { text: n.body }) : null,
+    n.evidence && n.evidence.length ? h("span", { class: "src", text: n.evidence.join(" · ") }) : null,
+    n.kind === "decision" ? h("div", { class: "ctl" }, h("button", { class: "pick", onclick: () => goto(id) }, moot(id) ? "Open this question" : "Answer this question →")) : null,
+    n.kind === "option" ? [controls(id, byId[par] && byId[par].kind === "decision" ? par : null), extras(id)] : noteBox(id));
 }
 function rowFor(id, path, keep) {
-  const n = byId[id], key = path + "/" + id, par = path.split("/").pop();
+  const n = byId[id], key = path + "/" + id, par = path.split("/").pop(), r = review[id] || {};
   const ordered = rankable(id) ? [...kids[id].filter(k => byId[k].kind !== "option"), ...ordAll(id)] : kids[id];
-  const children = ordered.filter(k => !keep || keep.has(k));
-  const sortable = n.kind === "option" && rankable(par), sibs = sortable ? ordAll(par) : [];
-  const open = !ui.closed.has(key);
-  const r = review[id] || {};
-  const row = h("div", { class: `row k-row-${n.kind}${ui.sel === id ? " sel" : ""}${r.state === "rejected" || r.state === "deferred" || moot(id) ? " dim" : ""}`, "data-id": id },
-    h("button", { class: "caret", disabled: !children.length, "aria-label": open ? "Collapse" : "Expand", "aria-expanded": children.length ? String(open) : null,
-      onclick: () => { open ? ui.closed.add(key) : ui.closed.delete(key); renderMain(); } }, children.length ? (open ? "▼" : "▶") : ""),
-    h("span", { class: "kcell" }, sortable ? h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }) : null, h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind })),
-    h("button", { class: "title", onclick: () => select(id) }, h("span", { class: "tt", text: n.title })),
-    h("span", { class: "tags" },
-      sortable && sibs.length > 1 ? h("span", { class: "mv" },
-        h("button", { class: "btn small", "aria-label": "Move earlier", title: "Move earlier", onclick: () => move(par, id, -1) }, "↑"),
-        h("button", { class: "btn small", "aria-label": "Move later", title: "Move later", onclick: () => move(par, id, 1) }, "↓")) : null,
-      n.recommended ? h("span", { class: "rec", title: "Claude's recommendation", text: "Recommended" }) : null,
-      (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null,
-      n.kind === "option" && rankOf(id) ? h("span", { class: "rank", title: "Your priority order", text: "#" + rankOf(id) }) : null, chip(id)));
-  if (sortable) draggable(row, par, id);
-  const li = h("li", null, row);
+  const children = ordered.filter(k => !keep || keep.has(k)), open = !ui.closed.has(key), shown = ui.openRow === key;
+  const row = h("div", { class: `row is-${n.kind}${closed(id) || moot(id) ? " dim" : ""}` },
+    h("button", { class: "caret", disabled: !children.length, "aria-label": open ? "Collapse" : "Expand", onclick: () => { open ? ui.closed.add(key) : ui.closed.delete(key); render(); } }, children.length ? (open ? "▼" : "▶") : ""),
+    h("span", { class: "kind", text: KIND[n.kind] }),
+    h("button", { class: "t", "aria-expanded": String(shown), onclick: () => { ui.openRow = shown ? null : key; render(); } }, n.title),
+    h("span", { class: "tags" }, (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null, pill(id)));
+  const li = h("li", null, row, shown ? inlineDetail(id, par) : null);
   if (children.length && open) li.append(h("ul", null, children.map(k => rowFor(k, key, keep))));
   return li;
 }
-function renderMain() {
-  const m = G.maps.find(x => x.id === ui.map), keep = visibleSet(m.id), [d, t] = progress(m.id);
-  const rs = roots[m.id].filter(id => !keep || keep.has(id));
-  $("main").replaceChildren(
-    h("div", { class: "maphead" }, h("h3", { text: m.title }), h("p", { text: m.description || "" }),
-      h("span", { class: "bar" }, h("span", { class: "sync", text: `${d} of ${t} decisions made` }),
-        h("button", { class: "btn small", onclick: () => { ui.closed.clear(); renderMain(); } }, "Expand all"),
-        h("button", { class: "btn small", onclick: () => { for (const n of inMap(m.id)) if (kids[n.id].length && (n.kind === "decision" || n.kind === "option")) collapseAll(n.id); renderMain(); } }, "Collapse options"))),
-    rs.length ? h("ul", { class: "tree" }, rs.map(id => rowFor(id, m.id, keep))) : h("p", { class: "empty", text: "Nothing in this map matches the filter." }));
+function renderMap() {
+  if (!ui.map) ui.map = G.maps[0].id;
+  const m = G.maps.find(x => x.id === ui.map), keep = visibleSet(m.id), rs = roots[m.id].filter(id => !keep || keep.has(id));
+  const F = [["all", "Show everything"], ["open", "Open questions"], ["notes", "With my notes"], ["deferred", "Deferred"], ["rejected", "Rejected"]];
+  const sel = h("select", { id: "filter", "aria-label": "Filter", onchange: e => { ui.filter = e.target.value; render(); } }, F.map(([k, l]) => h("option", { value: k, selected: ui.filter === k }, l)));
+  const q = h("input", { id: "search", type: "search", placeholder: "Search", "aria-label": "Search", value: ui.q || null });
+  q.addEventListener("input", e => { ui.q = e.target.value.trim(); const pos = e.target.selectionStart; render(); const el = $("search"); el.focus(); el.setSelectionRange(pos, pos); });
+  return h("div", { class: "map" },
+    h("nav", { class: "mapnav", "aria-label": "Maps" }, G.maps.map(x => { const [d, t] = progress(x.id);
+      return h("button", { "aria-current": String(x.id === ui.map), onclick: () => { ui.map = x.id; ui.openRow = null; render(); window.scrollTo(0, 0); } }, h("span", { text: x.title }), h("span", { class: "n", text: t ? `${d}/${t}` : "" })); }),
+      h("div", { class: "tools" }, sel, q)),
+    h("div", null, h("div", { class: "maphead" }, h("h2", { text: m.title }), h("p", { text: m.description || "" })),
+      rs.length ? h("ul", { class: "tree" }, rs.map(id => rowFor(id, m.id, keep))) : h("p", { class: "empty", text: "Nothing in this map matches." })));
 }
-function collapseAll(id) { for (const key of pathsOf(id)) ui.closed.add(key); }
-function pathsOf(id) {      // every outline path at which a node appears
-  const n = byId[id], ps = (n.parents || []).filter(p => byId[p]);
-  if (!ps.length) return [n.map + "/" + id];
-  return ps.flatMap(p => pathsOf(p).map(pp => pp + "/" + id));
+function renderNav() {            // the top bar: counts and one segment per question
+  const seq = sequence(), done = seq.filter(d => decisionState(d).decided), later = done.filter(d => decisionState(d).deferred).length;
+  $("count").textContent = `${done.length - later} of ${seq.length} decided` + (later ? ` · ${later} deferred` : "");
+  let last = null;
+  $("segs").replaceChildren(...seq.map(d => { const mp = mapOf(d), gap = last && last !== mp; last = mp;
+    return h("button", { class: `seg ${segClass(d)}${gap ? " gap" : ""}${ui.view === "focus" && !ui.done && d === ui.cur ? " cur" : ""}`, title: byId[d].title, "aria-label": byId[d].title + ": " + decisionState(d).label, onclick: () => goto(d) }); }));
+  $("v-focus").setAttribute("aria-pressed", String(ui.view === "focus")); $("v-map").setAttribute("aria-pressed", String(ui.view === "map"));
 }
-function markRows() { renderMain(); }
-function renderNav() {
-  $("maps").replaceChildren(...G.maps.map(m => {
-    const [d, t] = progress(m.id);
-    return h("button", { class: "mapbtn", "aria-current": String(ui.map === m.id), onclick: () => { ui.map = m.id; render(); } },
-      h("span", { class: "t", text: m.title }), h("span", { class: "c", text: t ? `${d}/${t}` : "" }),
-      h("span", { class: "d", text: m.description || "" }),
-      t ? h("span", { class: "meter", role: "img", "aria-label": `${d} of ${t} decisions made` }, h("i", { style: `width:${Math.round(100 * d / t)}%` })) : null);
-  }));
-  const F = [["all", "Everything"], ["decisions", "Decisions"], ["open", "Open decisions"], ["recommended", "Recommended"], ["notes", "With notes"], ["deferred", "Deferred"], ["rejected", "Rejected"]];
-  $("filters").replaceChildren(...F.map(([k, l]) => h("button", { class: "chipbtn", "aria-pressed": String(ui.filter === k), onclick: () => { ui.filter = k; render(); } }, l)));
-  const all = G.nodes.filter(n => n.kind === "decision" && !moot(n.id)), done = all.filter(n => decisionState(n.id).decided).length;
-  $("desc").textContent = `${G.meta.description || ""} ${done} of ${all.length} decisions made.`;
+function markRows() {}
+function render() {
+  if (!G || !G.maps.length) return;
+  const active = document.activeElement && document.activeElement.id;
+  $("main").replaceChildren(ui.view === "map" ? renderMap() : renderFocus());
+  renderNav();
+  if (active && active.startsWith("note-") && $(active)) $(active).focus();
+  try { localStorage.setItem(LS() + ":ui", JSON.stringify({ view: ui.view, cur: ui.cur, map: ui.map })); } catch (e) {}
 }
 function renderSnaps() {
-  $("snaps").replaceChildren(...(snapshots.length ? snapshots.map(s => {
+  $("snaplist").replaceChildren(...(snapshots.length ? snapshots.map(s => {
     const c = s.counts || counts(s.review || {});
-    return h("div", { class: "snap" },
-      s.label ? h("div", { class: "l", text: s.label }) : null,
-      h("div", { class: "n", text: s.name }),
-      h("div", { class: "m", text: `${new Date(s.at).toLocaleString()} · ${c.accepted + c.modified} accepted, ${c.rejected} rejected, ${c.deferred || 0} deferred, ${c.notes} notes${s.description ? " · " + s.description : ""}` }),
-      h("div", { class: "a" },
-        h("button", { class: "btn small", onclick: () => confirmDo("Restore this snapshot?", "The decisions and notes in it replace the current ones.", () => restoreSnapshot(s)) }, "Restore"),
-        h("button", { class: "btn small", onclick: () => saveFile(s.name + ".json", JSON.stringify(fullDoc(s.review, { snapshot: { name: s.name, label: s.label, description: s.description, at: s.at } }), null, 1)) }, "Save as…"),
-        h("button", { class: "btn small", onclick: () => confirmDo("Delete this snapshot?", s.name, () => deleteSnapshot(s.name)) }, "Delete")));
-  }) : [h("p", { class: "empty", text: "None yet. A snapshot keeps a copy of every decision and note." })]));
+    return h("div", { class: "snap" }, s.label ? h("b", { text: s.label }) : null, h("span", { class: "n", text: s.name }),
+      h("span", { class: "m", text: `${new Date(s.at).toLocaleString()} · ${c.accepted + c.modified} yes, ${c.rejected} no, ${c.deferred || 0} deferred, ${c.notes} notes${s.description ? " · " + s.description : ""}` }),
+      h("div", { class: "ctl" },
+        h("button", { class: "pick sm", onclick: () => confirmDo("Restore this snapshot?", "The answers and notes in it replace the current ones.", () => { restoreSnapshot(s); $("dlg-snap").close(); }) }, "Restore"),
+        h("button", { class: "pick sm", onclick: () => saveFile(s.name + ".json", JSON.stringify(fullDoc(s.review, { snapshot: { name: s.name, label: s.label, description: s.description, at: s.at } }), null, 1)) }, "Save a copy…"),
+        h("button", { class: "pick sm", onclick: () => confirmDo("Delete this snapshot?", s.name, () => deleteSnapshot(s.name)) }, "Delete")));
+  }) : [h("p", { class: "empty", text: "No snapshots yet." })]));
 }
-function nodeLink(id) { return h("button", { class: "linkbtn", onclick: () => select(id, true) }, byId[id].title); }
-function renderDetail() {
-  const box = $("detail");
-  if (!ui.sel || !byId[ui.sel]) { box.replaceChildren(h("p", { class: "empty", text: "Select a node to read it or leave a note. Decisions are made by choosing their options." })); return; }
-  const id = ui.sel, n = byId[id], r = review[id] || {}, st = r.state, isAuto = !!r.auto;
-  const parts = [h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }), h("h3", { text: n.title })];
-  if (n.recommended) parts.push(h("p", { class: "meta" }, h("b", { text: "Recommended by Claude." })));
-  if (n.body) parts.push(h("p", { class: "body", text: n.body }));
-  if (n.kind === "decision") parts.push(h("p", { class: "meta", text: n.choose === "one" ? "Choose one option. Accepting an option marks the others not chosen." : "Accept or reject each option, then put them in the order you want them done: drag an option by its handle, or use the arrows." }));
-  if (n.evidence && n.evidence.length) parts.push(h("label", { class: "fl", text: "Source" }), h("ul", { class: "ev" }, n.evidence.map(e => h("li", { text: e }))));
-  const ps = (n.parents || []).filter(p => byId[p]);
-  if (ps.length) parts.push(h("p", { class: "meta" }, h("b", { text: ps.length > 1 ? "Under: " : "Under: " }), ...ps.flatMap((p, i) => [i ? " · " : "", nodeLink(p)])));
-  if (kids[id].length && n.kind !== "decision") parts.push(h("p", { class: "meta" }, h("b", { text: "Leads to: " }), ...kids[id].flatMap((k, i) => [i ? " · " : "", nodeLink(k)])));
-  if (n.kind === "decision") { const ds = decisionState(id); if (ds.conflict) parts.push(h("p", { class: "warn", text: "This decision takes one option and more than one is accepted. Reject or clear the ones you do not want." })); }
-  if (moot(id)) parts.push(h("p", { class: "warn", text: "Not applicable as things stand: it sits under an option that was not chosen. Choosing it, or anything under it, reopens that branch." }));
-  if (isAuto) parts.push(h("p", { class: "warn" }, st === "rejected" ? "Not chosen, because you accepted: " : "Accepted, because you accepted: ", nodeLink(r.via)));
-
-  const change = h("textarea", { id: "change", placeholder: "What should change", "aria-label": "Changes" }); change.value = r.change || "";
-  const changeWrap = h("div", { hidden: !(st === "modified" && !isAuto) }, h("label", { class: "fl", for: "change", text: "Accept with these changes" }), change,
-    h("div", { class: "bar", style: "margin-top:8px" }, h("button", { class: "btn primary small", onclick: () => { if (!change.value.trim()) { toast("Say what should change"); change.focus(); return; } setState(id, "modified", change.value.trim()); toast("Accepted with changes"); } }, "Save changes")));
-  const pressed = s => String(st === s && !isAuto);
-  const acts = h("div", { class: "acts" },
-    h("button", { class: "act accept", "aria-pressed": pressed("accepted"), onclick: () => setState(id, st === "accepted" && !isAuto ? null : "accepted") }, "✓ Accept"),
-    h("button", { class: "act reject", "aria-pressed": pressed("rejected"), onclick: () => setState(id, st === "rejected" && !isAuto ? null : "rejected") }, "✕ Reject"),
-    h("button", { class: "act modify", "aria-pressed": pressed("modified"), onclick: () => { changeWrap.hidden = false; change.focus(); } }, "✎ Accept with changes"),
-    h("button", { class: "act defer", "aria-pressed": pressed("deferred"), onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "↷ Defer"),
-    h("button", { class: "act", style: "grid-column: 1 / -1", onclick: () => setState(id, null) }, "Clear"));
-  const note = h("textarea", { id: "note", placeholder: "Anything Claude should know about this node", "aria-label": "Note for Claude" }); note.value = r.note || "";
-  let nt = null; note.addEventListener("input", () => { clearTimeout(nt); nt = setTimeout(() => setNote(id, note.value.trim()), 500); });
-  const lead = ancestors(id).filter(a => byId[a].kind === "option").length;
-  let controls = [];
-  if (n.kind === "option") controls = [h("label", { class: "fl", style: "margin-top:0", text: "Your decision" }), acts,
-    ...(n.parents || []).filter(rankable).filter(d => ordAll(d).length > 1).map(d => h("div", { class: "bar", style: "margin-top:10px" },
-      h("span", { class: "hint", style: "margin:0", text: rankOf(id) ? `Priority #${rankOf(id)} of ${ranked(d).length}` : "Order" }),
-      h("button", { class: "btn small", onclick: () => move(d, id, -1) }, "↑ Earlier"), h("button", { class: "btn small", onclick: () => move(d, id, 1) }, "↓ Later"))),
-    lead ? h("p", { class: "hint", text: `Accepting this also accepts the ${lead} option${lead > 1 ? "s" : ""} leading to it.` }) : null, changeWrap];
-  else if (n.kind === "decision") {
-    const opts = kids[id].filter(k => byId[k].kind === "option");
-    const aside = h("div", { class: "acts", style: "margin-top:4px" },
-      h("button", { class: "act defer", "aria-pressed": String(st === "deferred"), title: "Decide later; say when or on what in the note", onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "↷ Defer this decision"),
-      h("button", { class: "act reject", "aria-pressed": String(st === "rejected"), title: "This decision is not needed", onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "✕ Set it aside"));
-    if (n.choose === "one") controls = [h("label", { class: "fl", style: "margin-top:0", text: "Choose one" }),
-      ...opts.map(o => { const on = yes(o); return h("div", { class: "optrow" },
-        h("button", { class: "act accept", "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, (on ? "✓ " : "") + byId[o].title),
-        h("button", { class: "btn small", title: "Open this option: details, accept with changes, note", onclick: () => select(o, true) }, "Open")); }), aside];
-    else {
-      const rk = ranked(id), no = opts.filter(o => stateOf(o) === "rejected"), later = opts.filter(o => stateOf(o) === "deferred"), open = opts.filter(o => !yes(o) && !closed(o));
-      const card = (o, i) => { const on = yes(o), off = stateOf(o) === "rejected", dfr = stateOf(o) === "deferred";
-        const el = h("div", { class: "optcard" + (on ? " on" : off || dfr ? " off" : "") },
-          h("div", { class: "oc-t" }, h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }), on ? h("span", { class: "rank", text: "#" + (i + 1) }) : null, h("button", { class: "linkbtn", title: "Open this option", onclick: () => select(o, true) }, byId[o].title)),
-          h("div", { class: "oc-b" },
-            h("button", { class: "btn small" + (on ? " is-ok" : ""), "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, "✓ Accept"),
-            h("button", { class: "btn small" + (off ? " is-no" : ""), "aria-pressed": String(off), onclick: () => setState(o, off ? null : "rejected") }, "✕ Reject"),
-            h("button", { class: "btn small" + (dfr ? " is-mod" : ""), "aria-pressed": String(dfr), onclick: () => setState(o, dfr ? null : "deferred") }, "↷ Defer"),
-            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === 0, onclick: () => move(id, o, -1) }, "↑ Earlier") : null,
-            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === rk.length - 1, onclick: () => move(id, o, 1) }, "↓ Later") : null));
-        draggable(el, id, o); return el; };
-      controls = [h("label", { class: "fl", style: "margin-top:0", text: rk.length ? "Accepted, in your order" : "Accept or reject each" }),
-        ...rk.map(card), open.length && rk.length ? h("label", { class: "fl", text: "Not decided" }) : null, ...open.map(card),
-        later.length ? h("label", { class: "fl", text: "Deferred" }) : null, ...later.map(card),
-        no.length ? h("label", { class: "fl", text: "Rejected" }) : null, ...no.map(card), aside];
-    }
-  }
-  parts.push(h("div", { class: "review" }, ...controls, h("label", { class: "fl", style: controls.length ? null : "margin-top:0", for: "note", text: "Note for Claude" }), note));
-  box.replaceChildren(...parts);
-}
-function select(id, reveal) {
-  ui.sel = id;
-  const m = mapOf(id);
-  if (reveal && m && m !== ui.map) ui.map = m;
-  if (reveal) for (const p of pathsOf(id)) { const segs = p.split("/"); for (let i = 2; i < segs.length; i++) ui.closed.delete(segs.slice(0, i).join("/")); }
-  render();
-  if (reveal) { const el = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: "nearest" }); }
-}
-function render() { renderNav(); renderMain(); renderDetail(); }
+function openSnaps() { $("menu").open = false; $("snap-label").value = ""; $("snap-desc").value = ""; renderSnaps(); $("dlg-snap").showModal(); }
 
 // ------------------------------------------------------------------ start
 function load(doc, imported) {
@@ -674,7 +724,8 @@ function load(doc, imported) {
   if (Array.isArray(doc.snapshots)) for (const s of doc.snapshots) if (!snapshots.some(x => x.name === s.name)) snapshots.push(Object.assign({ graphId: doc.meta.id }, s));
   for (const id in review) if (!byId[id]) delete review[id];
   rederive();
-  ui.map = G.maps[0].id; ui.sel = null; ui.closed = new Set();
+  ui = { view: "focus", cur: null, done: false, map: G.maps[0].id, filter: "all", q: "", closed: new Set(), openRow: null, bits: new Set() };
+  try { const u = JSON.parse(localStorage.getItem(LS() + ":ui") || "null"); if (u) { if (u.view === "map") ui.view = "map"; if (byId[u.cur]) ui.cur = u.cur; if (G.maps.some(m => m.id === u.map)) ui.map = u.map; } } catch (e) {}
   document.title = G.meta.title; $("title").textContent = G.meta.title;
   render(); renderSnaps(); setSync();
   if (!imported) connect();
@@ -683,20 +734,28 @@ async function boot() {
   let doc = null;
   try { const t = $("embedded-graph").textContent.trim(); if (t) doc = JSON.parse(t); } catch (e) {}
   if (!doc) { try { const r = await fetch("graph.json", { cache: "no-store" }); if (r.ok) doc = await r.json(); } catch (e) {} }
-  if (!doc) { $("main").replaceChildren(h("p", { class: "empty", text: "No graph loaded. Use Import… to open a decision-graph JSON file." })); G = { meta: { id: "none", title: "Decision graph" }, maps: [], nodes: [] }; return; }
+  if (!doc) { $("main").replaceChildren(h("div", { class: "focus" }, h("p", { class: "lead", text: "No graph loaded. Use File, Import to open a decision-graph JSON file." }))); G = { meta: { id: "none", title: "Decision graph" }, maps: [], nodes: [] }; return; }
   load(doc);
 }
-$("b-snap").onclick = () => { $("snap-label").value = ""; $("snap-desc").value = ""; $("dlg-snap").showModal(); };
+$("v-focus").onclick = () => { ui.view = "focus"; render(); };
+$("v-map").onclick = () => { ui.view = "map"; if (ui.cur) ui.map = mapOf(ui.cur) || ui.map; render(); };
+$("b-snap").onclick = openSnaps;
 $("snap-cancel").onclick = () => $("dlg-snap").close();
-$("f-snap").addEventListener("submit", e => { e.preventDefault(); $("dlg-snap").close(); takeSnapshot($("snap-label").value.trim(), $("snap-desc").value.trim()); });
-$("b-save").onclick = () => saveFile(`${G.meta.id}-${stamp()}.json`, JSON.stringify(fullDoc(), null, 1));
-$("b-import").onclick = () => $("file").click();
+$("f-snap").addEventListener("submit", async e => { e.preventDefault(); await takeSnapshot($("snap-label").value.trim(), $("snap-desc").value.trim()); $("snap-label").value = ""; $("snap-desc").value = ""; renderSnaps(); });
+$("b-save").onclick = () => { $("menu").open = false; saveFile(`${G.meta.id}-${stamp()}.json`, JSON.stringify(fullDoc(), null, 1)); };
+$("b-import").onclick = () => { $("menu").open = false; $("file").click(); };
 $("file").addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { importDoc(JSON.parse(await f.text())); } catch (err) { toast("That file is not valid JSON"); } });
-$("b-summary").onclick = () => showText("Summary of your review", "Every decision, what was chosen, and your notes, as plain text.", summaryText());
+$("b-summary").onclick = () => { $("menu").open = false; showText("Summary of your review", "Every question, what was chosen, and your notes, as plain text.", summaryText()); };
 $("text-close").onclick = () => $("dlg-text").close();
 $("text-copy").onclick = async () => { try { await navigator.clipboard.writeText($("text-area").value); toast("Copied"); } catch (e) { $("text-area").select(); toast("Select all and copy"); } };
 $("confirm-no").onclick = () => $("dlg-confirm").close();
-$("search").addEventListener("input", e => { ui.q = e.target.value.trim(); renderMain(); });
+document.addEventListener("click", e => { const m = $("menu"); if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener("keydown", e => {
+  if (ui.view !== "focus" || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+  if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); ui.done ? null : (sequence().indexOf(ui.cur) === sequence().length - 1 ? advance() : step(1)); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); if (ui.done) { ui.done = false; render(); } else step(-1); }
+});
 boot();
 </script>
 </body>
