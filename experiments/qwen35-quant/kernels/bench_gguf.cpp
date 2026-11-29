@@ -56,8 +56,14 @@ static float time_us(LaunchFn f, const std::vector<RadArgs>& a, hipStream_t st) 
 
 int main(int argc, char** argv) {
     std::vector<void*> libs; bool bf16 = false;
+    void* up = nullptr;   // --up LIB: upstream Radiance's libr4d, timed through its gemm_nt_ggml entries
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--bf16")) { bf16 = true; continue; }
+        if (!std::strcmp(argv[i], "--up") && i + 1 < argc) {
+            up = dlopen(argv[++i], RTLD_NOW | RTLD_LOCAL);
+            if (!up) { std::printf("dlopen %s: %s\n", argv[i], dlerror()); return 1; }
+            continue;
+        }
         void* h = dlopen(argv[i], RTLD_NOW | RTLD_LOCAL);
         if (!h) { std::printf("dlopen %s: %s\n", argv[i], dlerror()); return 1; }
         libs.push_back(h);
@@ -133,6 +139,31 @@ int main(int argc, char** argv) {
                 const float us = time_us(f, av, st);
                 const double tf = 2.0 * M * s.N * (double)s.K / (us * 1e6);
                 std::printf("  %9.1f us %6.0f GB/s %6.1f TF", us, wb / (us * 1e3), tf);
+            }
+            if (up) {
+                // upstream: gemm_nt_ggml (bf16 out; its decode kernel to 48 rows, WMMA above), or
+                // logits_gemm_ggml (f32 out) for the head; q5_K, q6_K and q8_0 only.
+                const bool head = !std::strncmp(s.name, "head", 4);
+                const bool ok = !std::strcmp(s.type, "q5_K") || !std::strcmp(s.type, "q6_K") || !std::strcmp(s.type, "q8_0");
+                const char* sym = head ? (M <= 16 ? "r4d_rad_logits_gemm_ggml_gemv" : "r4d_rad_logits_gemm_ggml_tiled")
+                                       : (M <= 16 ? "r4d_rad_gemm_nt_ggml_gemv" : "r4d_rad_gemm_nt_ggml_tiled");
+                auto f = (LaunchFn)dlsym(up, sym);
+                if (!ok || !f) std::printf("  %9s    upstream: n/a", "-");
+                else {
+                    std::vector<RadTensor> ts(3 * ncopy);
+                    RadParam pg[] = { PI("M", M), PI("N", s.N), PI("K", s.K), PS("type", s.type), PS("dtype", "bf16") };
+                    RadParam pl[] = { PI("M", M), PI("n_vocab", s.N), PI("n_embd", s.K), PS("type", s.type), PS("dtype", "bf16") };
+                    std::vector<RadArgs> av(ncopy);
+                    for (int c = 0; c < ncopy; ++c) {
+                        ts[3 * c] = T(dx, RAD_BF16, { M, s.K });
+                        ts[3 * c + 1] = T(dws[c], RAD_U8, { s.N, s.K });
+                        ts[3 * c + 2] = T(dy, head ? RAD_F32 : RAD_BF16, { M, s.N });
+                        RadArgs& a = av[c]; a = RadArgs{}; a.t = &ts[3 * c]; a.n_t = 3; a.p = head ? pl : pg;
+                        a.n_p = 5; a.world_size = 1;
+                    }
+                    const float us = time_us(f, av, st);
+                    std::printf("  %9.1f us %6.0f GB/s %6.1f TF (upstream)", us, wb / (us * 1e3), 2.0 * M * s.N * (double)s.K / (us * 1e6));
+                }
             }
             std::printf("\n");
         }
