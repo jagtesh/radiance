@@ -6,7 +6,7 @@
   "title": "Radium roadmap",
   "description": "Facts established and decisions open after the radium against upstream Radiance comparison (27 to 29 November 2026).",
   "created": "2026-11-29",
-  "revision": 2
+  "revision": 3
  },
  "maps": [
   {
@@ -153,7 +153,7 @@
    "id": "dir-d-arch",
    "kind": "decision",
    "title": "Long-term process model: one process per model, or upstream's single process?",
-   "body": "The biggest structural difference between the two engines. Radium: a manager in front of one engine process per model. Upstream: one process holding every model. Not needed yet, but every convergence step either keeps this open or closes it.",
+   "body": "The biggest structural difference between the two engines. Radium: a manager in front of one engine process per model. Upstream: one process holding every model. Not needed yet, but every convergence step either keeps this open or closes it. Claude's recommendation: defer until after the kernel and configuration convergence; nothing in the next steps forces the choice.",
    "map": "direction",
    "choose": "one"
   },
@@ -224,16 +224,6 @@
    "parents": [
     "dir-arch-b-d1"
    ]
-  },
-  {
-   "id": "dir-arch-c",
-   "kind": "option",
-   "title": "Defer: decide after the kernel and configuration convergence",
-   "body": "Nothing in the next steps forces the choice.",
-   "parents": [
-    "dir-d-arch"
-   ],
-   "recommended": true
   },
   {
    "id": "dir-d-name",
@@ -642,7 +632,7 @@
    "id": "k-d-ggufup",
    "kind": "decision",
    "title": "Offer radium's GGUF kernels to upstream?",
-   "body": "They are the part of radium upstream does not have (q4_K, iq4_xs) and are faster than its own on most shapes. As a kernel-library plugin they would need a port to upstream's interface.",
+   "body": "They are the part of radium upstream does not have (q4_K, iq4_xs) and are faster than its own on most shapes. As a kernel-library plugin they would need a port to upstream's interface. Claude's recommendation: defer until the kernels settle.",
    "map": "kernels",
    "choose": "one"
   },
@@ -662,15 +652,6 @@
    "parents": [
     "k-d-ggufup"
    ]
-  },
-  {
-   "id": "k-gg-c",
-   "kind": "option",
-   "title": "Decide later",
-   "parents": [
-    "k-d-ggufup"
-   ],
-   "recommended": true
   },
   {
    "id": "k-diff",
@@ -1299,7 +1280,7 @@
    "id": "c-d-kv",
    "kind": "decision",
    "title": "kv-cache-dtype: radium's fp8 or upstream's i8?",
-   "body": "The one shared option whose difference matters: production Swift runs radium's fp8 cache, which upstream allows only for two other models. Upstream's 8-bit cache is i8.",
+   "body": "The one shared option whose difference matters: production Swift runs radium's fp8 cache, which upstream allows only for two other models. Upstream's 8-bit cache is i8. Claude's recommendation: defer, and decide it together with the format rule in map 4.",
    "map": "config",
    "choose": "one"
   },
@@ -1320,15 +1301,6 @@
    "parents": [
     "c-d-kv"
    ]
-  },
-  {
-   "id": "c-kv-c",
-   "kind": "option",
-   "title": "Decide with the format rule",
-   "parents": [
-    "c-d-kv"
-   ],
-   "recommended": true
   },
   {
    "id": "c-d-defaults",
@@ -1716,7 +1688,7 @@
    "id": "m-d-borrow",
    "kind": "decision",
    "title": "Borrow upstream's background host fill into radium?",
-   "body": "Radium copies weights to RAM at park time; upstream's park is instant and the copying happens when nobody is waiting.",
+   "body": "Radium copies weights to RAM at park time; upstream's park is instant and the copying happens when nobody is waiting. Claude's recommendation: defer until after the kernel work.",
    "map": "memory",
    "choose": "one"
   },
@@ -1735,15 +1707,6 @@
    "parents": [
     "m-d-borrow"
    ]
-  },
-  {
-   "id": "m-bo-c",
-   "kind": "option",
-   "title": "Decide after the kernel work",
-   "parents": [
-    "m-d-borrow"
-   ],
-   "recommended": true
   },
   {
    "id": "m-d-live",
