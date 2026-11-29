@@ -423,7 +423,6 @@ footer { max-width: 68ch; margin: 56px auto 0; font-size: 14px; color: var(--ink
       <li>GGUF for the popular types, faster than upstream's own GGUF kernels and about twice llama.cpp.</li>
       <li>Conversations that survive a park and a restart.</li>
       <li>Crash isolation: one model's fault does not take the others down.</li>
-      <li>Fast model swaps from RAM copies of weights, about 40 GiB/s against 3.3 to 4.5 from disk on this host.</li>
       <li>Image pipelines, LoRA handling and sampler features with no plugin path, about 9,000 lines.</li>
     </ul>
   </div>
@@ -432,12 +431,12 @@ footer { max-width: 68ch; margin: 56px auto 0; font-size: 14px; color: var(--ink
 <div class="col">
 <h3>Our leaning</h3>
 <p>Move onto upstream and stop maintaining a divergent core. The open question is how much of radium comes along.</p>
-<p>Keeping literally everything means carrying the one design upstream rejected, one process per model, inside the files upstream changes most. That is the six-to-ten-month, most-of-an-engineer option. The cheaper route adopts upstream's fleet and keeps what is both unique and cheap to carry: the GGUF kernels as a plugin, conversation persistence, the image stack, and the manager as a front. What it gives up is crash isolation, the VRAM blocks and RAM copies of weights. Whether those three are worth an engineer is a measurement, not an opinion: it turns on how fast upstream's fleet swaps models on this machine.</p>
+<p>Keeping literally everything means carrying the one design upstream rejected, one process per model, inside the files upstream changes most. That is the six-to-ten-month, most-of-an-engineer option. The cheaper route adopts upstream's fleet and keeps what is both unique and cheap to carry: the GGUF kernels as a plugin, conversation persistence, the image stack, and the manager as a front. What it gives up is crash isolation and the VRAM blocks. RAM copies turned out not to be on that list at all: upstream has its own (see the correction below).</p>
 <p>Either way, serve models in IQ8R where they fit, and GGUF where the user already has the file.</p>
 
 <h3>What we have not measured, and should before deciding</h3>
 <ul>
-  <li><strong>Swap latency.</strong> Upstream refills weights from the container; radium copies them from RAM. On this host that could make model switches several times slower. It needs a stopwatch, not an estimate.</li>
+  <li><strong>Swap latency: measured since, and settled.</strong> We expected upstream to be several times slower at bringing a parked model back, because it re-reads weights from the file. It is not. After a park it fills RAM copies in the background and restores from them at the same rate radium does (6.9 GiB in 0.18 s). <em>Correction added 29 November 2026; the measurement is the subject of part 2.</em></li>
   <li><strong>Our production models in upstream's formats.</strong> Every production model except three upscalers is FP4 today, image generators included. Each would need converting to IQ8R or IQR-V4 and re-benchmarking, including the ones with speculative drafters.</li>
   <li><strong>One model, one card.</strong> Everything here is Qwen3.5-4B on a single R9700. Larger models shift the balance between memory-bound decode and compute-bound prefill.</li>
   <li><strong>Calibrated int8.</strong> The IQ8R numbers are round to nearest; the calibrated form should be better still.</li>
