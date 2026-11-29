@@ -118,6 +118,12 @@ h2:first-child { margin-top: 2px; }
 .act.reject[aria-pressed="true"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
 .act.modify[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
 .optrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.rank { font: 500 11.5px/1 var(--mono); background: var(--ink); color: var(--bg); border-radius: 4px; padding: 3px 5px; white-space: nowrap; }
+.optcard { border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
+.optcard.on { border-color: var(--ok); background: var(--ok-soft); } .optcard.off { opacity: .6; }
+.oc-t { display: flex; gap: 7px; align-items: baseline; margin-bottom: 6px; } .oc-t .linkbtn { color: var(--ink); text-decoration: none; font-weight: 500; }
+.oc-b { display: flex; gap: 6px; flex-wrap: wrap; } .btn[disabled] { opacity: .4; cursor: default; }
+.btn.is-ok { border-color: var(--ok); color: var(--ok); } .btn.is-no { border-color: var(--no); color: var(--no); }
 label.fl { display: block; font: 600 12px/1.3 var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 5px; }
 textarea { width: 100%; min-height: 78px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); resize: vertical; }
 .hint { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
@@ -202,7 +208,8 @@ dialog .row2 { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1
      review?: { [nodeId]: { state?: "accepted"|"rejected"|"modified", change?, note?, auto?, via?, at? } },
      snapshots?: [{ name, label, description, at, review }] }
    A node belongs under each of its parents (a DAG); a node with no parents is a root of its `map`.
-   A decision's `choose` is "one" (accepting an option marks its sibling options not chosen) or "any". */
+   A decision's `choose` is "one" (accepting an option marks its sibling options not chosen) or "any"
+   (each option is accepted or rejected, and review[decision].order ranks the accepted ones). */
 
 const KIND = { fact: "Fact", decision: "Decision", option: "Option", implication: "Implies", risk: "Risk", question: "Open question", task: "To do", group: "Group" };
 const STATE_LABEL = { accepted: "Accepted", rejected: "Rejected", modified: "Accepted with changes" };
@@ -263,7 +270,7 @@ function rederive() {
     if (r.auto) { delete r.state; delete r.auto; delete r.via; delete r.at; }
     const k = byId[id] && byId[id].kind;
     if (r.state && k !== "option" && !(k === "decision" && r.state === "rejected")) { delete r.state; delete r.at; delete r.change; }
-    if (!r.state && !r.note && !r.change) delete review[id];
+    if (!r.state && !r.note && !r.change && !(r.order && r.order.length)) delete review[id];
   }
   const picked = Object.keys(review).filter(id => byId[id] && explicit(id) && yes(id)).sort((a, b) => (review[a].at || 0) - (review[b].at || 0));
   for (const id of picked) {
@@ -309,10 +316,26 @@ function moot(id, seen = new Set()) {
   seen.add(id);
   return ps.every(p => closed(p) || moot(p, seen));
 }
+// The accepted options of a decision, in the reader's priority order (review[decision].order; unlisted ones follow in graph order).
+function ranked(d) {
+  const ord = (review[d] && review[d].order) || [];
+  const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 + kids[d].indexOf(k) : i; };
+  return kids[d].filter(k => byId[k].kind === "option" && yes(k)).sort((a, b) => pos(a) - pos(b));
+}
+function move(d, o, by) {
+  const list = ranked(d), i = list.indexOf(o), j = i + by;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  (review[d] ||= {}).order = list; commit();
+}
+function rankOf(o) {       // "2" when the option is second of several accepted under a choose-any decision
+  for (const p of byId[o].parents || []) if (byId[p] && byId[p].kind === "decision" && byId[p].choose !== "one") { const r = ranked(p); if (r.length > 1 && r.includes(o)) return r.indexOf(o) + 1; }
+  return 0;
+}
 // decisions: decided when an option under them is accepted, or the decision itself is rejected
 function decisionState(id) {
   const opts = kids[id].filter(k => byId[k].kind === "option");
-  const chosen = opts.filter(yes);
+  const chosen = ranked(id);
   if (moot(id)) return { decided: false, moot: true, label: "Not applicable", cls: "open", chosen: [] };
   if (stateOf(id) === "rejected" && explicit(id)) return { decided: true, label: "Set aside", cls: "rejected", chosen };
   if (chosen.length) return { decided: true, label: chosen.length === 1 ? "Decided" : `Decided (${chosen.length} chosen)`, cls: "accepted", chosen, conflict: byId[id].choose === "one" && chosen.length > 1 };
@@ -411,7 +434,7 @@ function summaryText() {
     const ds = inMap(m.id).filter(n => n.kind === "decision" && !moot(n.id)), lines = [];
     for (const d of ds) {
       const st = decisionState(d.id);
-      if (st.decided) lines.push(`- ${d.title} -> ${stateOf(d.id) === "rejected" && explicit(d.id) ? "SET ASIDE" : st.chosen.map(c => byId[c].title + (stateOf(c) === "modified" ? ` [with changes: ${review[c].change}]` : "")).join(" + ")}`);
+      if (st.decided) lines.push(`- ${d.title} -> ${stateOf(d.id) === "rejected" && explicit(d.id) ? "SET ASIDE" : st.chosen.map((c, i) => (st.chosen.length > 1 && d.choose !== "one" ? `(${i + 1}) ` : "") + byId[c].title + (stateOf(c) === "modified" ? ` [with changes: ${review[c].change}]` : "")).join(d.choose === "one" ? " + " : "; ")}`);
       else lines.push(`- ${d.title} -> open`);
     }
     for (const n of inMap(m.id)) {
@@ -479,7 +502,8 @@ function rowFor(id, path, keep) {
     h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }),
     h("button", { class: "title", onclick: () => select(id) }, h("span", { class: "tt", text: n.title })),
     h("span", { class: "tags" }, n.recommended ? h("span", { class: "rec", title: "Claude's recommendation", text: "Recommended" }) : null,
-      (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null, chip(id)));
+      (r.note || r.change) ? h("span", { class: "notemark", text: "✎ note" }) : null,
+      n.kind === "option" && rankOf(id) ? h("span", { class: "rank", title: "Your priority order", text: "#" + rankOf(id) }) : null, chip(id)));
   const li = h("li", null, row);
   if (children.length && open) li.append(h("ul", null, children.map(k => rowFor(k, key, keep))));
   return li;
@@ -535,11 +559,11 @@ function renderDetail() {
   const parts = [h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind }), h("h3", { text: n.title })];
   if (n.recommended) parts.push(h("p", { class: "meta" }, h("b", { text: "Recommended by Claude." })));
   if (n.body) parts.push(h("p", { class: "body", text: n.body }));
-  if (n.kind === "decision") parts.push(h("p", { class: "meta", text: n.choose === "one" ? "Choose one option. Accepting an option marks the others not chosen." : "Choose any number of options." }));
+  if (n.kind === "decision") parts.push(h("p", { class: "meta", text: n.choose === "one" ? "Choose one option. Accepting an option marks the others not chosen." : "Accept or reject each option, then put the accepted ones in the order you want them done." }));
   if (n.evidence && n.evidence.length) parts.push(h("label", { class: "fl", text: "Source" }), h("ul", { class: "ev" }, n.evidence.map(e => h("li", { text: e }))));
   const ps = (n.parents || []).filter(p => byId[p]);
   if (ps.length) parts.push(h("p", { class: "meta" }, h("b", { text: ps.length > 1 ? "Under: " : "Under: " }), ...ps.flatMap((p, i) => [i ? " · " : "", nodeLink(p)])));
-  if (kids[id].length) parts.push(h("p", { class: "meta" }, h("b", { text: n.kind === "decision" ? "Options: " : "Leads to: " }), ...kids[id].flatMap((k, i) => [i ? " · " : "", nodeLink(k)])));
+  if (kids[id].length && n.kind !== "decision") parts.push(h("p", { class: "meta" }, h("b", { text: "Leads to: " }), ...kids[id].flatMap((k, i) => [i ? " · " : "", nodeLink(k)])));
   if (n.kind === "decision") { const ds = decisionState(id); if (ds.conflict) parts.push(h("p", { class: "warn", text: "This decision takes one option and more than one is accepted. Reject or clear the ones you do not want." })); }
   if (moot(id)) parts.push(h("p", { class: "warn", text: "Not applicable as things stand: it sits under an option that was not chosen. Choosing it, or anything under it, reopens that branch." }));
   if (isAuto) parts.push(h("p", { class: "warn" }, st === "rejected" ? "Not chosen, because you accepted: " : "Accepted, because you accepted: ", nodeLink(r.via)));
@@ -561,11 +585,25 @@ function renderDetail() {
     lead ? h("p", { class: "hint", text: `Accepting this also accepts the ${lead} option${lead > 1 ? "s" : ""} leading to it.` }) : null, changeWrap];
   else if (n.kind === "decision") {
     const opts = kids[id].filter(k => byId[k].kind === "option");
-    controls = [h("label", { class: "fl", style: "margin-top:0", text: n.choose === "one" ? "Choose one" : "Choose any" }),
+    const aside = h("button", { class: "act reject", style: "width:100%;margin-top:4px", "aria-pressed": String(st === "rejected"), onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "✕ Set this decision aside");
+    if (n.choose === "one") controls = [h("label", { class: "fl", style: "margin-top:0", text: "Choose one" }),
       ...opts.map(o => { const on = yes(o); return h("div", { class: "optrow" },
         h("button", { class: "act accept", "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, (on ? "✓ " : "") + byId[o].title),
-        h("button", { class: "btn small", title: "Open this option: details, accept with changes, note", onclick: () => select(o, true) }, "Open")); }),
-      h("button", { class: "act reject", style: "width:100%;margin-top:4px", "aria-pressed": String(st === "rejected"), onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "✕ Set this decision aside")];
+        h("button", { class: "btn small", title: "Open this option: details, accept with changes, note", onclick: () => select(o, true) }, "Open")); }), aside];
+    else {
+      const rk = ranked(id), no = opts.filter(o => stateOf(o) === "rejected"), open = opts.filter(o => !yes(o) && stateOf(o) !== "rejected");
+      const card = (o, i) => { const on = yes(o), off = stateOf(o) === "rejected";
+        return h("div", { class: "optcard" + (on ? " on" : off ? " off" : "") },
+          h("div", { class: "oc-t" }, on ? h("span", { class: "rank", text: "#" + (i + 1) }) : null, h("button", { class: "linkbtn", title: "Open this option", onclick: () => select(o, true) }, byId[o].title)),
+          h("div", { class: "oc-b" },
+            h("button", { class: "btn small" + (on ? " is-ok" : ""), "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, "✓ Accept"),
+            h("button", { class: "btn small" + (off ? " is-no" : ""), "aria-pressed": String(off), onclick: () => setState(o, off ? null : "rejected") }, "✕ Reject"),
+            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === 0, "aria-label": "Move up", title: "Earlier", onclick: () => move(id, o, -1) }, "↑") : null,
+            on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === rk.length - 1, "aria-label": "Move down", title: "Later", onclick: () => move(id, o, 1) }, "↓") : null)); };
+      controls = [h("label", { class: "fl", style: "margin-top:0", text: rk.length ? "Accepted, in your order" : "Accept or reject each" }),
+        ...rk.map(card), open.length && rk.length ? h("label", { class: "fl", text: "Not decided" }) : null, ...open.map(card),
+        no.length ? h("label", { class: "fl", text: "Rejected" }) : null, ...no.map(card), aside];
+    }
   }
   parts.push(h("div", { class: "review" }, ...controls, h("label", { class: "fl", style: controls.length ? null : "margin-top:0", for: "note", text: "Note for Claude" }), note));
   box.replaceChildren(...parts);

@@ -28,8 +28,9 @@ what each option implies, as one JSON document a project, shown by one viewer.
 - `kind`: `fact`, `decision`, `option`, `implication`, `risk`, `question`, `task`, `group`.
 - A node sits under each of its `parents` (the graph is a DAG); with no parents it is a root of
   its `map`.
-- A decision's `choose` is `one` or `any`. Its options are its `option` children; an option may
-  hold further decisions.
+- A decision's `choose` is `one` (pick one option) or `any` (accept or reject each option, then
+  order the accepted ones: `review[decision].order` lists option ids, first is done first). Its
+  options are its `option` children; an option may hold further decisions.
 - `review` holds the reader's answers. Every node can carry a `note`. Only options carry a
   `state`: `accepted`, `rejected` or `modified` (accepted with the text in `change`); a decision
   can only be `rejected`, meaning set aside. Entries with `auto` are derived, never chosen:

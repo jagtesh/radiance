@@ -6,7 +6,7 @@
   "title": "Radium roadmap",
   "description": "Facts established and decisions open after the radium against upstream Radiance comparison (27 to 29 November 2026).",
   "created": "2026-11-29",
-  "revision": 1
+  "revision": 2
  },
  "maps": [
   {
@@ -389,10 +389,10 @@
   {
    "id": "k-d-order",
    "kind": "decision",
-   "title": "Which port goes first?",
-   "body": "The inventory's order is by expected gain per effort; the first item is a correctness fix.",
+   "title": "Which work comes first, and in what order?",
+   "body": "Accept what should be done and put it in order. The inventory's own order is by expected gain per effort; its first item is a correctness fix.",
    "map": "kernels",
-   "choose": "one"
+   "choose": "any"
   },
   {
    "id": "k-o-fix",
@@ -447,7 +447,7 @@
    "id": "k-d-ports",
    "kind": "decision",
    "title": "Which upstream kernel improvements to port?",
-   "body": "Each is independent unless noted. Pick any.",
+   "body": "Each is independent unless noted. Accept the ones to port and put them in the order you want.",
    "map": "kernels",
    "choose": "any"
   },
@@ -1098,7 +1098,8 @@
    "kind": "decision",
    "title": "GGUF: what next?",
    "map": "formats",
-   "choose": "any"
+   "choose": "any",
+   "body": "Accept any number and order them."
   },
   {
    "id": "f-gg-load",
@@ -1114,7 +1115,7 @@
    "id": "f-gg-load-d",
    "kind": "decision",
    "title": "Which model families first?",
-   "body": "Only Qwen3.5 has an adapter.",
+   "body": "Only Qwen3.5 has an adapter. Accept any number and order them.",
    "parents": [
     "f-gg-load"
    ],
@@ -1582,7 +1583,8 @@
    "kind": "decision",
    "title": "Other drafting work worth doing?",
    "map": "inkling",
-   "choose": "any"
+   "choose": "any",
+   "body": "Accept any number and order them."
   },
   {
    "id": "i-m-chain",
@@ -1858,7 +1860,8 @@
    "kind": "decision",
    "title": "Free disk space?",
    "map": "ops",
-   "choose": "any"
+   "choose": "any",
+   "body": "Accept any number and order them."
   },
   {
    "id": "o-dk-1",
