@@ -103,8 +103,10 @@ feature with the ongoing cost, is [MINIMAL_FORK_EFFORT.md](MINIMAL_FORK_EFFORT.m
 - **One process means one fault kills every model.** Radium has crash isolation today. Upstream
   says a process exiting beside a busy card can reset it (MULTIMODEL §3.1); radium's `docs/MANAGER.md`
   §2 says process exit is the only VRAM release this driver always gets right. Not resolved here.
-- **Swap latency may get worse.** Upstream re-reads weights from the container; radium's RAM layer
-  copies measured about 40 GiB/s against 3.3-4.5 GiB/s for a file read on this host.
+- **Swap latency: measured since, and not worse in steady state.** Upstream re-reads weights from
+  the container only until its background host fill has run; after that a restore copies back from
+  host memory at about 40 GiB/s, as radium's RAM layer copies do (`experiments/upstream-port`,
+  2026-11-29). The study's "never copies weights" was wrong about the outcome.
 - **Outside memory and manager**: re-quantising the production text models (radiance-swift,
   radiance-qwen-amd, radiance-glimmer, both Inkling entries, moss); porting radium-only
   architectures to ABI 45; about 9k lines of core features (image pipelines, LoRA, sampler, forest

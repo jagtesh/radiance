@@ -36,7 +36,7 @@ in core with small hooks; **d** edits inside upstream's core files.
 | Cross-process VRAM claims, park orders, pressure | in-process only (`VramBroker`) | d | several weeks | **high** |
 | KV survives a park | no; listed as not done | d | days | low; upstreamable |
 | Hot cache: KV across a restart | no; disk tier removed | c + d | 1-2 weeks | medium |
-| RAM copies of parked layers | refills from the file instead (slower) | d | 1-2 weeks | medium |
+| RAM copies of parked layers | **yes** in effect: a background host fill after the park, then copy-back restores (measured 2026-11-29, `experiments/upstream-port`) | adopt upstream's | none | none |
 | Manager-owned VRAM blocks (live in production) | no; against its design | d | several weeks | **high** |
 | Image stack: remote encoder / VAE, staged resolution, variations, dual sampler | no | c | days to 2 weeks each | low |
 | ESRGAN upscalers | no | a + c | 1-2 weeks | low to medium |
