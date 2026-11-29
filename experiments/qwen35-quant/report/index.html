@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radium or Radiance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one 68ch reading column; figures and tables break out to 1040px. Engines keep one
+   colour everywhere: radium blue, upstream Radiance orange, llama.cpp aqua. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --ink: #14181d; --ink-2: #4c5561; --ink-3: #7a838f;
+  --rule: #d8dde4; --grid: #e7eaee; --accent: #1f5fae;
+  --radium: #2a78d6; --upstream: #eb6834; --llama: #1baf7a; --neutral: #8b95a1;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #14171b; --surface: #1c2026; --ink: #eceef1; --ink-2: #b5bcc6; --ink-3: #868f9b;
+    --rule: #343a43; --grid: #2a3038; --accent: #7fb2ee;
+    --radium: #3987e5; --upstream: #d95926; --llama: #199e70; --neutral: #7a838f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14171b; --surface: #1c2026; --ink: #eceef1; --ink-2: #b5bcc6; --ink-3: #868f9b;
+  --rule: #343a43; --grid: #2a3038; --accent: #7fb2ee;
+  --radium: #3987e5; --upstream: #d95926; --llama: #199e70; --neutral: #7a838f;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.62 var(--body); }
+main { padding: 0 20px 96px; }
+.col { max-width: 68ch; margin: 0 auto; }
+.wide { max-width: 1040px; margin: 0 auto; }
+header.top { padding: 56px 20px 8px; }
+.kicker { font: 500 13px/1.3 var(--mono); letter-spacing: .04em; color: var(--ink-3); text-transform: uppercase; margin: 0 0 14px; }
+h1 { font: 600 clamp(34px, 5.4vw, 54px)/1.06 var(--display); letter-spacing: -.01em; margin: 0 0 18px; text-wrap: balance; }
+.lede { font-size: 20px; line-height: 1.5; color: var(--ink-2); margin: 0 0 8px; }
+h2 { font: 600 28px/1.15 var(--display); margin: 64px 0 14px; text-wrap: balance; }
+h3 { font: 600 19px/1.3 var(--body); margin: 34px 0 8px; text-wrap: balance; }
+p { margin: 0 0 16px; }
+a { color: var(--accent); }
+strong { font-weight: 600; }
+code { font: 0.88em var(--mono); background: var(--grid); padding: 1px 5px; border-radius: 3px; }
+ul { margin: 0 0 16px; padding-left: 22px; }
+li { margin: 0 0 7px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 14px; margin: 30px auto 6px; }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 18px 15px; }
+.tile .v { font: 500 30px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 14px; line-height: 1.4; color: var(--ink-2); margin-top: 7px; }
+.tile .who { display: flex; align-items: center; gap: 7px; font: 500 12px/1 var(--mono); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.sw.radium { background: var(--radium); } .sw.upstream { background: var(--upstream); } .sw.llama { background: var(--llama); }
+.verdict { border-left: 4px solid var(--accent); background: var(--surface); padding: 16px 20px; margin: 26px 0 8px; border-radius: 0 8px 8px 0; }
+.verdict p:last-child { margin-bottom: 0; }
+figure { margin: 30px auto; }
+figure .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 18px 18px 12px; overflow-x: auto; }
+figure h4 { font: 600 16px/1.3 var(--body); margin: 0 0 3px; }
+figure .sub { font-size: 13.5px; color: var(--ink-2); margin: 0 0 12px; }
+figcaption { font-size: 14px; line-height: 1.5; color: var(--ink-2); margin: 10px 2px 0; max-width: 78ch; }
+svg { display: block; max-width: 100%; height: auto; }
+svg text { font-family: var(--body); fill: var(--ink-2); }
+svg .t-ink { fill: var(--ink); } svg .t-mute { fill: var(--ink-3); } svg .t-mono { font-family: var(--mono); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--ink-2); margin: 0 0 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { padding: 7px 9px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td.wrap, th.wrap { white-space: normal; min-width: 150px; }
+thead th { font: 600 12.5px/1.3 var(--body); color: var(--ink-2); border-bottom: 1px solid var(--rule); vertical-align: bottom; background: var(--surface); }
+td.n, th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+tbody tr:last-child td { border-bottom: 0; }
+td .eng { display: inline-flex; align-items: center; gap: 7px; }
+tr.best td.n.b { font-weight: 500; color: var(--ink); }
+.note { font-size: 14px; color: var(--ink-2); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 18px; }
+.card h3 { margin-top: 0; }
+.card p:last-child, .card ul:last-child { margin-bottom: 0; }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font: 13px/1.4 var(--body); padding: 7px 10px; border-radius: 6px; max-width: 280px; opacity: 0; transition: opacity .08s; z-index: 10; }
+#tip b { font-weight: 600; }
+.hit { cursor: default; }
+footer { max-width: 68ch; margin: 56px auto 0; font-size: 14px; color: var(--ink-3); border-top: 1px solid var(--rule); padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="col">
+  <p class="kicker">Engineering report · 29 November 2026</p>
+  <h1>Radium or Radiance: should the fork continue?</h1>
+  <p class="lede">We forked the Radiance inference engine seventeen days ago and both sides have moved fast since. We put the two engines on the same card with the same model, the same files and the same client, to decide whether to keep the fork or move back onto upstream and carry our work there.</p>
+</div></header>
+<main>
+
+<div class="col">
+  <div class="verdict">
+    <p><strong>Where we came out.</strong> Upstream Radiance is ahead where we expected to be ahead: its integer-format kernels are 8 to 9% faster in decode and 8 to 28% faster in prefill than ours on the identical file, and it now has its own multi-model memory management. Radium is ahead in two places: it runs the GGUF files people already download, about twice as fast as llama.cpp, and it keeps conversations alive when a model is parked or restarted.</p>
+    <p>Our leaning is to stop carrying a hard fork, move onto upstream, and keep those two things as radium's own. Two measurements still stand between that leaning and a decision; they are at the end.</p>
+  </div>
+</div>
+
+<div class="wide tiles" aria-label="Headline numbers">
+  <div class="tile"><div class="who"><span class="sw upstream"></span>upstream · IQR-V4</div><div class="v">198.4</div><div class="l">tokens/s at one stream, the fastest decode measured. Radium on the same file: 182.1.</div></div>
+  <div class="tile"><div class="who"><span class="sw upstream"></span>upstream · IQ8R</div><div class="v">19,230</div><div class="l">prompt tokens/s at 2,048 tokens, the fastest prefill, at a KL of 0.0017.</div></div>
+  <div class="tile"><div class="who"><span class="sw radium"></span>radium · GGUF</div><div class="v">2.1×</div><div class="l">llama.cpp's prefill on the same Unsloth Q4_K_M file, and 2.3× its decode per stream at eight streams.</div></div>
+  <div class="tile"><div class="who"><span class="sw radium"></span>radium · GGUF</div><div class="v">0.0197</div><div class="l">KL of Q4_K_M in radium. llama.cpp scores 0.0199 on the same file: the weights are served as they are.</div></div>
+</div>
+
+<div class="col">
+<h2>How we got here</h2>
+<p>Radiance is an inference engine for AMD's Radeon AI PRO R9700: hand-written kernels for one card, a plugin interface for model architectures, and its own container format. On 12 November we split from it at version 2.0. Upstream was dropping the FP4 weight formats our production models use, moving to YAML configuration, and putting every model into one process. We wanted the opposite on each count, so we forked. We call our side <strong>radium</strong>.</p>
+<p>Since then upstream has landed 383 commits and we have landed 726. Upstream bet on integer formats: rotated int8 (IQ8R) and a 2.5 to 8 bit trellis family (IQR-V4). We built a separate manager process, a large body of memory management, and most recently a path that serves llama.cpp's GGUF files directly, because GGUF is what people already have on disk.</p>
+<p>Seventeen days is long enough for two engines to stop being comparable by reading release notes. So we measured.</p>
+
+<h2>What we measured, and how</h2>
+<ul>
+  <li><strong>Model.</strong> Qwen3.5-4B: 32 layers, hidden size 2,560, a 248,320-token vocabulary. It is small enough to convert and score in minutes and has the same architecture as the 27B models we serve.</li>
+  <li><strong>Card.</strong> One R9700 (32 GB), otherwise idle. Production models were stopped for every timing.</li>
+  <li><strong>Quality.</strong> KL divergence from the BF16 model over the whole vocabulary, on the first 64 chunks of 512 tokens of wikitext-2's test set, scoring the second half of each chunk: 16,320 positions, the way llama.cpp's own tool scores it. Each engine is scored against its own BF16 run; the three references agree (perplexity 9.3858, 9.3858, 9.3842).</li>
+  <li><strong>Speed.</strong> One client for all three engines. Prefill is one request of 512 or 2,048 prompt tokens. Decode is 128 tokens a stream at 1, 4 and 8 concurrent streams, with distinct prompts so nothing is served from a prefix cache.</li>
+  <li><strong>Engines.</strong> Radium at our main branch. Upstream Radiance at its 2.3.0 release, built from source in its own tree. llama.cpp with its HIP backend for the same card.</li>
+</ul>
+<p>One thing made the comparison cleaner than we expected: upstream's engine loads radium's containers as they are. For the integer formats we could run <em>the same file</em> in both engines. The KL comes out identical to the last digit, so any difference in speed is the kernels and nothing else.</p>
+
+<h2>Quality against speed, everything on one plot</h2>
+<p>Each point is one format in one engine. Further right is closer to the unquantised model; higher is faster for a single user.</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <h4>Decode speed at one stream against KL divergence</h4>
+    <p class="sub">Tokens per second, higher is better. KL against BF16 on a log scale, lower (right) is better.</p>
+    <div class="legend"><span><i class="sw radium"></i>radium</span><span><i class="sw upstream"></i>upstream Radiance 2.3.0</span><span><i class="sw llama"></i>llama.cpp</span></div>
+    <div id="scatter"></div>
+  </div>
+  <figcaption>Three groups. Four-to-five-bit formats sit at KL 0.015 to 0.03 and decode fastest, because decode is bound by how many bytes of weights are read per token. Int8 is near-lossless but reads twice the bytes. The FP4 formats we forked to keep are the worst trade on this model: slower than IQR-V4 and several times its KL.</figcaption>
+</figure>
+
+<div class="col">
+<h2>On the same file, upstream's integer kernels are faster</h2>
+<p>This is the comparison the fork has to answer for. The IQR-V4 container and the int8 container below are single files, converted once, loaded by both engines.</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <h4>Upstream's advantage over radium on the identical container</h4>
+    <p class="sub">Percent faster than radium. Zero would mean no difference.</p>
+    <div id="pairs"></div>
+  </div>
+  <figcaption>Upstream is ahead on every measure. The largest gap is prefill at 512 tokens (25 to 28%), where radium's tiles fill less of the card. Decode is 9% ahead at one stream and 4 to 7% at eight.</figcaption>
+</figure>
+
+<div class="col">
+<p>Radium's IQR-V4 and int8 kernels date from before the split and were never tuned afterwards. Upstream kept working on exactly these: chained forms, a 16-row reduction for decode, two to four token tiles per block, a K-parallel int8 tile. None of that is surprising, but it is now a number rather than a claim in a changelog.</p>
+<p>Upstream also has a form radium cannot run at all: IQ8R with one scale per 256 weights instead of 128. It buys another 10% of prefill for 0.0002 of KL.</p>
+
+<h2>GGUF: the files people already have</h2>
+<p>Unsloth publishes Qwen3.5-4B as GGUF in the formats most people download: Q4_K_M, IQ4_XS, and its own Dynamic mix (UD-Q4_K_XL). Radium serves all three with the quantised values untouched. An adapter moves the file to our conventions, and the kernels read llama.cpp's own block layout on the card.</p>
+<p>Quality is llama.cpp's, to the third decimal. Speed is not:</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <h4>The same Unsloth GGUF files in radium and in llama.cpp</h4>
+    <p class="sub">Tokens per second, higher is better. Three files, three measures.</p>
+    <div class="legend"><span><i class="sw radium"></i>radium</span><span><i class="sw llama"></i>llama.cpp</span></div>
+    <div id="gguf"></div>
+  </div>
+  <figcaption>Radium is 1.2 to 1.26 times llama.cpp at one stream, 2.0 to 2.3 times per stream at eight, and 1.85 to 2.1 times in prefill. The KL of each file is the same in both engines (0.0153 / 0.0156, 0.0197 / 0.0199, 0.0298 / 0.0297).</figcaption>
+</figure>
+
+<div class="col">
+<h3>How the kernels get there</h3>
+<p>The card's matrix instruction wants bf16 operands, and GGUF's K-quants store small integer codes with a scale and an offset for every 32 weights. The usual approach decodes each weight to a float, rounds it, and multiplies. Radium does not round anything for decode.</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <svg viewBox="0 0 980 190" role="img" aria-label="A code byte becomes an exact bf16 value by prepending a fixed high byte, goes through the matrix instruction per scale group, and the group's scale is applied afterwards together with a second product against ones.">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.3" style="color:var(--ink-3)">
+        <rect x="10" y="50" width="170" height="74" rx="6"/><rect x="250" y="50" width="190" height="74" rx="6"/>
+        <rect x="510" y="20" width="200" height="56" rx="6"/><rect x="510" y="100" width="200" height="56" rx="6"/>
+        <rect x="790" y="50" width="180" height="74" rx="6"/>
+        <line x1="180" y1="87" x2="246" y2="87" marker-end="url(#ah)"/><line x1="440" y1="76" x2="506" y2="50" marker-end="url(#ah)"/>
+        <line x1="440" y1="98" x2="506" y2="126" marker-end="url(#ah)"/><line x1="710" y1="48" x2="786" y2="76" marker-end="url(#ah)"/>
+        <line x1="710" y1="128" x2="786" y2="100" marker-end="url(#ah)"/>
+      </g>
+      <text class="t-ink" x="95" y="80" text-anchor="middle" font-size="14" font-weight="600">code v (0–31)</text>
+      <text x="95" y="102" text-anchor="middle" font-size="12.5">as stored in the file</text>
+      <text class="t-ink" x="345" y="80" text-anchor="middle" font-size="14" font-weight="600">bf16(128 + v)</text>
+      <text x="345" y="102" text-anchor="middle" font-size="12.5">one byte-shuffle, exact</text>
+      <text class="t-mute" x="213" y="78" text-anchor="middle" font-size="11.5">v_perm</text>
+      <text class="t-ink" x="610" y="44" text-anchor="middle" font-size="13.5" font-weight="600">matrix op: codes × x</text>
+      <text x="610" y="63" text-anchor="middle" font-size="12">per 32-weight scale group</text>
+      <text class="t-ink" x="610" y="124" text-anchor="middle" font-size="13.5" font-weight="600">matrix op: ones × x</text>
+      <text x="610" y="143" text-anchor="middle" font-size="12">the group's sum of x</text>
+      <text class="t-ink" x="880" y="80" text-anchor="middle" font-size="13.5" font-weight="600">scale · A − offset · B</text>
+      <text x="880" y="102" text-anchor="middle" font-size="12.5">applied once per group</text>
+      <text class="t-mute" x="748" y="52" text-anchor="middle" font-size="11.5">A</text><text class="t-mute" x="748" y="134" text-anchor="middle" font-size="11.5">B</text>
+    </svg>
+  </div>
+  <figcaption>The decode kernel's arithmetic. A code below 128 becomes an exact bf16 number by giving it a fixed high byte; the matrix instruction multiplies exact integers by the activations; the scale and offset of each 32-weight group are applied to that group's sum. The result agrees with llama.cpp's own dequantisation to about one part in a million.</figcaption>
+</figure>
+
+<div class="col">
+<p>For one or two rows the same trick runs on a two-element dot-product instruction instead, which streams weights at about 600 GB/s, the card's memory ceiling. Above 64 rows the kernel decodes a tile of weights to bf16 a step ahead and runs a tiled matrix product.</p>
+
+<h3>Upstream has GGUF kernels too</h3>
+<p>We found this while building upstream for the comparison. Radiance 2.3.0 serves GGUF blocks on the card for DeepSeek-V4.1, Nemotron and two other models, in q8_0, q5_K, q6_K and several I-quants. It has no q4_K and no iq4_xs, the two most downloaded types, and its Qwen3.5 plugins do not use GGUF, so it cannot run these Unsloth files. We could still time kernel against kernel at this model's shapes:</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <h4>Upstream's GGUF kernel time relative to radium's</h4>
+    <p class="sub">Upstream's time divided by radium's, same weight shape and row count. Above 1 means radium is faster.</p>
+    <div id="ggml"></div>
+  </div>
+  <figcaption>Radium is faster on 16 of 20 shapes, by up to 5.5 times in the 8 to 16 row band that concurrent decode uses. Upstream wins q8_0 at 8 and 16 rows and q5_K at 64. Upstream's decode kernel does one thing ours does not: it gives a row the same bits at every batch size.</figcaption>
+</figure>
+
+<div class="col">
+<h3>What bounds GGUF in radium</h3>
+<ul>
+  <li><strong>Decode is bound by the file.</strong> Per byte read, the GGUF kernels are level with radium's native ones. The gap to IQR-V4 is bytes: Unsloth's tied embedding and output table is 521 MB of Q6_K, read whole for every token, 13% of a step.</li>
+  <li><strong>Prefill is bound by the matrix instruction.</strong> A scale and an offset every 32 weights rules out the 8-bit matrix ops that the integer formats use, which run twice as fast. We worked the integer route through; the per-group rescaling costs what the faster instruction saves. GGUF prefill lands at about 60% of IQR-V4's.</li>
+  <li><strong>Output can vary with batching.</strong> On one of three greedy test prompts a near-tie token fell differently depending on how many streams ran together. Two of three matched llama.cpp character for character over 96 tokens.</li>
+</ul>
+
+<h2>The case for IQ8R when the model fits</h2>
+<p>Looking at the whole table, the format that stands out is not a four-bit one. IQ8R in upstream reads twice the bytes per token, so its decode is the slowest of the quantised formats: 131.7 tokens/s at one stream against 198.4 for IQR-V4. In return:</p>
+<ul>
+  <li><strong>It is close to lossless.</strong> KL 0.0017, with 98.2% of top-1 choices matching the unquantised model. The four-to-five-bit formats are 9 to 18 times further away (0.015 to 0.03).</li>
+  <li><strong>It has the fastest prefill of anything measured.</strong> 19,230 tokens/s at 2,048 tokens. For agents that send long prompts and short replies, prefill is most of the wait.</li>
+  <li><strong>It holds up under load.</strong> At eight streams it does 108 tokens/s per stream, 76% of IQR-V4, a smaller gap than at one stream.</li>
+</ul>
+<p>The cost is size. At roughly nine bits a weight a 4B model is under 6 GB and fits anywhere. A 27B model is about 29 GB by upstream's own published container, on a 32 GB card: it fits, with little room for context. So the rule we would use is simple. Where the model fits in int8 with the context you need, use IQ8R. Where it does not, use a four-to-five-bit format, and GGUF if that is the file you have.</p>
+<p>One caveat on these numbers: both int8 rows are rounded to nearest, not calibrated. Upstream reports the calibrated form about 20% closer on a 27B model. We did not run it, because the calibrated conversion has no GPU path yet and we keep conversions on the card.</p>
+
+<h2>The part that is not kernels: memory and the manager</h2>
+<p>Kernels can be ported in either direction. The harder question is architecture. Radium and upstream now answer "how do several models share one card" in opposite ways.</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <svg viewBox="0 0 980 330" role="img" aria-label="Radium runs a manager process in front of one engine process per model and keeps conversations when a model is parked. Upstream runs one process holding every model and resets conversations when a model is parked.">
+      <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <text class="t-ink" x="20" y="26" font-size="15" font-weight="600">radium</text>
+      <text x="20" y="45" font-size="12.5">a manager and one process per model</text>
+      <text class="t-ink" x="520" y="26" font-size="15" font-weight="600">upstream Radiance</text>
+      <text x="520" y="45" font-size="12.5">one process, a fleet of engines inside it</text>
+      <line x1="490" y1="10" x2="490" y2="320" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4" style="color:var(--rule)"/>
+      <g fill="none" stroke-width="1.4">
+        <rect x="20" y="64" width="440" height="52" rx="6" stroke="var(--radium)"/>
+        <rect x="20" y="160" width="130" height="64" rx="6" stroke="var(--radium)"/><rect x="175" y="160" width="130" height="64" rx="6" stroke="var(--radium)"/><rect x="330" y="160" width="130" height="64" rx="6" stroke="var(--radium)"/>
+        <rect x="20" y="262" width="440" height="46" rx="6" stroke="currentColor" style="color:var(--ink-3)"/>
+        <rect x="520" y="64" width="440" height="160" rx="6" stroke="var(--upstream)"/>
+        <rect x="540" y="160" width="124" height="50" rx="5" stroke="var(--upstream)"/><rect x="678" y="160" width="124" height="50" rx="5" stroke="var(--upstream)"/><rect x="816" y="160" width="124" height="50" rx="5" stroke="var(--upstream)"/>
+        <rect x="520" y="262" width="440" height="46" rx="6" stroke="currentColor" style="color:var(--ink-3)"/>
+      </g>
+      <g stroke="currentColor" stroke-width="1.2" fill="none" style="color:var(--ink-3)">
+        <line x1="85" y1="116" x2="85" y2="156" marker-end="url(#ah2)"/><line x1="240" y1="116" x2="240" y2="156" marker-end="url(#ah2)"/><line x1="395" y1="116" x2="395" y2="156" marker-end="url(#ah2)"/>
+        <line x1="240" y1="224" x2="240" y2="258" marker-end="url(#ah2)"/><line x1="740" y1="224" x2="740" y2="258" marker-end="url(#ah2)"/>
+      </g>
+      <text class="t-ink" x="240" y="86" text-anchor="middle" font-size="13.5" font-weight="600">manager process</text>
+      <text x="240" y="104" text-anchor="middle" font-size="12">routes, keys, arbitrates VRAM, holds host RAM</text>
+      <text class="t-mute" x="92" y="140" font-size="11.5">starts, parks</text><text class="t-mute" x="247" y="140" font-size="11.5">grants VRAM</text>
+      <text class="t-ink" x="85" y="188" text-anchor="middle" font-size="13" font-weight="600">engine</text><text x="85" y="206" text-anchor="middle" font-size="12">model A</text>
+      <text class="t-ink" x="240" y="188" text-anchor="middle" font-size="13" font-weight="600">engine</text><text x="240" y="206" text-anchor="middle" font-size="12">model B</text>
+      <text class="t-ink" x="395" y="188" text-anchor="middle" font-size="13" font-weight="600">engine</text><text x="395" y="206" text-anchor="middle" font-size="12">model C</text>
+      <text class="t-ink" x="240" y="282" text-anchor="middle" font-size="13" font-weight="600">conversations survive a park and a restart</text>
+      <text x="240" y="299" text-anchor="middle" font-size="12">a crash takes down one model</text>
+      <text class="t-ink" x="740" y="88" text-anchor="middle" font-size="13.5" font-weight="600">fleet: routing, auth, VRAM ledger, eviction policy</text>
+      <text x="740" y="108" text-anchor="middle" font-size="12">partial park and restore, weights refilled from the file</text>
+      <text class="t-mute" x="740" y="140" text-anchor="middle" font-size="11.5">in-process calls</text>
+      <text class="t-ink" x="602" y="182" text-anchor="middle" font-size="13" font-weight="600">engine A</text><text class="t-ink" x="740" y="182" text-anchor="middle" font-size="13" font-weight="600">engine B</text><text class="t-ink" x="878" y="182" text-anchor="middle" font-size="13" font-weight="600">engine C</text>
+      <text x="602" y="199" text-anchor="middle" font-size="12">same process</text><text x="740" y="199" text-anchor="middle" font-size="12">same process</text><text x="878" y="199" text-anchor="middle" font-size="12">same process</text>
+      <text class="t-ink" x="740" y="282" text-anchor="middle" font-size="13" font-weight="600">a park resets the model's conversations</text>
+      <text x="740" y="299" text-anchor="middle" font-size="12">a crash takes down every model</text>
+    </svg>
+  </div>
+  <figcaption>The two designs. Upstream built its fleet after we split; it covers arbitration, eviction, partial parking, routing and holding requests during a load. What it does not do is keep a model's cached conversations through a park, an unload or a restart. Radium does.</figcaption>
+</figure>
+
+<div class="col">
+<h3>Could radium's work be a plugin on upstream?</h3>
+<p>We asked the question literally and the answer is no. Upstream's plugin interface has three kinds: kernel libraries, model architectures and quantisers. Nothing hooks memory, process lifecycle or the server. What can move, and how:</p>
+</div>
+
+<div class="wide tablewrap">
+<table>
+<thead><tr><th class="wrap">Radium's work</th><th class="wrap">On upstream it would be</th><th class="wrap">Upstream already has</th></tr></thead>
+<tbody>
+<tr><td class="wrap">GGUF kernels</td><td class="wrap">a kernel-library plugin, plus a small importer change</td><td class="wrap">its own GGUF kernels, slower and without q4_K or iq4_xs</td></tr>
+<tr><td class="wrap">Our own model architectures</td><td class="wrap">architecture plugins, after a port to the newer interface</td><td class="wrap">not these models</td></tr>
+<tr><td class="wrap">Conversations survive a park</td><td class="wrap">a core patch, about 100 to 300 lines</td><td class="wrap">no; listed upstream as not done</td></tr>
+<tr><td class="wrap">Conversations survive a restart</td><td class="wrap">a core patch, about 1,500 to 2,000 lines, mostly new files</td><td class="wrap">no</td></tr>
+<tr><td class="wrap">VRAM arbitration, park and restore, host-RAM pool</td><td class="wrap">retired</td><td class="wrap">yes, inside the fleet</td></tr>
+<tr><td class="wrap">Manager: routing, keys file, logs, restarts</td><td class="wrap">an out-of-tree front for one upstream process</td><td class="wrap">partly: routing, one key, load holds</td></tr>
+<tr><td class="wrap">FP4 formats (MXFP4, M2XFP4)</td><td class="wrap">dropped; production models re-converted</td><td class="wrap">refuses them; offers IQ8R and IQR-V4</td></tr>
+</tbody>
+</table>
+</div>
+<div class="col"><p class="note" style="margin-top:10px">Patch sizes are estimates from reading both codebases. Nothing was trial-ported.</p></div>
+
+<div class="col">
+<h2>Everything at once</h2>
+<p>We added formats and engines as the work went on, so the numbers above are spread over several comparisons. Here is every configuration we measured, on the same three scales, followed by the full table.</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <h4>Every engine and format: decode at one stream, decode per stream at eight, prefill at 2,048 tokens</h4>
+    <p class="sub">Tokens per second, higher is better. Rows are ordered by KL, closest to the unquantised model first.</p>
+    <div class="legend"><span><i class="sw radium"></i>radium</span><span><i class="sw upstream"></i>upstream Radiance 2.3.0</span><span><i class="sw llama"></i>llama.cpp</span></div>
+    <div id="all"></div>
+  </div>
+  <figcaption>Read across a row for one configuration, down a column for one measure. The same file in two engines appears as adjacent rows with the same label.</figcaption>
+</figure>
+
+<div class="wide tablewrap" style="margin-top:8px">
+<table id="alltable">
+<thead><tr>
+  <th>Engine</th><th class="wrap">Format</th><th class="n">Bits / weight</th><th class="n">KL vs BF16</th><th class="n">Top-1 match</th>
+  <th class="n">Prefill 512</th><th class="n">Prefill 2,048</th><th class="n">Decode ×1</th><th class="n">×4, per stream</th><th class="n">×8, per stream</th>
+</tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<div class="col">
+<p class="note" style="margin-top:10px">Speeds are tokens per second. Bits per weight count the text model's bytes over 4.206 billion weights. IQ8R's size was not measured separately; it uses the same edges as the 9.07-bit int8 container. llama.cpp's four-stream figures are low against its one- and eight-stream ones on all three files; we did not investigate. Both int8 rows are round to nearest.</p>
+
+<h2>So, fork or integrate?</h2>
+<p>The fork was a bet that our direction would stay worth more than upstream's pace. Seventeen days in, the evidence splits cleanly.</p>
+</div>
+
+<div class="wide two">
+  <div class="card">
+    <h3>What argues for moving onto upstream</h3>
+    <ul>
+      <li>Its integer kernels are faster than ours on identical files, in every measure.</li>
+      <li>It has IQ8R at one scale per 256, the best quality-and-prefill option on this card, which we cannot run.</li>
+      <li>It built multi-model memory management that covers most of ours.</li>
+      <li>A hard fork takes none of this. Both sides rewrote the same files; upstream lands about 20 commits a day.</li>
+      <li>The FP4 formats we forked to keep are the weakest trade in the table.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>What radium has that upstream does not</h3>
+    <ul>
+      <li>GGUF for the popular types, faster than upstream's own GGUF kernels and about twice llama.cpp.</li>
+      <li>Conversations that survive a park and a restart.</li>
+      <li>Crash isolation: one model's fault does not take the others down.</li>
+      <li>Fast model swaps from RAM copies of weights, about 40 GiB/s against 3.3 to 4.5 from disk on this host.</li>
+      <li>Image pipelines, LoRA handling and sampler features with no plugin path, about 9,000 lines.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="col">
+<h3>Our leaning</h3>
+<p>Move onto upstream and stop maintaining a divergent core. Keep three things as radium's own: the GGUF kernels as a kernel plugin, the conversation-persistence patch (small, in files upstream rarely touches, and plausibly something upstream would take), and the manager as a front for one upstream process. Serve models in IQ8R where they fit, and GGUF where the user already has the file.</p>
+
+<h3>What we have not measured, and should before deciding</h3>
+<ul>
+  <li><strong>Swap latency.</strong> Upstream refills weights from the container; radium copies them from RAM. On this host that could make model switches several times slower. It needs a stopwatch, not an estimate.</li>
+  <li><strong>Our production models in upstream's formats.</strong> Every production text model is FP4 today. Each would need converting to IQ8R or IQR-V4 and re-benchmarking, including the ones with speculative drafters.</li>
+  <li><strong>One model, one card.</strong> Everything here is Qwen3.5-4B on a single R9700. Larger models shift the balance between memory-bound decode and compute-bound prefill.</li>
+  <li><strong>Calibrated int8.</strong> The IQ8R numbers are round to nearest; the calibrated form should be better still.</li>
+  <li><strong>The parts with no plugin path.</strong> The image pipelines and LoRA work would have to be carried as patches or offered upstream. We have not sized that beyond a line count.</li>
+</ul>
+<p>If swap latency holds up and the production models convert cleanly, the fork has done its job: it produced a GGUF path and a persistence feature worth keeping, and it told us which of our bets to let go.</p>
+</div>
+
+<footer>Measurements: Qwen3.5-4B, one Radeon AI PRO R9700, 27 to 29 November 2026. Radium at its main branch; upstream Radiance at release 2.3.0; llama.cpp built with HIP. Method, sources and raw results are in the repository under <code>experiments/qwen35-quant/</code>; the architecture study is <code>docs/UPSTREAM_PLUGIN_FEASIBILITY.md</code>.</footer>
+</main>
+<div id="tip" role="status"></div>
+
+<script>
+// One source for every chart and the table. Speeds in tokens/s.
+const ROWS = [
+  { eng: "upstream", fmt: "int8, one scale per 128",        key: "int8-128",  bpw: "9.07", kl: 0.00146, top1: "98.3%", p512: 15293, p2048: 17465, d1: 131.3, d4: 120.3, d8: 108.3 },
+  { eng: "radium",   fmt: "int8, one scale per 128",        key: "int8-128",  bpw: "9.07", kl: 0.00146, top1: "98.3%", p512: 11920, p2048: 16167, d1: 121.0, d4: 112.4, d8: 101.6 },
+  { eng: "upstream", fmt: "IQ8R (int8, one scale per 256)", key: "iq8r-256",  bpw: "≈9",   kl: 0.00166, top1: "98.2%", p512: 17234, p2048: 19230, d1: 131.7, d4: 120.7, d8: 108.4 },
+  { eng: "radium",   fmt: "GGUF UD-Q4_K_XL (Unsloth)",      key: "ud",        bpw: "5.52", kl: 0.0153,  top1: "93.6%", p512: 7730,  p2048: 10395, d1: 146.8, d4: 131.7, d8: 117.7 },
+  { eng: "llama",    fmt: "GGUF UD-Q4_K_XL (Unsloth)",      key: "ud",        bpw: "5.52", kl: 0.0156,  top1: "93.6%", p512: 3909,  p2048: 5064,  d1: 123.3, d4: 45.4,  d8: 54.2 },
+  { eng: "radium",   fmt: "GGUF Q4_K_M (Unsloth)",          key: "q4km",      bpw: "5.19", kl: 0.0197,  top1: "93.2%", p512: 7610,  p2048: 10266, d1: 152.5, d4: 134.6, d8: 119.8 },
+  { eng: "llama",    fmt: "GGUF Q4_K_M (Unsloth)",          key: "q4km",      bpw: "5.19", kl: 0.0199,  top1: "93.2%", p512: 3827,  p2048: 4965,  d1: 127.3, d4: 45.9,  d8: 52.6 },
+  { eng: "upstream", fmt: "IQR-V4 (IQ4R trunk)",            key: "iqr",       bpw: "5.04", kl: 0.0212,  top1: "93.3%", p512: 14631, p2048: 18719, d1: 198.4, d4: 162.4, d8: 142.3 },
+  { eng: "radium",   fmt: "IQR-V4 (IQ4R trunk)",            key: "iqr",       bpw: "5.04", kl: 0.0212,  top1: "93.3%", p512: 11661, p2048: 17257, d1: 182.1, d4: 156.2, d8: 136.9 },
+  { eng: "radium",   fmt: "GGUF IQ4_XS (Unsloth)",          key: "iq4xs",     bpw: "4.69", kl: 0.0298,  top1: "91.6%", p512: 8198,  p2048: 10702, d1: 169.0, d4: 144.2, d8: 127.0 },
+  { eng: "llama",    fmt: "GGUF IQ4_XS (Unsloth)",          key: "iq4xs",     bpw: "4.69", kl: 0.0297,  top1: "91.7%", p512: 4446,  p2048: 5788,  d1: 134.3, d4: 48.8,  d8: 62.7 },
+  { eng: "radium",   fmt: "M2XFP4 (FP4, uncalibrated)",     key: "m2x",       bpw: "7.45", kl: 0.0512,  top1: "89.4%", p512: 12975, p2048: 17587, d1: 170.1, d4: 149.5, d8: 131.0 },
+  { eng: "radium",   fmt: "MXFP4 (FP4, round to nearest)",  key: "mx",        bpw: "7.24", kl: 0.0902,  top1: "86.2%", p512: 13951, p2048: 19209, d1: 177.2, d4: 157.4, d8: 137.7 },
+  { eng: "radium",   fmt: "BF16 (unquantised)",             key: "bf16",      bpw: "16",   kl: 0,       top1: "100%",  p512: 6297,  p2048: 9942,  d1: 61.4,  d4: 58.1,  d8: 51.1 },
+];
+const ENG = { radium: "radium", upstream: "upstream Radiance 2.3.0", llama: "llama.cpp" };
+const NS = "http://www.w3.org/2000/svg";
+const fmtN = v => v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1);
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function svg(w, h, label) { return el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": label, width: w }); }
+const tip = document.getElementById("tip");
+function hit(node, html) {
+  node.classList.add("hit");
+  node.addEventListener("mousemove", ev => {
+    tip.innerHTML = html; tip.style.opacity = 1;
+    const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px"; tip.style.top = (ev.clientY + 16) + "px";
+  });
+  node.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
+}
+// A bar with a rounded data end, anchored at x0.
+function bar(parent, x0, y, w, h, color) {
+  const r = Math.min(4, w, h / 2);
+  return el("path", { d: `M${x0},${y} h${Math.max(w - r, 0)} a${r},${r} 0 0 1 ${r},${r} v${h - 2 * r} a${r},${r} 0 0 1 -${r},${r} h-${Math.max(w - r, 0)} z`, fill: `var(--${color})` }, parent);
+}
+
+// ---- scatter: KL (log, reversed) against decode x1
+(function () {
+  const W = 1000, H = 440, L = 60, R = 30, T = 16, B = 52;
+  const s = svg(W, H, "Decode speed at one stream against KL divergence for every engine and format");
+  const pts = ROWS.filter(r => r.kl > 0);
+  const lx0 = Math.log10(0.2), lx1 = Math.log10(0.001);       // left = worse
+  const X = kl => L + (Math.log10(kl) - lx0) / (lx1 - lx0) * (W - L - R);
+  const Y = v => T + (220 - v) / (220 - 100) * (H - T - B);
+  for (const v of [100, 125, 150, 175, 200]) {
+    el("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--grid)", "stroke-width": 1 }, s);
+    el("text", { x: L - 10, y: Y(v) + 4, "text-anchor": "end", "font-size": 12, class: "t-mono" }, s, v);
+  }
+  for (const k of [0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001]) {
+    el("line", { x1: X(k), x2: X(k), y1: T, y2: H - B, stroke: "var(--grid)", "stroke-width": 1 }, s);
+    el("text", { x: X(k), y: H - B + 18, "text-anchor": "middle", "font-size": 12, class: "t-mono" }, s, k);
+  }
+  el("text", { x: (L + W - R) / 2, y: H - 8, "text-anchor": "middle", "font-size": 12.5 }, s, "KL divergence from BF16 (log scale) — closer to the original model →");
+  el("text", { x: 14, y: T + 4, "font-size": 12.5 }, s, "tok/s");
+  // label placement: [dx, dy, anchor] per point, hand-set to keep labels clear
+  const place = {
+    "upstream|iqr": [10, -10, "start"], "radium|iqr": [10, 14, "start"], "radium|iq4xs": [-10, -8, "end"],
+    "radium|q4km": [-10, 5, "end"], "radium|ud": [10, 15, "start"], "radium|m2x": [-10, 16, "end"], "radium|mx": [10, -9, "start"],
+    "llama|iq4xs": [-10, 4, "end"], "llama|q4km": [-10, 15, "end"], "llama|ud": [10, 15, "start"],
+    "upstream|iq8r-256": [-10, -9, "end"], "upstream|int8-128": [10, -9, "start"], "radium|int8-128": [10, 15, "start"],
+  };
+  const short = { iqr: "IQR-V4", iq4xs: "IQ4_XS", q4km: "Q4_K_M", ud: "UD-Q4_K_XL", m2x: "M2XFP4", mx: "MXFP4", "iq8r-256": "IQ8R-256", "int8-128": "int8-128" };
+  for (const r of pts) {
+    const c = el("circle", { cx: X(r.kl), cy: Y(r.d1), r: 6, fill: `var(--${r.eng})`, stroke: "var(--surface)", "stroke-width": 2 }, s);
+    hit(c, `<b>${ENG[r.eng]}</b><br>${r.fmt}<br>KL ${r.kl} · ${r.d1} tok/s`);
+    const p = place[r.eng + "|" + r.key] || [10, 4, "start"];
+    el("text", { x: X(r.kl) + p[0], y: Y(r.d1) + p[1], "text-anchor": p[2], "font-size": 12.5, class: "t-ink" }, s, short[r.key]);
+  }
+  document.getElementById("scatter").appendChild(s);
+})();
+
+// ---- same file, upstream's advantage in percent
+(function () {
+  const groups = [["IQR-V4 container", "iqr"], ["int8 container (one scale per 128)", "int8-128"]];
+  const meas = [["decode ×1", "d1"], ["decode ×4", "d4"], ["decode ×8", "d8"], ["prefill 512", "p512"], ["prefill 2,048", "p2048"]];
+  const W = 1000, rowH = 26, L = 130, R = 70, T = 8, gap = 22;
+  const H = T + groups.length * (meas.length * rowH + gap + 24) + 26;
+  const s = svg(W, H, "Upstream's speed advantage over radium on identical containers, in percent");
+  const X = p => L + p / 30 * (W - L - R);
+  for (const p of [0, 10, 20, 30]) {
+    el("line", { x1: X(p), x2: X(p), y1: T, y2: H - 26, stroke: p ? "var(--grid)" : "var(--rule)", "stroke-width": 1 }, s);
+    el("text", { x: X(p), y: H - 8, "text-anchor": "middle", "font-size": 12, class: "t-mono" }, s, "+" + p + "%");
+  }
+  let y = T;
+  for (const [title, key] of groups) {
+    const u = ROWS.find(r => r.eng === "upstream" && r.key === key), m = ROWS.find(r => r.eng === "radium" && r.key === key);
+    el("text", { x: 0, y: y + 15, "font-size": 13, "font-weight": 600, class: "t-ink" }, s, title);
+    y += 24;
+    for (const [name, k] of meas) {
+      const pct = (u[k] / m[k] - 1) * 100;
+      el("text", { x: L - 12, y: y + 17, "text-anchor": "end", "font-size": 12.5 }, s, name);
+      const b = bar(s, X(0), y + 5, X(pct) - X(0), rowH - 10, "upstream");
+      hit(b, `<b>${title}</b><br>${name}: upstream ${fmtN(u[k])}, radium ${fmtN(m[k])} tok/s`);
+      el("text", { x: X(pct) + 8, y: y + 17, "font-size": 12.5, class: "t-ink t-mono" }, s, "+" + pct.toFixed(0) + "%");
+      y += rowH;
+    }
+    y += gap;
+  }
+  document.getElementById("pairs").appendChild(s);
+})();
+
+// ---- GGUF: radium against llama.cpp, three measures as small multiples
+(function () {
+  const files = [["UD-Q4_K_XL", "ud"], ["Q4_K_M", "q4km"], ["IQ4_XS", "iq4xs"]];
+  const panels = [["Decode, one stream", "d1", 200], ["Decode, per stream at eight", "d8", 200], ["Prefill, 2,048 tokens", "p2048", 14500]];
+  const W = 1000, pw = 300, pg = 50, T = 26, rowH = 22, grp = 62, L = 0;
+  const H = T + files.length * grp + 24;
+  const s = svg(W, H, "Radium against llama.cpp on three Unsloth GGUF files");
+  panels.forEach(([title, k, max], pi) => {
+    const x0 = pi * (pw + pg) + 86;
+    const X = v => x0 + v / max * (pw - 100);
+    el("text", { x: x0, y: 14, "font-size": 13, "font-weight": 600, class: "t-ink" }, s, title);
+    el("line", { x1: x0, x2: x0, y1: T, y2: H - 24, stroke: "var(--rule)", "stroke-width": 1 }, s);
+    files.forEach(([name, key], fi) => {
+      const y = T + fi * grp + 6;
+      if (pi === 0) el("text", { x: 0, y: y + 27, "font-size": 12.5, class: "t-ink" }, s, name);
+      ["radium", "llama"].forEach((e, ei) => {
+        const r = ROWS.find(q => q.eng === e && q.key === key);
+        const b = bar(s, x0, y + ei * (rowH + 2), X(r[k]) - x0, rowH, e);
+        hit(b, `<b>${ENG[e]}</b><br>${r.fmt}<br>${title}: ${fmtN(r[k])} tok/s`);
+        el("text", { x: X(r[k]) + 7, y: y + ei * (rowH + 2) + 15.5, "font-size": 12, class: "t-ink t-mono" }, s, fmtN(r[k]));
+      });
+    });
+  });
+  document.getElementById("gguf").appendChild(s);
+})();
+
+// ---- upstream's GGUF kernel time over radium's
+(function () {
+  const data = [
+    ["Q6_K down projection, 2560 × 9216", [[1, 38.3, 56.7], [8, 42.0, 96.1], [16, 42.4, 179.6], [64, 95.2, 124.6], [512, 308.2, 399.0], [2048, 917.2, 1378.0]]],
+    ["Q5_K input projection, 12288 × 2560", [[1, 47.5, 64.7], [8, 49.9, 149.5], [16, 50.8, 279.6], [64, 117.0, 95.1], [512, 324.9, 470.0], [2048, 1278.9, 1801.5]]],
+    ["Q8_0 output projection, 2560 × 4096", [[1, 25.9, 28.3], [8, 28.9, 25.4], [16, 29.9, 25.7], [64, 44.8, 65.5], [512, 137.2, 157.1], [2048, 408.1, 560.0]]],
+    ["Q6_K vocabulary head, 248320 × 2560", [[1, 829.1, 901.9], [8, 895.9, 2589.3]]],
+  ];
+  const W = 1000, L = 300, R = 70, T = 8, rowH = 20, gap = 26;
+  const n = data.reduce((a, d) => a + d[1].length, 0);
+  const H = T + n * rowH + data.length * gap + 22;
+  const s = svg(W, H, "Upstream's GGUF kernel time divided by radium's at Qwen3.5-4B shapes");
+  const X = v => L + v / 6 * (W - L - R);
+  for (const v of [0, 1, 2, 3, 4, 5, 6]) {
+    el("line", { x1: X(v), x2: X(v), y1: T, y2: H - 24, stroke: v === 1 ? "var(--ink-3)" : "var(--grid)", "stroke-width": 1, "stroke-dasharray": v === 1 ? "4 3" : "" }, s);
+    el("text", { x: X(v), y: H - 7, "text-anchor": "middle", "font-size": 12, class: "t-mono" }, s, v + "×");
+  }
+  let y = T;
+  for (const [title, rows] of data) {
+    el("text", { x: 0, y: y + 14, "font-size": 12.5, "font-weight": 600, class: "t-ink" }, s, title);
+    for (const [m, rad, up] of rows) {
+      const ratio = up / rad;
+      el("text", { x: L - 12, y: y + 14, "text-anchor": "end", "font-size": 12 }, s, m + (m === 1 ? " row" : " rows"));
+      const b = bar(s, X(0), y + 3, X(ratio) - X(0), rowH - 6, ratio >= 1 ? "radium" : "upstream");
+      hit(b, `<b>${title}</b><br>${m} rows: radium ${rad} µs, upstream ${up} µs`);
+      el("text", { x: X(ratio) + 7, y: y + 14, "font-size": 12, class: "t-ink t-mono" }, s, ratio.toFixed(2) + "×");
+      y += rowH;
+    }
+    y += gap;
+  }
+  const d = document.getElementById("ggml");
+  const lg = document.createElement("div"); lg.className = "legend";
+  lg.innerHTML = '<span><i class="sw radium"></i>radium faster (ratio above 1)</span><span><i class="sw upstream"></i>upstream faster (ratio below 1)</span>';
+  d.appendChild(lg); d.appendChild(s);
+})();
+
+// ---- everything: three panels sharing rows, ordered by KL
+(function () {
+  const rows = ROWS.slice().sort((a, b) => a.kl - b.kl || (a.eng === "upstream" ? -1 : 1));
+  const bf = rows.shift(); rows.push(bf);                         // BF16 (KL 0) last: the reference
+  const panels = [["Decode ×1", "d1", 200], ["Decode ×8, per stream", "d8", 200], ["Prefill 2,048", "p2048", 20000]];
+  const W = 1040, L = 318, pw = 216, pg = 24, T = 26, rowH = 25;
+  const H = T + rows.length * rowH + 8;
+  const s = svg(W, H, "Decode and prefill speed of every engine and format measured");
+  panels.forEach(([title, k, max], pi) => {
+    const x0 = L + pi * (pw + pg);
+    el("text", { x: x0, y: 14, "font-size": 12.5, "font-weight": 600, class: "t-ink" }, s, title);
+    el("line", { x1: x0, x2: x0, y1: T - 4, y2: H - 4, stroke: "var(--rule)", "stroke-width": 1 }, s);
+  });
+  rows.forEach((r, i) => {
+    const y = T + i * rowH;
+    if (i % 2 === 0) el("rect", { x: 0, y: y - 1, width: W, height: rowH, fill: "var(--grid)", opacity: .35 }, s);
+    el("rect", { x: 2, y: y + 7, width: 10, height: 10, rx: 2, fill: `var(--${r.eng})` }, s);
+    el("text", { x: 20, y: y + 16.5, "font-size": 12.5, class: "t-ink" }, s, r.fmt);
+    el("text", { x: L - 14, y: y + 16.5, "text-anchor": "end", "font-size": 11.5, class: "t-mono t-mute" }, s, r.kl ? "KL " + r.kl : "reference");
+    panels.forEach(([title, k, max], pi) => {
+      const x0 = L + pi * (pw + pg), w = r[k] / max * (pw - 62);
+      const b = bar(s, x0, y + 5, w, rowH - 11, r.eng);
+      hit(b, `<b>${ENG[r.eng]}</b><br>${r.fmt}<br>${title}: ${fmtN(r[k])} tok/s`);
+      el("text", { x: x0 + w + 6, y: y + 16.5, "font-size": 11.5, class: "t-ink t-mono" }, s, fmtN(r[k]));
+    });
+  });
+  document.getElementById("all").appendChild(s);
+
+  // the table, same order
+  const best = k => Math.max(...ROWS.filter(r => r.kl > 0).map(r => r[k]));
+  const tb = document.querySelector("#alltable tbody");
+  for (const r of rows) {
+    const tr = document.createElement("tr"); tr.className = "best";
+    const cell = (v, k) => `<td class="n${k && r.kl > 0 && r[k] === best(k) ? " b" : ""}">${v}</td>`;
+    tr.innerHTML = `<td><span class="eng"><i class="sw ${r.eng}"></i>${ENG[r.eng]}</span></td><td class="wrap">${r.fmt}</td>` +
+      `<td class="n">${r.bpw}</td><td class="n">${r.kl ? r.kl : "—"}</td><td class="n">${r.top1}</td>` +
+      cell(fmtN(r.p512), "p512") + cell(fmtN(r.p2048), "p2048") + cell(r.d1.toFixed(1), "d1") + cell(r.d4.toFixed(1), "d4") + cell(r.d8.toFixed(1), "d8");
+    tb.appendChild(tr);
+  }
+})();
+</script>
+</body>
+</html>
