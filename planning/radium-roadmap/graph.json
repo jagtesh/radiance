@@ -1098,7 +1098,7 @@
   {
    "id": "f-rc-c",
    "kind": "option",
-   "title": "Not yet",
+   "title": "No trial conversion yet",
    "parents": [
     "f-d-reconv"
    ]
@@ -1259,7 +1259,7 @@
   {
    "id": "f-gptq-a",
    "kind": "option",
-   "title": "Yes",
+   "title": "Port it to the GPU",
    "body": "Unblocks calibrated int8; upstream reports about 20% lower KL than round to nearest on a 27B.",
    "parents": [
     "f-d-gptq"
@@ -1353,7 +1353,7 @@
   {
    "id": "c-rn-b",
    "kind": "option",
-   "title": "Not yet",
+   "title": "Leave the names as they are for now",
    "parents": [
     "c-d-rename"
    ]
@@ -1439,7 +1439,7 @@
   {
    "id": "c-df-0",
    "kind": "option",
-   "title": "None for now",
+   "title": "Change no defaults for now",
    "parents": [
     "c-d-defaults"
    ],
@@ -1575,7 +1575,7 @@
   {
    "id": "i-e1-a",
    "kind": "option",
-   "title": "Yes",
+   "title": "Run the test",
    "parents": [
     "i-d-e1"
    ],
@@ -1650,7 +1650,7 @@
   {
    "id": "i-e1-b",
    "kind": "option",
-   "title": "Not now",
+   "title": "Skip the test for now",
    "parents": [
     "i-d-e1"
    ]
@@ -1976,7 +1976,7 @@
   {
    "id": "o-dk-3",
    "kind": "option",
-   "title": "Leave it",
+   "title": "Leave the disk as it is",
    "parents": [
     "o-d-disk"
    ]
