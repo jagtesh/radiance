@@ -32,8 +32,9 @@ what each option implies, as one JSON document a project, shown by one viewer.
   order the accepted ones: `review[decision].order` lists option ids, first is done first). Its
   options are its `option` children; an option may hold further decisions.
 - `review` holds the reader's answers. Every node can carry a `note`. Only options carry a
-  `state`: `accepted`, `rejected` or `modified` (accepted with the text in `change`); a decision
-  can only be `rejected`, meaning set aside. Entries with `auto` are derived, never chosen:
+  `state`: `accepted`, `rejected`, `deferred` (not now; the note says until when) or `modified`
+  (accepted with the text in `change`); a decision can be `deferred` as a whole or `rejected`,
+  meaning set aside. Entries with `auto` are derived, never chosen:
   accepting an option accepts every option leading to it, and under a `choose: one` decision
   marks the other options rejected; `via` names the option that caused it.
 - A node whose every path passes an option not chosen (or a decision set aside) is not

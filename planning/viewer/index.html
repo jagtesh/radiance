@@ -101,6 +101,9 @@ h2:first-child { margin-top: 2px; }
 .st { font: 500 11.5px/1 var(--body); padding: 4px 7px; border-radius: 999px; white-space: nowrap; }
 .st.accepted { background: var(--ok-soft); color: var(--ok); } .st.rejected { background: var(--no-soft); color: var(--no); }
 .st.modified { background: var(--mod-soft); color: var(--mod); } .st.open { background: var(--raised); color: var(--ink-2); }
+.st.deferred { background: var(--mod-soft); color: var(--mod); }
+.act.defer[aria-pressed="true"] { background: var(--mod-soft); border-color: var(--mod); color: var(--mod); }
+.btn.is-mod { border-color: var(--mod); color: var(--mod); }
 .st.auto { border: 1px dashed currentColor; background: none; }
 .rec { font: 500 11px/1 var(--body); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 6px; white-space: nowrap; }
 .notemark { font-size: 11.5px; color: var(--mod); white-space: nowrap; }
@@ -219,7 +222,7 @@ dialog .row2 { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1
    (each option is accepted or rejected, and review[decision].order ranks the accepted ones). */
 
 const KIND = { fact: "Fact", decision: "Decision", option: "Option", implication: "Implies", risk: "Risk", question: "Open question", task: "To do", group: "Group" };
-const STATE_LABEL = { accepted: "Accepted", rejected: "Rejected", modified: "Accepted with changes" };
+const STATE_LABEL = { accepted: "Accepted", rejected: "Rejected", modified: "Accepted with changes", deferred: "Deferred" };
 const $ = id => document.getElementById(id);
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -276,7 +279,7 @@ function rederive() {
     const r = review[id];
     if (r.auto) { delete r.state; delete r.auto; delete r.via; delete r.at; }
     const k = byId[id] && byId[id].kind;
-    if (r.state && k !== "option" && !(k === "decision" && r.state === "rejected")) { delete r.state; delete r.at; delete r.change; }
+    if (r.state && k !== "option" && !(k === "decision" && (r.state === "rejected" || r.state === "deferred"))) { delete r.state; delete r.at; delete r.change; }
     if (!r.state && !r.note && !r.change && !(r.order && r.order.length)) delete review[id];
   }
   const picked = Object.keys(review).filter(id => byId[id] && explicit(id) && yes(id)).sort((a, b) => (review[a].at || 0) - (review[b].at || 0));
@@ -298,8 +301,8 @@ function setState(id, state, change) {
   if (state) {
     r.state = state; r.at = Date.now(); delete r.auto; delete r.via;
     if (state === "modified") r.change = change || r.change || ""; else delete r.change;
-    if (state !== "rejected") {
-      for (const a of ancestors(id)) if (explicit(a) && stateOf(a) === "rejected") { delete review[a].state; delete review[a].at; }
+    if (state === "accepted" || state === "modified") {
+      for (const a of ancestors(id)) if (explicit(a) && (stateOf(a) === "rejected" || stateOf(a) === "deferred")) { delete review[a].state; delete review[a].at; }
       // choose-one decisions behave like radio buttons, at this option and at every option leading to it
       for (const lead of [id, ...ancestors(id)]) {
         if (byId[lead].kind !== "option") continue;
@@ -316,7 +319,7 @@ function setNote(id, note) { const r = review[id] ||= {}; if (note) r.note = not
 function commit(redraw = true) { rederive(); updatedAt = Date.now(); persist(); if (redraw) render(); else { renderNav(); markRows(); } }
 
 // A node is not applicable when every way to it passes an option that was not chosen or a decision set aside.
-const closed = id => (byId[id].kind === "option" || byId[id].kind === "decision") && stateOf(id) === "rejected";
+const closed = id => (byId[id].kind === "option" || byId[id].kind === "decision") && (stateOf(id) === "rejected" || stateOf(id) === "deferred");
 function moot(id, seen = new Set()) {
   const ps = (byId[id].parents || []).filter(p => byId[p]);
   if (!ps.length || seen.has(id)) return false;
@@ -360,6 +363,7 @@ function decisionState(id) {
   const opts = kids[id].filter(k => byId[k].kind === "option");
   const chosen = ranked(id);
   if (moot(id)) return { decided: false, moot: true, label: "Not applicable", cls: "open", chosen: [] };
+  if (stateOf(id) === "deferred") return { decided: true, deferred: true, label: "Deferred", cls: "deferred", chosen };
   if (stateOf(id) === "rejected" && explicit(id)) return { decided: true, label: "Set aside", cls: "rejected", chosen };
   if (chosen.length) return { decided: true, label: chosen.length === 1 ? "Decided" : `Decided (${chosen.length} chosen)`, cls: "accepted", chosen, conflict: byId[id].choose === "one" && chosen.length > 1 };
   return { decided: false, label: "Open", cls: "open", chosen };
@@ -417,7 +421,7 @@ async function connect() {
 
 // ------------------------------------------------------------------ snapshots, export, import
 function counts(rv) {
-  const c = { accepted: 0, rejected: 0, modified: 0, notes: 0 };
+  const c = { accepted: 0, rejected: 0, modified: 0, deferred: 0, notes: 0 };
   for (const id in rv) { const r = rv[id]; if (r.state && !r.auto) c[r.state]++; if (r.note) c.notes++; }
   return c;
 }
@@ -457,12 +461,13 @@ function summaryText() {
     const ds = inMap(m.id).filter(n => n.kind === "decision" && !moot(n.id)), lines = [];
     for (const d of ds) {
       const st = decisionState(d.id);
-      if (st.decided) lines.push(`- ${d.title} -> ${stateOf(d.id) === "rejected" && explicit(d.id) ? "SET ASIDE" : st.chosen.map((c, i) => (st.chosen.length > 1 && d.choose !== "one" ? `(${i + 1}) ` : "") + byId[c].title + (stateOf(c) === "modified" ? ` [with changes: ${review[c].change}]` : "")).join(d.choose === "one" ? " + " : "; ")}`);
+      if (st.decided) lines.push(`- ${d.title} -> ${stateOf(d.id) === "deferred" ? "DEFERRED" : stateOf(d.id) === "rejected" && explicit(d.id) ? "SET ASIDE" : st.chosen.map((c, i) => (st.chosen.length > 1 && d.choose !== "one" ? `(${i + 1}) ` : "") + byId[c].title + (stateOf(c) === "modified" ? ` [with changes: ${review[c].change}]` : "")).join(d.choose === "one" ? " + " : "; ")}`);
       else lines.push(`- ${d.title} -> open`);
     }
     for (const n of inMap(m.id)) {
       const r = review[n.id]; if (!r) continue;
       if (n.kind === "option" && explicit(n.id) && r.state === "rejected") lines.push(`- rejected option: ${n.title}`);
+      if (n.kind === "option" && r.state === "deferred") lines.push(`- deferred option: ${n.title}`);
       if (r.note) lines.push(`  note on "${n.title}": ${r.note}`);
     }
     if (lines.length) L.push("", m.title, ...lines);
@@ -497,6 +502,7 @@ function matches(n) {
     case "open": return n.kind === "decision" && !decisionState(n.id).decided && !moot(n.id);
     case "notes": return !!(r && (r.note || r.change));
     case "rejected": return !!(r && r.state === "rejected" && !r.auto);
+    case "deferred": return !!(r && r.state === "deferred");
     case "recommended": return !!n.recommended;
   }
   return true;
@@ -513,7 +519,7 @@ function chip(id) {
   if (n.kind !== "option") return null;
   if (!r.state) return h("span", { class: "st open", text: moot(id) ? "Not applicable" : "Not decided" });
   const label = r.auto ? (r.state === "rejected" ? "Not chosen" : "Accepted (follows)") : STATE_LABEL[r.state];
-  return h("span", { class: `st ${r.state}${r.auto ? " auto" : ""}`, text: (r.state === "rejected" ? "✕ " : r.state === "modified" ? "✎ " : "✓ ") + label });
+  return h("span", { class: `st ${r.state}${r.auto ? " auto" : ""}`, text: (r.state === "rejected" ? "✕ " : r.state === "modified" ? "✎ " : r.state === "deferred" ? "↷ " : "✓ ") + label });
 }
 function rowFor(id, path, keep) {
   const n = byId[id], key = path + "/" + id, par = path.split("/").pop();
@@ -522,7 +528,7 @@ function rowFor(id, path, keep) {
   const sortable = n.kind === "option" && rankable(par), sibs = sortable ? ordAll(par) : [];
   const open = !ui.closed.has(key);
   const r = review[id] || {};
-  const row = h("div", { class: `row k-row-${n.kind}${ui.sel === id ? " sel" : ""}${r.state === "rejected" || moot(id) ? " dim" : ""}`, "data-id": id },
+  const row = h("div", { class: `row k-row-${n.kind}${ui.sel === id ? " sel" : ""}${r.state === "rejected" || r.state === "deferred" || moot(id) ? " dim" : ""}`, "data-id": id },
     h("button", { class: "caret", disabled: !children.length, "aria-label": open ? "Collapse" : "Expand", "aria-expanded": children.length ? String(open) : null,
       onclick: () => { open ? ui.closed.add(key) : ui.closed.delete(key); renderMain(); } }, children.length ? (open ? "▼" : "▶") : ""),
     h("span", { class: "kcell" }, sortable ? h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }) : null, h("span", { class: "kind k-" + n.kind, text: KIND[n.kind] || n.kind })),
@@ -564,7 +570,7 @@ function renderNav() {
       h("span", { class: "d", text: m.description || "" }),
       t ? h("span", { class: "meter", role: "img", "aria-label": `${d} of ${t} decisions made` }, h("i", { style: `width:${Math.round(100 * d / t)}%` })) : null);
   }));
-  const F = [["all", "Everything"], ["decisions", "Decisions"], ["open", "Open decisions"], ["recommended", "Recommended"], ["notes", "With notes"], ["rejected", "Rejected"]];
+  const F = [["all", "Everything"], ["decisions", "Decisions"], ["open", "Open decisions"], ["recommended", "Recommended"], ["notes", "With notes"], ["deferred", "Deferred"], ["rejected", "Rejected"]];
   $("filters").replaceChildren(...F.map(([k, l]) => h("button", { class: "chipbtn", "aria-pressed": String(ui.filter === k), onclick: () => { ui.filter = k; render(); } }, l)));
   const all = G.nodes.filter(n => n.kind === "decision" && !moot(n.id)), done = all.filter(n => decisionState(n.id).decided).length;
   $("desc").textContent = `${G.meta.description || ""} ${done} of ${all.length} decisions made.`;
@@ -575,7 +581,7 @@ function renderSnaps() {
     return h("div", { class: "snap" },
       s.label ? h("div", { class: "l", text: s.label }) : null,
       h("div", { class: "n", text: s.name }),
-      h("div", { class: "m", text: `${new Date(s.at).toLocaleString()} · ${c.accepted + c.modified} accepted, ${c.rejected} rejected, ${c.notes} notes${s.description ? " · " + s.description : ""}` }),
+      h("div", { class: "m", text: `${new Date(s.at).toLocaleString()} · ${c.accepted + c.modified} accepted, ${c.rejected} rejected, ${c.deferred || 0} deferred, ${c.notes} notes${s.description ? " · " + s.description : ""}` }),
       h("div", { class: "a" },
         h("button", { class: "btn small", onclick: () => confirmDo("Restore this snapshot?", "The decisions and notes in it replace the current ones.", () => restoreSnapshot(s)) }, "Restore"),
         h("button", { class: "btn small", onclick: () => saveFile(s.name + ".json", JSON.stringify(fullDoc(s.review, { snapshot: { name: s.name, label: s.label, description: s.description, at: s.at } }), null, 1)) }, "Save as…"),
@@ -607,7 +613,8 @@ function renderDetail() {
     h("button", { class: "act accept", "aria-pressed": pressed("accepted"), onclick: () => setState(id, st === "accepted" && !isAuto ? null : "accepted") }, "✓ Accept"),
     h("button", { class: "act reject", "aria-pressed": pressed("rejected"), onclick: () => setState(id, st === "rejected" && !isAuto ? null : "rejected") }, "✕ Reject"),
     h("button", { class: "act modify", "aria-pressed": pressed("modified"), onclick: () => { changeWrap.hidden = false; change.focus(); } }, "✎ Accept with changes"),
-    h("button", { class: "act", onclick: () => setState(id, null) }, "Clear"));
+    h("button", { class: "act defer", "aria-pressed": pressed("deferred"), onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "↷ Defer"),
+    h("button", { class: "act", style: "grid-column: 1 / -1", onclick: () => setState(id, null) }, "Clear"));
   const note = h("textarea", { id: "note", placeholder: "Anything Claude should know about this node", "aria-label": "Note for Claude" }); note.value = r.note || "";
   let nt = null; note.addEventListener("input", () => { clearTimeout(nt); nt = setTimeout(() => setNote(id, note.value.trim()), 500); });
   const lead = ancestors(id).filter(a => byId[a].kind === "option").length;
@@ -619,24 +626,28 @@ function renderDetail() {
     lead ? h("p", { class: "hint", text: `Accepting this also accepts the ${lead} option${lead > 1 ? "s" : ""} leading to it.` }) : null, changeWrap];
   else if (n.kind === "decision") {
     const opts = kids[id].filter(k => byId[k].kind === "option");
-    const aside = h("button", { class: "act reject", style: "width:100%;margin-top:4px", "aria-pressed": String(st === "rejected"), onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "✕ Set this decision aside");
+    const aside = h("div", { class: "acts", style: "margin-top:4px" },
+      h("button", { class: "act defer", "aria-pressed": String(st === "deferred"), title: "Decide later; say when or on what in the note", onclick: () => setState(id, st === "deferred" ? null : "deferred") }, "↷ Defer this decision"),
+      h("button", { class: "act reject", "aria-pressed": String(st === "rejected"), title: "This decision is not needed", onclick: () => setState(id, st === "rejected" ? null : "rejected") }, "✕ Set it aside"));
     if (n.choose === "one") controls = [h("label", { class: "fl", style: "margin-top:0", text: "Choose one" }),
       ...opts.map(o => { const on = yes(o); return h("div", { class: "optrow" },
         h("button", { class: "act accept", "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, (on ? "✓ " : "") + byId[o].title),
         h("button", { class: "btn small", title: "Open this option: details, accept with changes, note", onclick: () => select(o, true) }, "Open")); }), aside];
     else {
-      const rk = ranked(id), no = opts.filter(o => stateOf(o) === "rejected"), open = opts.filter(o => !yes(o) && stateOf(o) !== "rejected");
-      const card = (o, i) => { const on = yes(o), off = stateOf(o) === "rejected";
-        const el = h("div", { class: "optcard" + (on ? " on" : off ? " off" : "") },
+      const rk = ranked(id), no = opts.filter(o => stateOf(o) === "rejected"), later = opts.filter(o => stateOf(o) === "deferred"), open = opts.filter(o => !yes(o) && !closed(o));
+      const card = (o, i) => { const on = yes(o), off = stateOf(o) === "rejected", dfr = stateOf(o) === "deferred";
+        const el = h("div", { class: "optcard" + (on ? " on" : off || dfr ? " off" : "") },
           h("div", { class: "oc-t" }, h("span", { class: "grip", title: "Drag to reorder", "aria-hidden": "true", text: "⠿" }), on ? h("span", { class: "rank", text: "#" + (i + 1) }) : null, h("button", { class: "linkbtn", title: "Open this option", onclick: () => select(o, true) }, byId[o].title)),
           h("div", { class: "oc-b" },
             h("button", { class: "btn small" + (on ? " is-ok" : ""), "aria-pressed": String(on), onclick: () => setState(o, on && explicit(o) ? null : "accepted") }, "✓ Accept"),
             h("button", { class: "btn small" + (off ? " is-no" : ""), "aria-pressed": String(off), onclick: () => setState(o, off ? null : "rejected") }, "✕ Reject"),
+            h("button", { class: "btn small" + (dfr ? " is-mod" : ""), "aria-pressed": String(dfr), onclick: () => setState(o, dfr ? null : "deferred") }, "↷ Defer"),
             on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === 0, onclick: () => move(id, o, -1) }, "↑ Earlier") : null,
             on && rk.length > 1 ? h("button", { class: "btn small", disabled: i === rk.length - 1, onclick: () => move(id, o, 1) }, "↓ Later") : null));
         draggable(el, id, o); return el; };
       controls = [h("label", { class: "fl", style: "margin-top:0", text: rk.length ? "Accepted, in your order" : "Accept or reject each" }),
         ...rk.map(card), open.length && rk.length ? h("label", { class: "fl", text: "Not decided" }) : null, ...open.map(card),
+        later.length ? h("label", { class: "fl", text: "Deferred" }) : null, ...later.map(card),
         no.length ? h("label", { class: "fl", text: "Rejected" }) : null, ...no.map(card), aside];
     }
   }
