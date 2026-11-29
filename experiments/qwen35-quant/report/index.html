@@ -102,7 +102,7 @@ footer { max-width: 68ch; margin: 56px auto 0; font-size: 14px; color: var(--ink
 <div class="col">
   <div class="verdict">
     <p><strong>Where we came out.</strong> Upstream Radiance is ahead where we expected to be ahead: its integer-format kernels are 8 to 9% faster in decode and 8 to 28% faster in prefill than ours on the identical file, and it now has its own multi-model memory management. Radium is ahead in two places: it runs the GGUF files people already download, about twice as fast as llama.cpp, and it keeps conversations alive when a model is parked or restarted.</p>
-    <p>Our leaning is to stop carrying a hard fork, move onto upstream, and keep those two things as radium's own. Two measurements still stand between that leaning and a decision; they are at the end.</p>
+    <p>Our leaning is to stop carrying a hard fork and move onto upstream. Keeping every radium feature there would cost six to ten months and then most of one engineer to stay current; keeping the unique, cheap-to-carry ones costs about half that. The measurements that decide between them are at the end.</p>
   </div>
 </div>
 
@@ -311,6 +311,71 @@ footer { max-width: 68ch; margin: 56px auto 0; font-size: 14px; color: var(--ink
 <div class="col"><p class="note" style="margin-top:10px">Patch sizes are estimates from reading both codebases. Nothing was trial-ported.</p></div>
 
 <div class="col">
+<h2>What keeping everything would cost</h2>
+<p>The table above sizes only memory and the manager. The stricter question is the one we care about: rebuild radium as a fork of upstream that diverges as little as possible, adopts upstream's version of anything upstream already does, and keeps <em>every</em> radium feature, with one exception. The FP4 formats can go.</p>
+<p>We inventoried every radium-only capability against upstream's code and measured how often upstream changes the files each one would have to touch. Nothing was trial-ported, so the time figures are estimates from reading.</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <h4>Three ways forward: effort to get there, and effort to stay there</h4>
+    <p class="sub">Ranges, for one engineer who knows both codebases. Estimates from reading both codebases, not from a trial port.</p>
+    <div id="effort"></div>
+  </div>
+  <figcaption>Keeping every feature is six to ten months of work and then three to eight engineer-days for each upstream release. Upstream has released 1, 4 and 7 days apart, so that is most of one engineer, permanently. Adopting upstream's fleet is cheaper on both counts, and gives up crash isolation, manager-owned VRAM blocks and RAM copies of parked weights. Today's hard fork costs nothing to sync, because it does not sync: every upstream feature we want is a hand port.</figcaption>
+</figure>
+
+<div class="col">
+<h3>Why the ongoing cost is what it is</h3>
+<p>Upstream's plugin interface is the cheap place to live, and it changed eight times in seventeen days; most of those were additive, a rebuild rather than a rewrite. The expensive place is inside upstream's core files, and the features that need to live there sit in the files upstream changes most.</p>
+</div>
+
+<figure class="wide">
+  <div class="panel">
+    <h4>Lines upstream changed since the split, in the files radium's patches would touch</h4>
+    <p class="sub">Added plus deleted lines over 17 days. Each bar is labelled with what radium would carry there.</p>
+    <div id="churn"></div>
+  </div>
+  <figcaption>The cross-process memory work, the scheduler-side text features and LoRA land in the busiest files. The image stack, conversation persistence and the GGUF kernels land in files upstream has barely touched, which is why they are cheap to carry.</figcaption>
+</figure>
+
+<div class="col">
+<h3>Feature by feature</h3>
+</div>
+<div class="wide tablewrap">
+<table>
+<thead><tr><th class="wrap">Radium feature</th><th class="wrap">Upstream has it?</th><th class="wrap">How it would be carried</th><th>One-time</th><th>Ongoing</th></tr></thead>
+<tbody>
+<tr><td class="wrap">Manager front: keys file, route presets, LiteLLM, MCP, logs</td><td class="wrap">partly (one key, aliases, load holds)</td><td class="wrap">separate process, as today</td><td>1–2 weeks</td><td>low</td></tr>
+<tr><td class="wrap">Crash isolation: one process per model</td><td class="wrap">no; rejected by design</td><td class="wrap">edits in core (the two rows below)</td><td>—</td><td>high</td></tr>
+<tr><td class="wrap">Cross-process VRAM arbitration and park orders</td><td class="wrap">in-process only</td><td class="wrap">edits in core's busiest files</td><td>several weeks</td><td>high</td></tr>
+<tr><td class="wrap">Manager-owned VRAM blocks (live in production)</td><td class="wrap">no; against its design</td><td class="wrap">edits in the device layer</td><td>several weeks</td><td>high</td></tr>
+<tr><td class="wrap">Conversations survive a park</td><td class="wrap">no; listed as not done</td><td class="wrap">small core patch; could go upstream</td><td>days</td><td>low</td></tr>
+<tr><td class="wrap">Conversations survive a restart</td><td class="wrap">no</td><td class="wrap">new files plus hooks</td><td>1–2 weeks</td><td>medium</td></tr>
+<tr><td class="wrap">RAM copies of parked weights</td><td class="wrap">refills from the file (slower)</td><td class="wrap">edits in core</td><td>1–2 weeks</td><td>medium</td></tr>
+<tr><td class="wrap">Image stack: remote encoder and VAE, staged resolution, variations, upscalers</td><td class="wrap">no</td><td class="wrap">new files plus hooks; one plugin</td><td>days to 2 weeks each</td><td>low</td></tr>
+<tr><td class="wrap">LoRA profiles and stacks</td><td class="wrap">per-request LoRAs only</td><td class="wrap">in the manager</td><td>days</td><td>low</td></tr>
+<tr><td class="wrap">Exact LoKr, fast LoRA paths</td><td class="wrap">truncated LoKr; fast paths gone</td><td class="wrap">new files, or rewritten</td><td>weeks</td><td>medium to high</td></tr>
+<tr><td class="wrap">Text features: loop guard, thinking wrap-up, fair admission, turn snapshots</td><td class="wrap">no, or partly</td><td class="wrap">hooks in the scheduler and server</td><td>days to 2 weeks each</td><td>medium to high</td></tr>
+<tr><td class="wrap">GGUF kernels for the popular types</td><td class="wrap">imports all types; serves two as stored</td><td class="wrap">kernel plugin</td><td>1–2 weeks</td><td>low to medium</td></tr>
+<tr><td class="wrap">Inkling with its own drafter and tree</td><td class="wrap">Inkling with a different drafter</td><td class="wrap">plugin, if it measures faster</td><td>several weeks</td><td>medium</td></tr>
+<tr><td class="wrap">MOSS-Image, Muse Glimmer, draft trees, text LoRA, reasoning effort</td><td class="wrap"><strong>yes</strong></td><td class="wrap">adopt upstream's</td><td>re-convert</td><td>none</td></tr>
+<tr><td class="wrap">FP4 formats</td><td class="wrap">removed</td><td class="wrap">dropped</td><td>—</td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="col">
+<h3>What dropping FP4 drags with it</h3>
+<p>Giving up the FP4 formats sounded like one line. It is the largest single cost on the list.</p>
+<ul>
+  <li><strong>Every production model except three upscalers is re-converted</strong>: the text models, and the image generators too, which are FP4 today. One of them uses a vendor calibration we cannot reproduce.</li>
+  <li><strong>Upstream refuses block FP8 as well</strong>, and with it a prefill option worth 20% on our long-context model.</li>
+  <li><strong>Eight-bit image models are about twice the size of the four-bit ones.</strong> Which models fit on the card together changes, and every memory setting is re-tuned.</li>
+</ul>
+</div>
+
+<div class="col">
 <h2>Everything at once</h2>
 <p>We added formats and engines as the work went on, so the numbers above are spread over several comparisons. Here is every configuration we measured, on the same three scales, followed by the full table.</p>
 </div>
@@ -366,15 +431,17 @@ footer { max-width: 68ch; margin: 56px auto 0; font-size: 14px; color: var(--ink
 
 <div class="col">
 <h3>Our leaning</h3>
-<p>Move onto upstream and stop maintaining a divergent core. Keep three things as radium's own: the GGUF kernels as a kernel plugin, the conversation-persistence patch (small, in files upstream rarely touches, and plausibly something upstream would take), and the manager as a front for one upstream process. Serve models in IQ8R where they fit, and GGUF where the user already has the file.</p>
+<p>Move onto upstream and stop maintaining a divergent core. The open question is how much of radium comes along.</p>
+<p>Keeping literally everything means carrying the one design upstream rejected, one process per model, inside the files upstream changes most. That is the six-to-ten-month, most-of-an-engineer option. The cheaper route adopts upstream's fleet and keeps what is both unique and cheap to carry: the GGUF kernels as a plugin, conversation persistence, the image stack, and the manager as a front. What it gives up is crash isolation, the VRAM blocks and RAM copies of weights. Whether those three are worth an engineer is a measurement, not an opinion: it turns on how fast upstream's fleet swaps models on this machine.</p>
+<p>Either way, serve models in IQ8R where they fit, and GGUF where the user already has the file.</p>
 
 <h3>What we have not measured, and should before deciding</h3>
 <ul>
   <li><strong>Swap latency.</strong> Upstream refills weights from the container; radium copies them from RAM. On this host that could make model switches several times slower. It needs a stopwatch, not an estimate.</li>
-  <li><strong>Our production models in upstream's formats.</strong> Every production text model is FP4 today. Each would need converting to IQ8R or IQR-V4 and re-benchmarking, including the ones with speculative drafters.</li>
+  <li><strong>Our production models in upstream's formats.</strong> Every production model except three upscalers is FP4 today, image generators included. Each would need converting to IQ8R or IQR-V4 and re-benchmarking, including the ones with speculative drafters.</li>
   <li><strong>One model, one card.</strong> Everything here is Qwen3.5-4B on a single R9700. Larger models shift the balance between memory-bound decode and compute-bound prefill.</li>
   <li><strong>Calibrated int8.</strong> The IQ8R numbers are round to nearest; the calibrated form should be better still.</li>
-  <li><strong>The parts with no plugin path.</strong> The image pipelines and LoRA work would have to be carried as patches or offered upstream. We have not sized that beyond a line count.</li>
+  <li><strong>Whether upstream would take our patches.</strong> Conversation persistence, the GGUF kernels and a few smaller pieces look upstreamable. Anything accepted stops being a maintenance cost.</li>
 </ul>
 <p>If swap latency holds up and the production models convert cleanly, the fork has done its job: it produced a GGUF path and a persistence feature worth keeping, and it told us which of our bets to let go.</p>
 </div>
@@ -594,6 +661,64 @@ function bar(parent, x0, y, w, h, color) {
       cell(fmtN(r.p512), "p512") + cell(fmtN(r.p2048), "p2048") + cell(r.d1.toFixed(1), "d1") + cell(r.d4.toFixed(1), "d4") + cell(r.d8.toFixed(1), "d8");
     tb.appendChild(tr);
   }
+})();
+
+// ---- effort ranges: one-time (months) and ongoing (days per release)
+(function () {
+  const opts = [["Keep every feature on upstream", [6, 10], [3, 8]], ["Adopt upstream's fleet (drops three features)", [4, 7], [2, 5]], ["Today's hard fork", [0, 0], [0, 0]]];
+  const panels = [["One-time effort, engineer-months", 1, 12], ["Ongoing, engineer-days per upstream release", 2, 10]];
+  const W = 1000, L = 300, pw = 330, pg = 30, T = 28, rowH = 40;
+  const H = T + opts.length * rowH + 26;
+  const s = svg(W, H, "One-time and ongoing effort ranges for three options");
+  panels.forEach(([title, idx, max], pi) => {
+    const x0 = L + pi * (pw + pg), X = v => x0 + v / max * (pw - 40);
+    el("text", { x: x0, y: 14, "font-size": 12.5, "font-weight": 600, class: "t-ink" }, s, title);
+    for (let v = 0; v <= max; v += 2) {
+      el("line", { x1: X(v), x2: X(v), y1: T - 4, y2: H - 22, stroke: v ? "var(--grid)" : "var(--rule)", "stroke-width": 1 }, s);
+      el("text", { x: X(v), y: H - 6, "text-anchor": "middle", "font-size": 11.5, class: "t-mono" }, s, v);
+    }
+    opts.forEach((o, i) => {
+      const y = T + i * rowH, [a, b] = o[idx];
+      if (pi === 0) el("text", { x: 0, y: y + 22, "font-size": 12.5, class: "t-ink" }, s, o[0]);
+      if (b === 0) { el("text", { x: X(0) + 8, y: y + 22, "font-size": 12, class: "t-mute" }, s, pi ? "none: it does not sync" : "none"); return; }
+      const r = el("rect", { x: X(a), y: y + 10, width: X(b) - X(a), height: 16, rx: 4, fill: "var(--neutral)" }, s);
+      hit(r, `<b>${o[0]}</b><br>${title}: ${a} to ${b}`);
+      el("text", { x: X(b) + 8, y: y + 22, "font-size": 12, class: "t-ink t-mono" }, s, a + "–" + b);
+    });
+  });
+  document.getElementById("effort").appendChild(s);
+})();
+
+// ---- upstream churn in the files radium's patches would touch
+(function () {
+  const data = [
+    ["arch/common/* ", 10353, "architecture plugins build on it"],
+    ["core/engine_bringup.cpp", 2628, "memory claims, layout cache"],
+    ["core/engine.cpp", 1477, "park and restart, worker contract"],
+    ["core/sched/scheduler.cpp", 1304, "text features, turn snapshots"],
+    ["core/server/oai.cpp", 781, "tool grammar, conversation labels"],
+    ["core/config.cpp", 676, "every carried option"],
+    ["core/engine_lora.cpp", 419, "exact LoKr, fast LoRA"],
+    ["core/mem/prefix.cpp", 351, "conversation persistence"],
+    ["core/server/images.cpp", 173, "image stack"],
+    ["core/gen/driver.cpp", 66, "image stack"],
+    ["core/mem/kvtier.cpp", 31, "conversation persistence"],
+  ];
+  const W = 1000, L = 230, R = 330, T = 6, rowH = 24, H = T + data.length * rowH + 24;
+  const s = svg(W, H, "Lines changed upstream since the split in files radium's patches would touch");
+  const X = v => L + v / 11000 * (W - L - R);
+  for (const v of [0, 2500, 5000, 7500, 10000]) {
+    el("line", { x1: X(v), x2: X(v), y1: T, y2: H - 22, stroke: v ? "var(--grid)" : "var(--rule)", "stroke-width": 1 }, s);
+    el("text", { x: X(v), y: H - 6, "text-anchor": "middle", "font-size": 11.5, class: "t-mono" }, s, v.toLocaleString("en-US"));
+  }
+  data.forEach(([f, n, what], i) => {
+    const y = T + i * rowH;
+    el("text", { x: L - 10, y: y + 16, "text-anchor": "end", "font-size": 12, class: "t-mono" }, s, f.trim());
+    const b = bar(s, X(0), y + 5, Math.max(X(n) - X(0), 2), rowH - 10, "upstream");
+    hit(b, `<b>${f.trim()}</b><br>${n.toLocaleString("en-US")} lines changed upstream<br>radium carries: ${what}`);
+    el("text", { x: X(n) + 8, y: y + 16, "font-size": 12, class: "t-ink" }, s, n.toLocaleString("en-US") + "  ·  " + what);
+  });
+  document.getElementById("churn").appendChild(s);
 })();
 </script>
 </body>
