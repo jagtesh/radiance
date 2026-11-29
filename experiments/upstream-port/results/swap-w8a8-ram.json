@@ -1,0 +1,80 @@
+{
+ "model": "/opt/radiance/models/qwen35-4b/rad/q35-4b-w8a8.rad",
+ "park_weights": "ram",
+ "cold_load_s": 0.037,
+ "resident_request_s": 0.0098,
+ "rounds": [
+  {
+   "park_s": 0.745,
+   "restore_s": 0.252
+  },
+  {
+   "park_s": 0.05,
+   "restore_s": 0.277
+  },
+  {
+   "park_s": 0.046,
+   "restore_s": 0.189
+  },
+  {
+   "park_s": 0.049,
+   "restore_s": 0.222
+  },
+  {
+   "park_s": 0.044,
+   "restore_s": 0.181
+  }
+ ],
+ "fleet_entry_when_parked": {
+  "priority": 0,
+  "pinned": false,
+  "tp": 1,
+  "cards": [
+   0
+  ],
+  "vram_bytes_per_card": 0,
+  "parked_bytes_per_card": 7392460800,
+  "vram_bytes_by_card": {
+   "0": 0
+  },
+  "parks": 5,
+  "restores": 4,
+  "park_seconds": 0.039493077,
+  "restore_seconds": 0.207303929,
+  "loads": 1,
+  "unloads": 0,
+  "load_seconds": 1.493030321,
+  "id": "m",
+  "state": "parked",
+  "in_flight": 0,
+  "waiting": 0,
+  "file": "q35-4b-w8a8.rad",
+  "charge_bytes_per_card": 7391221296,
+  "host_bytes": 5100273664,
+  "host_pinned_bytes": 1271922688,
+  "drive_bytes": 0,
+  "park": {
+   "ram": "allowed",
+   "restore": "auto",
+   "vram": "none"
+  },
+  "capabilities": {
+   "chat": true,
+   "tools": true,
+   "reasoning": true,
+   "grammar": true,
+   "embedding": false,
+   "image": true,
+   "video": true,
+   "audio": false,
+   "logprobs": true,
+   "image_generation": false,
+   "image_edit": false,
+   "audio_generation": false,
+   "video_generation": false,
+   "shape_generation": false,
+   "decision": null,
+   "reasoning_efforts": null
+  }
+ }
+}
