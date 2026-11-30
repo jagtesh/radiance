@@ -246,7 +246,7 @@ __device__ __forceinline__ void vocab_tile(const Head& h, const Cls& cl, uint32_
     for (uint32_t p = 0; p < kU; ++p) pf[p] = D::fetch(c.W, c.nkb, arow, p, lane, alive);
     /* the computed code's A and B, after its 2^16 values (kept for the unrelayout) */
     constexpr Form fm{ F::KIND, F::B, F::LV, F::L, F::LRB, F::SC, 0 };
-    const uint32_t* const ab = (const uint32_t*)(c.W + aux_off(fm, c.N, (int64_t)K) + (1 << 16));
+    const uint32_t* const ab = (const uint32_t*)(c.W + aux_off(fm, c.N, (int64_t)K));
     const uint32_t mA = ab[0], mB = ab[1];
 
     for (uint32_t k0 = 0; k0 < K; k0 += FK) {
@@ -287,7 +287,8 @@ __device__ __forceinline__ void vocab_tile(const Head& h, const Cls& cl, uint32_
                 const uint32_t ks = p * kBlock + kk * kK;
                 const i2v af = frag_of(a8[kk / 4u], kk % 4u);
 #pragma unroll
-                for (uint32_t j = 0; j < NT; ++j) raw[j] = mma8<true>(af, frag<FK>(s_bh, j * 16, ks, lane), raw[j]);
+                for (uint32_t j = 0; j < NT; ++j)
+                    raw[j] = mma_i8(af, frag<FK>(s_bh, j * 16, ks, lane), raw[j]);
             }
 #pragma unroll
             for (uint32_t j = 0; j < NT; ++j)
@@ -299,7 +300,8 @@ __device__ __forceinline__ void vocab_tile(const Head& h, const Cls& cl, uint32_
                 const uint32_t ks = p * kBlock + kk * kK;
                 const i2v af = frag_of(a8[kk / 4u], kk % 4u);
 #pragma unroll
-                for (uint32_t j = 0; j < NT; ++j) raw[j] = mma8<true>(af, frag<FK>(s_bl, j * 16, ks, lane), raw[j]);
+                for (uint32_t j = 0; j < NT; ++j)
+                    raw[j] = mma_i8(af, frag<FK>(s_bl, j * 16, ks, lane), raw[j]);
             }
             /* the block's factor (shared by every row) times each token's activation scale */
             const float f = alive ? fold_f32<F>(c, wrow0, kb) : 0.0f;
@@ -309,7 +311,7 @@ __device__ __forceinline__ void vocab_tile(const Head& h, const Cls& cl, uint32_
                 const float ws = tok < nb ? f * XS[(size_t)tok * h.nkb + kb] : 0.0f;
 #pragma unroll
                 for (uint32_t t = 0; t < 8; ++t) {
-                    acc[j][t] = fmaf(acc_val<true>(raw[j][t]), ws, acc[j][t]);
+                    acc[j][t] = fmaf(acc_i32(raw[j][t]), ws, acc[j][t]);
                     raw[j][t] = 0.0f;
                 }
             }

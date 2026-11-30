@@ -173,9 +173,6 @@ set(R4D_UNITS
   "r4d_gemm_iqr_p1|"
   "r4d_gemm_iqr_p2|"
   "r4d_gemm_iqr_p3|"
-  "r4d_gemm_iqr_p4|"
-  "r4d_gemm_iqr_p5|"
-  "r4d_gemm_iqr_p6|"
   "r4d_iqr_embed|"
   "r4d_logits_vocab|"
   "r4d_quant_act_fp8|"
@@ -251,7 +248,12 @@ endforeach()
 # descriptions and fusion claims. They are pure host C++ that includes neither r4d.h nor
 # hip_runtime.h, so these tables compile and can be inspected without ROCm.
 set(R4D_DECLARATION r4d_rows.cpp r4d_layout.cpp r4d_fp8_layout.cpp r4d_iqr_layout.cpp r4d_gguf_layout.cpp r4d_shapes.cpp
-                    r4d_fuse.cpp)
+                    r4d_fuse.cpp r4d_hsimd.cpp)
+# The relayouts' hot loops, once per CPU level (r4d_hsimd.h); r4d_hsimd.cpp picks one at runtime.
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/RadSimdLevels.cmake)
+rad_simd_level_objects(r4d_hsimd ${CMAKE_CURRENT_SOURCE_DIR}/r4d_hsimd_kernels.cpp R4D_HSIMD_OBJS
+                       DEFINE R4D_HSIMD_LEVEL INCLUDES ${CMAKE_CURRENT_SOURCE_DIR})
+list(APPEND R4D_DECLARATION ${R4D_HSIMD_OBJS})
 
 rad_add_plugin(libr4d kernels
   SOURCES     ${R4D_DECLARATION}

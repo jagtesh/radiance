@@ -227,6 +227,9 @@ struct Dev {
     bool        has_vram = false;
     uint32_t    kfd_id = 0;             /* the driver's gpu_id: its sysfs and ioctls name it so */
     bool        host_kargs = false;     /* no large BAR: the argument ring lives in host memory */
+    /* The card's host data path flush register (HSA_AMD_AGENT_INFO_HDP_FLUSH), where the host
+     * writes arguments into VRAM; see host_writes_out. */
+    volatile uint32_t* hdp_flush = nullptr;
 };
 
 struct Global {
@@ -443,6 +446,18 @@ bool init_devices() {
             RAD_INFO("device: card %d (%s) keeps kernel arguments in pinned host memory, as a "
                      "test asked", i, bus);
         }
+        if (!g.dev[(size_t)i].host_kargs) {
+            hsa_amd_hdp_flush_t hdp{};
+            if (hsa_agent_get_info(g.dev[(size_t)i].agent,
+                                   (hsa_agent_info_t)HSA_AMD_AGENT_INFO_HDP_FLUSH,
+                                   &hdp) == HSA_STATUS_SUCCESS)
+                g.dev[(size_t)i].hdp_flush = hdp.HDP_MEM_FLUSH_CNTL;
+            if (!g.dev[(size_t)i].hdp_flush)
+                RAD_WARN("device: card %d (%s) gives no host data path flush register, so a kernel "
+                         "may start before the arguments written for it through the BAR have "
+                         "reached VRAM; chained launches keep the packet processor's acquire, "
+                         "which leaves them the time they had", i, bus);
+        }
     }
     /* Without the handler a fault falls back to the runtime's own handling, which the
      * memory-fault report below replaces; warn at startup. */
@@ -615,6 +630,7 @@ struct Stream {
     /* Chained launches (RadKernelChainFn): the completion counter every block of a chained kernel
      * adds 1 to (in the slot after the argument ring), the blocks of chained kernels issued so
      * far, and whether the last packet on the queue was a chained kernel. */
+    volatile uint32_t* hdp = nullptr;         /* Dev::hdp_flush where `karg` is VRAM */
     uint64_t*       chain_ctr = nullptr;
     uint64_t        chain_issued = 0;
     bool            prev_chained = false;
@@ -1005,10 +1021,23 @@ inline int reserve(Stream* s, uint64_t* out) {
     return RAD_OK;
 }
 
+/* The host's writes into a VRAM argument slot go through the BAR: they sit in the processor's
+ * write-combining buffers until a store fence, and behind the link in the card's host data path,
+ * which hands them on in its own time unless told to flush. Nothing else orders that against the
+ * doorbell, so a kernel the card starts soon enough behind its packet reads the slot as the launch
+ * a lap of the ring before left it: first its chain record, then its arguments. The packet
+ * processor's acquire holds a launch long enough to hide that; a chained launch without it does
+ * not (upstream 8f2e511f: a queue stalled in its first lap). The flush goes in front of every
+ * doorbell. */
+inline void host_writes_out(Stream* s) {
+    _mm_sfence();
+    if (s->hdp) *s->hdp = 1;
+}
+
 inline void publish(Stream* s, uint64_t idx, uint16_t header, uint16_t setup) {
     s->wr = idx + 1;
     hsa_queue_store_write_index_relaxed(s->q, idx + 1);
-    _mm_sfence();                       /* the argument slot, written before the header */
+    host_writes_out(s);                 /* the argument slot, in VRAM before the header */
     __atomic_store_n(reinterpret_cast<uint32_t*>(
                          static_cast<hsa_kernel_dispatch_packet_t*>(s->q->base_address) +
                          (idx & s->mask)),
@@ -1046,6 +1075,9 @@ struct TapeRec {
     /* A chained kernel (RadKernelChainFn): played from the queue's own argument slot with a chain
      * record, and without the barrier bit behind another chained kernel. */
     uint8_t  chain = 0;
+    /* A chained kernel whose library acquires for it in the kernel (chain_bare): played without
+     * its barrier bit, its packet takes no acquire from the packet processor. */
+    uint8_t  bare = 0;
 };
 
 struct Tape {
@@ -1066,12 +1098,14 @@ inline bool capturing() { return t_tape && t_tape_pause == 0; }
 
 /* A dispatch just written at `p` on `s`, with its argument block `ka`. */
 void tape_note_dispatch(Stream* s, const hsa_kernel_dispatch_packet_t* p, uint16_t setup,
-                        const unsigned char* ka, uint32_t n, uint8_t fence, bool chain) {
+                        const unsigned char* ka, uint32_t n, uint8_t fence, bool chain,
+                        bool bare = false) {
     Tape* t = t_tape;
     TapeRec r;
     r.kind = kTapeDispatch;
     r.fence = fence;
     r.chain = chain ? 1 : 0;
+    r.bare = chain && bare ? 1 : 0;
     r.s = s;
     r.pkt = *p;
     r.pkt.header = 0;
@@ -1092,18 +1126,44 @@ inline uint16_t header(hsa_packet_type_t type, int acq, int rel, bool barrier = 
 }
 
 /* Whether the packet at `idx` must acquire at system scope, and the bookkeeping if it does. */
-inline int acquire_scope(Stream* s, uint64_t idx, bool forced) {
+/* `*asked`: the acquire is one the argument ring's half lap, a host write or the caller asks
+ * for, at whichever scope it comes back, and not the agent scope every dispatch takes besides. */
+inline int acquire_scope(Stream* s, uint64_t idx, bool forced, bool* asked) {
     const uint64_t ep = G().host_epoch.load(std::memory_order_acquire);
     const bool lap = (int64_t)idx - s->last_sys_acq >= (int64_t)(kQueuePackets / 2);
-    if (forced || lap || s->epoch != ep) {
+    *asked = forced || lap || s->epoch != ep;
+    if (*asked) {
         s->last_sys_acq = (int64_t)idx;
         s->epoch = ep;
-        /* The prefetch stream reads nothing the host writes; a system acquire there would only
-         * invalidate the L2 under the compute stream. */
-        if (s->agent_only && !forced) return HSA_FENCE_SCOPE_AGENT;
+        /* The prefetch stream reads no data the host writes, so a host write or epoch does not
+         * make it acquire at system scope (that would only invalidate the L2 under the compute
+         * stream). Its own kernel arguments are host-written into its ring like any stream's:
+         * after the ring laps, an agent-scope acquire leaves the slot's old line in the L2, so
+         * the half lap keeps the system acquire (upstream's rule). */
+        if (s->agent_only && !forced && !lap) return HSA_FENCE_SCOPE_AGENT;
         return HSA_FENCE_SCOPE_SYSTEM;
     }
     return HSA_FENCE_SCOPE_AGENT;
+}
+
+/* The acquire of a chained launch. A chained kernel that has lost its barrier bit reads behind a
+ * wait in its own prologue, long after its packet's acquire, and the packet processor's acquire
+ * holds a launch about a microsecond. Where every chained form empties the caches itself behind
+ * its wait (r4d_chain.h: the fence and `s_dcache_inv`), such a packet takes none. Everything else
+ * keeps its acquire: a packet that keeps its bit, a plain kernel, every acquire acquire_scope
+ * asks for, the prefetch stream. It needs the flush in front of the doorbell (host_writes_out),
+ * so a card whose arguments are in VRAM and that gives no flush register keeps the acquire.
+ *
+ * RADIANCE_AQL_CHAIN_BARE=1 turns it on: off by default here, since the core does not yet ask
+ * each kernel library whether its chained forms acquire for themselves (upstream's
+ * RadKernelChainFn answer 2); libr4d's do, libhalo's own wait (halo_chain.h) does not. */
+inline bool chain_bare(const Stream* s) {
+    static const bool on = [] {
+        const char* e = std::getenv("RADIANCE_AQL_CHAIN_BARE");
+        return e && *e == '1';
+    }();
+    if (!on || s->agent_only) return false;
+    return s->hdp != nullptr || G().dev[(size_t)s->ord].host_kargs;
 }
 
 /* The chain record of a chained launch (RadKernelChainFn) at `slot`: wait until `target` chained
@@ -1201,19 +1261,26 @@ int dispatch(Stream* s, const KernelRec* k, dim3 g, dim3 b, void** args, size_t 
                        n <= RAD_CHAIN_KARG_OFF;
     if (k->chained) chain_record(s, slot, chain, s->chain_issued);
     s->chain_mark = s->chain_issued;   /* an issued dispatch is ordered behind everything before */
-    if (capturing()) tape_note_dispatch(s, p, setup, ka, n, fence, chain);
+    const bool bare = chain && chain_bare(s);
+    if (capturing()) tape_note_dispatch(s, p, setup, ka, n, fence, chain, bare);
     /* Attach the ride after the tape copied the packet: a recorded packet carries no signal, and
      * a play attaches whichever ride is pending then (PlayRun::put). */
     if (s->ride.handle) {
         p->completion_signal = s->ride;
         s->ride.handle = 0;
     }
-    const int acq = acquire_scope(s, idx, (fence & kFenceAcquireSystem) != 0);
+    bool asked = false;
+    const int acq = acquire_scope(s, idx, (fence & kFenceAcquireSystem) != 0, &asked);
     const int rel = (fence & kFenceReleaseSystem) ? HSA_FENCE_SCOPE_SYSTEM : HSA_FENCE_SCOPE_AGENT;
     /* Behind another chained kernel a chained one waits in its prologue; a completion signal keeps
      * the bit, since its completion must cover everything before it. */
     const bool keep = !(chain && s->prev_chained && !s->plain_inflight && !p->completion_signal.handle);
-    publish(s, idx, header(HSA_PACKET_TYPE_KERNEL_DISPATCH, acq, rel, keep), setup);
+    /* Without the bit, a kernel that acquires for itself takes none from the packet processor,
+     * unless the ring or the host asked for this one. */
+    publish(s, idx,
+            header(HSA_PACKET_TYPE_KERNEL_DISPATCH,
+                   bare && !keep && !asked ? HSA_FENCE_SCOPE_NONE : acq, rel, keep),
+            setup);
     if (chain) s->chain_issued += blocks_of(p);
     s->prev_chained = chain;
     s->plain_inflight = keep ? !chain : s->plain_inflight || !chain;
@@ -1256,6 +1323,7 @@ struct PlayRun {
     void ring() {
         if (!unrung) return;
         hsa_queue_store_write_index_relaxed(s->q, next);
+        host_writes_out(s);
         hsa_signal_store_relaxed(s->q->doorbell_signal, (hsa_signal_value_t)(next - 1));
         unrung = 0;
     }
@@ -1329,7 +1397,8 @@ struct PlayRun {
             }
         }
         if (after_all) s->chain_mark = s->chain_issued;
-        const int acq = acquire_scope(s, idx, (r.fence & kFenceAcquireSystem) != 0);
+        bool asked = false;
+        const int acq = acquire_scope(s, idx, (r.fence & kFenceAcquireSystem) != 0, &asked);
         int rel = (r.fence & kFenceReleaseSystem) ? HSA_FENCE_SCOPE_SYSTEM : HSA_FENCE_SCOPE_AGENT;
         if (rel < rel_min) rel = rel_min;
         /* A dispatch carrying a record keeps the bit: its completion must cover everything before
@@ -1345,7 +1414,9 @@ struct PlayRun {
             stamp->ordered = ordered;
             stamp->chained = chain;
         }
-        const uint16_t h = header(HSA_PACKET_TYPE_KERNEL_DISPATCH, acq, rel, ordered);
+        const uint16_t h = header(HSA_PACKET_TYPE_KERNEL_DISPATCH,
+                                  chain && r.bare && !ordered && !asked ? HSA_FENCE_SCOPE_NONE : acq,
+                                  rel, ordered);
         __atomic_store_n(reinterpret_cast<uint32_t*>(p), (uint32_t)h | ((uint32_t)r.pkt.setup << 16),
                          __ATOMIC_RELEASE);
         foreign = false;
@@ -1617,6 +1688,7 @@ int a_stream_create(RadStream* out, int high_priority) {
         return RAD_E_DEVICE;
     }
     s->karg = static_cast<char*>(ka);
+    s->hdp = d.host_kargs ? nullptr : d.hdp_flush;
     s->chain_ctr = reinterpret_cast<uint64_t*>(s->karg + (size_t)(s->mask + 1) * kKargSlot);
     *reinterpret_cast<volatile uint64_t*>(s->chain_ctr) = 0;
     _mm_sfence();

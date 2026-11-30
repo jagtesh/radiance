@@ -1238,6 +1238,10 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
             RAD_ARCH_TRY(rad_bind_layer_kv(b, (int)l, m.kv_conv));
             /* Lane 1 carries no collectives here (rad_block_gdn_fp8.h, ab_lane). */
             lay.gdn.ab_lane = true;
+            /* Under chained launches the a|b projection runs in line: a join from the second
+             * lane orders the update behind it, which a chained step does not otherwise wait
+             * for (RADIANCE_Q35_CHAIN, the experiment's switch until chaining is the default). */
+            if (const char* ce = std::getenv("RADIANCE_Q35_CHAIN")) if (*ce == '1') lay.gdn.ab_lane = false;
             lay.gdn.tree = tree_want;
             RAD_ARCH_TRY(lay.gdn.declare(b, nm, g, gc, (int)l, m.kv_state, m.kv_conv, gw, gs,
                                          f.mix_fold, false, f.mix_ar_in, f.mix_ar_out));
