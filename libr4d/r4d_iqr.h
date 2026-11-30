@@ -47,8 +47,9 @@
  * ---- the rest ------------------------------------------------------------------------------------
  *
  * After the codes, at aux_off(), the form's table (Table: 256 int8, zero-padded; Grid: 2^B * V;
- * Trellis: 2^L; TrellisMad: its 2^L values, kept for the unrelayout, then A and B as two u32) or,
- * for Zero, its zero plane as u8 in the scale order below. The scale buffer is
+ * Trellis: 2^L; TrellisMad: A and B alone as two u32, the values being computed from them where
+ * they are read and the stored table regenerated on the way back) or, for Zero, its zero plane as
+ * u8 in the scale order below. The scale buffer is
  * tile-major, [N/16][K/128][16]: the 16 rows of a tile side by side for one 128-K block, as the
  * int8 GEMMs' (r4d_fp8_layout.cpp): bf16, or E4M3 bytes followed at s2_off() by the second level as
  * f32 (one, or one a row) and, with rb > 1, at blk_off() the bf16 block scale B per [N/rb][K/128].
@@ -124,7 +125,7 @@ R4D_IQR_HD constexpr int64_t aux_bytes(const Form& f, int64_t N, int64_t K) {
     return f.kind == kTable ? 256
          : f.kind == kGrid ? ((int64_t)1 << f.bits) << f.lv
          : f.kind == kTrellis ? (int64_t)1 << f.L
-         : f.kind == kTrellisMad ? ((int64_t)1 << f.L) + 8
+         : f.kind == kTrellisMad ? 8
          : f.kind == kZero ? N * (K / 128)
          : 0;
 }
@@ -161,44 +162,32 @@ R4D_IQR_HD constexpr int64_t tile_major(int64_t r, int64_t kb, int64_t nkb) {
 /* The forms libr4d's kernels are built for, as (kind, B, log2 V, L, log2 rb, scale): one list, so
  * the layout hook refuses at declare a form no kernel reads. */
 #define R4D_IQR_FORMS(X)                                                                          \
-    R4D_IQR_FORMS_0(X) R4D_IQR_FORMS_1(X) R4D_IQR_FORMS_2(X) R4D_IQR_FORMS_3(X)                   \
-    R4D_IQR_FORMS_4(X) R4D_IQR_FORMS_5(X) R4D_IQR_FORMS_6(X)
-/* The list in R4D_IQR_PARTS parts, which r4d_gemm_iqr.hip builds a translation unit each: one
- * unit for every form took the compiler ten minutes on one core. */
-#define R4D_IQR_PARTS 7
-/* IQR-V1: scalar tables, vector grids, 6-bit codes under a zero */
-#define R4D_IQR_FORMS_0(X)                                                                        \
+    /* IQR-V1: scalar tables, vector grids, 6-bit codes under a zero */                           \
     X(kTable, 2, 0, 0, 0, kBf16) X(kTable, 3, 0, 0, 0, kBf16) X(kTable, 4, 0, 0, 0, kBf16)        \
     X(kTable, 5, 0, 0, 0, kBf16)                                                                  \
     X(kGrid, 8, 2, 0, 0, kBf16) X(kGrid, 9, 2, 0, 0, kBf16) X(kGrid, 10, 2, 0, 0, kBf16)          \
     X(kGrid, 12, 2, 0, 0, kBf16)                                                                  \
-    X(kZero, 6, 0, 0, 0, kBf16)
-/* IQR-V2: the 4096-state trellis, E4M3 scales under one f32 */
-#define R4D_IQR_FORMS_1(X)                                                                        \
+    X(kZero, 6, 0, 0, 0, kBf16)                                                                   \
+    /* IQR-V2: the 4096-state trellis, E4M3 scales under one f32 */                               \
     X(kTrellis, 2, 0, 12, 0, kE4m3Tensor) X(kTrellis, 3, 0, 12, 0, kE4m3Tensor)                   \
     X(kTrellis, 4, 0, 12, 0, kE4m3Tensor) X(kTrellis, 5, 0, 12, 0, kE4m3Tensor)                   \
-    X(kTrellis, 6, 0, 12, 0, kE4m3Tensor) X(kTrellis, 7, 0, 12, 0, kE4m3Tensor)
-/* IQR-V3: the 16384-state trellis on the tcq_rb=32 grid */
-#define R4D_IQR_FORMS_2(X)                                                                        \
+    X(kTrellis, 6, 0, 12, 0, kE4m3Tensor) X(kTrellis, 7, 0, 12, 0, kE4m3Tensor)                   \
+    /* IQR-V3: the 16384-state trellis on the tcq_rb=32 grid */                                   \
     X(kTrellis, 2, 0, 14, 5, kE4m3Tensor) X(kTrellis, 3, 0, 14, 5, kE4m3Tensor)                   \
     X(kTrellis, 4, 0, 14, 5, kE4m3Tensor) X(kTrellis, 5, 0, 14, 5, kE4m3Tensor)                   \
-    X(kTrellis, 6, 0, 14, 5, kE4m3Tensor) X(kTrellis, 7, 0, 14, 5, kE4m3Tensor)
-/* the computed 65536-state trellis on the tcq_rb=32 grid */
-#define R4D_IQR_FORMS_3(X)                                                                        \
+    X(kTrellis, 6, 0, 14, 5, kE4m3Tensor) X(kTrellis, 7, 0, 14, 5, kE4m3Tensor)                   \
+    /* the computed 65536-state trellis on the tcq_rb=32 grid */                                  \
     X(kTrellisMad, 2, 0, 16, 5, kE4m3Tensor) X(kTrellisMad, 3, 0, 16, 5, kE4m3Tensor)             \
     X(kTrellisMad, 4, 0, 16, 5, kE4m3Tensor) X(kTrellisMad, 5, 0, 16, 5, kE4m3Tensor)             \
-    X(kTrellisMad, 6, 0, 16, 5, kE4m3Tensor) X(kTrellisMad, 7, 0, 16, 5, kE4m3Tensor)
-/* the computed trellis with a scale a row (no rescale a value) */
-#define R4D_IQR_FORMS_4(X)                                                                        \
+    X(kTrellisMad, 6, 0, 16, 5, kE4m3Tensor) X(kTrellisMad, 7, 0, 16, 5, kE4m3Tensor)             \
+    /* the computed trellis with a scale a row (no rescale a value) */                            \
     X(kTrellisMad, 2, 0, 16, 0, kE4m3Tensor) X(kTrellisMad, 3, 0, 16, 0, kE4m3Tensor)             \
     X(kTrellisMad, 4, 0, 16, 0, kE4m3Tensor) X(kTrellisMad, 5, 0, 16, 0, kE4m3Tensor)             \
-    X(kTrellisMad, 6, 0, 16, 0, kE4m3Tensor) X(kTrellisMad, 7, 0, 16, 0, kE4m3Tensor)
-/* the computed trellis under a bf16 scale a (row, 128): the fold reads it in place */
-#define R4D_IQR_FORMS_5(X)                                                                        \
+    X(kTrellisMad, 6, 0, 16, 0, kE4m3Tensor) X(kTrellisMad, 7, 0, 16, 0, kE4m3Tensor)             \
+    /* the computed trellis under a bf16 scale a (row, 128): the fold reads it in place */        \
     X(kTrellisMad, 4, 0, 16, 0, kBf16) X(kTrellisMad, 5, 0, 16, 0, kBf16)                         \
-    X(kTrellisMad, 6, 0, 16, 0, kBf16) X(kTrellisMad, 7, 0, 16, 0, kBf16)
-/* the computed trellis under one scale a row and a factor a 128-K block */
-#define R4D_IQR_FORMS_6(X)                                                                        \
+    X(kTrellisMad, 6, 0, 16, 0, kBf16) X(kTrellisMad, 7, 0, 16, 0, kBf16)                         \
+    /* the computed trellis under one scale a row and a factor a 128-K block */                  \
     X(kTrellisMad, 2, 0, 16, 0, kRowF32) X(kTrellisMad, 3, 0, 16, 0, kRowF32)                     \
     X(kTrellisMad, 4, 0, 16, 0, kRowF32) X(kTrellisMad, 5, 0, 16, 0, kRowF32)                     \
     X(kTrellisMad, 6, 0, 16, 0, kRowF32) X(kTrellisMad, 7, 0, 16, 0, kRowF32)                     \
@@ -229,7 +218,7 @@ R4D_IQR_HD constexpr bool built(uint32_t w) {
     X(kTable, 2, 0, 0, 0, kBf16, 1) X(kTable, 3, 0, 0, 0, kBf16, 1)                              \
     X(kTable, 4, 0, 0, 0, kBf16, 1) X(kTable, 5, 0, 0, 0, kBf16, 1)                              \
     X(kZero, 6, 0, 0, 0, kBf16, 0) X(kZero, 7, 0, 0, 0, kBf16, 0)                                \
-    X(kZero, 8, 0, 0, 0, kBf16, 0)                                                               \
+    X(kZero, 8, 0, 0, 0, kBf16, 0) X(kSigned, 8, 0, 0, 0, kBf16, 0)                              \
     X(kTrellis, 2, 0, 12, 0, kE4m3Tensor, 1) X(kTrellis, 3, 0, 12, 0, kE4m3Tensor, 1)             \
     X(kTrellis, 4, 0, 12, 0, kE4m3Tensor, 1) X(kTrellis, 5, 0, 12, 0, kE4m3Tensor, 1)             \
     X(kTrellis, 6, 0, 12, 0, kE4m3Tensor, 1) X(kTrellis, 7, 0, 12, 0, kE4m3Tensor, 1)
@@ -259,7 +248,7 @@ R4D_IQR_HD constexpr EmbedOff embed_off(const Form& f, int64_t rows, int64_t K) 
 
 /* ---- the lm_head ------------------------------------------------------------------------------
  *
- * logits_gemm's row form (r4d_fp8_lm.h) at B bits a code: each row its K codes packed as the
+ * logits_gemm's row form (r4d_lm_row.h) at B bits a code: each row its K codes packed as the
  * container stores them, then its bf16 scale per 128 columns, padded to 16 bytes; the table of
  * 2^B int8 entries after the last row, 256-aligned. Table forms of 2 to 6 bits, unrotated. */
 R4D_IQR_HD constexpr int64_t lm_row(const Form& f, int64_t K) {

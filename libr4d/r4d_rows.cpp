@@ -11922,6 +11922,14 @@ extern "C" int rad_kernel_chain(int i) {
         "gdn_conv_recurrent_update_k128_v128_bf16", "ar_hc_write", "ar_gather_hc_write",
         "gdn_conv_recurrent_update_tree_k128_v128_bf16",
         "gdn_conv_recurrent_update_had_tree_k128_v128_bf16",
+        /* the computed trellis's GEMV and 16-token tile, plain and gated (upstream's chained
+         * forms, r4d_gemm_iqr.hip) */
+        "gemm_iqr_nt_m64", "gemm_iqr_gated",
+        /* ...and the rest of a rotated int8 layer's verify step, whose launches already pick
+         * their chained forms from `chain`: the rotating norm quantiser, the gate's, and the
+         * attention's norm, rope, gate and KV store */
+        "rmsnorm_had_quant_i8g", "gate_had_quant_i8g",
+        "qk_norm_rope_gate_kv_store_fp8", "qk_norm_rope_gate_kv_store_bf16",
         /* the four-bit routed experts and their rotated quantiser */
         "moe_gemm_w4a8", "moe_gemm_w4a8_mod4", "gated_had_quant_fp8", "gated_had_quant_i8g",
         /* ...and an attention layer: the indexer, the norm/rope/gate, the quantiser before o_proj
