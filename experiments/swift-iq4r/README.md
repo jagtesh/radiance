@@ -165,6 +165,29 @@ Not chained yet, each needing a chained form written in a file radium has change
 h128 and wider-gqa attention decodes). Radium's own chained kernels all take the full wait where
 upstream uses the cheaper one in 15 files; not changed yet.
 
+### The remaining rows (2026-11-30, `68f7dd96`)
+
+The rest of the rows upstream chains and radium has a kernel for are chained too, each written in
+radium's own file the way upstream writes it: `silu_mul_bf16`, `gelu_mul_bf16`, `act_mul_bf16`,
+`rope_table_f32`, `quant_act_i8g`, `logit_rerank_i8` / `_iqr`, the chain fold's `_had` row,
+`moe_gemm_bf16` (with its run map), `moe_gather_inv_bf16`, `router_sigmoid_topk_scatter_f32`, and
+the attention decodes at h128 gqa2/4/8 and h256 gqa4/8/12; the gqa6 decode rows, listed before,
+now launch their chained kernels. Not chained: rows radium has no kernel for (the two-rank
+collectives, relative-position and windowed decodes).
+
+On the card, the same bytes before and after, no hang, and no change in step time:
+
+| run | ms/step greedy / temp 1 | hashes |
+|---|---|---|
+| Inkling 2 Mini x8-df2, before | 18.41 / 16.38 | e79ab27b71ff / 4fd4d77b6603 |
+| Inkling 2 Mini x8-df2, after | 18.40 / 16.52 | the same |
+| Swift MXFP4, default and `RADIANCE_Q35_CHAIN=1` | 34.00 / 34.17 and 34.02 / 34.18 | c54a92b10f33 / b73bb15a600d, as before |
+| the IQ4R-L file, chained | 35.99 / 36.19 | 2e4c5f15574f / 20494bff6664, as before |
+
+Chaining coverage is no longer where the remaining gap to upstream is (36.0 against 35.3 ms): the
+fused delta-net kernel (70 against 58 us, 48 a step) and the full wait where upstream takes the
+cheaper one are what is left.
+
 ## To match or beat
 
 1. The fused delta-net tree kernel with the rotated quantise in it (upstream's
