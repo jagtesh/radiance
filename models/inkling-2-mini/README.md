@@ -9,6 +9,11 @@ adaptive M2XFP4 scales for each routed expert and the main attention projections
 It stores the output table as 8-bit E4M3 codes and keeps the image tower, input
 embedding, and cross-pass controllers at their source precision.
 
+The release ships the experts of layers 20 to 23 at 8 bits (MXFP8) and the other twenty layers'
+at 4 (NVFP4). The 4-bit ones are re-encoded as M2XFP4; the 8-bit ones stay 8-bit, as block fp8 at a
+fixed power-of-two scale, which holds the release's values to 1e-6 where M2XFP4 lost 8.0% (relative
+Frobenius norm) at the same step time (2026-11-30).
+
 The drafter is incoai's DFlash2 (`incoai/Inkling-2-Mini-DFlash2`), served as a seven-node tree
 with a path-probability floor of 0.3: 147.5 tok/s at temperature 1 and 239.6 greedy on one R9700,
 against 126.2 and 192.9 for the release's own DSpark drafter it replaced on 2026-11-30
@@ -24,16 +29,16 @@ hf download thinkingmachines/Inkling-2-Mini \
     --local-dir models/inkling-2-mini/source
 hf download incoai/Inkling-2-Mini-DFlash2 --local-dir models/inkling-2-mini/dflash2
 build/bin/rad-convert --gpus 0 --home build/radiance_home --kernels libr4d \
-    --recipe data/recipes/inkling-2-mini-m2xfp4-df2.recipe \
+    --recipe data/recipes/inkling-2-mini-x8-df2.recipe \
     --chat-template deploy/chat-templates/inkling-2-mini.jinja \
     --draft-model models/inkling-2-mini/dflash2 --max-spec 7 --max-seqs 1 \
     --kv-cache-dtype bf16 --max-ctx 16384 \
-    models/inkling-2-mini/source -o models/inkling-2-mini/inkling-2-mini-m2xfp4-df2.rad
+    models/inkling-2-mini/source -o models/inkling-2-mini/inkling-2-mini-x8-df2.rad
 ```
 
-Add `--reuse models/inkling-2-mini/inkling-2-mini-m2xfp4-df2.rad` to copy the trunk from the
+Add `--reuse models/inkling-2-mini/inkling-2-mini-x8-df2.rad` to copy the trunk from the
 existing archive (15 s) where only the drafter or its recipe changed. The no-filter archive
-(`inkling-2-mini-unbound-v2-m2xfp4-df2.rad`) is the same conversion over a trunk with nokeepai's
+(`inkling-2-mini-unbound-v2-x8-df2.rad`) is the same conversion over a trunk with nokeepai's
 Unbound v2 LoRA merged into the 120 attention matrices (`lora/unbound-v2-r64`,
 `experiments/inkling-kernels/merge_peft_lora.py` on a copy of the checkpoint); it was made by
 reusing the earlier merged archive's trunk.
