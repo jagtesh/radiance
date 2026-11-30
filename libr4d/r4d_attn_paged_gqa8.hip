@@ -149,26 +149,28 @@ static int g8_decode_launch(const R4DArgs* a, RadStream stream,
     const int nw = (rows + 15) / 16;
     const int splits = r4d_decode_splits(a, G8_D_TILE);
 
-#define G8_LAUNCH(NW)                                                                          \
-    emit_rc = R4D_EMIT(stream, (r4d_attn_decode_kernel<NW, G8_D_TILE, HEAD_DIM, G8_GQA,        \
-                                                   G8_BLOCK_SIZE, KVP, G8_D_OPT | XOPT>),      \
+    /* `a->chain`: the chained forms (r4d_chain.h) of the attention kernel and of the merge
+     * without a gate; the merge with a gate and quantiser has none, and stays plain. */
+#define G8_LAUNCH_K(K_, NW, OPT_)                                                              \
+    emit_rc = R4D_EMIT(stream, (K_<NW, G8_D_TILE, HEAD_DIM, G8_GQA, G8_BLOCK_SIZE, KVP,        \
+                                   G8_D_OPT | OPT_ | XOPT>),                                   \
                        dim3(splits, a->kv_heads, a->num_seqs), dim3(NW * 32), 0, *a, splits)
+#define G8_LAUNCH(NW, OPT_)                                                                    \
+    do { if (a->chain) G8_LAUNCH_K(r4dchain_attn_decode, NW, OPT_);                            \
+         else          G8_LAUNCH_K(r4d_attn_decode_kernel, NW, OPT_); } while (0)
     /* One-wave workgroups stage V as codes (O_V8): same conversion count, half the LDS. A v4
      * cache stages V widened (the kernel drops O_V8 under O_V4). */
-    if      (nw == 1)
-        emit_rc = R4D_EMIT(stream, (r4d_attn_decode_kernel<1, G8_D_TILE, HEAD_DIM, G8_GQA,
-                                                       G8_BLOCK_SIZE, KVP,
-                                                       G8_D_OPT | O_V8 | XOPT>),
-                           dim3(splits, a->kv_heads, a->num_seqs), dim3(32), 0, *a, splits);
-    else if (nw == 2) G8_LAUNCH(2);
-    else if (nw == 3) G8_LAUNCH(3);
+    if      (nw == 1) G8_LAUNCH(1, O_V8);
+    else if (nw == 2) G8_LAUNCH(2, 0);
+    else if (nw == 3) G8_LAUNCH(3, 0);
 #if G8_MAX_DECODE_ROWS > 64
     /* Five to eight waves take eight; a wave past the last query row computes a copy of it and
      * stores nothing. */
-    else if (nw > 4)  G8_LAUNCH(8);
+    else if (nw > 4)  G8_LAUNCH(8, 0);
 #endif
-    else              G8_LAUNCH(4);
+    else              G8_LAUNCH(4, 0);
 #undef G8_LAUNCH
+#undef G8_LAUNCH_K
     if (emit_rc != RAD_OK) return -5;
     CHK8();
 
@@ -199,22 +201,32 @@ static int g8_decode_launch(const R4DArgs* a, RadStream stream,
 #undef G8_GQ_GEN
     } else if (splits <= 64 && jobs3 >= G8_D_VECMIN) {
         const int blocks = (jobs3 + G8_D_JPB - 1) / G8_D_JPB;
-        if (G8_D_OPT & 32)
-            emit_rc = R4D_EMIT(stream,
-                               (r4d_attn_splitkv_combine_vec_kernel<HEAD_DIM, 4, 1, G8_D_JPB>),
-                               dim3(blocks), dim3(32 * G8_D_JPB), 0, *a, splits, G8_D_TILE);
-        else
-            emit_rc = R4D_EMIT(stream,
-                               (r4d_attn_splitkv_combine_vec_kernel<HEAD_DIM, 4, 0, G8_D_JPB>),
-                               dim3(blocks), dim3(32 * G8_D_JPB), 0, *a, splits, G8_D_TILE);
-    } else if (G8_D_OPT & 32)
+#define G8_VEC(K_, PF)                                                                         \
+        emit_rc = R4D_EMIT(stream, (K_<HEAD_DIM, 4, PF, G8_D_JPB>), dim3(blocks),              \
+                           dim3(32 * G8_D_JPB), 0, *a, splits, G8_D_TILE)
+        if (G8_D_OPT & 32) {
+            if (a->chain) G8_VEC(r4dchain_attn_splitkv_combine_vec, 1);
+            else          G8_VEC(r4d_attn_splitkv_combine_vec_kernel, 1);
+        } else {
+            if (a->chain) G8_VEC(r4dchain_attn_splitkv_combine_vec, 0);
+            else          G8_VEC(r4d_attn_splitkv_combine_vec_kernel, 0);
+        }
+#undef G8_VEC
+    } else {
         /* Block of HEAD_DIM threads, not 256: the general combine is __launch_bounds__(HEAD_DIM),
          * one thread per channel, and the runtime refuses a larger block. */
-        emit_rc = R4D_EMIT(stream, (r4d_attn_splitkv_combine_kernel<HEAD_DIM, 4, 1>), dim3(jobs3),
-                           dim3(HEAD_DIM), splits * sizeof(float), *a, splits, G8_D_TILE);
-    else
-        emit_rc = R4D_EMIT(stream, (r4d_attn_splitkv_combine_kernel<HEAD_DIM, 4, 0>), dim3(jobs3),
-                           dim3(HEAD_DIM), splits * sizeof(float), *a, splits, G8_D_TILE);
+#define G8_GEN(K_, PF)                                                                         \
+        emit_rc = R4D_EMIT(stream, (K_<HEAD_DIM, 4, PF>), dim3(jobs3), dim3(HEAD_DIM),         \
+                           splits * sizeof(float), *a, splits, G8_D_TILE)
+        if (G8_D_OPT & 32) {
+            if (a->chain) G8_GEN(r4dchain_attn_splitkv_combine, 1);
+            else          G8_GEN(r4d_attn_splitkv_combine_kernel, 1);
+        } else {
+            if (a->chain) G8_GEN(r4dchain_attn_splitkv_combine, 0);
+            else          G8_GEN(r4d_attn_splitkv_combine_kernel, 0);
+        }
+#undef G8_GEN
+    }
     if (emit_rc != RAD_OK) return -5;
     CHK8();
     return 0;

@@ -155,34 +155,39 @@ static int decode_launch(const R4DArgs* a, hipStream_t s) {
     const int nw = (rows + 15) / 16;            // gqa-aligned height; no dead m-tiles issued
     const int splits = r4d_decode_splits(a, D_TILE);
 
-#define D_LAUNCH(NW)                                                                          \
-    hipLaunchKernelGGL((r4d_attn_decode_kernel<NW, D_TILE, A_HEAD_DIM, A_GQA, A_BLOCK_SIZE,    \
-                                               KVP, D_OPT | XOPT>),                           \
+    /* `a->chain`: the chained forms (r4d_chain.h) of the attention kernel and of its merge. */
+#define D_LAUNCH_K(K_, NW)                                                                    \
+    hipLaunchKernelGGL((K_<NW, D_TILE, A_HEAD_DIM, A_GQA, A_BLOCK_SIZE, KVP, D_OPT | XOPT>),   \
                        dim3(splits, a->kv_heads, a->num_seqs), dim3(NW * 32), 0, s, *a, splits)
+#define D_LAUNCH(NW)                                                                          \
+    do { if (a->chain) D_LAUNCH_K(r4dchain_attn_decode, NW);                                  \
+         else          D_LAUNCH_K(r4d_attn_decode_kernel, NW); } while (0)
     if      (nw == 1) D_LAUNCH(1);
     else if (nw == 2) D_LAUNCH(2);
     else if (nw == 3) D_LAUNCH(3);
     else              D_LAUNCH(4);
 #undef D_LAUNCH
+#undef D_LAUNCH_K
     CHK();
 
     // The vectorised merge's wave sum reproduces the general LDS tree only while splits <= 64.
     // Above that (only when kv_heads * num_seqs is 1, giving 128 splits) use the general form.
     // Both produce identical bytes; the choice is speed only.
     const int jobs3 = r4d_q_total(*a) * a->q_heads;
+    constexpr int PF16 = (D_OPT & 32) ? 1 : 0;
     if (splits <= 64 && jobs3 >= D_VECMIN) {
         const int blocks = (jobs3 + D_JPB - 1) / D_JPB;
-        if (D_OPT & 32)
-            hipLaunchKernelGGL((r4d_attn_splitkv_combine_vec_kernel<A_HEAD_DIM, 4, 1, D_JPB>),
+        if (a->chain)
+            hipLaunchKernelGGL((r4dchain_attn_splitkv_combine_vec<A_HEAD_DIM, 4, PF16, D_JPB>),
                                dim3(blocks), dim3(32 * D_JPB), 0, s, *a, splits, D_TILE);
         else
-            hipLaunchKernelGGL((r4d_attn_splitkv_combine_vec_kernel<A_HEAD_DIM, 4, 0, D_JPB>),
+            hipLaunchKernelGGL((r4d_attn_splitkv_combine_vec_kernel<A_HEAD_DIM, 4, PF16, D_JPB>),
                                dim3(blocks), dim3(32 * D_JPB), 0, s, *a, splits, D_TILE);
-    } else if (D_OPT & 32)
-        hipLaunchKernelGGL((r4d_attn_splitkv_combine_kernel<A_HEAD_DIM, 4, 1>), dim3(jobs3),
+    } else if (a->chain)
+        hipLaunchKernelGGL((r4dchain_attn_splitkv_combine<A_HEAD_DIM, 4, PF16>), dim3(jobs3),
                            dim3(256), splits * sizeof(float), s, *a, splits, D_TILE);
     else
-        hipLaunchKernelGGL((r4d_attn_splitkv_combine_kernel<A_HEAD_DIM, 4, 0>), dim3(jobs3),
+        hipLaunchKernelGGL((r4d_attn_splitkv_combine_kernel<A_HEAD_DIM, 4, PF16>), dim3(jobs3),
                            dim3(256), splits * sizeof(float), s, *a, splits, D_TILE);
     CHK();
     return 0;
