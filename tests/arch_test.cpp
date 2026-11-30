@@ -13025,70 +13025,129 @@ TEST(krea2_comfy_quark_binding_preserves_modulation_order_and_bf16_refiners) {
     CHECK_LINT(b, &c);
 }
 
-/* A rotated int8 container (IQ8R at the 128-group grid: i8 codes, a bf16 scale per [1 x 128],
- * fwht128) as the comfy single-file recipe writes it: the layer-wise fusion block and the DiT's
- * linears rotated, the refiner bf16. The linears read rotated int8 pairs at i8a8h, written by
- * the producers' rotating quantisers; the E4M3 quantisers never run. The MXFP4 container beside
- * it keeps its E4M3 producers and no int8 op. */
+/* A rotated int8 container as the comfy single-file recipes write it: the layer-wise fusion block
+ * and the DiT's linears rotated, the refiner bf16. At the 128-group grid (i8 codes, a bf16 scale
+ * per [1 x 128], fwht128) or IQ8R's 256 (a u8 scale per [1 x 256] under a bf16 one a row), the
+ * fusion's down projection kept at 128 as krea-2-turbo-comfy-iq8r256.recipe keeps it. The linears
+ * read rotated int8 pairs at i8a8h at their weights' scale group, written by the producers'
+ * rotating quantisers -- the modulated norm's own (rms_mod_had_quant_i8g) where a library serves
+ * it, rms_mod and had_quant_act_i8g where not; the E4M3 quantisers never run. The MXFP4 container
+ * beside it keeps its E4M3 producers and no int8 op. */
 TEST(krea2_rotated_int8_linears_read_their_producers_rotated_codes) {
-    RadEncoding iq8r = rad_enc_affine(RAD_I8, RAD_BF16, 1, 128);
-    rad_enc_copy_str(iq8r.transform, "fwht128");
+    RadEncoding i128 = rad_enc_affine(RAD_I8, RAD_BF16, 1, 128);
+    rad_enc_copy_str(i128.transform, "fwht128");
+    RadEncoding i256 = rad_enc_affine(RAD_I8, RAD_U8, 1, 256);
+    rad_enc_add_plane(&i256, "scale.1", RAD_BF16, 1, 0);
+    rad_enc_copy_str(i256.transform, "fwht128");
     const RadEncoding mx = rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32);
-    for (int rot = 0; rot < 2; ++rot)
-        for (int gate_fused = 0; gate_fused < 2; ++gate_fused) {
-            if (!rot && !gate_fused) continue;
-            MetaKV mk = krea2_meta();
-            mk.set("pipeline._class_name", "Krea2TurboPipeline")
-              .set("pipeline.external_auxiliary", "1").set("transformer.comfy_source", "1")
-              .set("pipeline.modes", "generate,identity_edit");
-            RadBuilder b;
-            if (!gate_fused) b.undeclared.insert("gate_had_quant_i8g");
-            for (const char* block : {"fuse.0.", "dit.blk.0."})
-                for (const char* projection : {"attn_qkv", "attn_gate", "attn_output", "ffn_gate_up", "ffn_down"})
-                    b.encs.push_back({std::string(block) + projection + ".weight", rot ? iq8r : mx});
-            b.encs.push_back({"fuse.mix.weight", rad_enc_plain(RAD_F32)});
-            const auto ctx = qimg_ctx(0, 1);
-            REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
-            const auto& m = krea2::g_model[0];
-            CHECK_EQ(m.i8, rot != 0);
-            CHECK(m.rf[0].qkv.bf16);
-            if (rot) {
-                CHECK(m.lw[0].qkv.i8 && m.lw[0].qkv.i8_rot);
-                CHECK(m.dit[0].down.i8 && m.dit[0].down.i8_rot);
-                CHECK(m.a_hm.q8_fed && m.a_hm.q8_rot && m.a_hm.q8 && !m.a_hm.q);
-            }
-            for (const auto& o : b.ops)
-                if (o.op == "gemm_nt_q") CHECK_EQ(pstr(&o, "dtype"), std::string(rot ? "i8a8h" : "mxfp4a8"));
+    /* layout 0: MXFP4; 1: rotated int8 at 128; 2: IQ8R at 256. */
+    for (int layout = 0; layout < 3; ++layout)
+        for (int gate_fused = 0; gate_fused < 2; ++gate_fused)
+            for (int norm_fused = 0; norm_fused < 2; ++norm_fused) {
+                const bool rot = layout > 0;
+                if (!rot && (!gate_fused || !norm_fused)) continue;
+                const int64_t grp = layout == 2 ? 256 : 128;
+                MetaKV mk = krea2_meta();
+                mk.set("pipeline._class_name", "Krea2TurboPipeline")
+                  .set("pipeline.external_auxiliary", "1").set("transformer.comfy_source", "1")
+                  .set("pipeline.modes", "generate,identity_edit");
+                RadBuilder b;
+                if (!gate_fused) b.undeclared.insert("gate_had_quant_i8g");
+                if (!norm_fused) b.undeclared.insert("rms_mod_had_quant_i8g");
+                for (const char* block : {"fuse.0.", "dit.blk.0."})
+                    for (const char* projection : {"attn_qkv", "attn_gate", "attn_output", "ffn_gate_up", "ffn_down"}) {
+                        const bool fuse_down = !std::strcmp(block, "fuse.0.") && !std::strcmp(projection, "ffn_down");
+                        b.encs.push_back({std::string(block) + projection + ".weight",
+                                          !rot ? mx : layout == 1 || fuse_down ? i128 : i256});
+                    }
+                b.encs.push_back({"fuse.mix.weight", rad_enc_plain(RAD_F32)});
+                const auto ctx = qimg_ctx(0, 1);
+                REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+                const auto& m = krea2::g_model[0];
+                CHECK_EQ(m.i8, rot);
+                CHECK_EQ(m.g8, rot ? grp : 128);
+                CHECK_EQ(m.norm_i8, rot && norm_fused);
+                CHECK(m.rf[0].qkv.bf16);
+                if (rot) {
+                    CHECK(m.lw[0].qkv.i8 && m.lw[0].qkv.i8_rot);
+                    CHECK(m.dit[0].down.i8 && m.dit[0].down.i8_rot);
+                    CHECK(m.a_hm.q8_fed && m.a_hm.q8_rot && m.a_hm.q8 && !m.a_hm.q);
+                    CHECK_EQ(m.a_hm.g8, grp);
+                    CHECK_EQ(m.a_attn.g8, grp);
+                    CHECK_EQ(m.a_ffn.g8, grp);
+                    CHECK_EQ(m.a_fh.g8, grp);
+                    CHECK_EQ(m.a_fffn.g8, 128);           /* its reader, fuse.0's down, is at 128 */
+                    CHECK_EQ(m.lw[0].down.g8, 128);
+                    CHECK_EQ(m.dit[0].qkv.g8, grp);
+                }
+                int n_q = 0, n_q128 = 0;
+                for (const auto& o : b.ops)
+                    if (o.op == "gemm_nt_q") {
+                        CHECK_EQ(pstr(&o, "dtype"), std::string(rot ? "i8a8h" : "mxfp4a8"));
+                        if (rot) { ++n_q; n_q128 += pint(&o, "group") == 128; }
+                    }
+                /* Ten DiT and fusion linears declared over the two blocks given; at 256 only the
+                 * fusion's down projection is at 128. */
+                if (rot) CHECK_EQ(n_q128, layout == 1 ? n_q : 1);
 
-            auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 16);
-            RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
-            krea2::step(&c, &pass->b);
-            CHECK(c.step_fail.empty());
-            CHECK_LINT(b, &c);
-            std::map<std::string, int> n;
-            for (const auto& issue : c.issues) ++n[b.ops[issue.op - 1].op];
-            /* One DiT block: qkv, gate, o, gate_up, down. */
-            CHECK_EQ(n["gemm_nt_q"], 5);
-            if (rot) {
-                CHECK_EQ(n["rms_mod_quant_fp8"], 0);
-                CHECK_EQ(n["rms_mod"], 3);                    /* two norms and the final layer's */
-                CHECK_EQ(n["gated_had_quant_i8g"], 1);
-                CHECK_EQ(n["gate_had_quant_i8g"], gate_fused ? 1 : 0);
-                /* After each modulated norm, and after the unfused gate's mul. */
-                CHECK_EQ(n["had_quant_act_i8g"], gate_fused ? 2 : 3);
-                CHECK_EQ(n["quant_act_fp8"] + n["gate_quant_fp8"] + n["gated_quant_fp8"], 0);
-            } else {
-                CHECK_EQ(n["rms_mod_quant_fp8"], 2);
-                CHECK_EQ(n["gate_quant_fp8"], 1);
-                CHECK_EQ(n["gated_quant_fp8"], 1);
-                CHECK_EQ(n["had_quant_act_i8g"] + n["gate_had_quant_i8g"] + n["gated_had_quant_i8g"], 0);
+                auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 16);
+                RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+                krea2::step(&c, &pass->b);
+                CHECK(c.step_fail.empty());
+                CHECK_LINT(b, &c);
+                std::map<std::string, int> n;
+                for (const auto& issue : c.issues) {
+                    const auto& o = b.ops[issue.op - 1];
+                    ++n[o.op];
+                    /* Every int8 producer of a DiT block writes at the trunk's group. */
+                    if (rot && (o.op == "rms_mod_had_quant_i8g" || o.op == "gate_had_quant_i8g" ||
+                                o.op == "gated_had_quant_i8g" || o.op == "had_quant_act_i8g"))
+                        CHECK_EQ(pint(&o, "group"), grp);
+                }
+                /* One DiT block: qkv, gate, o, gate_up, down. */
+                CHECK_EQ(n["gemm_nt_q"], 5);
+                if (rot) {
+                    CHECK_EQ(n["rms_mod_quant_fp8"], 0);
+                    CHECK_EQ(n["rms_mod_had_quant_i8g"], norm_fused ? 2 : 0);
+                    /* the two norms when not fused, and the final layer's */
+                    CHECK_EQ(n["rms_mod"], norm_fused ? 1 : 3);
+                    CHECK_EQ(n["gated_had_quant_i8g"], 1);
+                    CHECK_EQ(n["gate_had_quant_i8g"], gate_fused ? 1 : 0);
+                    /* After each unfused modulated norm, and after the unfused gate's mul. */
+                    CHECK_EQ(n["had_quant_act_i8g"], (norm_fused ? 0 : 2) + (gate_fused ? 0 : 1));
+                    CHECK_EQ(n["quant_act_fp8"] + n["gate_quant_fp8"] + n["gated_quant_fp8"], 0);
+                    /* At 256 the fused gate's rows are tokens (a scale spans two heads), at 128
+                     * (token, head) pairs. */
+                    if (gate_fused)
+                        for (const auto& issue : c.issues)
+                            if (b.ops[issue.op - 1].op == "gate_had_quant_i8g")
+                                CHECK_EQ(pint(&b.ops[issue.op - 1], "n"), layout == 2 ? m.gd.q_dim() : 128);
+                } else {
+                    CHECK_EQ(n["rms_mod_quant_fp8"], 2);
+                    CHECK_EQ(n["gate_quant_fp8"], 1);
+                    CHECK_EQ(n["gated_quant_fp8"], 1);
+                    CHECK_EQ(n["had_quant_act_i8g"] + n["gate_had_quant_i8g"] + n["gated_had_quant_i8g"] +
+                             n["rms_mod_had_quant_i8g"], 0);
+                }
+                auto cond = gen_pass(b, RAD_GEN_PASS_COND, 12);
+                RadCtx cc{.b=&b,.batch=&cond->b,.rank=0,.world=1};
+                krea2::step(&cc, &cond->b);
+                CHECK(cc.step_fail.empty());
+                CHECK_LINT(b, &cc);
+                if (rot) {
+                    /* The fusion's int8 producers write at their readers' groups: the gate and
+                     * the norms' quantisers at the trunk's, the SwiGLU's at its down's 128. */
+                    std::map<std::string, std::set<long long>> fg;
+                    for (const auto& issue : cc.issues) {
+                        const auto& o = cc.b->ops[issue.op - 1];
+                        if (o.op == "gated_had_quant_i8g" || o.op == "had_quant_act_i8g" ||
+                            o.op == "gate_had_quant_i8g")
+                            fg[o.op].insert(pint(&o, "group"));
+                    }
+                    CHECK(fg["gated_had_quant_i8g"] == std::set<long long>{ 128 });
+                    CHECK(fg["had_quant_act_i8g"].count(grp) == 1);
+                }
             }
-            auto cond = gen_pass(b, RAD_GEN_PASS_COND, 12);
-            RadCtx cc{.b=&b,.batch=&cond->b,.rank=0,.world=1};
-            krea2::step(&cc, &cond->b);
-            CHECK(cc.step_fail.empty());
-            CHECK_LINT(b, &cc);
-        }
 }
 
 TEST(krea2_identity_edit_declares_reference_attention_and_patch_sampler) {

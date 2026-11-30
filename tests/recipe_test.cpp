@@ -207,6 +207,49 @@ TEST(the_krea2_iq8r_recipe_rotates_the_dit_and_the_layerwise_fusion) {
         CHECK(r.match(n) == nullptr);
 }
 
+/* Its IQ8R-256 sibling: the same tensors to rotated int8 with a u8 scale per [1 x 256] under a bf16
+ * scale a row, but for the layer-wise fusion blocks' down projections, which keep one bf16 scale a
+ * 128 (6912 columns are 3456 a rank at two, which whole 256s do not tile); the same tensors kept. */
+TEST(the_krea2_iq8r256_recipe_takes_the_256_group_but_for_the_fusion_down) {
+    const std::string dir = RAD_SOURCE_DIR "/data/recipes";
+    std::ifstream in(dir + "/krea-2-turbo-comfy-iq8r256.recipe");
+    REQUIRE(in.good());
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    Recipe r;
+    std::string why;
+    REQUIRE_EQ(r.add_text(text, "krea-2-turbo-comfy-iq8r256.recipe", &why), RAD_OK);
+    const char* linears[] = { "dit.blk.0.attn_qkv.weight", "dit.blk.27.attn_gate.weight",
+                              "dit.blk.13.attn_output.weight", "dit.blk.27.ffn_gate_up.weight",
+                              "dit.blk.0.ffn_down.weight", "fuse.0.attn_qkv.weight",
+                              "fuse.1.attn_output.weight", "fuse.1.attn_gate.weight",
+                              "fuse.0.ffn_gate_up.weight" };
+    for (const char* n : linears) {
+        const RecipeRule* m = r.match(n);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->quantizer, std::string("rtn"));
+        CHECK(has_opt(m, "codes", "i8"));
+        CHECK(has_opt(m, "group", "256"));
+        CHECK(has_opt(m, "scale", "u8"));
+        CHECK(has_opt(m, "scale2", "bf16"));
+        CHECK(has_opt(m, "block2", "1x*"));
+        CHECK(has_opt(m, "transform", "fwht128"));
+        CHECK(has_opt(m, "rule", "search"));
+    }
+    for (const char* n : { "fuse.0.ffn_down.weight", "fuse.1.ffn_down.weight" }) {
+        const RecipeRule* m = r.match(n);
+        REQUIRE(m != nullptr);
+        CHECK(has_opt(m, "group", "128"));
+        CHECK(has_opt(m, "scale", "bf16"));
+        CHECK(has_opt(m, "transform", "fwht128"));
+    }
+    const char* kept[] = { "fuse.2.attn_qkv.weight", "fuse.3.ffn_down.weight", "fuse.0.norm1.weight",
+                           "fuse.mix.weight", "dit.blk.0.norm1.weight", "dit.blk.0.table",
+                           "dit.blk.0.q_norm.weight", "dit.mod.weight", "dit.img_in.weight",
+                           "dit.proj_out.weight", "txt.l1.weight", "vae.decoder.conv_in.weight" };
+    for (const char* n : kept)
+        CHECK(r.match(n) == nullptr);
+}
+
 /* The Sage-A1.5 recipe as it ships: every trunk linear -- attention, the delta net's in- and
  * out-projections, the routed and shared experts of all 40 blocks and the MTP layer at its own
  * index 40 -- goes to block fp8, the head likewise, and the routers, the shared-expert gates,

@@ -139,6 +139,77 @@ TEST(the_w4nl_table_is_exact_in_e4m3_and_beats_minus_8_to_7_after_the_rotation) 
     CHECK(eb < ea * 0.95);
 }
 
+/* IQ8R (libquant `codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128`): three
+ * planes -- i8 codes [R][C], a u8 per [1 x 256], a bf16 per row -- as libr4d's layout hook reads
+ * them (r4d_fp8_layout.cpp iq8r_codes). The row's level is its largest group's amax over 255 (times
+ * the transform's 1/128), rounded to bf16 and taken up where that rounding went down, so the
+ * largest group's u8 is never short of what its amax needs: at the absmax rule no code clips (the
+ * recipes' rule=search may choose to clip, for a smaller error). */
+TEST(iq8r_writes_codes_a_u8_per_256_and_a_bf16_per_row_and_clips_nothing) {
+    NEED_LIBQUANT();
+    const int64_t R = 64, C = 512;
+    const std::vector<float> w = draw(R * C, 9, 25.0f);
+    Opts o;
+    o.s("codes", "i8").i("group", 256).s("scale", "u8").s("scale2", "bf16").s("block2", "1x*")
+     .s("transform", "fwht128").s("clamp", "sym");
+    Quantised q = quantise(quantizer("rtn"), o, "dit.blk.0.attn_qkv.weight", R, C, w);
+    REQUIRE_EQ(q.status, RAD_OK);
+    REQUIRE_EQ(q.enc.n_planes, 3);
+    CHECK_EQ(std::string(q.enc.transform), std::string("fwht128"));
+    const RadEncPlane* sc = rad_enc_plane(&q.enc, "scale");
+    const RadEncPlane* s2 = rad_enc_plane(&q.enc, "scale.1");
+    REQUIRE(sc && s2);
+    CHECK(q.enc.plane[0].dtype == RAD_I8 && q.enc.plane[0].block[1] == 1);
+    CHECK(sc->dtype == RAD_U8 && sc->block[0] == 1 && sc->block[1] == 256);
+    CHECK(s2->dtype == RAD_BF16 && s2->block[0] == 1 && s2->block[1] == 0);
+    REQUIRE_EQ(q.planes[0].size(), (size_t)(R * C));
+    REQUIRE_EQ(q.planes[1].size(), (size_t)(R * C / 256));
+    REQUIRE_EQ(q.planes[2].size(), (size_t)(R * 2));
+    /* The rotated row, w H in 128-wide blocks (H unnormalised), which code * u8 * s2 * 128 stands
+     * for: its every group's amax within 127.5 of the group's step. */
+    int clipped = 0, short_rows = 0;
+    std::vector<float> v((size_t)C);
+    for (int64_t r = 0; r < R; ++r) {
+        std::memcpy(v.data(), w.data() + r * C, (size_t)C * sizeof(float));
+        for (int64_t b = 0; b < C; b += 128)
+            for (int64_t h = 1; h < 128; h <<= 1)
+                for (int64_t i = b; i < b + 128; i += 2 * h)
+                    for (int64_t j = i; j < i + h; ++j) {
+                        const float x = v[(size_t)j], y = v[(size_t)(j + h)];
+                        v[(size_t)j] = x + y;
+                        v[(size_t)(j + h)] = x - y;
+                    }
+        uint16_t s2b;
+        std::memcpy(&s2b, q.planes[2].data() + r * 2, 2);
+        const double row = (double)rad_bf16_to_f32(s2b) * 128.0;
+        double peak = 0;
+        for (int64_t g = 0; g < C / 256; ++g) {
+            double amax = 0;
+            for (int64_t i = 0; i < 256; ++i) amax = std::fmax(amax, std::fabs(v[(size_t)(g * 256 + i)]));
+            const double step = (double)q.planes[1][(size_t)(r * (C / 256) + g)] * row;
+            clipped += amax > 127.5 * step * (1.0 + 1e-6);
+            peak = std::fmax(peak, (double)(float)((float)amax * (1.0f / 127.0f)));
+        }
+        /* The row's level times 255 reaches the largest group's scale: a u8 of 255 or less holds
+         * it. A bf16 rounded down would leave it short by up to 2^-9. */
+        short_rows += row * 255.0 < peak * (1.0 - 1e-6);
+    }
+    CHECK_EQ(clipped, 0);
+    CHECK_EQ(short_rows, 0);
+    const std::vector<float> d = decode(q, R, C);
+    REQUIRE(!d.empty());
+    /* The recipes' form, searched, decodes back through the Hadamard as closely. */
+    o.s("rule", "search");
+    Quantised qs = quantise(quantizer("rtn"), o, "dit.blk.0.attn_qkv.weight", R, C, w);
+    REQUIRE_EQ(qs.status, RAD_OK);
+    const std::vector<float> ds = decode(qs, R, C);
+    REQUIRE(!ds.empty());
+    const double e = rel_err(w, d), es = rel_err(w, ds);
+    std::fprintf(stderr, "    IQ8R (256 group, u8 under bf16): absmax %.5f, searched %.5f\n", e, es);
+    CHECK(e < 0.02);
+    CHECK(es < 0.02);
+}
+
 TEST(an_asymmetric_two_bit_grid_keeps_its_zero_in_range) {
     NEED_LIBQUANT();
     const int64_t R = 16, C = 256;

@@ -15,6 +15,10 @@
  *     computed from the dequantised, unrotated weight and activation;
  *   - a full LoKr's W2 over one column slice of the activation (the exact path's U, K = E a whole
  *     number of 128-blocks): W2 H / 128 against the rotated slice equals W2 against the unrotated.
+ *
+ * The site is held at both scale groups: 128, and IQ8R's 256, where one activation scale (and one
+ * weight scale) covers two 128-wide rotation blocks. The basis A is packed in is the rotation's,
+ * 128 wide, whatever the group; the shrink multiplies each code by its group's scale either way.
  */
 #include "rad_test.h"
 #include "rad_abi.h"
@@ -144,56 +148,71 @@ TEST(to_fwht_basis_is_the_weight_transform) {
     for (int k = 0; k < 256; ++k) CHECK_NEAR(u[k] * 128.0f, w[k], 1e-5f);
 }
 
-TEST(rotated_lora_over_a_rotated_int8_gemm_matches_the_unrotated_reference) {
+/* The site at scale group G: 128 (a bf16 scale per [1 x 128]), or IQ8R's 256 (a u8 scale per
+ * [1 x 256] under a bf16 one a row, served as their product, the one bf16 a (row, 256) libr4d's
+ * layout multiplies out). The rotation, and so the adapter's basis, is 128 wide either way; the
+ * activation then carries one scale per (row, G) over two rotation blocks at 256, which the shrink
+ * reads as it reads any group. */
+static void rotated_site(const int64_t G) {
     const Ref ref = open_ref();
     REQUIRE(ref.had_quant && ref.gemm_q && ref.shrink && ref.expand);
-    constexpr int64_t M = 37, K = 384, N = 160;
+    constexpr int64_t M = 37, N = 160;
+    const int64_t K = G == 256 ? 512 : 384;
     constexpr int R = 16, S = 2, slot = 1;
     std::mt19937 rng(11);
     std::normal_distribution<float> nd(0.f, 1.f);
 
     /* The activation as the trunk holds it (bf16), with an outlier column for the rotation to
-     * spread, then had_quant_act_i8g: codes of x H and an f32 scale per (row, 128). */
+     * spread, then had_quant_act_i8g: codes of x H and an f32 scale per (row, G). */
     std::vector<uint16_t> x((size_t)(M * K));
     for (int64_t i = 0; i < M * K; ++i) x[(size_t)i] = rad_f32_to_bf16(nd(rng) * ((i % K) == 5 ? 20.f : 1.f));
     std::vector<int8_t> q((size_t)(M * K));
-    std::vector<float> qs((size_t)(M * K / 128));
+    std::vector<float> qs((size_t)(M * K / G));
     {
         std::vector<RadTensor> t = { mk(x.data(), RAD_BF16, { M, K }), mk(q.data(), RAD_I8, { M, K }),
-                                     mk(qs.data(), RAD_F32, { M, K / 128 }) };
-        Params P; P.i("M", M).i("n", K).i("group", 128).s("dtype", "bf16");
+                                     mk(qs.data(), RAD_F32, { M, K / G }) };
+        Params P; P.i("M", M).i("n", K).i("group", G).s("dtype", "bf16");
         REQUIRE_EQ(launch(ref.had_quant, t, P), RAD_OK);
     }
     /* What those codes stand for, unrotated: x_u = (codes * scale) H / 128. */
     std::vector<double> xu((size_t)(M * K));
     for (int64_t m = 0; m < M; ++m)
-        for (int64_t k = 0; k < K; ++k) xu[(size_t)(m * K + k)] = (double)q[(size_t)(m * K + k)] * qs[(size_t)(m * K / 128 + k / 128)];
+        for (int64_t k = 0; k < K; ++k) xu[(size_t)(m * K + k)] = (double)q[(size_t)(m * K + k)] * qs[(size_t)(m * K / G + k / G)];
     unrotate(xu, M, K);
 
     /* The weight stored as the converter stores fwht128 int8: v = w H / 128, int8 codes with a
-     * bf16 scale per [1 x 128]. Its unrotated value, for the reference, is dequant(v) H. */
+     * bf16 scale per [1 x G] (at 256 the u8 times the row's bf16, rounded once to the bf16 the
+     * layout serves). Its unrotated value, for the reference, is dequant(v) H. */
     std::vector<float> w((size_t)(N * K));
     for (auto& e : w) e = 0.05f * nd(rng);
     std::vector<float> v = w;
     lora::to_fwht_basis(v.data(), N, K, 128);
     std::vector<int8_t> wc((size_t)(N * K));
-    std::vector<uint16_t> ws((size_t)(N * K / 128));
+    std::vector<uint16_t> ws((size_t)(N * K / G));
     std::vector<double> wu((size_t)(N * K));
-    for (int64_t n = 0; n < N; ++n)
-        for (int64_t g = 0; g < K / 128; ++g) {
+    for (int64_t n = 0; n < N; ++n) {
+        float rmax = 0;
+        for (int64_t k = 0; k < K; ++k) rmax = std::max(rmax, std::fabs(v[(size_t)(n * K + k)]));
+        const float s2 = rad_bf16_to_f32(rad_f32_to_bf16(rmax / (127.f * 255.f)));
+        for (int64_t g = 0; g < K / G; ++g) {
             float amax = 0;
-            for (int i = 0; i < 128; ++i) amax = std::max(amax, std::fabs(v[(size_t)(n * K + g * 128 + i)]));
-            const uint16_t sb = rad_f32_to_bf16(amax / 127.f);
+            for (int i = 0; i < G; ++i) amax = std::max(amax, std::fabs(v[(size_t)(n * K + g * G + i)]));
+            uint16_t sb = rad_f32_to_bf16(amax / 127.f);
+            if (G == 256) {
+                const float u8 = std::min(255.f, std::max(1.f, std::ceil(amax / 127.f / s2)));
+                sb = rad_f32_to_bf16(u8 * s2);
+            }
             const float sc = rad_bf16_to_f32(sb);
-            ws[(size_t)(n * K / 128 + g)] = sb;
-            for (int i = 0; i < 128; ++i) {
-                const size_t o = (size_t)(n * K + g * 128 + i);
+            ws[(size_t)(n * K / G + g)] = sb;
+            for (int i = 0; i < G; ++i) {
+                const size_t o = (size_t)(n * K + g * G + i);
                 float r = std::nearbyintf(v[o] / sc);
                 r = std::min(127.f, std::max(-127.f, r));
                 wc[o] = (int8_t)r;
                 wu[o] = (double)r * sc * 128.0;    /* dequant(v) times 128, unrotated below */
             }
         }
+    }
     unrotate(wu, N, K);
 
     /* The adapter as a file holds it: lora_A [r, K], lora_B [N, r] bf16, alpha 2r. */
@@ -244,10 +263,10 @@ TEST(rotated_lora_over_a_rotated_int8_gemm_matches_the_unrotated_reference) {
     /* t' = A' (codes * scale): the rotated site's shrink. */
     std::vector<float> t_rot((size_t)(M * R)), t_unr((size_t)(M * R));
     {
-        std::vector<RadTensor> t = { mk(q.data(), RAD_I8, { M, K }), mk(qs.data(), RAD_F32, { M, K / 128 }),
+        std::vector<RadTensor> t = { mk(q.data(), RAD_I8, { M, K }), mk(qs.data(), RAD_F32, { M, K / G }),
                                      mk(slots.data(), RAD_I32, { M }), mk(pa.data(), RAD_BF16, { S, R, K }),
                                      mk(t_rot.data(), RAD_F32, { M, R }) };
-        Params P; P.i("M", M).i("K", K).i("R", R).i("S", S).i("group", 128).s("dtype", "i8");
+        Params P; P.i("M", M).i("K", K).i("R", R).i("S", S).i("group", G).s("dtype", "i8");
         REQUIRE_EQ(launch(ref.shrink, t, P), RAD_OK);
     }
     /* t = A x_u: the same LoRA over the unrotated activation the same codes stand for. */
@@ -267,22 +286,22 @@ TEST(rotated_lora_over_a_rotated_int8_gemm_matches_the_unrotated_reference) {
             double mag = 0;
             for (int64_t k = 0; k < K; ++k)
                 mag += std::fabs(rad_bf16_to_f32(pa[(size_t)((slot * R + j) * K + k)]) *
-                                 (double)q[(size_t)(m * K + k)] * qs[(size_t)(m * K / 128 + k / 128)]);
+                                 (double)q[(size_t)(m * K + k)] * qs[(size_t)(m * K / G + k / G)]);
             const double tol = std::ldexp(1.0, -9) * mag + 2 * (K + 2) * std::ldexp(1.0, -24) * 128 * mag + 1e-12;
             const double e = std::fabs((double)t_rot[(size_t)(m * R + j)] - t_unr[(size_t)(m * R + j)]);
             worst = std::max(worst, e / tol);
             CHECK(e <= tol);
             if (j >= r) CHECK_EQ(t_rot[(size_t)(m * R + j)], 0.0f);
         }
-    std::printf("  rotated vs unrotated shrink: worst %.3f of the bound\n", worst);
+    std::printf("  group %lld: rotated vs unrotated shrink: worst %.3f of the bound\n", (long long)G, worst);
 
     /* The whole site: y = gemm_nt_q i8a8h (codes, scale, v) then y += s B t'. */
     std::vector<uint16_t> y((size_t)(M * N));
     {
-        std::vector<RadTensor> t = { mk(q.data(), RAD_I8, { M, K }), mk(qs.data(), RAD_F32, { M, K / 128 }),
-                                     mk(wc.data(), RAD_I8, { N, K }), mk(ws.data(), RAD_BF16, { N, K / 128 }),
+        std::vector<RadTensor> t = { mk(q.data(), RAD_I8, { M, K }), mk(qs.data(), RAD_F32, { M, K / G }),
+                                     mk(wc.data(), RAD_I8, { N, K }), mk(ws.data(), RAD_BF16, { N, K / G }),
                                      mk(y.data(), RAD_BF16, { M, N }), RadTensor{}, RadTensor{} };
-        Params P; P.i("M", M).i("N", N).i("K", K).i("group", 128).s("dtype", "i8a8h");
+        Params P; P.i("M", M).i("N", N).i("K", K).i("group", G).s("dtype", "i8a8h");
         REQUIRE_EQ(launch(ref.gemm_q, t, P), RAD_OK);
     }
     {
@@ -321,8 +340,13 @@ TEST(rotated_lora_over_a_rotated_int8_gemm_matches_the_unrotated_reference) {
             bad += !(std::fabs(got - want) <= tol);
         }
     CHECK_EQ(bad, 0);
-    std::printf("  rotated site vs W x + s B A x: worst %.3f of the bound\n", worst_y);
+    std::printf("  group %lld: rotated site vs W x + s B A x: worst %.3f of the bound\n", (long long)G, worst_y);
 }
+
+TEST(rotated_lora_over_a_rotated_int8_gemm_matches_the_unrotated_reference) { rotated_site(128); }
+
+/* IQ8R's layout: a 256-wide scale group over the same 128-wide rotation. */
+TEST(rotated_lora_over_an_iq8r_gemm_matches_the_unrotated_reference) { rotated_site(256); }
 
 TEST(lokr_w2_over_a_rotated_column_slice) {
     /* The exact full-LoKr path's U[m, j, c] = sum_e x(m, j E + e) W2[c, e], one shrink a W1

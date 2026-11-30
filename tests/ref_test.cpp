@@ -1446,7 +1446,8 @@ TEST(op_vocabulary) {
         /* The video generator's (MiniMax-H3): its DiT's modulated norm and sampler step, its
          * decoder's patch unfold, tiles, stitch and positions, and the vocoder's alias-free
          * activation. */
-        "rms_mod", "rms_mod_quant_fp8", "flow_x0_step", "flow_res_multistep", "patch_unfold",
+        "rms_mod", "rms_mod_quant_fp8", "rms_mod_had_quant_i8g", "flow_x0_step",
+        "flow_res_multistep", "patch_unfold",
         "vtile_gather",
         "vtile_stitch", "grid_pos3", "snake_aa",
         /* Its step-distilled form's video sparse attention: the tile selection and the
@@ -7641,6 +7642,48 @@ TEST(rms_mod_quant_fp8_is_rms_mod_then_quant_act_fp8) {
     CHECK(sc1.mem == sc2.mem);
 }
 
+/* rms_mod_had_quant_i8g is rms_mod then had_quant_act_i8g over the bf16 row: the same bytes in x,
+ * z, the codes and the scales, at the 128 group and at IQ8R's 256 (two 128-wide rotations under a
+ * scale). */
+TEST(rms_mod_had_quant_i8g_is_rms_mod_then_had_quant_act_i8g) {
+    const int64_t n = 512, M = 3;
+    std::vector<float> yv((size_t)(M * n)), xv((size_t)(M * n)), gv((size_t)(2 * n)), sv((size_t)(4 * n)),
+        wv((size_t)n);
+    for (int64_t i = 0; i < M * n; ++i) {
+        yv[(size_t)i] = 0.01f * (float)((i * 37) % 101 - 50);
+        xv[(size_t)i] = 0.02f * (float)((i * 53) % 97 - 48) * (i % 61 == 7 ? 20.f : 1.f);
+    }
+    for (int64_t i = 0; i < 2 * n; ++i) gv[(size_t)i] = 0.01f * (float)((i * 29) % 83 - 41);
+    for (int64_t i = 0; i < 4 * n; ++i) sv[(size_t)i] = 0.005f * (float)((i * 31) % 89 - 44);
+    for (int64_t i = 0; i < n; ++i) wv[(size_t)i] = 0.01f * (float)((i * 17) % 71 - 35);
+    for (int64_t group : { (int64_t)128, (int64_t)256 }) {
+        T cu(RAD_I32, {3}); cu.n({0, 1, (int)M});
+        T y(RAD_BF16, {M, n}); y.f(yv);
+        T g(RAD_BF16, {2, n}); g.f(gv);
+        T s(RAD_BF16, {2, 2 * n}); s.f(sv);
+        T w(RAD_BF16, {n}); w.f(wv);
+        T x1(RAD_BF16, {M, n}); x1.f(xv);
+        T q1(RAD_I8, {M, n}), sc1(RAD_F32, {M, n / group}), z1(RAD_BF16, {M, n});
+        A a; a.t(y).t(g).t(s).t(w).t(cu).t(x1).t(q1).t(sc1).t(z1)
+              .i("M", M).i("n", n).d("eps", 1e-5).i("group", group).i("gated", 1)
+              .s("dtype", "bf16").d("wadd", 1.0).i("norm_once", 1);
+        CHECK_OK(run("rms_mod_had_quant_i8g", a));
+
+        T x2(RAD_BF16, {M, n}); x2.f(xv);
+        T z2(RAD_BF16, {M, n});
+        A b; b.t(y).t(g).t(s).t(w).t(cu).t(x2).t(z2).i("M", M).i("n", n).d("eps", 1e-5)
+              .i("gated", 1).s("dtype", "bf16").d("wadd", 1.0).i("norm_once", 1);
+        CHECK_OK(run("rms_mod", b));
+        T q2(RAD_I8, {M, n}), sc2(RAD_F32, {M, n / group});
+        A d; d.t(z2).t(q2).t(sc2).i("M", M).i("n", n).i("group", group).s("dtype", "bf16");
+        CHECK_OK(run("had_quant_act_i8g", d));
+        CHECK(x1.mem == x2.mem);
+        CHECK(z1.mem == z2.mem);
+        CHECK(q1.mem == q2.mem);
+        CHECK(sc1.mem == sc2.mem);
+    }
+}
+
 /* The quant form takes the column map at its own trailing slot (9): the same run, both per-column
  * operands' rows swapped, the sequences redirected to each other's column, matches byte for byte. */
 TEST(rms_mod_quant_fp8_takes_the_column_map_too) {
@@ -10922,6 +10965,8 @@ std::vector<Geo> geometries() {
         G("rms_mod", "M", 4, a.i("M", R).i("n", 8).d("eps", 1e-6).i("gated", 1).s("dtype", "bf16")),
         G("rms_mod_quant_fp8", "M", 4, a.i("M", R).i("n", 32).d("eps", 1e-6).i("group", 16)
                                        .i("gated", 1).s("dtype", "bf16")),
+        G("rms_mod_had_quant_i8g", "M", 4, a.i("M", R).i("n", 256).d("eps", 1e-6).i("group", 256)
+                                           .i("gated", 1).s("dtype", "bf16")),
         G("flow_x0_step", "M", 3, a.i("M", R).i("n", 8).s("dtype", "f32")),
         G("flow_res_multistep", "M", 3, a.i("M", R).i("n", 8).s("dtype", "f32")),
         G("patch_unfold", "M", 32, a.i("M", R).i("C", 3).i("pt", 1).i("ph", 2).i("pw", 2)
