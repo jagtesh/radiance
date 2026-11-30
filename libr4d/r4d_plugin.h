@@ -483,6 +483,8 @@ int r4d_rad_gdn_recurrent_update_tree(const RadArgs*, RadStream);
  * never written (r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip). */
 int r4d_rad_gdn_conv_recurrent_update(const RadArgs*, RadStream);
 int r4d_rad_gdn_conv_recurrent_update_had(const RadArgs*, RadStream);
+int r4d_rad_gdn_conv_recurrent_update_tree(const RadArgs*, RadStream);
+int r4d_rad_gdn_conv_recurrent_update_had_tree(const RadArgs*, RadStream);
 int r4d_rad_gdn_gated_rmsnorm   (const RadArgs*, RadStream);
 int r4d_rad_dflash_conv         (const RadArgs*, RadStream);
 int r4d_rad_dflash_select       (const RadArgs*, RadStream);

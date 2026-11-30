@@ -594,6 +594,32 @@ static const RadOperandSpec oGdnConvRecurrentUpdate[] = {
     { "o_scale",      RAD_OPD_OUT,    1 },
 };
 
+/* The fold over a tree verify step (gdn_conv_update_tree and gdn_recurrent_update_tree as one
+ * launch): the fold's operands, then the step's parents and the previous step's accepted path.
+ * The `_had` form writes had_quant_act_i8g's codes of `o` (required there). */
+static const RadOperandSpec oGdnConvRecurrentUpdateTree[] = {
+    { "x",            RAD_OPD_IN,     0 },
+    { "conv_w",       RAD_OPD_WEIGHT, 0 },
+    { "conv_b",       RAD_OPD_WEIGHT, 1 },
+    { "conv_state",   RAD_OPD_INOUT,  0 },
+    { "conv_idx",     RAD_OPD_IN,     0 },
+    { "a",            RAD_OPD_IN,     0 },
+    { "b",            RAD_OPD_IN,     0 },
+    { "A_log",        RAD_OPD_WEIGHT, 0 },
+    { "dt_bias",      RAD_OPD_WEIGHT, 0 },
+    { "state",        RAD_OPD_INOUT,  0 },
+    { "state_idx",    RAD_OPD_IN,     0 },
+    { "num_accepted", RAD_OPD_IN,     0 },
+    { "cu",           RAD_OPD_IN,     0 },
+    { "z",            RAD_OPD_IN,     0 },
+    { "norm_w",       RAD_OPD_WEIGHT, 0 },
+    { "o",            RAD_OPD_OUT,    0 },
+    { "o_q",          RAD_OPD_OUT,    1 },
+    { "o_scale",      RAD_OPD_OUT,    1 },
+    { "spec_parent",  RAD_OPD_IN,     1 },
+    { "spec_path",    RAD_OPD_IN,     1 },
+};
+
 /* gdn_conv_recurrent_update with had_quant_act_i8g's codes of `o` (a rotated int8 out projection's
  * input): the same operands, the codes required. libr4d's alone; no reference serves it. */
 static const RadOperandSpec oGdnConvRecurrentUpdateHad[] = {
@@ -3777,6 +3803,13 @@ static const RadOpSchema kSchemas[] = {
            "gdn_conv_update followed by gdn_recurrent_update, with the convolution computed in "
            "the recurrent update's prologue: q, k and v never reach memory. Byte-identical to "
            "the two ops it replaces."),
+    SCHEMA("gdn_conv_recurrent_update_tree", pGdnConvRecurrentUpdate, oGdnConvRecurrentUpdateTree,
+           "gdn_conv_update_tree followed by gdn_recurrent_update_tree as one launch, anchor "
+           "state: the convolution is computed in the update's prologue along each row's root "
+           "path, so q, k and v never reach memory. Byte-identical to the two ops it replaces."),
+    SCHEMA("gdn_conv_recurrent_update_had_tree", pGdnConvRecurrentUpdate, oGdnConvRecurrentUpdateTree,
+           "gdn_conv_recurrent_update_tree whose `o_q` / `o_scale` are had_quant_act_i8g's codes "
+           "of `o` (required): the three launches of a tree verify's delta-net update as one."),
     SCHEMA("gdn_conv_recurrent_update_had", pGdnConvRecurrentUpdate, oGdnConvRecurrentUpdateHad,
            "gdn_conv_recurrent_update whose `o_q` / `o_scale` are had_quant_act_i8g's codes of "
            "`o` (int8, a 128-wide Hadamard before the per-(token, head) amax), for an out "
@@ -5085,6 +5118,11 @@ static const RadConstraint cGdnConvRecurrentUpdate[] = {
     C_LE("q_len", 8),
 };
 /* A tree step holds its rows' pair weights and corrections in LDS: sixteen rows a sequence. */
+/* The fold over a tree: the tree kernel's sixteen rows, the convolution read by row. */
+static const RadConstraint cGdnConvRecurrentUpdateTree[] = {
+    C_EQ("head_k", 128), C_EQ("head_v", 128), C_EQ("conv_width", 4), C_GE("q_len", 1),
+    C_LE("q_len", 16),
+};
 static const RadConstraint cGdnRecurrentUpdateTree[] = {
     C_EQ("head_k", 128), C_EQ("head_v", 128), C_GE("q_len", 1), C_LE("q_len", 16),
 };
@@ -8778,6 +8816,25 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   ROW(cGdnConvRecurrentUpdate), NOTUNE,
   nullptr, nullptr, r4d_rad_gdn_conv_recurrent_update_had },
 
+{ "gdn_conv_recurrent_update_tree_k128_v128_bf16", "gdn_conv_recurrent_update_tree", "gdn",
+  "gdn decode over a tree verify step: gdn_recurrent_update_tree with gdn_conv_update_tree folded "
+  "into its prologue -- each workgroup convolves its key head's q and k and its value head's v "
+  "along each row's root path into LDS, and the last workgroup of a key head rewrites its window",
+  "head_k 128, head_v 128, conv width 4, anchor state, the row norm folded in, up to 16 rows a sequence",
+  "as gdn_recurrent_update_tree_k128_v128_bf16; byte-identical to gdn_conv_update_tree then that row",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cGdnConvRecurrentUpdateTree), NOTUNE,
+  nullptr, nullptr, r4d_rad_gdn_conv_recurrent_update_tree },
+
+{ "gdn_conv_recurrent_update_had_tree_k128_v128_bf16", "gdn_conv_recurrent_update_had_tree", "gdn",
+  "gdn_conv_recurrent_update_tree_k128_v128_bf16 with had_quant_act_i8g's pass in its epilogue: "
+  "the (row, head) group of `o` rotated in one wave and quantised to int8",
+  "as gdn_conv_recurrent_update_tree_k128_v128_bf16; int8 codes",
+  "as that row, the codes had_quant_act_i8g's over `o`",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cGdnConvRecurrentUpdateTree), NOTUNE,
+  nullptr, nullptr, r4d_rad_gdn_conv_recurrent_update_had_tree },
+
 { "kda_update_k128_v128_bf16", "kda_update", "gdn", "per-channel KDA recurrence and candidate rollback",
   "heads 1..65535, K=V=128, prefill and verify", "bf16 activations, f32 gates and state",
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cKdaUpdate), NOTUNE,
@@ -11863,6 +11920,8 @@ extern "C" int rad_kernel_chain(int i) {
         "gdn_recurrent_update_tree_k128_v128_bf16",
         "attn_qrow_tree_h256_gqa6_fp8kv", "attn_qrow_tree_h256_gqa6_bf16kv",
         "gdn_conv_recurrent_update_k128_v128_bf16", "ar_hc_write", "ar_gather_hc_write",
+        "gdn_conv_recurrent_update_tree_k128_v128_bf16",
+        "gdn_conv_recurrent_update_had_tree_k128_v128_bf16",
         /* the four-bit routed experts and their rotated quantiser */
         "moe_gemm_w4a8", "moe_gemm_w4a8_mod4", "gated_had_quant_fp8", "gated_had_quant_i8g",
         /* ...and an attention layer: the indexer, the norm/rope/gate, the quantiser before o_proj
