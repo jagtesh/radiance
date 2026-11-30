@@ -11930,6 +11930,12 @@ extern "C" int rad_kernel_chain(int i) {
          * attention's norm, rope, gate and KV store */
         "rmsnorm_had_quant_i8g", "gate_had_quant_i8g",
         "qk_norm_rope_gate_kv_store_fp8", "qk_norm_rope_gate_kv_store_bf16",
+        /* rows upstream chains whose kernels are upstream's here (adopted 2026-11-30): the rope
+         * and its table, the 2-bit draft head, the h128 norm/rope, the per-layer embedding's
+         * gate and convolution, the n-gram ids and the connection's entry rows */
+        "rope_bf16", "gemm_w2a8_nt", "qkv_norm_rope_h128_bf16",
+        "ple_gate_bf16", "ple_conv_bf16", "ngram_ids_i32",
+        "hc_enter_bf16", "mtp_enter_bf16", "mtp_enter_e4m3",
         /* the four-bit routed experts and their rotated quantiser */
         "moe_gemm_w4a8", "moe_gemm_w4a8_mod4", "gated_had_quant_fp8", "gated_had_quant_i8g",
         /* ...and an attention layer: the indexer, the norm/rope/gate, the quantiser before o_proj
