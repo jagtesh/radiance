@@ -244,9 +244,33 @@ emu_v8f emu_wmma_fp8(emu_v2i a, emu_v2i b, emu_v8f c) {
     std::memcpy(pb.v, &b, 8);
     return emu_wmma(g_qa, g_qb, pa, pb, c, [](uint8_t v) { return rad_fp8e4m3_to_f32(v); });
 }
-emu_v8i emu_wmma_iu8(bool, emu_v2i, bool, emu_v2i, emu_v8i, bool) {
-    std::fprintf(stderr, "emu: v_wmma_i32_16x16x16_iu8 is not emulated\n");
-    std::abort();
+/* The int8 form: the fp8 form's fragments (eight bytes a lane, element e in byte e), each output c
+ * plus its 16 integer products, exact in int32 as the hardware's are (no clamp is asked for). */
+static uint8_t g_ia[64][2][32][8], g_ib[64][2][32][8];
+emu_v8i emu_wmma_iu8(bool sa, emu_v2i a, bool sb, emu_v2i b, emu_v8i c, bool clamp) {
+    if (clamp) {
+        std::fprintf(stderr, "emu: v_wmma_i32_16x16x16_iu8 with clamp is not emulated\n");
+        std::abort();
+    }
+    const int t = (int)S.f[S.cur].tid.x, w = t >> 5, l = t & 31;
+    const unsigned par = S.xparity[t]++ & 1u;
+    std::memcpy(g_ia[w][par][l], &a, 8);
+    std::memcpy(g_ib[w][par][l], &b, 8);
+    wmma_whole_wave(w);
+    wave_barrier(w);
+    const int N = l & 15, h = l >> 4;
+    emu_v8i d;
+    for (int e = 0; e < 8; ++e) {
+        const int M = 8 * h + e;
+        int acc = c[e];
+        for (int k = 0; k < 16; ++k) {
+            const uint8_t ua = g_ia[w][par][M + 16 * (k >> 3)][k & 7];
+            const uint8_t ub = g_ib[w][par][N + 16 * (k >> 3)][k & 7];
+            acc += (sa ? (int)(int8_t)ua : (int)ua) * (sb ? (int)(int8_t)ub : (int)ub);
+        }
+        d[e] = acc;
+    }
+    return d;
 }
 unsigned emu_ballot(bool p) {
     int l;
