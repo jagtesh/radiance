@@ -39,12 +39,55 @@ Not matched yet: 3.5% behind greedy and 5.4% behind at temperature 1.
 - Production Swift (MXFP4, 16-row block): tree temperature 1.5 gives 136.9 and 121.2 tok/s against
   135.6 and 119.3 at 1.0; too small to call.
 
+## The two pipelines, op for op
+
+`pipeline.py LOG STEPS [LAYER]` lists a `--profile-ops` table in declaration order: every op of a
+layer with its calls a step, microseconds a call and the weight it reads. Both engines, the same
+greedy run, a 16-row tree verify step (15 nodes and the anchor):
+
+| | radium | upstream |
+|---|---|---|
+| launches a step | 850 | 756 |
+| attention layer (16 of 64), 14 ops | 11.2 launches | 11.2 launches, the same ops in the same order |
+| delta-net layer (48 of 64) | 10.2 launches | 8.2 launches |
+| embedding, final norm, head, drafter passes | 182.8 launches, 121 ops | 184.9 launches, 121 ops |
+
+The pipelines are the same op for op with one exception, the delta net's state update on a tree
+verify, 48 times a step:
+
+| step of a delta-net layer | radium | us | upstream | us |
+|---|---|---|---|---|
+| norm, rotate, quantise | `rmsnorm_had_quant_i8g` | 8.3 | the same | 8.9 |
+| in-projection (16384 x 5120) | `gemm_nt_q` i8a8h | 82.3 | the same | 81.5 |
+| a and b projection (96 x 5120) | `gemm_nt`, on the second lane | (hidden beside the in-projection) | `gemm_nt`, in line | 9.0 |
+| **convolution and state update** | `gdn_conv_update_tree` | 22.4 | **`gdn_conv_recurrent_update_had_tree`** | **58.0** |
+| | `gdn_recurrent_update_tree` | 54.6 | (one kernel does all three) | |
+| | `had_quant_act_i8g` | 7.9 | | |
+| out-projection (5120 x 6144) | `gemm_nt_q` i8a8h | 47.4 | the same | 48.5 |
+| norm, rotate, quantise | `rmsnorm_had_quant_i8g` | 8.0 | the same | 8.7 |
+| gate and up, gated (34816 x 5120) | `gemm_nt_q_gated` | 199.3 | the same | 200.7 |
+| down (5120 x 17408) | `gemm_nt_q` i8a8h | 100.3 | the same | 100.9 |
+
+- The update costs radium 84.9 us in three launches and upstream 58.0 us in one: 26.9 us and two
+  launches a layer, 48 layers: 1.29 ms of kernel time and 96 launches (about 0.27 ms at 2.8 us a
+  launch) a step, 1.56 ms of the 1.9 ms gap.
+- Everything else is level or radium's by a little (the attention layer 484 against 497 us, the
+  drafter and head 5.53 against 5.64 ms). `row_topk` is 56 against 36 us, once a step.
+- The profile times radium's a|b projection at 78.7 us because it runs on a second lane beside the
+  in-projection and the profiler serialises the lanes; in a served step it is hidden, so it is not
+  part of the gap.
+- What is left, about 0.35 ms, is launch overhead: upstream chains every launch without the packet
+  processor's acquire.
+
+So one kernel explains four fifths of the difference: upstream's fused tree update of the delta
+net, with the rotated quantise of its output inside.
+
 ## To match or beat
 
 1. The fused delta-net tree kernel with the rotated quantise in it (upstream's
-   `gdn_conv_recurrent_update_had_tree`, or the same fusion of radium's own pair): about 1.3 ms.
+   `gdn_conv_recurrent_update_had_tree`, or the same fusion of radium's own pair): 1.56 ms.
 2. Upstream's launch path (chained forms, no packet acquire; the chained-wait fix 8f2e511f first):
-   about 0.7 ms by the launch count.
+   the remaining 0.35 ms.
 3. Tree temperature 1.5 as the default for this drafter.
 4. Beyond a match: a verify wider than 16 rows (the delta net's replay layout).
 5. Before Swift can move: the Pi adapter on rotated weights, and the conversion itself (the
