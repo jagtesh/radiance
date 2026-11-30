@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Stage metadata and a symlink for an installed Krea or Kroma Quark checkpoint."""
+"""Stage metadata and a symlink for an installed Krea or Kroma checkpoint (Quark MXFP4, or the
+bf16 single file the Quark one was quantised from)."""
 
 import argparse
 import hashlib
@@ -23,6 +24,23 @@ ARTIFACTS = {
         "4670ee5b42aed84810e90315a93af2693cdeab7af4fd5968bcb59c39b08083cd",
     ),
 }
+
+# The bf16 DiT the krea2-edit Quark artifact was quantised from (Comfy-Org/Krea-2,
+# diffusion_models/krea2_turbo_bf16.safetensors): its header carries no provenance, so it is
+# recorded here, the revision and the file's SHA256 as the Quark artifact's metadata names them.
+ARTIFACTS["krea2-turbo-bf16"] = (
+    "Krea 2 Turbo", 26283332608, 43720,
+    "8c939071f7077400ada8b47d059de0fc3f55cbeb869cf1516aa3f293e161d222",
+)
+PROVENANCE = {
+    "krea2-turbo-bf16": {
+        "source_repo": "Comfy-Org/Krea-2",
+        "source_revision": "1171f4dc7e325bf3734586942e737872506c73e1",
+        "source_sha256": "78bbf8f4165eda19cea3cb06c78089221932a39e2eed8af9da741f942c47ffb3",
+    },
+}
+# Routes that stage as krea2-edit: the identity edit's process and defaults.
+EDIT_ROUTES = ("krea2-edit", "krea2-turbo-bf16")
 
 ARTIFACTS["kreation"] = ARTIFACTS["krea2-edit"]
 ARTIFACTS["kreation-full"] = ARTIFACTS["krea2-edit"]
@@ -48,7 +66,7 @@ def write_json(path, value):
 
 def stage(source, directory, route):
     header = read_header(source, route)
-    source_meta = header.pop("__metadata__")
+    source_meta = header.pop("__metadata__", None) or PROVENANCE[route]
     name, artifact_bytes, header_bytes, header_sha = ARTIFACTS[route]
     directory.mkdir()
     transformer = directory / "transformer"
@@ -58,11 +76,11 @@ def stage(source, directory, route):
         "_class_name": "Krea2Pipeline",
         "external_auxiliary": True,
         "is_distilled": True,
-        "identity_edit": route == "krea2-edit",
+        "identity_edit": route in EDIT_ROUTES,
         "kroma_enhance": route == "kroma-enhance",
-        "default_steps": 12 if route in ("kroma", "kroma-enhance") else 10 if route == "krea2-edit" else 8,
-        "default_width": 768 if route == "kreation" else 848 if route == "krea2-edit" else 1024,
-        "default_height": 768 if route == "kreation" else 1264 if route == "krea2-edit" else 1024,
+        "default_steps": 12 if route in ("kroma", "kroma-enhance") else 10 if route in EDIT_ROUTES else 8,
+        "default_width": 768 if route == "kreation" else 848 if route in EDIT_ROUTES else 1024,
+        "default_height": 768 if route == "kreation" else 1264 if route in EDIT_ROUTES else 1024,
     })
     write_json(directory / "radiance.json", {"text": "none"})
     text_encoder = directory / "text_encoder"
@@ -125,8 +143,9 @@ def stage(source, directory, route):
         "source_repo": source_meta["source_repo"],
         "source_revision": source_meta["source_revision"],
         "source_sha256": source_meta["source_sha256"],
-        "quark_revision": source_meta["quark_revision"],
     }
+    if "quark_revision" in source_meta:
+        identity["quark_revision"] = source_meta["quark_revision"]
     write_json(directory / "checkpoint.json", identity)
     return dict(identity, source=str(source), tensor_entries=len(header), stage=str(directory))
 
