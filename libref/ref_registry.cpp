@@ -347,7 +347,8 @@ static const RadOperandSpec oDflashMarkov[] = { OPD("logits"), OPD("anchor"), WG
 static const RadParamSpec pDflashTree[] = { P_INT("M"), P_INT("steps"), P_INT("top_k"),
                                             P_INT("rank"), P_INT("n_vocab"),
                                             P_INTO("anchor_stride"), P_INT("nodes"),
-                                            P_F64O("temp"), P_STR("dtype") };
+                                            P_F64O("temp"), P_STR("dtype"),
+    P_F64O("floor"), P_F64O("cap") };
 static const RadOperandSpec oDflashTree[] = { OPD("cand"), OPD("unary"), OPD_O("hp"),
                                               OPD("anchor"), WGT("pred"), WGT("succ"),
                                               OUT("tokens"), OUT("parents") };

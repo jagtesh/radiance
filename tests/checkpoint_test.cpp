@@ -2595,9 +2595,14 @@ TEST(a_gguf_q8_0_q4_k_or_q6_k_tensor_is_imported_as_its_planes) {
         REQUIRE_EQ(ckpt_resolve(ck, prog, "across", false, &w, &why), RAD_OK);
         CHECK(!w.imported && !w.ggml_blocks && !w.trivial);
         CHECK(has(w.why, "joined along a column"));
+    }
+    /* Q5_K is imported as its planes too (core/format/ggml_planes.h), since the card serves it. */
+    {
+        CkptWeight w;
         REQUIRE_EQ(ckpt_resolve(ck, prog, "t.q5_k", false, &w, &why), RAD_OK);
-        CHECK(!w.imported && !w.ggml_blocks && !w.trivial);
-        CHECK(has(w.why, "GGUF"));
+        CHECK(w.imported && w.ggml_blocks);
+        CHECK(!w.trivial);
+        REQUIRE(rad_enc_valid(&w.enc));
     }
 }
 
