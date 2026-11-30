@@ -33,10 +33,19 @@
  *
  * ============================== WHAT IS QUANTISED ==============================
  *
- * One plugin serves bf16 and block-fp8 containers: every linear of the language model, of the
- * text fusion and of the DiT's blocks is a LinearFP8 (rad_fp8.h), bf16 throughout when the first
- * DiT projection is plain. txt_in, img_in, the timestep MLP and modulation, the final layer and
- * the VAE stay bf16.
+ * One plugin serves bf16, block-fp8, MXFP4 and rotated int8 containers: every linear of the
+ * language model, of the text fusion and of the DiT's blocks is a LinearFP8 (rad_fp8.h), bf16
+ * throughout when the first DiT projection is plain. txt_in, img_in, the timestep MLP and
+ * modulation, the final layer and the VAE stay bf16.
+ *
+ * Rotated int8 (IQ8R at the 128-group grid: i8 codes in the 128-wide Hadamard domain with a bf16
+ * scale per [1 x 128], libquant's `transform=fwht128`) is read off the first DiT projection like
+ * the others (Model::i8). The linears are then gemm_nt_q at i8a8h, and every activation they read
+ * carries int8 codes of the rotated row with an f32 scale per (token, 128) in place of the E4M3
+ * pair, written by its producer: the SwiGLU's gated_had_quant_i8g, the attention gate's
+ * gate_had_quant_i8g where a library serves it (sigmoid, mul and had_quant_act_i8g where not),
+ * and had_quant_act_i8g after a norm (the modulated norm writes its bf16 plane, rms_mod, since no
+ * rotating twin of rms_mod_quant_fp8 exists here).
  *
  * ============================== TENSOR PARALLEL ==============================
  *
@@ -162,6 +171,8 @@ struct DitLayer {
     rad_op     op_tab = 0;    /* the shared modulation plus this block's table, into its columns */
     LinearFP8  qkv{}, gate{}, o{}, gate_up{}, down{};
     QuantFP8   q_attn{};
+    /* Rotated int8 (Model::i8): the modulated norms' quantisers over their bf16 planes. */
+    QuantFP8   q_n1{}, q_n2{};
     GateQuantFP8 gq{};
     rad_op     op_n1 = 0, op_n2 = 0, op_qkr = 0, op_attn = 0, op_gq = 0, op_sig = 0;
     rad_op     op_ar1 = 0, op_ar2 = 0;
@@ -191,6 +202,9 @@ struct Model {
     bool  generate = false, multi = false;
     std::vector<int> modes;
     bool  comfy_source = false;
+    /* The linears are rotated int8 (i8a8h), read off qkv0's encoding: every quantised
+     * activation is then an int8 pair of the rotated row (ActFP8::q8_fed, q8_rot). */
+    bool  i8 = false;
     const char* source(const char* diffusers, const char* comfy) const {
         return comfy_source ? comfy : diffusers;
     }
@@ -350,14 +364,25 @@ static rad_op zc_norm(RadBuilder* b, int64_t rows, int64_t n, double eps, rad_we
 }
 
 /* The attention's sigmoid output gate: `gate_quant_fp8` (gate, multiply and the out projection's
- * quantiser in one pass) over fp8 linears, or `sigmoid` then `mul` over bf16 ones and wherever no
+ * quantiser in one pass) over fp8 linears, its rotating int8 twin `gate_had_quant_i8g` over
+ * rotated int8 ones, or `sigmoid` then `mul` over bf16 ones and wherever no
  * loaded library declares the fused op (the out projection's quantiser then runs on its own).
- * Rows are (token, head) pairs of `head_dim` columns. Returns the gate op; `sig` is the pair's
- * sigmoid, written into `g` itself. */
+ * Rows are (token, head) pairs of `head_dim` columns, one 128-wide rotation and scale a row.
+ * Returns the gate op; `sig` is the pair's sigmoid, written into `g` itself. */
 static rad_op out_gate(RadBuilder* b, const Geom& g, int64_t rows, int64_t width, rad_buf gate,
                        const ActFP8& attn, rad_op* sig) {
     const int64_t hd = g.head_dim;
-    if (g.w_bf16 || !rad_op_declared(b, "gate_quant_fp8")) {
+    const bool rot = !g.w_bf16 && attn.q8_fed && attn.q8_rot;
+    if (rot && hd == RAD_FP8_BLOCK && rad_op_declared(b, "gate_had_quant_i8g")) {
+        *sig = 0;
+        return rw(b, RAD_OP(b, "gate_had_quant_i8g",
+                            RAD_PARAMS(RAD_RANGE("M", 1, rows * (width / hd)), RAD_INT("n", hd),
+                                       RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", "bf16"),
+                                       RAD_STR("act", "sigmoid")),
+                            RAD_NOWEIGHTS),
+                  { gate, attn.x }, { attn.cq(), attn.cs(), attn.x });
+    }
+    if (g.w_bf16 || rot || !rad_op_declared(b, "gate_quant_fp8")) {
         *sig = rw(b, RAD_OP(b, "sigmoid",
                             RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", width),
                                        RAD_STR("dtype", "bf16")),
@@ -376,6 +401,18 @@ static rad_op out_gate(RadBuilder* b, const Geom& g, int64_t rows, int64_t width
                                    RAD_STR("act", "sigmoid")),
                         RAD_NOWEIGHTS),
               { gate, attn.x }, { attn.cq(), attn.cs(), attn.x });
+}
+
+/* An activation's code pair: E4M3 for block-fp8 and MXFP4 linears; for rotated int8 ones the
+ * int8 pair of the rotated row, which its producer writes (q8_fed, q8_rot) and no linear
+ * quantises again. Nothing for bf16 linears. */
+static int declare_act(RadBuilder* b, Model& m, const Geom& g, ActFP8& a, const char* name,
+                       int64_t n, int64_t rows = 0) {
+    if (m.i8 && !g.w_bf16) {
+        a.q8_fed = a.q8_rot = true;
+        return a.declare_qs(b, m.nm, g, name, n, rows, true, false);
+    }
+    return a.declare_qs(b, m.nm, g, name, n, rows);
 }
 
 /* ================================================================== check_format */
@@ -442,14 +479,14 @@ static int declare_te(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                      RAD_ACCESS_VOCAB, RAD_SHARD_NONE, grp_model());
     m.b_tx   = decl_b(b, nm.f("te.x"), RAD_BF16, { T, g.n_embd });
     m.a_th.x = decl_b(b, nm.f("te.h"), RAD_BF16, { T, g.n_embd });
-    RAD_ARCH_TRY(m.a_th.declare_qs(b, nm, g, "te.h", g.n_embd, T));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_th, "te.h", g.n_embd, T));
     m.b_tkv  = decl_b(b, nm.f("te.qkv"), RAD_BF16, { T, q_dim + 2 * kv_dim });
     m.a_tattn.x = decl_b(b, nm.f("te.attn"), RAD_BF16, { T, q_dim });
-    RAD_ARCH_TRY(m.a_tattn.declare_qs(b, nm, g, "te.attn", q_dim, T));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_tattn, "te.attn", q_dim, T));
     m.b_th2  = decl_b(b, nm.f("te.h2"), RAD_BF16, { T, g.n_embd });
     m.b_tgu  = decl_b(b, nm.f("te.gate_up"), RAD_BF16, { T, 2 * g.n_ff });
     m.a_tffn.x = decl_b(b, nm.f("te.ffn"), RAD_BF16, { T, g.n_ff });
-    RAD_ARCH_TRY(m.a_tffn.declare_qs(b, nm, g, "te.ffn", g.n_ff, T));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_tffn, "te.ffn", g.n_ff, T));
     m.b_taps = decl_b(b, nm.f("te.taps"), RAD_BF16, { (int64_t)kTeRows * kNTaps, g.n_embd });
     m.b_tidx = decl_b(b, nm.f("te.tap_idx"), RAD_I32, { T });
 
@@ -686,15 +723,15 @@ static int declare_fusion(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     const int64_t cond_rows = m.cond_rows;
     const int64_t RL = cond_rows * kNTaps;   /* the layer-wise blocks' rows */
     m.a_fh.x = decl_b(b, nm.f("fuse.h"), RAD_BF16, { RL, D });
-    RAD_ARCH_TRY(m.a_fh.declare_qs(b, nm, g, "fuse.h", D, RL));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_fh, "fuse.h", D, RL));
     m.b_fqkv = decl_b(b, nm.f("fuse.qkv"), RAD_BF16, { RL, 3 * qd });
     m.b_fg   = decl_b(b, nm.f("fuse.gate"), RAD_BF16, { RL, qd });
     m.a_fattn.x = decl_b(b, nm.f("fuse.attn"), RAD_BF16, { RL, qd });
-    RAD_ARCH_TRY(m.a_fattn.declare_qs(b, nm, g, "fuse.attn", qd, RL));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_fattn, "fuse.attn", qd, RL));
     m.b_fo   = decl_b(b, nm.f("fuse.o"), RAD_BF16, { RL, D });
     m.b_fgu  = decl_b(b, nm.f("fuse.gate_up"), RAD_BF16, { RL, 2 * g.n_ff });
     m.a_fffn.x = decl_b(b, nm.f("fuse.ffn"), RAD_BF16, { RL, g.n_ff });
-    RAD_ARCH_TRY(m.a_fffn.declare_qs(b, nm, g, "fuse.ffn", g.n_ff, RL));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_fffn, "fuse.ffn", g.n_ff, RL));
     m.b_fcu  = decl_b(b, nm.f("fuse.cu"), RAD_I32, { cond_rows + 1 });
     m.b_ft   = decl_b(b, nm.f("fuse.out"), RAD_BF16, { cond_rows, D });
 
@@ -886,15 +923,15 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
 
     /* ---- the blocks */
     m.a_hm.x = decl_b(b, nm.f("dit.hm"), RAD_BF16, { T, D });
-    RAD_ARCH_TRY(m.a_hm.declare_qs(b, nm, g, "dit.hm", D));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_hm, "dit.hm", D));
     m.b_qkv = decl_b(b, nm.f("dit.qkv"), RAD_BF16, { T, qd + 2 * kvd });
     m.b_g   = decl_b(b, nm.f("dit.gate"), RAD_BF16, { T, qd });
     m.a_attn.x = decl_b(b, nm.f("dit.attn"), RAD_BF16, { T, qd });
-    RAD_ARCH_TRY(m.a_attn.declare_qs(b, nm, g, "dit.attn", qd));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_attn, "dit.attn", qd));
     m.b_ao = decl_b(b, nm.f("dit.ao"), RAD_BF16, { T, D });
     m.b_gu = decl_b(b, nm.f("dit.gate_up"), RAD_BF16, { T, 2 * g.n_ff });
     m.a_ffn.x = decl_b(b, nm.f("dit.ffn"), RAD_BF16, { T, g.n_ff });
-    RAD_ARCH_TRY(m.a_ffn.declare_qs(b, nm, g, "dit.ffn", g.n_ff));
+    RAD_ARCH_TRY(declare_act(b, m, g, m.a_ffn, "dit.ffn", g.n_ff));
 
     const std::vector<double> ax = meta_list(meta, "transformer.axes_dims_rope");
     const int64_t a0 = ax.size() == 3 ? (int64_t)ax[0] : 32, a1 = ax.size() == 3 ? (int64_t)ax[1] : 48,
@@ -908,9 +945,10 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     const double theta = rad_meta_getf(meta, "transformer.rope_theta", 1000.0);
 
     /* The modulated norm, gated by the branch before it when `gated`, into the next linear's
-     * input (codes for fp8, the bf16 plane for bf16). */
+     * input (codes for fp8, the bf16 plane for bf16 and for rotated int8, whose quantiser runs
+     * after it: DitLayer::q_n1, q_n2). */
     auto mod_norm = [&](rad_weight w, bool gated) {
-        const bool q = !g.w_bf16;
+        const bool q = !g.w_bf16 && !m.i8;
         rad_op op = q ? RAD_OP(b, "rms_mod_quant_fp8",
                                RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", D), RAD_F64("eps", eps),
                                           RAD_INT("group", RAD_FP8_BLOCK),
@@ -968,6 +1006,7 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
             if (!B.w_tab || !B.op_tab) return RAD_E_INVAL;
         }
         B.op_n1 = mod_norm(B.w_n1, l > 0);
+        if (m.i8) RAD_ARCH_TRY(B.q_n1.declare(b, g, m.a_hm, D));
         if (l == 0) B.qkv = m.qkv0;
         RAD_ARCH_TRY(B.qkv.declare(b, nm, g, nm.f("%s.attn_qkv", dn), qd + 2 * kvd, D,
                                    RAD_SHARD_ROW, grp_layer(grp),
@@ -1015,6 +1054,7 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                  m.a_attn, m.b_ao));
         B.op_ar1 = all_reduce(b, g, m.b_ao, T);
         B.op_n2 = mod_norm(B.w_n2, true);
+        if (m.i8) RAD_ARCH_TRY(B.q_n2.declare(b, g, m.a_hm, D));
         RAD_ARCH_TRY(B.gate_up.declare(b, nm, g, nm.f("%s.ffn_gate_up", dn), 2 * g.n_ff, D,
                                        RAD_SHARD_ROW, grp_layer(grp),
                                        { nm.ckpt("%s.%s", pre, src.gate), nm.ckpt("%s.%s", pre, src.up) },
@@ -1334,9 +1374,19 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                                  { nm.ckpt("%s.%s", pre, src.q), nm.ckpt("%s.%s", pre, src.k),
                                    nm.ckpt("%s.%s", pre, src.v) }));
         RadEncoding e{};
-        const bool plain = weight_enc(b, nm.f("dit.blk.0.attn_qkv.weight"), &e) &&
-                           rad_enc_is(&e, "plain");
+        const bool known = weight_enc(b, nm.f("dit.blk.0.attn_qkv.weight"), &e);
+        const bool plain = known && rad_enc_is(&e, "plain");
         gd.w_bf16 = gf.w_bf16 = m.gt.w_bf16 = plain;
+        /* Or rotated int8 at the 128-group grid (linear_is_w8h; the narrower rotated forms decode
+         * to it): the activations then carry the rotated int8 pairs their producers write. */
+        m.i8 = known && !plain && (linear_is_w8h(e) || linear_is_wnh(e));
+        if (m.i8 && (!rad_op_declared(b, "had_quant_act_i8g") ||
+                     !rad_op_declared(b, "gated_had_quant_i8g"))) {
+            fprintf(stderr, "radiance: krea2: the linears are rotated int8 and no loaded kernel "
+                            "library declares had_quant_act_i8g and gated_had_quant_i8g, which "
+                            "write their activations\n");
+            return RAD_E_UNSUPPORTED;
+        }
     }
 
     /* ---- the per-image state, the conditioning store, and in issue order the language model,
@@ -1441,7 +1491,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
              m.gt.rank, m.gt.world, m.turbo ? " Turbo" : "", kTaps[kNTaps - 1],
              (long long)m.gt.n_layer, m.lw.size(), m.rf.size(), (long long)gd.n_layer,
              (long long)gd.n_head, (long long)gd.n_head_kv, (long long)gd.n_ff,
-             gd.w_bf16 ? "bf16" : "block-fp8");
+             gd.w_bf16 ? "bf16" : m.i8 ? "rotated int8" : "block-fp8");
     return RAD_OK;
 }
 
@@ -1509,7 +1559,7 @@ static void step_fuse(RadCtx* c, const Model& m, const FuseBlock& F, int64_t r0,
         const int64_t rh = R * (qd / hd), nb = hd / RAD_FP8_BLOCK;
         RAD_ISSUE_N(c, F.op_gq, rh, RAD_P_T2(rad_buf_ptr(c, m.b_fg), RAD_BF16, rh, hd),
                     RAD_P_T2(rad_buf_ptr(c, m.a_fattn.x), RAD_BF16, rh, hd),
-                    RAD_P_T2(rad_buf_ptr(c, m.a_fattn.cq()), RAD_F8E4M3, rh, hd),
+                    RAD_P_T2(rad_buf_ptr(c, m.a_fattn.cq()), m.i8 ? RAD_I8 : RAD_F8E4M3, rh, hd),
                     RAD_P_T2(rad_buf_ptr(c, m.a_fattn.cs()), RAD_F32, rh, nb),
                     RAD_P_T2(rad_buf_ptr(c, m.a_fattn.x), RAD_BF16, rh, hd));
     }
@@ -1604,7 +1654,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
     const RadOperand pos = praw2(G->rope_f, RAD_F32, 4, N);
     auto mod = [&](int64_t l, int k, int width) { return bcol_at(m.b_mods, 0, W, (6 * l + k) * D,
                                                                  width * D, S); };
-    const bool q8 = !g.w_bf16;
+    const bool q8 = !g.w_bf16 && !m.i8;
     for (int64_t l = 0; l < L; ++l) {
         const DitLayer& B = m.dit[(size_t)l];
         /* The block's modulation: the shared projection plus its own table, into its columns. */
@@ -1618,6 +1668,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
             RAD_ISSUE_N(c, B.op_n1, N, l > 0 ? brows(m.b_ao, N) : RAD_NONE,
                         l > 0 ? mod(l - 1, 5, 1) : RAD_NONE, mod(l, 0, 2), RAD_W(B.w_n1), cu,
                         brows(m.b_h, N), brows(m.a_hm.x, N));
+        B.q_n1.step(c, N);
         B.qkv.step(c, m.a_hm, m.b_qkv, N);
         B.gate.step(c, m.a_hm, m.b_g, N);
         RAD_ISSUE_N(c, B.op_qkr, N, brows(m.b_qkv, N), pos, RAD_W(B.w_qn), RAD_W(B.w_kn));
@@ -1636,7 +1687,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
             const int64_t rh = N * (qd / hd), nb = hd / RAD_FP8_BLOCK;
             RAD_ISSUE_N(c, B.op_gq, rh, RAD_P_T2(rad_buf_ptr(c, m.b_g), RAD_BF16, rh, hd),
                         RAD_P_T2(rad_buf_ptr(c, m.a_attn.x), RAD_BF16, rh, hd),
-                        RAD_P_T2(rad_buf_ptr(c, m.a_attn.cq()), RAD_F8E4M3, rh, hd),
+                        RAD_P_T2(rad_buf_ptr(c, m.a_attn.cq()), m.i8 ? RAD_I8 : RAD_F8E4M3, rh, hd),
                         RAD_P_T2(rad_buf_ptr(c, m.a_attn.cs()), RAD_F32, rh, nb),
                         RAD_P_T2(rad_buf_ptr(c, m.a_attn.x), RAD_BF16, rh, hd));
         }
@@ -1648,6 +1699,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
         else
             RAD_ISSUE_N(c, B.op_n2, N, brows(m.b_ao, N), mod(l, 2, 1), mod(l, 3, 2), RAD_W(B.w_n2),
                         cu, brows(m.b_h, N), brows(m.a_hm.x, N));
+        B.q_n2.step(c, N);
         B.gate_up.step(c, m.a_hm, m.b_gu, N);
         B.gq.step(c, m.b_gu, N);
         B.down.step(c, m.a_ffn, m.b_ao, N);
@@ -1772,5 +1824,5 @@ RAD_ARCH_PROBE(krea2)
 RAD_ARCH_PLUGIN(krea2, "krea2", "", "0.1.0",
                 "Krea 2 / Krea 2 Turbo: Qwen3-VL-4B taps through a text-fusion transformer, a 12.9B "
                 "single-stream diffusion transformer over the joint text and image, and Wan 2.1's "
-                "VAE; bf16 or block-fp8 linears")
+                "VAE; bf16, block-fp8, MXFP4 or rotated int8 linears")
 #endif
