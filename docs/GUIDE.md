@@ -455,6 +455,19 @@ scripts/krea2_native.py lustifyNSFWCheckpoint_v10Krea2_fp8.safetensors \
     $P/transformer/diffusion_pytorch_model.safetensors
 rad-convert $P -o lustify-krea2-turbo-fp8.rad --recipe data/recipes/krea-2-fp8-unscaled.recipe
 
+# Krea 2 Turbo as served (the DiT alone, the text encoder elsewhere) from ComfyUI's bf16 single
+# file (Comfy-Org/Krea-2 diffusion_models/krea2_turbo_bf16.safetensors, the file the Quark MXFP4
+# container was quantised from), as rotated int8 at the 128-group grid (IQ8R-128, read at i8a8h):
+# staged in Krea's own key names, converted, then the plain Qwen-Image (Wan 2.1) VAE decoder
+# appended for --image-decode local. The rtn rule runs on the host: libquant has no card path for
+# it yet, so --gpus 0 does not move it to the card
+tools/stage_krea2_quark.py krea2-turbo-bf16 \
+    models/krea2/source/diffusion_models/krea2_turbo_bf16.safetensors /srv/stage/krea2-edit
+rad-convert /srv/stage/krea2-edit --recipe data/recipes/krea-2-turbo-comfy-iq8r.recipe --gpus 0 \
+    -o models/krea2/krea2-edit-iq8r.rad
+scripts/add-vae-decoder.py models/krea2/krea2-edit-iq8r.rad \
+    --vae /code/ComfyUI/models/vae/qwen_image_vae.safetensors
+
 # Anima, an image model (§5.6): the release's three single files merged (--add), Qwen3-0.6B-Base's
 # config.json and tokenizer.json (--config: the repository or a directory with just those two), and
 # ComfyUI's T5 tokenizer (comfy/text_encoders/t5_tokenizer/tokenizer.json, with its

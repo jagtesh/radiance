@@ -174,6 +174,39 @@ TEST(the_nvfp4_recipe_decides_the_model_it_was_written_for) {
     CHECK(has_opt(dh, "codes", "u2"));
 }
 
+/* The Krea 2 Turbo comfy IQ8R recipe: the DiT's block linears and the two layer-wise fusion
+ * blocks' to rotated int8 at the 128-group grid; the refiners (fuse.2, fuse.3), the norms, the
+ * modulation tables, the embedders and the output layer keep the file's own encoding. */
+TEST(the_krea2_iq8r_recipe_rotates_the_dit_and_the_layerwise_fusion) {
+    const std::string dir = RAD_SOURCE_DIR "/data/recipes";
+    std::ifstream in(dir + "/krea-2-turbo-comfy-iq8r.recipe");
+    REQUIRE(in.good());
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    Recipe r;
+    std::string why;
+    REQUIRE_EQ(r.add_text(text, "krea-2-turbo-comfy-iq8r.recipe", &why), RAD_OK);
+    const char* linears[] = { "dit.blk.0.attn_qkv.weight", "dit.blk.27.attn_gate.weight",
+                              "dit.blk.13.attn_output.weight", "dit.blk.27.ffn_gate_up.weight",
+                              "dit.blk.0.ffn_down.weight", "fuse.0.attn_qkv.weight",
+                              "fuse.1.ffn_down.weight", "fuse.1.attn_gate.weight" };
+    for (const char* n : linears) {
+        const RecipeRule* m = r.match(n);
+        REQUIRE(m != nullptr);
+        CHECK_EQ(m->quantizer, std::string("rtn"));
+        CHECK(has_opt(m, "codes", "i8"));
+        CHECK(has_opt(m, "group", "128"));
+        CHECK(has_opt(m, "scale", "bf16"));
+        CHECK(has_opt(m, "transform", "fwht128"));
+        CHECK(has_opt(m, "rule", "search"));
+    }
+    const char* kept[] = { "fuse.2.attn_qkv.weight", "fuse.3.ffn_down.weight", "fuse.0.norm1.weight",
+                           "fuse.mix.weight", "dit.blk.0.norm1.weight", "dit.blk.0.table",
+                           "dit.blk.0.q_norm.weight", "dit.mod.weight", "dit.img_in.weight",
+                           "dit.proj_out.weight", "txt.l1.weight", "vae.decoder.conv_in.weight" };
+    for (const char* n : kept)
+        CHECK(r.match(n) == nullptr);
+}
+
 /* The Sage-A1.5 recipe as it ships: every trunk linear -- attention, the delta net's in- and
  * out-projections, the routed and shared experts of all 40 blocks and the MTP layer at its own
  * index 40 -- goes to block fp8, the head likewise, and the routers, the shared-expert gates,
