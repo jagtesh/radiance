@@ -1,0 +1,36 @@
+# krea-2-turbo-comfy-iq8r256.recipe -- Krea 2 Turbo from ComfyUI's single DiT file, IQ8R linears at
+# the 256-column scale group.
+#
+#   tools/stage_krea2_quark.py krea2-turbo-bf16 krea2_turbo_bf16.safetensors STAGE/krea2-edit
+#   rad-convert STAGE/krea2-edit --recipe data/recipes/krea-2-turbo-comfy-iq8r256.recipe \
+#       --gpus 0 -o krea2-edit-iq8r256.rad
+#
+# The staged directory is the DiT alone in Krea's own key names (transformer.comfy_source), as for
+# krea-2-turbo-comfy-iq8r.recipe, whose 128-group container this one sits beside. The linears of the
+# DiT's 28 blocks and of the text fusion's two layer-wise blocks become rotated int8: codes in
+# -127..127 in the 128-wide Hadamard domain with a u8 scale per [1 x 256] of K under a bf16 scale a
+# row (the 1/128 in the row's scale), round to nearest with a scale search, no calibration data.
+# arch/krea2 reads them at i8a8h (libr4d's gemm_iq8r rows, one fold per 256 of K) over int8
+# activations rotated the same way, one scale per (token, 256). The fusion's down projection keeps
+# one bf16 scale a 128: its 6912 columns are 3456 a rank on two cards, which whole 128s tile and
+# whole 256s do not; the plugin reads its activation at 128.
+#
+# The refiner blocks (fuse.2, fuse.3) keep the file's bf16, as the MXFP4 container's do: the plugin
+# reads a comfy source's refiners at bf16. Every other tensor keeps the file's own encoding (its
+# f32 norms, embedders, modulation and output layer), as the MXFP4 container holds them.
+
+fuse.0.attn_qkv.weight               rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.0.attn_gate.weight              rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.0.attn_output.weight            rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.0.ffn_gate_up.weight            rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.0.ffn_down.weight               rtn  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search
+fuse.1.attn_qkv.weight               rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.1.attn_gate.weight              rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.1.attn_output.weight            rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.1.ffn_gate_up.weight            rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+fuse.1.ffn_down.weight               rtn  codes=i8 group=128 scale=bf16 transform=fwht128 clamp=sym rule=search
+dit.blk.*.attn_qkv.weight            rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+dit.blk.*.attn_gate.weight           rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+dit.blk.*.attn_output.weight         rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+dit.blk.*.ffn_gate_up.weight         rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+dit.blk.*.ffn_down.weight            rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
