@@ -1,7 +1,7 @@
 # Inkling 2 Mini
 
 Radiance serves this model as `radiance-inkling-2-mini`. Its native container
-combines the looped decoder, image encoder, tokenizer, chat template and BF16 DSpark head.
+combines the looped decoder, image encoder, tokenizer, chat template and the DFlash2 drafter.
 The R9700 profile verifies up to fifteen tokens copied by prompt lookup. When lookup misses,
 the neural head proposes seven tokens using its trained eight-row block. The
 conversion uses the published NVFP4 and MXFP8 expert tensors and searches
@@ -9,24 +9,34 @@ adaptive M2XFP4 scales for each routed expert and the main attention projections
 It stores the output table as 8-bit E4M3 codes and keeps the image tower, input
 embedding, and cross-pass controllers at their source precision.
 
-To reproduce the archive from the repository root, use the published checkpoint
-at revision `ed40e7da625f594fc9c4990f5f66be24873c22d7`.
+The drafter is incoai's DFlash2 (`incoai/Inkling-2-Mini-DFlash2`), served as a seven-node tree
+with a path-probability floor of 0.3: 147.5 tok/s at temperature 1 and 239.6 greedy on one R9700,
+against 126.2 and 192.9 for the release's own DSpark drafter it replaced on 2026-11-30
+([measurements](../../experiments/inkling-dflash2/README.md)). The containers no longer carry
+DSpark.
+
+To reproduce the archives from the repository root, use the published checkpoint at revision
+`ed40e7da625f594fc9c4990f5f66be24873c22d7`.
 
 ```sh
 hf download thinkingmachines/Inkling-2-Mini \
     --revision ed40e7da625f594fc9c4990f5f66be24873c22d7 \
     --local-dir models/inkling-2-mini/source
+hf download incoai/Inkling-2-Mini-DFlash2 --local-dir models/inkling-2-mini/dflash2
 build/bin/rad-convert --gpus 0 --home build/radiance_home --kernels libr4d \
-    --recipe data/recipes/inkling-2-mini-m2xfp4.recipe \
+    --recipe data/recipes/inkling-2-mini-m2xfp4-df2.recipe \
     --chat-template deploy/chat-templates/inkling-2-mini.jinja \
-    --max-spec 0 --kv-cache-dtype bf16 --max-ctx 16384 \
-    models/inkling-2-mini/source -o models/inkling-2-mini/inkling-2-mini-target.rad
-python3 tools/inkling_dspark_weights.py \
-    models/inkling-2-mini/inkling-2-mini-target.rad \
-    models/inkling-2-mini/source/mtp.safetensors \
-    models/inkling-2-mini/inkling-2-mini-m2xfp4-head8.rad \
-    --unembed models/inkling-2-mini/source/model-00001-of-00001.safetensors --consume-target
+    --draft-model models/inkling-2-mini/dflash2 --max-spec 7 --max-seqs 1 \
+    --kv-cache-dtype bf16 --max-ctx 16384 \
+    models/inkling-2-mini/source -o models/inkling-2-mini/inkling-2-mini-m2xfp4-df2.rad
 ```
+
+Add `--reuse models/inkling-2-mini/inkling-2-mini-m2xfp4-df2.rad` to copy the trunk from the
+existing archive (15 s) where only the drafter or its recipe changed. The no-filter archive
+(`inkling-2-mini-unbound-v2-m2xfp4-df2.rad`) is the same conversion over a trunk with nokeepai's
+Unbound v2 LoRA merged into the 120 attention matrices (`lora/unbound-v2-r64`,
+`experiments/inkling-kernels/merge_peft_lora.py` on a copy of the checkpoint); it was made by
+reusing the earlier merged archive's trunk.
 
 The served configuration uses one AMD GPU, BF16 KV, and a 262,144-token context limit (the card's bound: 44 KiB of KV a token; the model card allows 1M). Each of the 48 decoder
 visits owns its attention and convolution state. The three passes through the

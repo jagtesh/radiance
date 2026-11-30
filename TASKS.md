@@ -476,6 +476,17 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
 
 ### Memory manager and radiance manager (tracked from 2026-11-16)
 
+- [x] Inkling 2 Mini serves incoai's DFlash2 drafter under the tree (2026-11-30): 7 nodes, floor
+  0.3, on the current M2XFP4 trunk; 147.5 tok/s at temperature 1 and 239.6 greedy against 126.2
+  and 192.9 for DSpark; both served entries switched, `build/` rebuilt, DSpark archives deleted
+  (`experiments/inkling-dflash2/README.md`).
+- [ ] Inkling follow-ups: upstream's no-acquire chained packets on the verify pass (estimated +1
+  to 6%); the drafter's short block above one stream is unmeasured; `r4d_emu_mla` and
+  `halo_emu_paged` time out at 120 s and libavx lacks `leaky_relu` and `scale_add` (fast tests).
+- [ ] Kernel convergence with upstream (`docs/KERNEL_CONVERGENCE.md`): the chained-wait and flush
+  fix (upstream 8f2e511f) first, then K-parallel int8, IQR, chain-always, IQ8R-256, the turn
+  snapshot's cost (`experiments/kernel-convergence/README.md`).
+
 Owner: the coordinating Claude session; subagents run on Opus. Update this list whenever a task
 starts, finishes or changes, and record the commit when one closes. Open items are in priority
 order within each group.

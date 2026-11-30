@@ -41,3 +41,4 @@ experiments/megacapybara/ptx-port/results/
 
 # editor logs
 .nvimlog
+models/inkling-2-mini/dflash2/

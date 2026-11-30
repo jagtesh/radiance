@@ -116,10 +116,24 @@ rad-convert --gpus 0 --kernels libr4d --recipe data/recipes/inkling-2-mini-m2xfp
     models/inkling-2-mini/source -o OUT.rad      # 15 s: the trunk is copied, 16.7 GB written
 ```
 
+### In production since 2026-11-30
+
+Both served entries (`inkling-2-mini`, `inkling-2-mini-nofilter`) run the DFlash2 tree of 7 with
+`draft-tree-floor = 0.3`; the containers are `inkling-2-mini-m2xfp4-df2.rad` and
+`inkling-2-mini-unbound-v2-m2xfp4-df2.rad`, and the DSpark archives are deleted. The no-filter
+archive's greedy chain output is byte-identical to the old no-filter archive's. `build/` was
+rebuilt from main and the manager restarted. Through the manager, one chat request each at
+temperature 1: 191 and 215 tok/s.
+
+Before the rebuild the fast tests were run in a separate tree. They caught one real fault of this
+work, fixed before the rollout: `dflash_tree`'s two new parameters were declared in libr4d only,
+and the loader refuses a library whose schema for an op differs from the first one loaded.
+
 ### Not done
 
-- Not in production: `build/` is untouched and the served containers still carry DSpark. The new
-  container (16.7 GB) was written to the RAM disk only; the disk has 8 GB free.
-- The no-filter variant (the LoRA-merged trunk) is not converted.
-- libref has no `floor` / `cap` for `dflash_tree` and no f32 `row_topk` beside libr4d's.
+- Two emulator tests time out at 120 s (`r4d_emu_mla`, `halo_emu_paged`) and libavx's coverage
+  check misses `leaky_relu` and `scale_add`; none touches this code, and whether they passed
+  before was not checked.
 - Above one stream the drafter's short block was not measured.
+- A tree wider than 7 with the floor's row saving was not timed (the core ties prompt lookup to
+  the block's own node count); its proposals are the 7-node tree's to under 1%.

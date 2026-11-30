@@ -6,37 +6,37 @@
     "bytes": 19526019168,
     "sha256": "65e60f51aa1284d4fb022584908c315270334d991828bb774af60584523539d1"
   },
-  "path": "models/inkling-2-mini/inkling-2-mini-m2xfp4.rad",
+  "path": "models/inkling-2-mini/inkling-2-mini-m2xfp4-df2.rad",
   "format": "RAD2",
   "architecture": "inkling2loop",
-  "recipe": "data/recipes/inkling-2-mini-m2xfp4.recipe",
-  "bytes": 17461870808,
-  "sha256": "b5262f9b5753346c390270862b1154a142783bbac91247615606e257495c4339",
-  "weights": 7176,
-  "planes": 19752,
-  "m2xfp4_weights": 6288,
+  "recipe": "data/recipes/inkling-2-mini-m2xfp4-df2.recipe",
+  "bytes": 16686120960,
+  "sha256": "469289de1e29f74e6eb59f08aa921169c42f158967d2402d64ebebc6c48456a9",
+  "weights": 7196,
   "vocab_size": 200058,
   "encoder": "vision",
-  "target_only_sha256": "2c4ce3fd011d73c641e9eeaedd28b8951e8d914b9ca211692acf89e4332276ce",
-  "dspark": {
-    "weights": "mtp.safetensors",
-    "source_sha256": "7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2",
-    "source_bytes": 635801416,
-    "source_tensors": 54,
-    "derived_tensors": [
-      "markov_head.fold.weight",
-      "markov_head.fold.bias"
-    ],
-    "dtype": "bf16",
+  "drafter": {
+    "repository": "incoai/Inkling-2-Mini-DFlash2",
+    "weights": "model.safetensors",
+    "source_bytes": 989975616,
+    "kind": "DFlash2",
+    "linears": "MXFP4",
     "taps": [
       5,
       23,
       41,
       48
     ],
+    "block": 8,
     "draft_tokens": 7,
-    "trained_block": 8,
-    "operating_neural_depth": 7,
+    "tree_nodes": 7,
+    "tree_floor": 0.3,
     "lookup_capacity": 15
+  },
+  "nofilter": {
+    "path": "models/inkling-2-mini/inkling-2-mini-unbound-v2-m2xfp4-df2.rad",
+    "bytes": 16686120960,
+    "sha256": "05c414ac3be9209962618079e98ecf3ca27d1f31bf691578a2756b2335971655",
+    "lora": "nokeepai Inkling-2-Mini-Unbound v2, rank 64, merged"
   }
 }
