@@ -21,7 +21,7 @@ template <int THR, bool CHAIN = false>
 __device__ __forceinline__ void r4d_quant_act_i8_body(
     const __hip_bfloat16* __restrict__ A, signed char* __restrict__ Q, float* __restrict__ S,
     int K) {
-  if (CHAIN) r4d_chain_wait();
+  if (CHAIN) r4d_chain_wait_vec();
   const int row = blockIdx.x;
   const __hip_bfloat16* a = A + (size_t)row * K;
   signed char* q = Q + (size_t)row * K;

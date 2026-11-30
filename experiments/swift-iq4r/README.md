@@ -188,6 +188,27 @@ Chaining coverage is no longer where the remaining gap to upstream is (36.0 agai
 fused delta-net kernel (70 against 58 us, 48 a step) and the full wait where upstream takes the
 cheaper one are what is left.
 
+### Ahead of upstream (2026-11-30, `8c8ecc3d`, `3d6bb5a3`)
+
+The fused tree kernel issues every global read of the step up front and parks it in LDS, replays
+one row ahead, computes the root-path masks and decay sums a lane a row, and uses LDS-only
+barriers: 67.0 -> 50.7 us a launch by launch stamps with the chain wait subtracted (upstream's
+53.8 the same way). The chained kernels take the vector-cache wait wherever the compiled kernel
+has no scalar load behind it (upstream's `tests/chain_scalar_audit.py`: 1048 kernels, 0 with one);
+that change alone moved nothing measurable. The same bytes everywhere.
+
+| run | ms/step greedy / temp 1 before | after | tok/s after |
+|---|---|---|---|
+| the IQ4R-L file, chained, tree temp 1.5 | 35.99 / 36.19 | 34.53 / 34.86 | 119.8 / 115.4 |
+| upstream on the same file (measured 2026-11-30 earlier, not in this window) | | 35.30 / 35.53 | 115.8 / 110.6 |
+| Swift MXFP4, default | 34.00 / 34.17 | 33.42 / 33.59 | 139.9 / 123.3 |
+| Inkling 2 Mini x8-df2 | 18.40 / 16.52 | 18.55 / 16.59 | unchanged |
+
+What is left against upstream is on the host, not the card: radium's verify pass is now 30.95 ms
+against upstream's 31.87, but radium idles about 1.6 ms a step between passes (verify end to the
+drafter's context pass 1.17 ms against 0.28; drafter query to verify 0.45 against 0.06). That is
+core's work between passes (acceptance, sampling, the next tree, uploads), not yet instrumented.
+
 ## To match or beat
 
 1. The fused delta-net tree kernel with the rotated quantise in it (upstream's

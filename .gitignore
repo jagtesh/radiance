@@ -43,3 +43,4 @@ experiments/megacapybara/ptx-port/results/
 .nvimlog
 models/inkling-2-mini/dflash2/
 models/qwen3.8-27b-iq4r-l/*.rad
+models/krea2/source/
