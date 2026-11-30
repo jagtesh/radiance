@@ -68,6 +68,9 @@ struct Site {
     int32_t     pool = -1;           /* index of the weight in build_sites' per-weight pool list */
     std::string op;                  /* the gemm's op name */
     int32_t     n_modules = 0;       /* targeted sources */
+    /* N of the weight's "fwhtN" transform, 0 for none: the GEMM is fed the activation rotated by
+     * the unnormalised H_N, so A is packed as A H_N / N (to_fwht_basis), which meets it. */
+    int64_t     fwht = 0;
     int32_t     max_rank = 0;
     bool        parts_resolved = true;   /* false: the fused layout is decided by B rows at load */
     std::vector<SiteSource> sources;
@@ -140,7 +143,9 @@ bool weight_targeted(const Program& prog, rad_weight w, const TargetSet& targets
 
 /* Is this op a LoRA-capable GEMM over weight handle `w` (as its `b` operand)? `why` says why not.
  * gemm_nt; gemm_nt_bias without `act`; gemm_nt_q without `pb1`/`pb2`, with K == the weight's K,
- * over a weight whose known encoding has no `transform`; gemm_nt_q_bias (same encoding rule). */
+ * over a weight whose known encoding has no `transform`, or an "fwhtN" one read at an int8 grid
+ * whose activation is the rotated one in column order (i8a8h, i8a8, w4a8i8_asym, w5a8i8);
+ * gemm_nt_q_bias (same encoding rule). */
 bool op_is_site(const Program& prog, const OpInfo& op, rad_weight* b_out, std::string* why);
 
 /* Every op that reads a targeted weight (any view of it) and is not a capable site over it. */
@@ -180,6 +185,12 @@ struct AdModule {
 int pack_modules(const std::vector<Site>& sites, int max_rank,
                  const std::map<std::string, AdModule>& mods, AdapterInfo* info,
                  std::vector<PackedSite>* packed, std::string* err, bool compact = false);
+
+/* Rows of a factor that multiplies the activation (lora_A, a LoKr W2), in place, into the basis of
+ * a weight stored under "fwhtN" (rad_encoding.h): each row's `n`-wide blocks times H_n / n, H_n the
+ * unnormalised Sylvester Hadamard of libquant's and the kernels' butterfly. Since H_n H_n = n I,
+ * <row H_n / n, x H_n> = <row, x>. `cols` is a multiple of `n`; n <= 0 leaves the rows as they are. */
+void to_fwht_basis(float* v, int64_t rows, int64_t cols, int64_t n);
 
 /* After load_adapter on every rank: refuse a module that no rank placed. With `prog`/`targets`
  * (any one rank's) the message says why it is not a site (base lacks it, scope, target list, op). */
