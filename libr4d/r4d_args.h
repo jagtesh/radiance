@@ -235,6 +235,9 @@ enum {
      * cannot be static_asserted against `r4d_gemm_fp8a8_block()` (a function, not a macro), so
      * r4d_gemm_fp8a8.hip checks it at launch. */
     R4D_FP8_BLOCK = 128,
+    /* IQ8R's scale group along K on both sides (the int8 rows' `group` 256): a u8 scale per
+     * (row, 256) under one bf16 a row, served as their product; the rotation stays 128 wide. */
+    R4D_I8_GROUP_WIDE = 256,
     R4D_WAVE     = 32,
     R4D_NTILE    = 16     /* output rows per WMMA n-tile                          */
 };

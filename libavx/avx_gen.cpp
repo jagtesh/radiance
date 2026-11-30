@@ -328,7 +328,9 @@ AVX_KERNEL(ln_mod_quant_fp8) {
  * libref's rule); `norm` none takes n2 = x. The sum of squares is the vector reduction, held to the tolerance table; every
  * rounding is a pass through the stored dtype, so the rest is libref's arithmetic. The per-entry
  * rows (1 + scale rounded, the shift and the gate) and the gain are built once a launch. */
-static int rms_mod_run(const RadArgs* a, bool quant) {
+/* `rot` (rms_mod_had_quant_i8g): the bf16 row rotated by the 128-wide Hadamard in whole blocks
+ * before the int8 codes, z the unrotated row. */
+static int rms_mod_run(const RadArgs* a, bool quant, bool rot = false) {
     if (a->n_t < (quant ? 9 : 7)) return RAD_E_INVAL;
     const RadTensor *Yv = rad_arg_in(a, 0), *G = rad_arg_in(a, 1), *S = &a->t[2];
     const RadTensor* W = rad_arg_in(a, 3);
@@ -348,6 +350,7 @@ static int rms_mod_run(const RadArgs* a, bool quant) {
     const RadTensor* cm = rad_arg_in(a, quant ? 9 : 7);
     if ((!layer && !none && std::strcmp(nk, "rms") != 0) || (none && W)) return RAD_E_INVAL;
     if (n <= 0 || grp <= 0 || n % grp || (gated && (!Yv || !G))) return RAD_E_SHAPE;
+    if (rot && ((grp != 128 && grp != 256) || Q->dtype != RAD_I8)) return RAD_E_SHAPE;
     const int64_t rows = rows_of(quant ? Q : Z, n), n_seq = numel(cu) - 1, ngrp = n / grp;
     if (cm && (cm->dtype != RAD_I32 || numel(cm) < n_seq)) return RAD_E_SHAPE;
     if (rows <= 0 || n_seq <= 0 || rows_of(X, n) < rows || (W && numel(W) < n) ||
@@ -420,6 +423,12 @@ static int rms_mod_run(const RadArgs* a, bool quant) {
             continue;
         }
         narrow_row(dt, o, n, tmp);
+        if (rot) {
+            if (Z) out_row(Z, rowoff(Z, r, n), n, o);
+            fwht_row(o, n, 128);
+            fp8_emit(o, codes, n, grp, Q, SC, nullptr, r);
+            continue;
+        }
         fp8_emit(o, codes, n, grp, Q, SC, Z, r);
     }
     return RAD_OK;
@@ -427,6 +436,7 @@ static int rms_mod_run(const RadArgs* a, bool quant) {
 
 AVX_KERNEL(rms_mod) { return rms_mod_run(a, false); }
 AVX_KERNEL(rms_mod_quant_fp8) { return rms_mod_run(a, true); }
+AVX_KERNEL(rms_mod_had_quant_i8g) { return rms_mod_run(a, true, true); }
 
 /* ------------------------------------------------------------------ timestep_embed */
 /* y[m] = [cos(t' f_0) .. cos(t' f_{h-1}) | sin(t' f_0) .. sin(t' f_{h-1})] with libref's libm

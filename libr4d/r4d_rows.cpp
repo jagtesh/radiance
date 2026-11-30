@@ -4399,6 +4399,11 @@ static const RadOpSchema kSchemas[] = {
     SCHEMA("rms_mod_quant_i8", pRmsModQ, oRmsModQ,
            "rms_mod with the chain in bf16, then (q, scale) = quant_act_i8g(z, group) -- int8 codes "
            "a quarter of E4M3's error on the same byte; z written when bound."),
+    SCHEMA("rms_mod_had_quant_i8g", pRmsModQ, oRmsModQ,
+           "rms_mod with the chain in bf16, then had_quant_act_i8g's quantiser on its pass: a "
+           "128-wide Hadamard of the bf16 chain, then int8 codes per (row, `group`), group 128 or "
+           "256. `z` receives the UNROTATED chain. Pairs only with an i8 weight stored rotated "
+           "(dtype i8a8h); byte-identical to rms_mod and had_quant_act_i8g."),
     SCHEMA("flow_x0_step", pGenMn, oFlowX0,
            "x = r x + (1 - r) (x + (1 - t) v), r = sigma_next / sigma, each step one f32 "
            "rounding."),
@@ -5640,6 +5645,17 @@ static const RadConstraint cGemmNtI8A8Tiled[] = {
     C_DIV("K", R4D_FP8_BLOCK), C_DIV("N", R4D_FP8_BLOCK), C_EQ("group", R4D_FP8_BLOCK),
     C_IN("dtype", "i8a8 i8a8h"),
 };
+/* IQ8R: the int8 rows at one scale per 256 of K on both sides (R4D_I8_GROUP_WIDE), rotated codes
+ * only. K a multiple of 256, so the narrow tile always stages 256-byte tiles and folds once a
+ * tile. */
+static const RadConstraint cGemmNtIq8rM16[] = {
+    C_LE("M", 64), C_DIV("K", R4D_I8_GROUP_WIDE), C_DIV("N", 16),
+    C_EQ("group", R4D_I8_GROUP_WIDE), C_IN("dtype", "i8a8h"),
+};
+static const RadConstraint cGemmNtIq8rTiled[] = {
+    C_DIV("K", R4D_I8_GROUP_WIDE), C_DIV("N", R4D_FP8_BLOCK), C_EQ("group", R4D_I8_GROUP_WIDE),
+    C_IN("dtype", "i8a8h"),
+};
 /* The rb8 and rb32 tiles': a weight scale per whole 8- or 32-row blocks (`w_rb` a multiple). */
 static const RadConstraint cGemmNtI8A8Rb8Tiled[] = {
     C_DIV("K", R4D_FP8_BLOCK), C_DIV("N", R4D_FP8_BLOCK), C_EQ("group", R4D_FP8_BLOCK),
@@ -5674,6 +5690,11 @@ static const RadConstraint cQuantActFp8[] = {
  * butterfly, matching no rotated weight block). */
 static const RadConstraint cHadQuantActFp8[] = {
     C_DIV("n", R4D_FP8_BLOCK), C_EQ("group", R4D_FP8_BLOCK), C_IN("dtype", "bf16"),
+};
+/* The rotating int8 quantisers at IQ8R's group (r4d_iq8r_quant.hip): rows of whole 256-column
+ * groups, each 128-wide half rotated on its own. */
+static const RadConstraint cHadQuantIq8r[] = {
+    C_DIV("n", R4D_I8_GROUP_WIDE), C_EQ("group", R4D_I8_GROUP_WIDE), C_IN("dtype", "bf16"),
 };
 /* ParoQuant's dense rotation: the same whole-group rule, and `out` one of the two quantisers its
  * epilogue has. */
@@ -6381,6 +6402,10 @@ static const RadConstraint cAudioAny[] = { C_IN("dtype", "bf16 f32") };
 static const RadConstraint cRmsMod[] = { C_IN("dtype", "bf16"), C_DIV("n", 8), C_LE("n", 8192) };
 static const RadConstraint cRmsModQ[] = { C_IN("dtype", "bf16"), C_DIV("n", 128), C_LE("n", 8192),
                                           C_EQ("group", 128) };
+/* The rotating int8 form at either scale group; the launcher holds n to whole groups. */
+static const RadConstraint cRmsModHq[] = { C_IN("dtype", "bf16"), C_DIV("n", 128), C_LE("n", 8192),
+                                           C_GE("group", 128), C_LE("group", 256),
+                                           C_DIV("group", 128) };
 static const RadConstraint cGenF32[] = { C_IN("dtype", "f32") };
 /* vq_encode: e's sums staged in LDS, a codebook dimension of 32 at most. */
 static const RadConstraint cVqEncode[] = { C_IN("dtype", "bf16 f32"), C_LE("dim", 32) };
@@ -9415,6 +9440,30 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   r4d_rad_layout_i8_block, r4d_rad_relayout_i8_block,
   nullptr, r4d_rad_unrelayout_i8_block },
 
+{ "gemm_iq8r_nt_m16", "gemm_nt_q", "gemm",
+  "gemm_i8a8_nt_m16 at IQ8R's group: one scale per 256 of K on both sides, so the int32 sums run "
+  "over a whole 256-byte staged tile and fold once; split-K and its finisher as there",
+  "M <= 64; K a multiple of 256; N a multiple of 16",
+  "i8 A with an f32 scale per (row, 256 K), rotated i8 W with a bf16 scale per ROW per 256 K (the "
+  "product of IQ8R's u8 and row scales), bf16 C; int32 accumulation within a 256-K block, folded "
+  "to f32 at its end",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_GEMM_FP8_M16,
+  ROW(cGemmNtIq8rM16), NOTUNE,
+  nullptr, nullptr, r4d_rad_gemm_iq8r_m16, r4d_rad_gemm_iq8r_m16_scratch,
+  r4d_rad_layout_i8_block, r4d_rad_relayout_i8_block,
+  nullptr, r4d_rad_unrelayout_i8_block },
+
+{ "gemm_iq8r_tiled", "gemm_nt_q", "gemm",
+  "gemm_i8a8_tiled at IQ8R's group: four staged tiles a scale block, one fold per 256 of K",
+  "any M; K a multiple of 256; N a multiple of 128",
+  "i8 A with an f32 scale per (row, 256 K), rotated i8 W with a bf16 scale per ROW per 256 K, "
+  "bf16 C",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_GEMM_FP8_TILED,
+  ROW(cGemmNtIq8rTiled), NOTUNE,
+  nullptr, nullptr, r4d_rad_gemm_iq8r_tiled, nullptr,
+  r4d_rad_layout_i8_block, r4d_rad_relayout_i8_block,
+  nullptr, r4d_rad_unrelayout_i8_block },
+
 { "gemm_i8a8_rb8_tiled", "gemm_nt_q", "gemm",
   "gemm_i8a8_tiled at a weight scale constant over 8 rows: one scale a lane a tile, the int32 "
   "accumulator started at 0x4B400000 so a slot reads as f32 with no conversion, the fp8 fold",
@@ -10060,6 +10109,16 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   ROW(cHadQuantActFp8), NOTUNE,
   nullptr, nullptr, r4d_rad_had_quant_act_i8g },
 
+{ "had_quant_act_iq8r", "had_quant_act_i8g", "quant",
+  "had_quant_act_i8g at IQ8R's group: each 128-wide half of a 256-column group rotated on its own, "
+  "one int8 scale for the pair",
+  "n a multiple of 256 and group 256",
+  "bf16 in, int8 out in PLAIN ROW-MAJOR order with an f32 scale of amax/127 per (row, 256 "
+  "columns); the factor of 128 is left to the weight's stored scale",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cHadQuantIq8r), NOTUNE,
+  nullptr, nullptr, r4d_rad_had_quant_act_iq8r },
+
 /* QSA (docs/QSA.md). The work list: one workgroup per potential block. */
 { "qsa_work_bf16", "qsa_work", "attn",
   "gather the blocks completing this step into the flat list qsa_block_key reads",
@@ -10242,6 +10301,16 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   nullptr, nullptr, r4d_rad_gated_had_quant_i8g, nullptr, nullptr, nullptr,
   r4d_shape_gated_had_quant_i8g },
 
+{ "gated_had_quant_iq8r", "gated_had_quant_i8g", "quant",
+  "gated_had_quant_i8g at IQ8R's group: one int8 scale per 256 columns, each 128-wide half rotated "
+  "on its own",
+  "n a multiple of 256 and group 256; otherwise as gated_had_quant_i8g",
+  "bf16 in, int8 out with an f32 scale per (row, 256 columns) and an optional bf16 out that "
+  "receives the UNROTATED product",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cHadQuantIq8r), NOTUNE,
+  nullptr, nullptr, r4d_rad_gated_had_quant_iq8r },
+
 { "gate_quant_fp8", "gate_quant_fp8", "quant",
   "an elementwise gated product and the fp8 activation quantiser in one pass, with the gate in "
   "its own operand: a gated attention's gate is a column slice of the [q|gate] projection and "
@@ -10268,6 +10337,15 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   ROW(cGateHadQuantI8g), NOTUNE,
   nullptr, nullptr, r4d_rad_gate_had_quant_i8g, nullptr, nullptr, nullptr,
   r4d_shape_gate_quant_fp8, nullptr },
+
+{ "gate_had_quant_iq8r", "gate_had_quant_i8g", "quant",
+  "gate_had_quant_i8g at IQ8R's group: one int8 scale per 256 columns of a row, so a gated "
+  "attention's rows are tokens rather than (token, head) pairs",
+  "n a multiple of 256 and group 256; otherwise as gate_had_quant_i8g",
+  "bf16 in, int8 out with an f32 scale per (row, 256 columns) and an optional bf16 out",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cHadQuantIq8r), NOTUNE,
+  nullptr, nullptr, r4d_rad_gate_had_quant_iq8r },
 
 /* ---------------------------------------------------------------------------------- sampling
  *
@@ -11489,6 +11567,14 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
   ROW(cRmsModQ), NOTUNE,
   nullptr, nullptr, r4d_rad_rms_mod_quant_i8 },
+
+{ "rms_mod_had_quant_i8g_bf16", "rms_mod_had_quant_i8g", "norm",
+  "gated residual, modulated RMS norm and had_quant_act_i8g in one pass: a workgroup a row",
+  "n a multiple of the group up to 8192, group 128 or 256; s a column slice at its own pitch",
+  "bf16 rows, gain and table, rotated int8 codes and f32 scales",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cRmsModHq), NOTUNE,
+  nullptr, nullptr, r4d_rad_rms_mod_had_quant_i8g },
 
 { "flow_x0_step_f32", "flow_x0_step", "elem",
   "a sampler step toward the clean estimate", "any M, row pitches honoured",

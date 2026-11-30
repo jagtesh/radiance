@@ -48,7 +48,9 @@ here is such a choice.
     (`docs/MOE-W4.md`).
   - `i8a8` is an i8 weight with a bf16 scale per (row, 128 of K) against an int8 activation on
     the same grid; `i8a8h` is that weight rotated by a 128-wide Walsh–Hadamard along K, its scale
-    carrying the 1/128 (libquant's `transform=fwht128`), met by `had_quant_act_i8g`.
+    carrying the 1/128 (libquant's `transform=fwht128`), met by `had_quant_act_i8g`. At `group`
+    256 (IQ8R: a u8 scale per [1 x 256] under a bf16 scale a row, which a layout multiplies into one
+    bf16 per (row, 256)) both sides carry one scale per 256 of K over two 128-wide rotation blocks.
   - `w4a8_asym` is the unsigned-nibble-minus-zero-point grid instead of the symmetric one.
   - `fp8a8` and `fp8a16` say whether a block-scaled E4M3 weight meets an fp8 or a bf16 activation.
   - `fp8a8f32` is `fp8a8` with f32 weight scales on the 128x128 block grid.
@@ -646,7 +648,9 @@ not slow. `libref/ref_quant.cpp` is the definition.
   each code the value over it rounded to nearest even and clamped to ±127, row-major. They feed the
   int8 trunk GEMM (`gemm_nt_q` at `dtype=i8a8`), which folds a scale per K block. The `had_` form
   rotates first and, like `had_quant_act_fp8`, folds nothing: its consumer is a weight at
-  `dtype=i8a8h`, whose scale carries the whole 1/`group`. It is not interchangeable with the
+  `dtype=i8a8h`, whose scale carries the whole 1/`group`. Its rotation is at most 128 wide: at
+  `group` 256 (IQ8R) each 128-column half of a group is rotated on its own and one scale covers the
+  pair, the weight's scale carrying 1/128. It is not interchangeable with the
   per-row `had_*` int8 forms, which fold 1/sqrt(`group`) into the activation's scale. `dequant`
   inverts `quant_act_i8g`: the scale stream's extent gives the group count and `group` each group's
   width.
@@ -754,7 +758,9 @@ to the pair.
 `gated_had_quant_i8g` and `rmsnorm_had_quant_i8g` are `gated_quant_fp8` and `rmsnorm_quant_fp8`
 with `had_quant_act_i8g`'s quantiser on their pass: the `group`-wide rotation of the bf16-rounded
 value, then int8 codes per (row, `group`), byte-identical to the producer followed by
-`had_quant_act_i8g`. They feed a weight at `i8a8h` without the activation quantiser of its own:
+`had_quant_act_i8g` (at `group` 256 two 128-wide rotations under a scale, as there; so for
+`gate_had_quant_i8g`, whose rows are then whole tokens rather than (token, head) pairs). They feed a
+weight at `i8a8h` without the activation quantiser of its own:
 one launch for a norm read by three projections (q, k and v), and none between the gated product and
 the down projection. `out_bf16` receives the unrotated value, for a bf16 consumer. `n` is a
 multiple of `group`. A rotated code read as a plain one, or the reverse, gives a model that runs
@@ -1634,6 +1640,7 @@ bf16 tensor and keeps f32 where it computes in f32; the libref function says whi
 | `rms_mod` | `M`(range) `n` `eps`:f64 `gated`/opt `dtype` `wadd`:f64/opt `norm_once`/opt `norm`/opt | `y`?, `g`?, `s`, `w`w?, `cu_seqlens`, `x`:inout → `z`, `colmap`? |
 | `rms_mod_quant_fp8` | `M`(range) `n` `eps`:f64 `group` `gated` `dtype` `wadd`:f64/opt `norm_once`/opt `norm`/opt | `y`?, `g`?, `s`, `w`w?, `cu_seqlens`, `x`:inout → `q`, `scale`, `z`?, `colmap`? |
 | `rms_mod_quant_i8` | `M`(range) `n` `eps`:f64 `group` `gated` `dtype` `wadd`:f64/opt `norm_once`/opt `norm`/opt | `y`?, `g`?, `s`, `w`w?, `cu_seqlens`, `x`:inout → `q`, `scale`, `z`?, `colmap`? |
+| `rms_mod_had_quant_i8g` | `M`(range) `n` `eps`:f64 `group` `gated` `dtype` `wadd`:f64/opt `norm_once`/opt `norm`/opt | `y`?, `g`?, `s`, `w`w?, `cu_seqlens`, `x`:inout → `q`, `scale`, `z`?, `colmap`? |
 | `flow_x0_step` | `M`(range) `n` `dtype` | `v`, `t`, `sigma`, `sigma_next`, `x`:inout |
 | `flow_res_multistep` | `M`(range) `n` `dtype` | `v`, `x0`:inout, `sigma`, `r`, `hb1`, `hb2`, `order`, `x`:inout |
 | `patch_unfold` | `M`(range) `C` `pt` `ph` `pw` `mul` `add` `dtype` | `x`, `geom` → `y` |
@@ -1668,6 +1675,10 @@ reads its entry's rows of `s` and `g`.
   row per `group` as `ln_mod_quant_fp8` takes it; `z` written when bound.
 - `rms_mod_quant_i8` is the same with `quant_act_i8g` in place of `quant_act_fp8`: symmetric int8
   codes with a scale per `group` columns of a row, for the int8 GEMMs. `z` written when bound.
+- `rms_mod_had_quant_i8g` is the same with `had_quant_act_i8g` in place of `quant_act_fp8`: the
+  bf16 row rotated by the 128-wide Walsh–Hadamard in whole blocks, then int8 codes per `group`
+  (128, or IQ8R's 256: two rotations under one scale), for a weight at `i8a8h`; `z`, written when
+  bound, is the unrotated row. Byte-identical to `rms_mod` followed by `had_quant_act_i8g`.
 - `flow_x0_step` is MiniMax-H3's sampler step over a lane's rows, all f32, each product and sum
   one rounding: the velocity points at the data, so the clean estimate is `d = x + (1 - t) v` and
   the step blends toward it, `st = f32(1 - t)`, `d = f32(x + f32(st v))`,

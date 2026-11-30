@@ -267,8 +267,10 @@ int ref_rms_mod(const RadArgs* a, RadStream) {
 
 /* rms_mod in front of a quantised linear: the norm chain in bf16, then the codes and scales as
  * ref_quant_act_fp8 writes them over that bf16 row (ln_mod_quant_fp8's rule), z written when
- * bound. */
-int ref_rms_mod_quant_fp8(const RadArgs* a, RadStream) {
+ * bound. With `rot` (rms_mod_had_quant_i8g, `top` 127) the bf16 row is rotated by the 128-wide
+ * Hadamard in whole blocks first, as had_quant_act_i8g rotates it: a group of 256 is two rotations
+ * under one scale. z stays the unrotated row. */
+static int rms_mod_q8(const RadArgs* a, float top, bool rot) {
     if (a->n_t < 9) return RAD_E_INVAL;
     const RadTensor *y = t_in(a, 0), *g = t_in(a, 1), *s = &a->t[2], *w = t_in(a, 3);
     const RadTensor *cu = &a->t[4], *x = &a->t[5], *q = &a->t[6], *sc = &a->t[7], *z = t_in(a, 8);
@@ -283,6 +285,7 @@ int ref_rms_mod_quant_fp8(const RadArgs* a, RadStream) {
     if (!layer && !none && std::strcmp(nk, "rms") != 0) return RAD_E_INVAL;
     if (none && t_in(a, 3)) return RAD_E_INVAL;
     if (n <= 0 || grp <= 0 || n % grp || (gated && (!y || !g))) return RAD_E_SHAPE;
+    if (rot && grp != 128 && grp != 256) return RAD_E_SHAPE;
     const int64_t rows = rows_of(q, n), n_seq = numel(cu) - 1, ngrp = n / grp;
     if (cm && (cm->dtype != RAD_I32 || numel(cm) < n_seq)) return RAD_E_SHAPE;
     RAD_REF_TRY(rms_mod_check(y, g, s, w, x, n, n_seq, rows, gated, cm != nullptr));
@@ -295,16 +298,22 @@ int ref_rms_mod_quant_fp8(const RadArgs* a, RadStream) {
         rms_mod_row(y, g, s, w, x, r, e, n, eps, gated, RAD_BF16, o.data(), wadd, once, layer, none);
         const int64_t zb = z ? rowoff(z, r, n) : 0, zs = z ? laststride(z) : 0;
         for (int64_t i = 0; z && i < n; ++i) stt(z, zb + i * zs, o[(size_t)i]);
+        if (rot)
+            for (int64_t b = 0; b < n; b += 128) fwht(o.data() + b, 128);
         const int64_t qb = rowoff(q, r, n), qs = laststride(q);
         for (int64_t gi = 0; gi < ngrp; ++gi) {
             const float* og = o.data() + gi * grp;
-            const float scl = q8_group([&](int64_t i) { return og[i]; }, grp, 448.0f, q,
+            const float scl = q8_group([&](int64_t i) { return og[i]; }, grp, top, q,
                                         qb + gi * grp * qs, qs);
             stt(sc, rowoff(sc, r, ngrp) + gi * laststride(sc), scl);
         }
     }
     return RAD_OK;
 }
+
+int ref_rms_mod_quant_fp8(const RadArgs* a, RadStream) { return rms_mod_q8(a, 448.0f, false); }
+
+int ref_rms_mod_had_quant_i8g(const RadArgs* a, RadStream) { return rms_mod_q8(a, 127.0f, true); }
 
 /* ------------------------------------------------------------------ timestep_embed */
 /* y[m] = [cos(t' f_0) .. cos(t' f_{h-1}) | sin(t' f_0) .. sin(t' f_{h-1})], h = n / 2, where

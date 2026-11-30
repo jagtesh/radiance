@@ -3134,6 +3134,31 @@ int ref_rms_mod_quant_fp8_shape(const RadParam* p, int n_p, int operand, RadOpdD
     o.skip();                                                 /* colmap: the sweep passes none */
     return o.finish("rms_mod_quant_fp8", operand, out);
 }
+/* The same operands with rotated int8 codes; group 128 or 256. */
+int ref_rms_mod_had_quant_i8g_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    const int64_t M = gi(p, n_p, "M", 0), n = gi(p, n_p, "n", 0);
+    const int64_t ng = scale_groups(n, gi(p, n_p, "group", 0));
+    const uint32_t D = act_dt(p, n_p);
+    Opd o;
+    if (gi(p, n_p, "gated", 0)) {
+        o.t(D, { M, n });                                     /* y */
+        o.t(D, { 1, n });                                     /* g */
+    } else {
+        o.skip();
+        o.skip();
+    }
+    o.t(D, { 1, 2 * n });                                     /* s */
+    const char* nk = gs(p, n_p, "norm");
+    if (nk && std::strcmp(nk, "layer") == 0) o.skip();       /* w: a LayerNorm without a gain */
+    else                                     o.t(D, { n });  /* w */
+    o.t_idx({ 2 }, 0, -1, (uint32_t)RAD_OPD_F_IDX_CU);        /* cu_seqlens */
+    o.t(D, { M, n });                                         /* x, INOUT */
+    o.t((uint32_t)RAD_I8, { M, n });                          /* q, rotated */
+    o.t((uint32_t)RAD_F32, { M, ng });                        /* scale */
+    o.t(D, { M, n });                                         /* z */
+    o.skip();                                                 /* colmap: the sweep passes none */
+    return o.finish("rms_mod_had_quant_i8g", operand, out);
+}
 /* The sampler's three scalars in (0, 1), the state f32. */
 int ref_flow_x0_step_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
     const int64_t M = gi(p, n_p, "M", 0), n = gi(p, n_p, "n", 0);

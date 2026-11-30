@@ -204,6 +204,7 @@ int ref_kd_input(const RadArgs*, RadStream);
 int ref_kd_step(const RadArgs*, RadStream);
 int ref_rms_mod(const RadArgs*, RadStream);
 int ref_rms_mod_quant_fp8(const RadArgs*, RadStream);
+int ref_rms_mod_had_quant_i8g(const RadArgs*, RadStream);
 int ref_flow_x0_step(const RadArgs*, RadStream);
 int ref_flow_res_multistep(const RadArgs*, RadStream);
 /* ref_video.cpp */
@@ -503,6 +504,7 @@ REF_SHAPE_FN(ref_kd_input);
 REF_SHAPE_FN(ref_kd_step);
 REF_SHAPE_FN(ref_rms_mod);
 REF_SHAPE_FN(ref_rms_mod_quant_fp8);
+REF_SHAPE_FN(ref_rms_mod_had_quant_i8g);
 REF_SHAPE_FN(ref_flow_x0_step);
 REF_SHAPE_FN(ref_flow_res_multistep);
 REF_SHAPE_FN(ref_patch_unfold);
