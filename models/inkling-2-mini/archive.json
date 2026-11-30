@@ -6,12 +6,12 @@
     "bytes": 19526019168,
     "sha256": "65e60f51aa1284d4fb022584908c315270334d991828bb774af60584523539d1"
   },
-  "path": "models/inkling-2-mini/inkling-2-mini-m2xfp4-df2.rad",
+  "path": "models/inkling-2-mini/inkling-2-mini-x8-df2.rad",
   "format": "RAD2",
   "architecture": "inkling2loop",
-  "recipe": "data/recipes/inkling-2-mini-m2xfp4-df2.recipe",
-  "bytes": 16686120960,
-  "sha256": "469289de1e29f74e6eb59f08aa921169c42f158967d2402d64ebebc6c48456a9",
+  "recipe": "data/recipes/inkling-2-mini-x8-df2.recipe",
+  "bytes": 18472894464,
+  "sha256": "8dd65010a284e6b93005402bbc787abd92b63936125a5ddf869b80efd9b1d4b2",
   "weights": 7196,
   "vocab_size": 200058,
   "encoder": "vision",
@@ -34,9 +34,13 @@
     "lookup_capacity": 15
   },
   "nofilter": {
-    "path": "models/inkling-2-mini/inkling-2-mini-unbound-v2-m2xfp4-df2.rad",
-    "bytes": 16686120960,
-    "sha256": "05c414ac3be9209962618079e98ecf3ca27d1f31bf691578a2756b2335971655",
+    "path": "models/inkling-2-mini/inkling-2-mini-unbound-v2-x8-df2.rad",
+    "bytes": 18472894464,
+    "sha256": "28671df99b9f0e41dc809b18fe24ec4b62236ace04c4b9a3e6c1f833845559aa",
     "lora": "nokeepai Inkling-2-Mini-Unbound v2, rank 64, merged"
+  },
+  "experts": {
+    "layers_0_19": "M2XFP4 from the release's NVFP4",
+    "layers_20_23": "block fp8 at a power-of-two scale from the release's MXFP8 (1e-6 relative error)"
   }
 }

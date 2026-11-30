@@ -129,6 +129,21 @@ Before the rebuild the fast tests were run in a separate tree. They caught one r
 work, fixed before the rollout: `dflash_tree`'s two new parameters were declared in libr4d only,
 and the loader refuses a library whose schema for an op differs from the first one loaded.
 
+### 8-bit experts where the release has them (2026-11-30)
+
+The release publishes the experts of layers 20 to 23 at 8 bits (MXFP8) and the rest at 4 (NVFP4);
+radium had re-encoded all of them as M2XFP4. Relative Frobenius error of those four layers'
+experts against the release: M2XFP4 8.0%; block fp8 with the usual absmax scale 2.7%; block fp8 at
+a fixed power-of-two scale 3e-6 (gate_up, 2^-10) and 2e-5 (down, 2^-8), since the codes are E4M3
+either way. `data/recipes/inkling-2-mini-x8-df2.recipe`; the archive grows from 16.7 to 18.5 GB.
+
+Same prompts: the step costs the same (16.45 against 16.48 ms at temperature 1, 18.46 against
+18.27 greedy); tokens a step came out lower on this text (2.290 against 2.437, 4.231 against
+4.404), so 139.2 against 147.9 tok/s and 229.3 against 241.0. The two archives generate different
+text, so that difference is not like for like. usecase-bench: 26 of 26 at both temperatures,
+186 and 148 tok/s aggregate against 194 and 145 (`usecase-x8-dflash2.json`). Both served entries
+use it; the all-M2XFP4 archives are deleted.
+
 ### Not done
 
 - Two emulator tests time out at 120 s (`r4d_emu_mla`, `halo_emu_paged`) and libavx's coverage

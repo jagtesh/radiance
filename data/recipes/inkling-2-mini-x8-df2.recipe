@@ -1,0 +1,43 @@
+# inkling-2-mini-x8-df2.recipe -- inkling-2-mini-m2xfp4-df2.recipe with the experts the release
+# ships at 8 bits kept at 8 bits. Layers 20 to 23 publish their experts as MXFP8 (E4M3 codes, a
+# power-of-two scale a 32 of K); the other twenty publish NVFP4. Re-encoded as M2XFP4 those four
+# layers lose 8.0% (relative Frobenius norm); as block fp8 at a fixed power-of-two scale they are
+# the release's values to 1e-6 (the codes are E4M3 either way, so only values past the scale's
+# range round). The scale is per matrix kind: 2^-10 holds gate_up, 2^-8 holds down.
+blk.20.ffn_gate_up_exps.*.weight    rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.0009765625
+blk.20.ffn_down_exps.*.weight       rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.00390625
+blk.21.ffn_gate_up_exps.*.weight    rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.0009765625
+blk.21.ffn_down_exps.*.weight       rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.00390625
+blk.22.ffn_gate_up_exps.*.weight    rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.0009765625
+blk.22.ffn_down_exps.*.weight       rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.00390625
+blk.23.ffn_gate_up_exps.*.weight    rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.0009765625
+blk.23.ffn_down_exps.*.weight       rtn codes=fp8_e4m3 block=128x128 scale=bf16 rule=fixed scale_value=0.00390625
+
+# thinkingmachines/Inkling-2-Mini. Decode each published expert before
+# searching the M2XFP4 subgroup scales. Preserve the depth queries, relative
+# tables, controllers and the input embedding at their checkpoint precision.
+# The output table is E4M3 with a scale per 128x128 tile: a decode step reads
+# it twice, and at bf16 those two passes were 6.3 ms of a 33 ms step.
+# For the integrated DSpark head, convert the target with --max-spec 0,
+# then run tools/inkling_dspark_weights.py TARGET.rad mtp.safetensors OUTPUT.rad.
+# The BF16 draft shares the target's embedding and output table; the tool folds
+# its recurrent projection against the checkpoint's bf16 output table.
+model.llm.unembed.weight          rtn codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.ffn_gate_up_exps.*.weight    m2xfp4 adaptive=1 wide=1
+blk.*.ffn_down_exps.*.weight       m2xfp4 adaptive=1 wide=1
+model.llm.layers.*.attn.w*.weight m2xfp4 adaptive=1 wide=1
+model.llm.layers.*.attn.gate_attn.weight m2xfp4 adaptive=1 wide=1
+blk.*.ffn_norm.weight             cast dtype=f32
+blk.*.glm_router.weight           cast dtype=f32
+
+# The DFlash2 drafter (incoai/Inkling-2-Mini-DFlash2, `rad-convert --draft-model`): its linears at
+# MXFP4, as on Qwen3.8 (q38-27b-mxfp4-df2.recipe). It reads the target's embedding and its 8-bit
+# output table, so it has no head of its own; the norms, convolutions and the selector's codebooks
+# stay bf16.
+dflash.fc.weight                         rtn  codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_q.weight               rtn  codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_k.weight               rtn  codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_v.weight               rtn  codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_output.weight          rtn  codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.ffn_gate_up.weight          rtn  codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.ffn_down.weight             rtn  codes=fp4_e2m1 group=32 scale=e8m0
