@@ -72,19 +72,27 @@ struct ActFP8 {
      * producer), so only a weight stored rotated (LinearFP8 at i8a8h) reads them, and it declares
      * no quantiser of its own. Set by the model with q8_fed. */
     bool    q8_rot = false;
+    /* The int8 pair's scale group along the row: RAD_FP8_BLOCK, or 256 for an IQ8R trunk
+     * (linear_w8h_group), whose producers and quantisers write one scale per (row, 256) over each
+     * 128-wide half rotated on its own. s8 has n / g8 columns. Set by declare_qs. */
+    int64_t g8 = RAD_FP8_BLOCK;
 
     /* The code pair the producer writes: int8 when the model fed it, E4M3 otherwise. */
     rad_buf cq() const { return q8_fed ? q8 : q; }
     rad_buf cs() const { return q8_fed ? s8 : s; }
+    /* The scale group of that pair. */
+    int64_t cg() const { return q8_fed ? g8 : (int64_t)RAD_FP8_BLOCK; }
 
     /* Declares the codes: the E4M3 pair with `fp8_pair`, the int8 pair with `i8` (an int8 model's
      * activations need no E4M3 plane taking arena); `x` is set by the caller.
      *
      * `rows` defaults to g.max_tok and must be given for any buffer that is not one row per token
      * (a MoE expert plane is `rows * top_k`, an encoder tower's its patch count); too small a value
-     * overruns the arena (core/runtime/issue.cpp refuses such an issue). */
+     * overruns the arena (core/runtime/issue.cpp refuses such an issue). `i8_group` is the int8
+     * pair's scale group (g8). */
     int declare_qs(RadBuilder* b, Names& nm, const Geom& g, const char* name, int64_t n,
-                   int64_t rows = 0, bool i8 = false, bool fp8_pair = true) {
+                   int64_t rows = 0, bool i8 = false, bool fp8_pair = true,
+                   int64_t i8_group = RAD_FP8_BLOCK) {
         /* bf16 linears read only `x` (Geom::w_bf16), so declare no codes; an unused plane would
          * still take arena space. */
         if (g.w_bf16) { q = s = q8 = s8 = 0; return RAD_OK; }
@@ -95,8 +103,10 @@ struct ActFP8 {
             if (!q || !s) return RAD_E_INVAL;
         }
         if (i8) {
+            if (i8_group != RAD_FP8_BLOCK && (i8_group != 256 || n % i8_group)) return RAD_E_INVAL;
+            g8 = i8_group;
             q8 = decl_b(b, nm.f("%s.q8", name), RAD_I8,  { m, n });
-            s8 = decl_b(b, nm.f("%s.s8", name), RAD_F32, { m, fp8_blocks(n) });
+            s8 = decl_b(b, nm.f("%s.s8", name), RAD_F32, { m, (n + g8 - 1) / g8 });
             if (!q8 || !s8) return RAD_E_INVAL;
         }
         return (fp8_pair || i8) ? RAD_OK : RAD_E_INVAL;
@@ -145,7 +155,7 @@ inline int QuantFP8::declare(RadBuilder* b, const Geom& g, const ActFP8& act, in
      * are rotated (ActFP8::q8_rot). */
     op = rw(b, RAD_OP(b, a.q8_fed ? (a.q8_rot ? "had_quant_act_i8g" : "quant_act_i8g") : "quant_act_fp8",
                RAD_PARAMS(RAD_RANGE("M", 1, g.max_tok), RAD_INT("n", n),
-                          RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype)),
+                          RAD_INT("group", a.cg()), RAD_STR("dtype", g.dtype)),
                RAD_NOWEIGHTS),
            { a.x }, { a.cq(), a.cs() });
     return RAD_OK;
@@ -155,7 +165,7 @@ inline void QuantFP8::step(RadCtx* c, int64_t T, int64_t r0, int64_t rows) const
     if (!op) return;
     if (rows <= 0) rows = T - r0;
     RAD_ISSUE(c, op, brow_slice(a.x, r0, rows, n), brow_slice(a.cq(), r0, rows, n),
-              brow_slice(a.cs(), r0, rows, n / RAD_FP8_BLOCK));
+              brow_slice(a.cs(), r0, rows, n / a.cg()));
 }
 
 /* ================================== the quantiser folded into the op that produces the row
@@ -673,8 +683,8 @@ inline int GateQuantFP8::declare(RadBuilder* b, const Geom& g, rad_buf gate_up, 
     if (!rot || rad_op_declared(b, "gated_had_quant_fp8"))
         op = RAD_OP(b, gq,
                     RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", n),
-                               RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype),
-                               RAD_STR("act", act_name)),
+                               RAD_INT("group", hi8 ? a.g8 : (int64_t)RAD_FP8_BLOCK),
+                               RAD_STR("dtype", g.dtype), RAD_STR("act", act_name)),
                     RAD_NOWEIGHTS);
     /* The rotated op's chain, which writes the bf16 plane whether or not a consumer asked. */
     if (!op && rot && std::strcmp(act_name, "silu") == 0) {
@@ -735,7 +745,7 @@ inline void GateQuantFP8::step(RadCtx* c, rad_buf gate_up, int64_t T, int64_t r0
     }
     RAD_ISSUE_N(c, op, rows, brow_slice(gate_up, r0, rows, 2 * n),
                 brow_slice(a.cq(), r0, rows, n),
-                brow_slice(a.cs(), r0, rows, n / RAD_FP8_BLOCK),
+                brow_slice(a.cs(), r0, rows, n / a.cg()),
                 want_x ? brow_slice(a.x, r0, rows, n) : RAD_NONE);
 }
 
@@ -797,6 +807,9 @@ struct LinearFP8 {
      * codes are in the 128-wide Hadamard domain, whoever wrote them (had_quant_act_i8g or a
      * rotating producer). */
     bool       i8_rot = false;
+    /* With i8: the scale group along K, which the input's int8 pair shares (ActFP8::g8): 128, or
+     * 256 for IQ8R (linear_w8h_group). */
+    int64_t    g8 = RAD_FP8_BLOCK;
     /* With i8_rot: an IQR weight (libr4d's r4d_iqr.h), whose codes decode where they are read: a
      * u6 code under a zero, a table, a grid or a trellis. Read from the weight's encoding. */
     bool       iqr = false;
@@ -841,6 +854,9 @@ struct LinearFP8 {
     /* probe() found an int8 weight; lets a model learn its trunk's format from one linear before
      * declaring activation buffers (ActFP8::declare_qs's `i8`). */
     bool       probed_i8 = false;
+    /* With probed_i8: the weight's scale group along K (linear_w8h_group), which the model's int8
+     * activation pairs must share (ActFP8::g8). */
+    int64_t    probed_g8 = RAD_FP8_BLOCK;
     /* Whether this linear's block-fp8 GEMM takes the short-prompt split rule
      * (`gemm_nt_q_short`, narrow_ksplit's `short_unsplit`): at N <= 512, K <= 5120 and 41..64 rows
      * the split's per-slice floors dominate, so the row runs unsplit. Opt-in, so every other
@@ -1025,7 +1041,27 @@ inline bool linear_w8h_scale2(const RadEncoding& e) {
            s2->kind == RAD_PLANE_TILED && (s2->dtype == RAD_F32 || s2->dtype == RAD_BF16) &&
            (s2->block[0] == 0 || s2->block[0] == 1) && s2->block[1] == 0;
 }
+/* IQ8R: int8 codes rotated 128 wide with a u8 scale per [1 x 256] under one bf16 scale a row
+ * (libquant `codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128`), served as the
+ * I8 form at twice the scale group: libr4d's layout multiplies the two levels into one bf16 per
+ * (row, 256). */
+inline bool linear_is_iq8r(const RadEncoding& e) {
+    if (!rad_enc_is(&e, "affine") || e.n_planes != 3 ||
+        std::strncmp(e.transform, "fwht128", RAD_ENC_STR) != 0)
+        return false;
+    const RadEncPlane* sc = rad_enc_plane(&e, "scale");
+    const RadEncPlane* s2 = rad_enc_plane(&e, "scale.1");
+    return e.plane[0].dtype == RAD_I8 && e.plane[0].block[1] == 1 && sc && sc->dtype == RAD_U8 &&
+           sc->kind == RAD_PLANE_TILED && sc->block[0] == 1 && sc->block[1] == 256 &&
+           s2 && s2->dtype == RAD_BF16 && s2->kind == RAD_PLANE_TILED && s2->block[0] == 1 &&
+           s2->block[1] == 0;
+}
+/* The scale group along K of a weight served at i8a8 / i8a8h. */
+inline int64_t linear_w8h_group(const RadEncoding& e) {
+    return linear_is_iq8r(e) ? 256 : (int64_t)RAD_FP8_BLOCK;
+}
 inline W8hForm linear_w8h_form(const RadEncoding& e) {
+    if (linear_is_iq8r(e)) return W8hForm::I8;
     const bool trellis = rad_enc_is(&e, "trellis");
     if ((!rad_enc_is(&e, "affine") && !trellis) ||
         std::strncmp(e.transform, "fwht128", RAD_ENC_STR) != 0)
@@ -1182,6 +1218,7 @@ inline int LinearFP8::probe(RadBuilder* b, Names& nm, const Geom& g, const char*
     const bool plain = known && rad_enc_is(&enc, "plain") && enc.n_planes == 1 &&
                        enc.plane[0].dtype == RAD_BF16;
     probed_i8 = known && (linear_is_w8(enc) || linear_is_w8h(enc) || linear_is_wnh(enc));
+    probed_g8 = known ? linear_w8h_group(enc) : (int64_t)RAD_FP8_BLOCK;
     /* A rotated weight rotates and quantises the bf16 plane itself; a 4-bit one casts or
      * quantises it. */
     const bool rotated = known && (linear_is_paro_mxfp4(enc) || linear_is_paro_w5(enc) ||
@@ -1411,10 +1448,19 @@ inline int LinearFP8::declare(RadBuilder* b, Names& nm, const Geom& g, const cha
                             "int8)\n", wn, a.q8_fed ? "" : " or the bf16 plane it quantises");
             return RAD_E_DTYPE;
         }
-        if (N % 16 || K % RAD_FP8_BLOCK) {
+        /* The scale group: 128, or 256 for IQ8R, which the input's int8 pair must share. */
+        const int64_t wg = linear_w8h_group(enc);
+        g8 = wg;
+        if (wg != a.g8) {
+            fprintf(stderr, "radiance: '%s' has a scale per %lld columns and its input's int8 codes "
+                            "one per %lld; a trunk mixes IQ8R and 128-group int8 weights\n",
+                    wn, (long long)wg, (long long)a.g8);
+            return RAD_E_DTYPE;
+        }
+        if (N % 16 || K % wg) {
             fprintf(stderr, "radiance: '%s' is %lldx%lld per rank; an int8 weight takes rows in "
-                            "16s and K in whole %d-column scale groups\n",
-                    base, (long long)N, (long long)K, RAD_FP8_BLOCK);
+                            "16s and K in whole %lld-column scale groups\n",
+                    base, (long long)N, (long long)K, (long long)wg);
             return RAD_E_INVAL;
         }
         RowParts rp;
@@ -1438,13 +1484,14 @@ inline int LinearFP8::declare(RadBuilder* b, Names& nm, const Geom& g, const cha
                        rp.w, rp.n);
         /* A view of two planes is declared at the weight's logical extents and sliced in its
          * columns, the stored planes left to the layout hook. */
-        const bool two = linear_w8h_scale2(enc) || linear_w8h_rowf(enc);
+        const bool iq8r = linear_is_iq8r(enc);
+        const bool two = linear_w8h_scale2(enc) || linear_w8h_rowf(enc) || iq8r;
         ws = asym ? decl_view(b, sn, wn, "scale,zero", RAD_F16, { N, K }, access, shard, grp,
                               rp.w, rp.n)
              : linear_w8h_rowf(enc) ? decl_view(b, sn, wn, "scale,scale.col", RAD_F32, { N, K },
                                                 access, shard, grp, rp.w, rp.n)
-             : two ? decl_view(b, sn, wn, "scale,scale.1", RAD_F8E4M3, { N, K }, access, shard,
-                               grp, rp.w, rp.n)
+             : two ? decl_view(b, sn, wn, "scale,scale.1", iq8r ? RAD_U8 : RAD_F8E4M3, { N, K },
+                               access, shard, grp, rp.w, rp.n)
                    : decl_view(b, sn, wn, "scale", RAD_BF16, { N, K / RAD_FP8_BLOCK }, access,
                                shard, grp, rp.w, rp.n);
         if (!w || !ws) return RAD_E_INVAL;
@@ -1459,11 +1506,10 @@ inline int LinearFP8::declare(RadBuilder* b, Names& nm, const Geom& g, const cha
                 return RAD_E_INVAL;
             }
             RAD_ARCH_TRY(rad_weight_shard_span(b, w, span_lo, span_hi));
-            if ((asym || two) && shard == RAD_SHARD_COL &&
-                (span_lo % RAD_FP8_BLOCK || span_hi % RAD_FP8_BLOCK)) {
+            if ((asym || two) && shard == RAD_SHARD_COL && (span_lo % wg || span_hi % wg)) {
                 fprintf(stderr, "radiance: '%s' is sliced [%lld, %lld) on this rank, which cuts a "
-                                "%d-column scale group\n", base, (long long)span_lo,
-                        (long long)span_hi, RAD_FP8_BLOCK);
+                                "%lld-column scale group\n", base, (long long)span_lo,
+                        (long long)span_hi, (long long)wg);
                 return RAD_E_INVAL;
             }
             RAD_ARCH_TRY(rad_weight_shard_span(b, ws, col ? span_lo / RAD_FP8_BLOCK : span_lo,
@@ -1473,7 +1519,7 @@ inline int LinearFP8::declare(RadBuilder* b, Names& nm, const Geom& g, const cha
         if (!a.q8_fed)
             op_q = rw(b, RAD_OP(b, rot8 ? "had_quant_act_i8g" : "quant_act_i8g",
                      RAD_PARAMS(RAD_RANGE("M", 1, hi), RAD_INT("n", K),
-                                RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", "bf16")),
+                                RAD_INT("group", wg), RAD_STR("dtype", "bf16")),
                      RAD_NOWEIGHTS),
                   { a.x }, { a.q8, a.s8 });
         const char* qdt = asym ? (enc.plane[0].dtype == RAD_U5 ? "w5a8i8" : "w4a8i8_asym")
@@ -1488,7 +1534,7 @@ inline int LinearFP8::declare(RadBuilder* b, Names& nm, const Geom& g, const cha
                       { a.q8, a.s8 }, { y })
                  : rw(b, RAD_OP(b, "gemm_nt_q",
                           RAD_PARAMS(RAD_RANGE("M", 1, hi), RAD_INT("N", N), RAD_INT("K", K),
-                                     RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", qdt)),
+                                     RAD_INT("group", wg), RAD_STR("dtype", qdt)),
                           RAD_WEIGHTS(w, ws)),
                       { a.q8, a.s8 }, { y });
         return (op_q || a.q8_fed) && op ? RAD_OK : RAD_E_INVAL;
@@ -1806,9 +1852,9 @@ inline void LinearFP8::step(RadCtx* c, const ActFP8& a, rad_buf y, int64_t T, in
     if (i8) {
         if (op_q)
             RAD_ISSUE_N(c, op_q, rows, brow_slice(a.x, r0, rows, K), brow_slice(a.q8, r0, rows, K),
-                        brow_slice(a.s8, r0, rows, K / RAD_FP8_BLOCK));
+                        brow_slice(a.s8, r0, rows, K / g8));
         RAD_ISSUE_N(c, op, rows, brow_slice(a.q8, r0, rows, K),
-                    brow_slice(a.s8, r0, rows, K / RAD_FP8_BLOCK),
+                    brow_slice(a.s8, r0, rows, K / g8),
                     RAD_W(w), RAD_W(ws), brow_slice(y, yr, rows, N), RAD_NONE, RAD_NONE);
         return;
     }
