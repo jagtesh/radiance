@@ -215,7 +215,7 @@ __global__ __launch_bounds__(THR) void r4dchain_rmsnorm_quant_fp8(    const uint
     uint16_t* __restrict__ y, uint8_t* __restrict__ q, float* __restrict__ s, uint32_t n,
     uint32_t nkb, float eps, float wadd, uint32_t x_ld, uint32_t r_ld, uint32_t y_ld,
     uint32_t q_ld, uint32_t s_ld) {
-    r4d_chain_wait();
+    r4d_chain_wait_vec();
     rmsnorm_quant_fp8_kernel_body<WF32, RES, THR, HI8>(x, res, w, y, q, s, n, nkb, eps, wadd, x_ld, r_ld, y_ld, q_ld, s_ld);
     r4d_chain_done();
 }
@@ -281,7 +281,7 @@ __global__ __launch_bounds__(1024) void r4dchain_gated_quant_fp8(
     const uint16_t* __restrict__ gu, uint16_t* __restrict__ y, uint8_t* __restrict__ q,
     float* __restrict__ s, uint32_t n, uint32_t nkb, uint32_t gu_ld, uint32_t y_ld,
     uint32_t q_ld, uint32_t s_ld) {
-    r4d_chain_wait();
+    r4d_chain_wait_vec();
     gated_quant_fp8_kernel_body<ACT, ROT, I8>(gu, y, q, s, n, nkb, gu_ld, y_ld, q_ld, s_ld);
     r4d_chain_done();
 }
@@ -361,7 +361,7 @@ __global__ __launch_bounds__(1024) void r4dchain_gate_quant_fp8(
     const uint16_t* __restrict__ g, const uint16_t* __restrict__ x, uint16_t* __restrict__ y,
     uint8_t* __restrict__ q, float* __restrict__ s, uint32_t n, uint32_t nkb, uint32_t g_ld,
     uint32_t x_ld, uint32_t y_ld, uint32_t q_ld, uint32_t s_ld) {
-    r4d_chain_wait();
+    r4d_chain_wait_vec();
     gate_quant_fp8_kernel_body<ACT, I8, ROT>(g, x, y, q, s, n, nkb, g_ld, x_ld, y_ld, q_ld, s_ld);
     r4d_chain_done();
 }
