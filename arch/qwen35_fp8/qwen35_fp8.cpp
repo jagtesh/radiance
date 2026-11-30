@@ -488,6 +488,15 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     if (m.tree) {
         dc.tree      = true;
         dc.tree_temp = 1.0;
+        /* --draft-tree-floor reaches declare through the environment (the core sets it):
+         * dflash_tree ends a proposal at the first node under that path probability, and a
+         * verify staged after the proposal is read runs only the nodes before it.
+         * RADIANCE_DFLASH_TREE_TEMP is the temperature of the tree's edge softmax (an
+         * experiment's knob; 1 is the trained scale, lower grows a deeper, narrower tree). */
+        if (const char* e = std::getenv("RADIANCE_DRAFT_TREE_FLOOR")) dc.tree_floor = std::strtod(e, nullptr);
+        if (!(dc.tree_floor >= 0.0 && dc.tree_floor < 1.0)) return RAD_E_INVAL;
+        if (const char* e = std::getenv("RADIANCE_DFLASH_TREE_TEMP")) dc.tree_temp = std::strtod(e, nullptr);
+        if (!(dc.tree_temp > 0.0)) return RAD_E_INVAL;
         dw.parents   = decl_b(b, nm.f("dflash_parents"), RAD_I32, {dg.max_seqs, nodes});
     }
 
@@ -1902,6 +1911,9 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
         const long long bs = rad_meta_geti(meta, "draft.dflash_config.block_size", 8);
         out->draft_depth = bs > 1 ? (int)(bs - 1) : 7;
         out->draft_depth_fixed = 1;   /* trained at exactly this block; any other is a refusal */
+        /* RADIANCE_Q35_CHAIN=1: chained launches on the speculative step (an experiment's knob
+         * until it is measured to pay here; upstream chains every decode). */
+        if (const char* e = std::getenv("RADIANCE_Q35_CHAIN")) out->chain_pays = *e == '1';
 #if !QWEN35_MOE
         /* Its proposals verified as a tree of the same node count over the same block
          * (rad_drafter_tree): on Swift (Qwen3.8-27B MXFP4, one R9700, one stream) against the
