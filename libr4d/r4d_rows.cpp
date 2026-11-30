@@ -11956,6 +11956,22 @@ extern "C" int rad_kernel_chain(int i) {
         "add_bf16", "mul_bf16", "sigmoid_bf16", "kv_store_bf16", "rmsnorm_quant_fp8",
         "gemm_m2xfp4a8_decode", "gemm_nt_f32_bf16", "router_sigmoid_topk_f32",
         "moe_scatter_i32", "moe_gather_bf16", "moe_gemm_m2xfp4",
+        /* more rows upstream chains, their chained forms written the way upstream writes them: the
+         * gated products, the rotary table, the grouped int8 quantiser, the draft head's
+         * rescoring, the rotated fold of the delta-net update, the bf16 routed GEMM (its run map
+         * too) with the gather over a given slot table and the fused sigmoid router */
+        "silu_mul_bf16", "gelu_mul_bf16", "act_mul_bf16", "rope_table_f32", "quant_act_i8g",
+        "logit_rerank_i8", "logit_rerank_iqr", "gdn_conv_recurrent_update_had_k128_v128_bf16",
+        "moe_gemm_bf16", "moe_gather_inv_bf16", "router_sigmoid_topk_scatter_f32",
+        /* ...and the split-KV decode and its merge at the other geometries upstream chains: the
+         * windowed h128/gqa4 leg (r4d_decode_launch_win) and the gqa8 unit's ratios (the merge
+         * with a gate and quantiser stays plain) */
+        "attn_decode_h128_gqa4_fp8kv", "attn_decode_h128_gqa4_bf16kv",
+        "attn_decode_h128_gqa2_fp8kv", "attn_decode_h128_gqa2_bf16kv",
+        "attn_decode_h128_gqa8_fp8kv", "attn_decode_h128_gqa8_bf16kv",
+        "attn_decode_h256_gqa4_fp8kv", "attn_decode_h256_gqa4_bf16kv",
+        "attn_decode_h256_gqa8_fp8kv", "attn_decode_h256_gqa8_bf16kv",
+        "attn_decode_h256_gqa12_fp8kv", "attn_decode_h256_gqa12_bf16kv",
     };
     for (const char* p : kChained)
         if (std::strcmp(k->name, p) == 0) return 1;

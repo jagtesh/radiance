@@ -1930,15 +1930,17 @@ __device__ __forceinline__ mb_v8bf mb_frag(const uint16_t* __restrict__ tile, ui
     return u.f;
 }
 
-template <uint32_t MT, uint32_t NTL, uint32_t WGM, uint32_t WGN, bool ES = false, bool AL = false,
-          bool SK = false>
-__global__ __launch_bounds__(WGM * WGN * kWave) void moe_gemm_bf16_kernel(
-    const uint16_t* __restrict__ A, const void* const* __restrict__ Wt, size_t w_s0,
-    const int32_t* __restrict__ sorted, const int32_t* __restrict__ off,
-    uint16_t* __restrict__ Y,
-    uint32_t T, uint32_t N, uint32_t K, uint32_t n_expert, uint32_t top_k, uint32_t a_sorted,
-    uint32_t a_ld, uint32_t w_ld, uint32_t y_ld,
-    const uint32_t* __restrict__ map) {
+/* The body; moe_gemm_bf16_kernel wraps it below (its blocks return early: past the map's count,
+ * a dropped-slot tail, a run the block does not own). */
+#define R4D_MOE16_PARAMS                                                                         \
+    const uint16_t* __restrict__ A, const void* const* __restrict__ Wt, size_t w_s0,             \
+    const int32_t* __restrict__ sorted, const int32_t* __restrict__ off,                         \
+    uint16_t* __restrict__ Y,                                                                    \
+    uint32_t T, uint32_t N, uint32_t K, uint32_t n_expert, uint32_t top_k, uint32_t a_sorted,    \
+    uint32_t a_ld, uint32_t w_ld, uint32_t y_ld,                                                 \
+    const uint32_t* __restrict__ map
+template <uint32_t MT, uint32_t NTL, uint32_t WGM, uint32_t WGN, bool ES, bool AL, bool SK>
+__device__ __forceinline__ void moe_gemm_bf16_body(R4D_MOE16_PARAMS) {
     constexpr uint32_t FM = MT * 16, FN = NTL * 16;
     constexpr uint32_t NTHR = WGM * WGN * kWave;
     constexpr uint32_t WM = MT / WGM, WN = NTL / WGN;
@@ -2153,6 +2155,20 @@ __global__ __launch_bounds__(WGM * WGN * kWave) void moe_gemm_bf16_kernel(
         if (ES) break;
     }
 }
+
+/* The kernel around the body, as moe_gemm_q_kernel around its own: CH `r4dchain` is the chained
+ * form, which the launcher takes up to a decode step's routed slots. */
+template <uint32_t MT, uint32_t NTL, uint32_t WGM, uint32_t WGN, bool ES = false, bool AL = false,
+          bool SK = false, class CH = R4dUnchained>
+__global__ __launch_bounds__(WGM * WGN * kWave)
+void moe_gemm_bf16_kernel(R4D_MOE16_PARAMS) {
+    if (CH::on) r4d_chain_wait();
+    moe_gemm_bf16_body<MT, NTL, WGM, WGN, ES, AL, SK>(A, Wt, w_s0, sorted, off, Y, T, N, K,
+                                                      n_expert, top_k, a_sorted, a_ld, w_ld,
+                                                      y_ld, map);
+    if (CH::on) r4d_chain_done();
+}
+#undef R4D_MOE16_PARAMS
 
 /* ================================================================== moe_gather
  *
@@ -2655,10 +2671,13 @@ static inline long long r4d_blockmap_bytes(long long cap) {
  * The prefix is parallel (a DPP scan per wave and one exchange of wave totals, 256 counts per tile;
  * three tiles at 512 experts), not 513 dependent LDS round trips on one thread ahead of a GEMM that
  * waits for the map. Integer sums are order-independent. */
+/* CH `r4dchain` is the chained form (r4d_chain.h); no thread returns early. */
+template <class CH = R4dUnchained>
 __global__ __launch_bounds__(256) void moe_blockmap_kernel(
     const int32_t* __restrict__ off, uint32_t n_expert, uint32_t T, uint32_t FM, uint32_t cap,
     uint32_t* __restrict__ map) {
     constexpr uint32_t NT = 256, NW = NT / kWave, kTiles = (kMaxExpert + NT) / NT;
+    if (CH::on) r4d_chain_wait();
     __shared__ uint32_t s_cnt[kMaxExpert + 1];
     __shared__ int32_t  s_wt[kTiles][NW];
     const uint32_t tid = threadIdx.x, lane = tid % kWave, wave = tid / kWave;
@@ -2726,6 +2745,7 @@ __global__ __launch_bounds__(256) void moe_blockmap_kernel(
             map[1 + 2 * o + 1] = r;
         }
     }
+    if (CH::on) r4d_chain_done();
 }
 
 /* Launch form: 0 the rule; for tests, 1 pins the run-aligned prefill form, 2 the (tile, run)
@@ -2981,7 +3001,7 @@ static int moe_gemm_launch(const RadArgs* a, RadStream stream, int ncls = 2) {
         if (tpin == 2 && (!map || !dn_wide)) return R4D_NO(RAD_E_UNSUPPORTED);
         if (tpin == 1) dn_wide = false;
         if (map) {
-            emit_rc = R4D_EMIT(stream, moe_blockmap_kernel, dim3(1), dim3(256), 0,
+            emit_rc = R4D_EMIT(stream, moe_blockmap_kernel<R4dUnchained>, dim3(1), dim3(256), 0,
                                (const int32_t*)off->data, (uint32_t)n_expert, (uint32_t)T,
                                (uint32_t)kPrefillRows, (uint32_t)cap, map);
             if (emit_rc != RAD_OK) return emit_rc;
@@ -3146,15 +3166,23 @@ extern "C" int r4d_rad_moe_gemm_bf16(const RadArgs* a, RadStream stream) {
 
     const uint32_t ny = (uint32_t)(N / 64);
     const int form = g_moe_prefill_form;
+    /* Chained forms (r4d_chain.h) up to a decode step's routed slots, in either band: a layer's
+     * few plain experts beside a quantised table are a table of at most eight, which a verify
+     * step's forty slots put in the prefill form, run map included. */
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && T <= 1024;
     if ((form == 0 && r4d_moe_decode_band(T, n_expert)) || form == 2) {
         const unsigned tiles = (unsigned)((T + 15) / 16);
-        emit_rc = R4D_EMIT(stream, (moe_gemm_bf16_kernel<1, 4, 1, 4, true>),
-                           dim3(tiles * 16u, ny), dim3(4 * kWave), 0,
-                           (const uint16_t*)A->data, tab, w_s0,
-                           (const int32_t*)sorted->data, (const int32_t*)off->data,
-                           (uint16_t*)Y->data, (uint32_t)T, (uint32_t)N, (uint32_t)K,
-                           (uint32_t)n_expert, (uint32_t)top_k, (uint32_t)(a_sorted ? 1 : 0),
-                           (uint32_t)a_ld, (uint32_t)w_ld, (uint32_t)y_ld, nullptr);
+#define R4D_MOE16D(CH_)                                                                          \
+        R4D_EMIT(stream, (moe_gemm_bf16_kernel<1, 4, 1, 4, true, false, false, CH_>),            \
+                 dim3(tiles * 16u, ny), dim3(4 * kWave), 0,                                      \
+                 (const uint16_t*)A->data, tab, w_s0,                                            \
+                 (const int32_t*)sorted->data, (const int32_t*)off->data,                        \
+                 (uint16_t*)Y->data, (uint32_t)T, (uint32_t)N, (uint32_t)K,                      \
+                 (uint32_t)n_expert, (uint32_t)top_k, (uint32_t)(a_sorted ? 1 : 0),              \
+                 (uint32_t)a_ld, (uint32_t)w_ld, (uint32_t)y_ld, nullptr)
+        if (chain) emit_rc = R4D_MOE16D(r4dchain);
+        else       emit_rc = R4D_MOE16D(R4dUnchained);
+#undef R4D_MOE16D
     } else {
         const long long cap = r4d_blockmap_cap(T, n_expert, kPrefillRows);
         uint32_t* map = (form != 3 && n_expert <= (long long)kMaxExpert && a->scratch &&
@@ -3165,25 +3193,34 @@ extern "C" int r4d_rad_moe_gemm_bf16(const RadArgs* a, RadStream stream) {
         const unsigned nyw = (unsigned)(N / kPrefillCols);
         const unsigned gx = map ? (unsigned)cap : (unsigned)((T + kPrefillRows - 1) / kPrefillRows);
         if (map) {
-            emit_rc = R4D_EMIT(stream, moe_blockmap_kernel, dim3(1), dim3(256), 0,
-                               (const int32_t*)off->data, (uint32_t)n_expert, (uint32_t)T,
-                               (uint32_t)kPrefillRows, (uint32_t)cap, map);
+#define R4D_MOEBM(CH_)                                                                           \
+            R4D_EMIT(stream, moe_blockmap_kernel<CH_>, dim3(1), dim3(256), 0,                    \
+                     (const int32_t*)off->data, (uint32_t)n_expert, (uint32_t)T,                 \
+                     (uint32_t)kPrefillRows, (uint32_t)cap, map)
+            if (chain) emit_rc = R4D_MOEBM(r4dchain);
+            else       emit_rc = R4D_MOEBM(R4dUnchained);
+#undef R4D_MOEBM
             if (emit_rc != RAD_OK) return emit_rc;
         }
-#define R4D_MOE16(AL_, NTL_, WGN_, NYG_)                                                         \
+#define R4D_MOE16C(AL_, NTL_, WGN_, NYG_, CH_)                                                   \
         R4D_EMIT(stream,                                                                       \
-                 (moe_gemm_bf16_kernel<kPrefillRows / 16, NTL_, 2, WGN_, false, AL_, true>),    \
+                 (moe_gemm_bf16_kernel<kPrefillRows / 16, NTL_, 2, WGN_, false, AL_, true,      \
+                                       CH_>),                                                   \
                  dim3(gx, NYG_), dim3(2 * WGN_ * kWave), 0,                                      \
                  (const uint16_t*)A->data, tab, w_s0,                                            \
                  (const int32_t*)sorted->data, (const int32_t*)off->data,                        \
                  (uint16_t*)Y->data, (uint32_t)T, (uint32_t)N, (uint32_t)K,                      \
                  (uint32_t)n_expert, (uint32_t)top_k, (uint32_t)(a_sorted ? 1 : 0),              \
                  (uint32_t)a_ld, (uint32_t)w_ld, (uint32_t)y_ld, (const uint32_t*)map)
+#define R4D_MOE16(AL_, NTL_, WGN_, NYG_)                                                         \
+        (chain ? R4D_MOE16C(AL_, NTL_, WGN_, NYG_, r4dchain)                                    \
+               : R4D_MOE16C(AL_, NTL_, WGN_, NYG_, R4dUnchained))
         if (map)  emit_rc = wide_n ? R4D_MOE16(true, kPrefillCols / 16, 4, nyw)
                                    : R4D_MOE16(true, 4, 2, ny);
         else      emit_rc = wide_n ? R4D_MOE16(false, kPrefillCols / 16, 4, nyw)
                                    : R4D_MOE16(false, 4, 2, ny);
 #undef R4D_MOE16
+#undef R4D_MOE16C
     }
     if (emit_rc != RAD_OK) return emit_rc;
     R4D_MOE_CHK();

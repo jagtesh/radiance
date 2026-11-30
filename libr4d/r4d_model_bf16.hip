@@ -647,10 +647,13 @@ __global__ __launch_bounds__(kThreads) void scale_kernel(
 // A row is split over grid.y, kSiluPer elements per thread, so decode's few rows use more than a
 // few workgroups. A thread's loads are unconditional (a column past the row reads the last element
 // and its store is dropped), so all are in flight at once.
+//
+// r4dchain_silu_mul is the chained form (r4d_chain.h), taken up to a decode step's routed slots.
 constexpr uint32_t kSiluPer = 4;
-__global__ __launch_bounds__(kThreads) void silu_mul_kernel(
-    const uint16_t* __restrict__ gu, uint16_t* __restrict__ y,
-    uint32_t n, uint32_t gu_ld, uint32_t y_ld) {
+#define R4D_SM_PARAMS                                                                            \
+    const uint16_t* __restrict__ gu, uint16_t* __restrict__ y, uint32_t n, uint32_t gu_ld,       \
+    uint32_t y_ld
+__device__ __forceinline__ void silu_mul_body(R4D_SM_PARAMS) {
     const uint32_t m = blockIdx.x;
     const uint16_t* __restrict__ gr = gu + (size_t)m * gu_ld;
     uint16_t* __restrict__ yr = y + (size_t)m * y_ld;
@@ -669,14 +672,25 @@ __global__ __launch_bounds__(kThreads) void silu_mul_kernel(
         if (i < n) yr[i] = f32_to_bf16((g / (1.0f + expf(-g))) * bf16_to_f32(uv[u]));
     }
 }
+__global__ __launch_bounds__(kThreads) void silu_mul_kernel(R4D_SM_PARAMS) {
+    silu_mul_body(gu, y, n, gu_ld, y_ld);
+}
+__global__ __launch_bounds__(kThreads) void r4dchain_silu_mul(R4D_SM_PARAMS) {
+    r4d_chain_wait();
+    silu_mul_body(gu, y, n, gu_ld, y_ld);
+    r4d_chain_done();
+}
+#undef R4D_SM_PARAMS
 
 // ---------------------------------------------------------------------------- gelu_mul
 // ref_gelu_mul: y[.., i] = gelu_tanh(gu[.., i]) * gu[.., n + i], gate first as in silu_mul. The tanh
 // GELU (gemma's gelu_pytorch_tanh), not erf, with the same constants as the gemm_nt_bias
 // "gelu_tanh" epilogue so the two agree bit for bit.
-__global__ __launch_bounds__(kThreads) void gelu_mul_kernel(
-    const uint16_t* __restrict__ gu, uint16_t* __restrict__ y,
-    uint32_t n, uint32_t gu_ld, uint32_t y_ld) {
+// r4dchain_gelu_mul is the chained form (r4d_chain.h), taken at decode heights.
+#define R4D_GM_PARAMS                                                                            \
+    const uint16_t* __restrict__ gu, uint16_t* __restrict__ y, uint32_t n, uint32_t gu_ld,       \
+    uint32_t y_ld
+__device__ __forceinline__ void gelu_mul_body(R4D_GM_PARAMS) {
     const uint32_t m = blockIdx.x;
     const uint16_t* __restrict__ gr = gu + (size_t)m * gu_ld;
     uint16_t* __restrict__ yr = y + (size_t)m * y_ld;
@@ -687,6 +701,15 @@ __global__ __launch_bounds__(kThreads) void gelu_mul_kernel(
         yr[i] = f32_to_bf16(gelu * bf16_to_f32(gr[n + i]));
     }
 }
+__global__ __launch_bounds__(kThreads) void gelu_mul_kernel(R4D_GM_PARAMS) {
+    gelu_mul_body(gu, y, n, gu_ld, y_ld);
+}
+__global__ __launch_bounds__(kThreads) void r4dchain_gelu_mul(R4D_GM_PARAMS) {
+    r4d_chain_wait();
+    gelu_mul_body(gu, y, n, gu_ld, y_ld);
+    r4d_chain_done();
+}
+#undef R4D_GM_PARAMS
 
 // ---------------------------------------------------------------------------- rope
 // ref_rope, in place over a fused [n_head + 2*n_head_kv] head row; the trailing V heads are left
@@ -1430,29 +1453,48 @@ extern "C" int r4d_scale_bf16(long x, long s, uint32_t s_dt, long y, int M, int 
     return hipGetLastError() == hipSuccess ? 0 : -4;
 }
 
-extern "C" int r4d_silu_mul_bf16(long gu, long y, int M, int n, int gu_ld, int y_ld, long stream) {
+/* The plugin entry and r4d.h's long-stream entry share this body; only the plugin entry chains. */
+static int silu_mul_emit(long gu, long y, int M, int n, int gu_ld, int y_ld, long stream,
+                         bool chain) {
     if (!gu || !y) return -1;
     if (M <= 0 || n <= 0) return -2;
     if (!gu_ld) gu_ld = 2 * n;
     if (!y_ld) y_ld = n;
     const uint32_t chunks = ((uint32_t)n + kSiluPer * kThreads - 1u) / (kSiluPer * kThreads);
-    hipLaunchKernelGGL(silu_mul_kernel, dim3((uint32_t)M, chunks), dim3(kThreads), 0,
-                       (hipStream_t)stream, (const uint16_t*)gu, (uint16_t*)y, (uint32_t)n,
-                       (uint32_t)gu_ld, (uint32_t)y_ld);
+#define R4D_SM(K_)                                                                               \
+    hipLaunchKernelGGL(K_, dim3((uint32_t)M, chunks), dim3(kThreads), 0, (hipStream_t)stream,    \
+                       (const uint16_t*)gu, (uint16_t*)y, (uint32_t)n, (uint32_t)gu_ld,          \
+                       (uint32_t)y_ld)
+    if (chain) R4D_SM(r4dchain_silu_mul);
+    else       R4D_SM(silu_mul_kernel);
+#undef R4D_SM
     return hipGetLastError() == hipSuccess ? 0 : -4;
+}
+
+extern "C" int r4d_silu_mul_bf16(long gu, long y, int M, int n, int gu_ld, int y_ld, long stream) {
+    return silu_mul_emit(gu, y, M, n, gu_ld, y_ld, stream, false);
 }
 
 // GELU-gated product, the gemma FFN activation. Same shape and gate order as silu_mul; tanh GELU to
 // match ref_gelu_mul's act_gelu_tanh.
-extern "C" int r4d_gelu_mul_bf16(long gu, long y, int M, int n, int gu_ld, int y_ld, long stream) {
+static int gelu_mul_emit(long gu, long y, int M, int n, int gu_ld, int y_ld, long stream,
+                         bool chain) {
     if (!gu || !y) return -1;
     if (M <= 0 || n <= 0) return -2;
     if (!gu_ld) gu_ld = 2 * n;
     if (!y_ld) y_ld = n;
-    hipLaunchKernelGGL(gelu_mul_kernel, dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)stream,
-                       (const uint16_t*)gu, (uint16_t*)y, (uint32_t)n,
-                       (uint32_t)gu_ld, (uint32_t)y_ld);
+#define R4D_GM(K_)                                                                               \
+    hipLaunchKernelGGL(K_, dim3((uint32_t)M), dim3(kThreads), 0, (hipStream_t)stream,            \
+                       (const uint16_t*)gu, (uint16_t*)y, (uint32_t)n, (uint32_t)gu_ld,          \
+                       (uint32_t)y_ld)
+    if (chain) R4D_GM(r4dchain_gelu_mul);
+    else       R4D_GM(gelu_mul_kernel);
+#undef R4D_GM
     return hipGetLastError() == hipSuccess ? 0 : -4;
+}
+
+extern "C" int r4d_gelu_mul_bf16(long gu, long y, int M, int n, int gu_ld, int y_ld, long stream) {
+    return gelu_mul_emit(gu, y, M, n, gu_ld, y_ld, stream, false);
 }
 
 // `n_rope_heads` is n_head + n_head_kv: the Q heads and the K heads of a fused projection, or just
@@ -2386,8 +2428,10 @@ extern "C" int r4d_rad_silu_mul(const RadArgs* a, RadStream s) {
     if (y_ld < 0 || gu_ld < 0) return R4D_NO(RAD_E_STRIDE);
     if (M <= 0 || Mg < M) return R4D_NO(RAD_E_SHAPE);
 
-    return r4d_silu_mul_bf16(r4d_addr(gu), r4d_addr(y), (int)M, (int)n, (int)gu_ld, (int)y_ld,
-                             (long)(uintptr_t)s) == 0 ? RAD_OK : RAD_E_DEVICE;
+    return silu_mul_emit(r4d_addr(gu), r4d_addr(y), (int)M, (int)n, (int)gu_ld, (int)y_ld,
+                         (long)(uintptr_t)s,
+                         r4d_geti_or(a, "chain", 0) != 0 && M <= 1024) == 0 ? RAD_OK
+                                                                            : RAD_E_DEVICE;
 }
 
 /* ------------------------------------------------------------------ gelu_mul */
@@ -2407,8 +2451,8 @@ extern "C" int r4d_rad_gelu_mul(const RadArgs* a, RadStream s) {
     if (y_ld < 0 || gu_ld < 0) return R4D_NO(RAD_E_STRIDE);
     if (M <= 0 || Mg < M) return R4D_NO(RAD_E_SHAPE);
 
-    const int rc = r4d_gelu_mul_bf16(r4d_addr(gu), r4d_addr(y), (int)M, (int)n, (int)gu_ld, (int)y_ld,
-                                     (long)(uintptr_t)s);
+    const int rc = gelu_mul_emit(r4d_addr(gu), r4d_addr(y), (int)M, (int)n, (int)gu_ld, (int)y_ld,
+                                 (long)(uintptr_t)s, r4d_geti_or(a, "chain", 0) != 0 && M <= 64);
     return rc == 0 ? RAD_OK : RAD_E_DEVICE;
 }
 

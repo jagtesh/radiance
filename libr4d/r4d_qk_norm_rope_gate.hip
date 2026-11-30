@@ -315,9 +315,10 @@ __global__ __launch_bounds__(256) void r4dchain_qk_norm_rope_gate(
 // bit-identical: `1.0f / powf(theta, 2i/den)` with `den` the ladder's width (`rot` for `rotary`,
 // `head_dim` for `head`), the position divided by `rscale` in f32, `sincosf`, and the products
 // consumed in f32 by the caller. Changing any of it changes the model's output.
-__global__ __launch_bounds__(64) void r4d_qk_rope_table_kernel(
-    const void* __restrict__ POS, void* __restrict__ CS, long rows, int rot, int den, float theta,
-    float rscale, int cs_f32, int pos_i64, RadYarn yarn) {
+#define R4D_QK_ROPE_TABLE_PARAMS                                                                \
+    const void* __restrict__ POS, void* __restrict__ CS, long rows, int rot, int den,           \
+    float theta, float rscale, int cs_f32, int pos_i64, RadYarn yarn
+__device__ __forceinline__ void r4d_qk_rope_table_body(R4D_QK_ROPE_TABLE_PARAMS) {
   const int m = blockIdx.x;
   const long pp = pos_i64 ? ((const long*)POS)[m] : (long)((const int*)POS)[m];
   // A padded row addresses no table row, and a position at or past the table's height writes
@@ -341,6 +342,17 @@ __global__ __launch_bounds__(64) void r4d_qk_rope_table_kernel(
     }
   }
 }
+
+// The kernel around the body (whose padded rows return early): CH `r4dchain` is the chained form
+// (r4d_chain.h).
+template <class CH>
+__global__ __launch_bounds__(64)
+void r4d_qk_rope_table_kernel(R4D_QK_ROPE_TABLE_PARAMS) {
+  if (CH::on) r4d_chain_wait();
+  r4d_qk_rope_table_body(POS, CS, rows, rot, den, theta, rscale, cs_f32, pos_i64, yarn);
+  if (CH::on) r4d_chain_done();
+}
+#undef R4D_QK_ROPE_TABLE_PARAMS
 
 // The two launches, as the plugin ABI's RadLaunchFn. See the note at the head of
 // r4d_quant_act_i8.hip on the argument list and status return.
@@ -622,7 +634,12 @@ extern "C" int r4d_rad_rope_table(const RadArgs* args, RadStream stream) {
   const float rscale = (float)r4d_getf(args, "scale", 1.0);
   const RadYarn yarn = rad_yarn_args(args);
   if (!rad_yarn_valid(yarn) || (yarn.factor != 0.0f && rscale != 1.0f)) return R4D_NO(RAD_E_INVAL);
-  return R4D_EMIT(stream, r4d_qk_rope_table_kernel, dim3((int)M), dim3(64), 0,
-                  r4d_p(po), r4d_wp(cs), (long)(r4d_numel(cs) / rot), (int)rot, (int)den, theta,
-                  rscale, cs->dtype == RAD_F32 ? 1 : 0, po->dtype == RAD_I64 ? 1 : 0, yarn);
+#define R4D_RT(CH_)                                                                              \
+  R4D_EMIT(stream, r4d_qk_rope_table_kernel<CH_>, dim3((int)M), dim3(64), 0,                     \
+           r4d_p(po), r4d_wp(cs), (long)(r4d_numel(cs) / rot), (int)rot, (int)den, theta,        \
+           rscale, cs->dtype == RAD_F32 ? 1 : 0, po->dtype == RAD_I64 ? 1 : 0, yarn)
+  const int rc = r4d_geti_or(args, "chain", 0) != 0 && M <= 64 ? R4D_RT(r4dchain)
+                                                               : R4D_RT(R4dUnchained);
+#undef R4D_RT
+  return rc;
 }

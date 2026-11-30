@@ -317,14 +317,16 @@ __global__ void __launch_bounds__(128)
 // gate with 1, in one workgroup. Rows wrap over the NW waves; each leaves its slots in the sort's
 // LDS list instead of re-reading `ids`. A slot carries the expert its row wrote, including the
 // expert 0 of a row with fewer finite ranks than top_k, so every output equals the three launches'.
-// INV also writes the inverse, as moe_scatter_inv does.
-template <int OWN, uint32_t NW, bool INV>
+// INV also writes the inverse, as moe_scatter_inv does. CH `r4dchain` is the chained form
+// (r4d_chain.h); no thread returns early.
+template <int OWN, uint32_t NW, bool INV, class CH = R4dUnchained>
 __global__ void __launch_bounds__(NW * 32)
     router_sigmoid_scatter_kernel(const float* logits, const float* bias, int* ids, float* weights,
                                   int32_t* sorted, int32_t* off, int32_t* cnt, uint16_t* gate,
                                   int32_t* inv, long lp, long bp, long ip, long wp, long gp, int m,
                                   int ne, int n_local, int k, int norm, float factor, int base,
                                   r4d_moesort::Protect prot) {
+    if (CH::on) r4d_chain_wait();
     __shared__ r4d_moesort::ScatterLds<NW> sl;
     const int lane = threadIdx.x & 31, wave = threadIdx.x >> 5;
     for (int e = threadIdx.x; e < n_local; e += (int)(NW * 32)) sl.cnt[e] = 0;
@@ -340,6 +342,7 @@ __global__ void __launch_bounds__(NW * 32)
     lds_barrier();
     r4d_moesort::scatter_small_place<NW, INV>(sorted, off, cnt, (uint32_t)(m * k),
                                               (uint32_t)n_local, sl, inv);
+    if (CH::on) r4d_chain_done();
 }
 int router_body(const RadArgs* a, RadStream stream) {
     if (!a || a->n_t < 4) return RAD_E_INVAL;
@@ -439,9 +442,13 @@ int router_scatter_body(const RadArgs* a, RadStream stream) {
     const int norm = (int)(r4d_geti_or(a, "norm", 0) != 0);
     // A wave a row up to 32 rows, as router_topk_scatter: the rows a wave serves run back to back.
     const int nw = m <= 8 ? 8 : m <= 16 ? 16 : 32;
+    /* The chained form (RadKernelChainFn): one workgroup, and the sort bounds m * top_k. */
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0;
 #define R4D_RSS_I(OWN, NW, INV)                                                                    \
-    return R4D_EMIT(stream, (router_sigmoid_scatter_kernel<OWN, NW, INV>), dim3(1),                \
-                    dim3((NW) * 32), 0, (const float*)lg.data, (const float*)bias.data,            \
+    return R4D_EMIT(stream,                                                                        \
+                    (chain ? router_sigmoid_scatter_kernel<OWN, NW, INV, r4dchain>                 \
+                           : router_sigmoid_scatter_kernel<OWN, NW, INV, R4dUnchained>),           \
+                    dim3(1), dim3((NW) * 32), 0, (const float*)lg.data, (const float*)bias.data,   \
                     (int*)ids.data, (float*)w.data, (int32_t*)sorted->data, (int32_t*)off->data,   \
                     (int32_t*)cnt->data, gate ? (uint16_t*)gate->data : (uint16_t*)nullptr,        \
                     inv ? (int32_t*)inv->data : (int32_t*)nullptr, lg.stride[0], bias.stride[0],   \
