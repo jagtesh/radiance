@@ -1041,7 +1041,18 @@ static int ru_conv_recurrent_launch(const RuConv& cv, const void* a, const void*
 // different order), and its factors and replayed anchor agree bit for bit.
 static_assert(RU_THR == RU_TMAX * RU_TMAX, "one thread per (row, ancestor) pair weight");
 
-template <int NT, int SDT>
+// The tree convolution folded in (CV, as in the sequential kernel: 1 a bf16 conv weight, 2 f32):
+// gdn_conv_update_tree's arithmetic, a channel a thread, into LDS, so q, k and v never reach
+// memory. A row's window is its root path and then the history the previous step committed, read
+// through `path`, exactly as that kernel reads them. The value head's channels are rewritten by
+// their one reader; the key head's by the last of its H / Hg workgroups to arrive on the counter.
+// `state_len_max` and `maxq` are gdn_conv_update's window split.
+struct RuConvT {
+  RuConv c;
+  int state_len_max, maxq;
+};
+
+template <int NT, int SDT, int CV = 0>
 __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const unsigned short* __restrict__ q, const unsigned short* __restrict__ k,
     const unsigned short* __restrict__ v, const void* __restrict__ av,
@@ -1053,9 +1064,18 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const int* __restrict__ cu, const int* __restrict__ sidx, long sidx_stride,
     const int* __restrict__ naccept, const unsigned short* __restrict__ zg, long zg_pitch,
     const float* __restrict__ nw, float neps, int nact, int H, int Hg, float scale, float sp_thr,
-    const int* __restrict__ par, const int* __restrict__ path, long path_w) {
+    const int* __restrict__ par, const int* __restrict__ path, long path_w, const RuConvT cv) {
   using ST = typename ru_state<SDT>::T;
   constexpr int TM = RU_TMAX;
+  constexpr int CW = R4D_GDN_CONV_W, CST = R4D_GDN_CONV_W - 1, CVAL = R4D_GDN_CONV_W - 2;
+  __shared__ unsigned short tq[CV ? TM * RU_K : 1], tk[CV ? TM * RU_K : 1], tv[CV ? TM * RU_V : 1];
+  __shared__ unsigned short tch[CV ? CST * RU_THR : 1];   // a key-head channel's history, for the rewrite
+  __shared__ unsigned short txa[CV ? TM * RU_THR : 1], txb[CV ? TM * RU_V : 1];   // the channels' inputs
+  __shared__ int twin[CV ? TM * 4 : 1];                    // a row's window sources
+  __shared__ int tlast;
+  __shared__ float son[TM * RU_V];                         // each row's output, for the epilogue
+  __shared__ float swn[TM * (RU_THR / 32)];                // each wave's share of a row's sum of squares
+  unsigned int arrived = 0;
   __shared__ float wsum[RU_THR / 32];
   __shared__ float spart[TM * 4], sscl[TM * 2];
   __shared__ float sg[TM], sbt[TM], sL[TM];
@@ -1159,12 +1179,131 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   }
   if (empty) return;
 
+  // ---- CV: the convolution, a channel a thread. Thread tid owns one q|k channel of the key head
+  // (q below RU_K, k above) and, below RU_V, one v channel of the value head. A channel's inputs
+  // of the step are staged in LDS once (txa, txb) and each row's window sources are worked out
+  // once for the workgroup (twin), so the taps are LDS reads.
+  const int cvG = H / Hg;
+  int cslot = 0, cv_eff = 0;
+  const int cv_ca = tid < RU_K ? hk * RU_K + tid : (Hg + hk) * RU_K + (tid - RU_K);
+  // The window's rewrite, as r4d_gdn_conv_update_tree_kernel writes it: the history's tail, then
+  // every input of the step at its row (`xs`: the channel's staged inputs, `xst` apart).
+  auto cv_rewrite = [&](int d, const unsigned short* hist, const unsigned short* xs, int xst) {
+    unsigned short* const sp = cv.c.cs + (size_t)cslot * cv.c.cs_seq + (size_t)d * cv.c.cs_dim;
+    const int nh = cv_eff - T < 0 ? 0 : (cv_eff - T);
+#pragma unroll
+    for (int i = 0; i + 1 < CST; ++i)
+      if (i < nh && i < cv_eff) sp[(size_t)i * cv.c.cs_tok] = hist[i + 1];
+    for (int i = nh; i < cv_eff; ++i) {
+      const int ti = i - CVAL;
+      if (ti >= 0 && ti < T) sp[(size_t)i * cv.c.cs_tok] = xs[ti * xst];
+    }
+  };
+  if constexpr (CV) {
+    using CWT = std::conditional_t<CV == 2, float, unsigned short>;
+    const CWT* const cw = (const CWT*)cv.c.w;
+    cslot = cv.c.cidx[(size_t)n * cv.c.ci_stride];
+    if (cslot < 0) return;                       // padding: every workgroup of the sequence leaves
+    const int coff = naccept ? naccept[n] - 1 : 0;
+    cv_eff = cv.state_len_max - (cv.maxq - T);
+    const int* const pth = (path && path[(size_t)n * path_w] > 0) ? path + (size_t)n * path_w : nullptr;
+    const int cb = (2 * Hg + hv) * RU_V + tid;
+    // stage: the channels' inputs, their taps and history; a row's window sources
+    const unsigned short* const xra = cv.c.x + (size_t)bos * cv.c.xpitch + cv_ca;
+    const unsigned short* const xrb = cv.c.x + (size_t)bos * cv.c.xpitch + cb;
+#pragma unroll
+    for (int t = 0; t < TM; ++t)
+      if (t < T) {
+        txa[t * RU_THR + tid] = xra[(size_t)t * cv.c.xpitch];
+        if (tid < RU_V) txb[t * RU_V + tid] = xrb[(size_t)t * cv.c.xpitch];
+      }
+    if (tid < T) {
+      // gdn_conv_update_tree's walk: tap j of row t is an ancestor's input (its row) or, past the
+      // block's first row, the history from its newest entry back (-1 - index).
+      int cur = tid, hp = CST - 1;
+#pragma unroll
+      for (int j = CW - 2; j >= 0; --j) {
+        if (cur >= 0) {
+          int pp = par ? par[bos + cur] : -2;
+          if (pp < -1 || pp >= cur) pp = cur - 1;
+          cur = pp;
+        }
+        int code;
+        if (cur >= 0) code = cur;
+        else { code = -1 - (hp < 0 ? 0 : hp); --hp; }
+        twin[tid * 4 + j] = code;
+      }
+    }
+    auto taps = [&](int d, float* wt, float* bs, unsigned short* hist) {
+      const cp_taps<CWT> w4 = *(const cp_taps<CWT>*)(cw + (size_t)d * CW);
+      wt[0] = cp_tap(w4.x); wt[1] = cp_tap(w4.y); wt[2] = cp_tap(w4.z); wt[3] = cp_tap(w4.w);
+      *bs = cv.c.b ? bf2f(cv.c.b[d]) : 0.0f;
+      const unsigned short* const sp = cv.c.cs + (size_t)cslot * cv.c.cs_seq + (size_t)d * cv.c.cs_dim;
+#pragma unroll
+      for (int i = 0; i < CST; ++i) {
+        const int L = coff + i;
+        int e = L;
+        if (L > CVAL && pth) {
+          const int m = L - CVAL;                // the m-th committed row, m >= 1
+          e = CVAL + (m - 1 < path_w ? pth[m - 1] : m);
+        }
+        if (e < 0 || e >= cv.state_len_max) e = L;
+        hist[i] = sp[(size_t)e * cv.c.cs_tok];
+      }
+    };
+    float wa[CW], ba, wb[CW], bb = 0.0f;
+    unsigned short ha[CST], hb[CST];
+    taps(cv_ca, wa, &ba, ha);
+    if (tid < RU_V) taps(cb, wb, &bb, hb);
+    __syncthreads();                             // txa, txb, twin
+    auto conv = [&](const float* wt, float bs, const unsigned short* hist,
+                    const unsigned short* xs, int xst, unsigned short* dst) {
+      const float h0 = bf2f(hist[0]), h1 = bf2f(hist[1]), h2 = bf2f(hist[2]);
+      for (int t = 0; t < T; ++t) {
+        float win[CW];
+        win[CW - 1] = bf2f(xs[t * xst]);
+#pragma unroll
+        for (int j = 0; j < CW - 1; ++j) {
+          const int code = twin[t * 4 + j];
+          win[j] = code >= 0 ? bf2f(xs[code * xst]) : (code == -1 ? h0 : (code == -2 ? h1 : h2));
+        }
+        float acc = bs;
+#pragma unroll
+        for (int i = 0; i < CW; ++i) acc += wt[i] * win[i];
+        dst[(size_t)t * RU_K] = f2bf(cp_silu(acc));
+      }
+    };
+    static_assert(R4D_GDN_CONV_W == 4, "three history entries a window");
+    conv(wa, ba, ha, txa + tid, RU_THR, (tid < RU_K ? tq : tk) + (tid & (RU_K - 1)));
+#pragma unroll
+    for (int i = 0; i < CST; ++i) tch[i * RU_THR + tid] = ha[i];
+    if (tid < RU_V) {
+      conv(wb, bb, hb, txb + tid, RU_V, tv + tid);
+      cv_rewrite(cb, hb, txb + tid, RU_V);
+    }
+    // All history is read, so this workgroup may arrive on the key head's counter.
+    __syncthreads();
+    if (cvG > 1 && tid == 0)
+      arrived = __hip_atomic_fetch_add(cv.c.ctr + (size_t)n * Hg + hk, 1u, __ATOMIC_RELAXED,
+                                       __HIP_MEMORY_SCOPE_AGENT);
+  }
+  // q, k and v: the convolution's LDS rows under CV, the buffers otherwise.
+  const unsigned short* qb; const unsigned short* kb; const unsigned short* vb;
+  size_t qst, vst;
+  if constexpr (CV) { qb = tq; kb = tk; vb = tv; qst = RU_K; vst = RU_V; }
+  else {
+    qb = q + ((size_t)bos * Hg + hk) * RU_K;
+    kb = k + ((size_t)bos * Hg + hk) * RU_K;
+    vb = v + ((size_t)bos * H + hv) * RU_V;
+    qst = (size_t)Hg * RU_K; vst = (size_t)H * RU_V;
+  }
+
   // ---- the step's tree: l2 partial sums, gates, parents
   const float alog = __expf(a_log_h);
   if (tid < 2 * T) {
     const int ut = tid >> 1, uk0 = (tid & 1) * RU_HK;
-    const unsigned short* qp = q + ((size_t)(bos + ut) * Hg + hk) * RU_K + uk0;
-    const unsigned short* kp = k + ((size_t)(bos + ut) * Hg + hk) * RU_K + uk0;
+    const unsigned short* qp = qb + (size_t)ut * qst + uk0;
+    const unsigned short* kp = kb + (size_t)ut * qst + uk0;
     float ssq = 0.0f, ssk = 0.0f;
 #pragma unroll
     for (int j = 0; j < RU_HK; j += 8) {
@@ -1212,9 +1351,9 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const int r = tid >> 4, j = tid & (TM - 1);
     float wkv = 0.0f, wqv = 0.0f;
     if (r < T && j <= r && ((sanc[r] >> j) & 1u)) {
-      const unsigned short* kr = k + ((size_t)(bos + r) * Hg + hk) * RU_K;
-      const unsigned short* kj = k + ((size_t)(bos + j) * Hg + hk) * RU_K;
-      const unsigned short* qr = q + ((size_t)(bos + r) * Hg + hk) * RU_K;
+      const unsigned short* kr = kb + (size_t)r * qst;
+      const unsigned short* kj = kb + (size_t)j * qst;
+      const unsigned short* qr = qb + (size_t)r * qst;
       float dkk = 0.0f, dqk = 0.0f;
 #pragma unroll 4
       for (int e = 0; e < RU_K; e += 8) {
@@ -1249,12 +1388,12 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const int tok = bos + t;
     const float g = sg[t], bt = sbt[t];
     const float G = __expf(sL[t]);
-    const float vraw = bf2f(v[((size_t)tok * H + hv) * RU_V + row]);
+    const float vraw = bf2f(vb[(size_t)t * vst + row]);
     // k first, then q: the anchor never changes here, so the two dot products need not hold both
     // vectors beside it (the sequential kernel must, since its state moves between them).
     float u;
     {
-      const unsigned short* kp = k + ((size_t)tok * Hg + hk) * RU_K + k0;
+      const unsigned short* kp = kb + (size_t)t * qst + k0;
       const float ks = sscl[t * 2 + 1];
       float kk[RU_HK];
 #pragma unroll
@@ -1307,7 +1446,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     }
     float on = 0.0f;
     {
-      const unsigned short* qp = q + ((size_t)tok * Hg + hk) * RU_K + k0;
+      const unsigned short* qp = qb + (size_t)t * qst + k0;
       const float qs = sscl[t * 2];
 #pragma unroll
       for (int j = 0; j < RU_HK; j += 8) {
@@ -1322,51 +1461,95 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       on += swq[t * TM + t] * u;
     }
 
-    // The gated row norm (the sequential kernel's NORM epilogue).
+    // Staged for the epilogue below: the row's output before its norm, and each wave's share of
+    // its sum of squares.
     {
       float sq = (half == 0) ? on * on : 0.0f;
       sq += r4d_xor_lane<16>(sq); sq += r4d_xor_lane<8>(sq); sq += r4d_xor_lane<4>(sq);
       sq += r4d_xor_lane<2>(sq);  sq += r4d_xor_lane<1>(sq);
-      if ((threadIdx.x & 31) == 0) wsum[threadIdx.x >> 5] = sq;
-      __syncthreads();
-      float tot = 0.0f;
-#pragma unroll
-      for (int i = 0; i < RU_THR / 32; ++i) tot += wsum[i];
-      const float sc = __frsqrt_rn(tot * (1.0f / RU_V) + neps);
-      const unsigned short zr = zg[(size_t)tok * zg_pitch + (size_t)hv * RU_V + row];
-      on *= sc * nw[row] * ru_act(bf2f(zr), nact);
-      __syncthreads();
+      if ((threadIdx.x & 31) == 0) swn[t * (RU_THR / 32) + (threadIdx.x >> 5)] = sq;
+      if (half == 0) son[t * RU_V + row] = on;
     }
-    const unsigned short ob = f2bf(on);
-    if (half == 0) o[((size_t)tok * H + hv) * RU_V + row] = ob;
+  }
+  __syncthreads();
 
-    // The folded out-projection quantiser: E4M3 (oqm 1) or int8 (oqm 2) over the stored bf16.
-    if (oqm) {
-      const float ov = bf2f(ob);
-      float mv = (half == 0) ? fabsf(ov) : 0.0f;
-      mv = fmaxf(mv, r4d_xor_lane<16>(mv)); mv = fmaxf(mv, r4d_xor_lane<8>(mv));
-      mv = fmaxf(mv, r4d_xor_lane<4>(mv));  mv = fmaxf(mv, r4d_xor_lane<2>(mv));
-      mv = fmaxf(mv, r4d_xor_lane<1>(mv));
-      if ((threadIdx.x & 31) == 0) wsum[threadIdx.x >> 5] = mv;
-      __syncthreads();
-      float amax = 0.0f;
+  // ---- the epilogue, every row at once. The arithmetic is the row-at-a-time form's (the gated
+  // row norm, then the quantiser over the stored bf16), so the bytes are the same; what changes is
+  // that no row waits on a barrier and every wave quantises a row of its own.
+  for (int t = 0; t < T; ++t) {
+    const int tok = bos + t;
+    float tot = 0.0f;
 #pragma unroll
-      for (int i = 0; i < RU_THR / 32; ++i) amax = fmaxf(amax, wsum[i]);
-      const float top = oqm == 2 ? q8_top<true>() : q8_top<false>();
-      const float qsc = amax > 0.0f ? amax * (1.0f / top) : 1.0f;
-      if (tid == 0) os[(size_t)tok * os_ld + hv] = qsc;
-      if (half == 0) {
-        unsigned char code;
-        if (oqm == 2) {
-          code = (unsigned char)(int)rintf(fminf(fmaxf(ov * (1.0f / qsc), -127.0f), 127.0f));
-        } else {
-          const float cvv = fminf(fmaxf(ov * (1.0f / qsc), -448.0f), 448.0f);
-          code = (unsigned char)(__builtin_amdgcn_cvt_pk_fp8_f32(cvv, cvv, 0, false) & 0xff);
+    for (int i = 0; i < RU_THR / 32; ++i) tot += swn[t * (RU_THR / 32) + i];
+    const float sc = __frsqrt_rn(tot * (1.0f / RU_V) + neps);
+    if (half == 0) {
+      const unsigned short zr = zg[(size_t)tok * zg_pitch + (size_t)hv * RU_V + row];
+      float onf = son[t * RU_V + row];
+      onf *= sc * nw[row] * ru_act(bf2f(zr), nact);
+      const unsigned short ob = f2bf(onf);
+      o[((size_t)tok * H + hv) * RU_V + row] = ob;
+      son[t * RU_V + row] = bf2f(ob);
+    }
+  }
+  // The folded out-projection quantiser over the stored bf16: E4M3 (oqm 1), int8 (oqm 2), or
+  // had_quant_act_i8g's rotated int8 (oqm 3: the row's 128 values through r4d_fwht_wave<128> in
+  // one wave, then amax / 127 and round to nearest-even). A wave takes the rows t = wave (mod 8),
+  // a lane four consecutive channels.
+  if (oqm) {
+    __syncthreads();
+    const int wv = __builtin_amdgcn_readfirstlane(tid >> 5), ln = tid & 31;
+    for (int t = wv; t < T; t += RU_THR / 32) {
+      const int tok = bos + t;
+      float rv[4];
+#pragma unroll
+      for (int j = 0; j < 4; ++j) rv[j] = son[t * RU_V + 4 * ln + j];
+      if (oqm == 3) r4d_fwht_wave<128>(rv, ln);
+      float m = fmaxf(fmaxf(fabsf(rv[0]), fabsf(rv[1])), fmaxf(fabsf(rv[2]), fabsf(rv[3])));
+      m = r4d_wave_max(m);
+      uint32_t pk = 0;
+      float qsc;
+      if (oqm == 3) {
+        qsc = m > 0.0f ? m * (1.0f / 127.0f) : 1.0f;
+        const float inv = 1.0f / qsc;
+#pragma unroll
+        for (int j = 0; j < 4; ++j)
+          pk |= ((uint32_t)(int)rintf(fminf(fmaxf(rv[j] * inv, -127.0f), 127.0f)) & 0xFFu) << (8 * j);
+      } else {
+        const float top = oqm == 2 ? q8_top<true>() : q8_top<false>();
+        qsc = m > 0.0f ? m * (1.0f / top) : 1.0f;
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+          uint32_t code;
+          if (oqm == 2) {
+            code = (uint32_t)(int)rintf(fminf(fmaxf(rv[j] * (1.0f / qsc), -127.0f), 127.0f)) & 0xFFu;
+          } else {
+            const float cvv = fminf(fmaxf(rv[j] * (1.0f / qsc), -448.0f), 448.0f);
+            code = (uint32_t)(__builtin_amdgcn_cvt_pk_fp8_f32(cvv, cvv, 0, false) & 0xff);
+          }
+          pk |= code << (8 * j);
         }
-        oq[(size_t)tok * oq_pitch + (size_t)hv * RU_V + row] = code;
+      }
+      if (ln == 0) os[(size_t)tok * os_ld + hv] = qsc;
+      *(uint32_t*)(oq + (size_t)tok * oq_pitch + (size_t)hv * RU_V + 4 * ln) = pk;
+    }
+  }
+
+  if constexpr (CV) {
+    // The last arriving reader rewrites the key head's q and k channels.
+    if (cvG > 1) {
+      if (tid == 0) {
+        tlast = arrived == (unsigned)(cvG - 1);
+        if (tlast)
+          __hip_atomic_store(cv.c.ctr + (size_t)n * Hg + hk, 0u, __ATOMIC_RELAXED,
+                             __HIP_MEMORY_SCOPE_AGENT);
       }
       __syncthreads();
+      if (!tlast) return;
     }
+    unsigned short ha[CST];
+#pragma unroll
+    for (int i = 0; i < CST; ++i) ha[i] = tch[i * RU_THR + tid];
+    cv_rewrite(cv_ca, ha, txa + tid, RU_THR);
   }
 }
 
@@ -1381,22 +1564,22 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const int* __restrict__ cu, const int* __restrict__ sidx, long sidx_stride,                   \
     const int* __restrict__ naccept, const unsigned short* __restrict__ zg, long zg_pitch,        \
     const float* __restrict__ nw, float neps, int nact, int H, int Hg, float scale, float sp_thr, \
-    const int* __restrict__ par, const int* __restrict__ path, long path_w
+    const int* __restrict__ par, const int* __restrict__ path, long path_w, const RuConvT cv
 #define RU_TREE_ARGS                                                                              \
     q, k, v, av, bv, ab_stride, abf16, A_log, dt_bias, state, st_slot, st_head, o, oq, os,        \
     oq_pitch, os_ld, oqm, cu, sidx, sidx_stride, naccept, zg, zg_pitch, nw, neps, nact, H, Hg,    \
-    scale, sp_thr, par, path, path_w
+    scale, sp_thr, par, path, path_w, cv
 
-template <int NT, int SDT>
+template <int NT, int SDT, int CV = 0>
 __global__ __launch_bounds__(RU_THR)
 void r4d_gdn_recurrent_tree_kernel(RU_TREE_PARAMS) {
-  r4d_gdn_recurrent_tree_body<NT, SDT>(RU_TREE_ARGS);
+  r4d_gdn_recurrent_tree_body<NT, SDT, CV>(RU_TREE_ARGS);
 }
-template <int NT, int SDT>
+template <int NT, int SDT, int CV = 0>
 __global__ __launch_bounds__(RU_THR)
 void r4dchain_gdn_recurrent_tree(RU_TREE_PARAMS) {
   r4d_chain_wait();
-  r4d_gdn_recurrent_tree_body<NT, SDT>(RU_TREE_ARGS);
+  r4d_gdn_recurrent_tree_body<NT, SDT, CV>(RU_TREE_ARGS);
   r4d_chain_done();
 }
 #undef RU_TREE_ARGS
@@ -1410,7 +1593,9 @@ static int ru_tree_launch(
     long st_head, void* o, void* oq, void* os, long oq_pitch, long os_ld, int oq_mode,
     const void* cu, const void* sidx, long sidx_stride, const void* nacc, const void* z,
     long z_pitch, const void* nw, float neps, int nact, int N, int H, int Hg, float scale,
-    float thr, int state_fp16, const void* par, const void* path, long path_w, void* stream) {
+    float thr, int state_fp16, const void* par, const void* path, long path_w, void* stream,
+    const RuConvT* cvp = nullptr, int cvk = 0) {
+  const RuConvT cvz = cvp ? *cvp : RuConvT{};
   if (sidx_stride < 6) return RAD_E_SHAPE;
   if ((long)RU_TMAX * RU_FSTR >= st_head) return RAD_E_SHAPE;
   const int sdt = state_fp16 ? 1 : 0;
@@ -1418,8 +1603,11 @@ static int ru_tree_launch(
   const bool nt = flood <= (long)RU_NT_MB * 1024 * 1024;
   const dim3 grid(N, H, 1), blk(RU_THR);
 #define RT_LAUNCH(NTC, SDTC)                                                                      \
-  hipLaunchKernelGGL((g_ru_chain ? &r4dchain_gdn_recurrent_tree<NTC, SDTC>                        \
-                                  : &r4d_gdn_recurrent_tree_kernel<NTC, SDTC>),                   \
+  do { if (cvk == 2) RT_LAUNCH3(NTC, SDTC, 2); else if (cvk == 1) RT_LAUNCH3(NTC, SDTC, 1);        \
+       else RT_LAUNCH3(NTC, SDTC, 0); } while (0)
+#define RT_LAUNCH3(NTC, SDTC, CVC)                                                                \
+  hipLaunchKernelGGL((g_ru_chain ? &r4dchain_gdn_recurrent_tree<NTC, SDTC, CVC>                   \
+                                  : &r4d_gdn_recurrent_tree_kernel<NTC, SDTC, CVC>),              \
                      grid, blk, 0, (hipStream_t)stream, (const unsigned short*)q,                 \
                      (const unsigned short*)k, (const unsigned short*)v, a, b, ab_stride,         \
                      ab_is_bf16, (const float*)A_log, (const float*)dt_bias,                      \
@@ -1427,10 +1615,11 @@ static int ru_tree_launch(
                      (unsigned char*)oq, (float*)os, oq_pitch, os_ld, oq_mode, (const int*)cu,    \
                      (const int*)sidx, sidx_stride, (const int*)nacc, (const unsigned short*)z,   \
                      z_pitch, (const float*)nw, neps, nact, H, Hg, scale, thr, (const int*)par,   \
-                     (const int*)path, path_w)
+                     (const int*)path, path_w, cvz)
   if (sdt) { if (nt) RT_LAUNCH(1, 1); else RT_LAUNCH(0, 1); }
   else     { if (nt) RT_LAUNCH(1, 0); else RT_LAUNCH(0, 0); }
 #undef RT_LAUNCH
+#undef RT_LAUNCH3
   return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 
@@ -1699,6 +1888,129 @@ static int gdn_conv_recurrent_entry(const RadArgs* a, RadStream s, bool had) {
 
 extern "C" int r4d_rad_gdn_conv_recurrent_update(const RadArgs* a, RadStream s) {
     return gdn_conv_recurrent_entry(a, s, false);
+}
+
+/* gdn_conv_recurrent_update_tree and its `_had` form: gdn_conv_update_tree, gdn_recurrent_update_tree
+ * and (had) had_quant_act_i8g as one launch. gdn_conv_recurrent_update's operands, then the step's
+ * parents and the previous step's accepted path. Anchor state, up to RU_TMAX rows a sequence. */
+static int gdn_conv_recurrent_tree_entry(const RadArgs* a, RadStream s, bool had) {
+    if (gdn_dims_ok() != RAD_OK) return R4D_NO(RAD_E_SHAPE);
+    const RadTensor* x     = r4d_opt(a, OPD_CR_X);
+    const RadTensor* cw    = r4d_opt(a, OPD_CR_CW);
+    const RadTensor* cb    = r4d_opt(a, OPD_CR_CB);
+    const RadTensor* cst   = r4d_opt(a, OPD_CR_CSTATE);
+    const RadTensor* cidx  = r4d_opt(a, OPD_CR_CIDX);
+    const RadTensor* ta    = r4d_opt(a, OPD_CR_A);
+    const RadTensor* tb    = r4d_opt(a, OPD_CR_B);
+    const RadTensor* alog  = r4d_opt(a, OPD_CR_ALOG);
+    const RadTensor* dtb   = r4d_opt(a, OPD_CR_DTB);
+    const RadTensor* state = r4d_opt(a, OPD_CR_STATE);
+    const RadTensor* sidx  = r4d_opt(a, OPD_CR_SIDX);
+    const RadTensor* nacc  = r4d_opt(a, OPD_CR_NACC);
+    const RadTensor* cu    = r4d_opt(a, OPD_CR_CU);
+    const RadTensor* z     = r4d_opt(a, OPD_CR_Z);
+    const RadTensor* nw    = r4d_opt(a, OPD_CR_NORMW);
+    const RadTensor* o     = r4d_opt(a, OPD_CR_O);
+    const RadTensor* oq    = r4d_opt(a, OPD_CR_OQ);
+    const RadTensor* os    = r4d_opt(a, OPD_CR_OS);
+    const RadTensor* par   = r4d_opt(a, OPD_CR_OS + 1);
+    const RadTensor* path  = r4d_opt(a, OPD_CR_OS + 2);
+    if (!x || !cw || !cst || !cidx || !ta || !tb || !alog || !dtb || !state || !sidx || !cu ||
+        !z || !nw || !o)
+        return R4D_NO(RAD_E_INVAL);
+    if ((oq != nullptr) != (os != nullptr)) return R4D_NO(RAD_E_INVAL);
+    if (had && (!oq || oq->dtype != RAD_I8)) return R4D_NO(RAD_E_INVAL);
+    if (x->rank != 2 || cst->rank != 3 || o->rank != 3 || ta->rank != 2 || tb->rank != 2)
+        return R4D_NO(RAD_E_SHAPE);
+    if (state->rank < 2 || sidx->rank < 1 || cidx->rank < 1) return R4D_NO(RAD_E_SHAPE);
+    if (r4d_geti_or(a, "q_len", 0) > RU_TMAX) return R4D_NO(RAD_E_UNSUPPORTED);
+
+    int N = 0;
+    int rc = seqs_of(cu, &N);
+    if (rc != RAD_OK) return rc;
+    if (sidx->shape[0] != N) return R4D_NO(RAD_E_SHAPE);
+    if (par && (par->dtype != RAD_I32 || !r4d_contig(par))) return R4D_NO(RAD_E_DTYPE);
+    if (path && (path->dtype != RAD_I32 || path->rank != 2 || path->shape[0] != N ||
+                 !r4d_contig(path)))
+        return R4D_NO(RAD_E_SHAPE);
+
+    const long long T  = o->shape[0];
+    const long long H  = o->shape[1];
+    const long long V  = o->shape[2];
+    const long long K  = r4d_geti_or(a, "head_k", 0);
+    if (K != RU_K || V != RU_V || r4d_geti_or(a, "head_v", 0) != RU_V) return R4D_NO(RAD_E_SHAPE);
+    if (x->shape[0] != T) return R4D_NO(RAD_E_SHAPE);
+    const long long conv_dim = x->shape[1];
+    if (H <= 0 || conv_dim <= H * V || (conv_dim - H * V) % (2 * K)) return R4D_NO(RAD_E_SHAPE);
+    const long long Hg = (conv_dim - H * V) / (2 * K);
+    if (H % Hg) return R4D_NO(RAD_E_SHAPE);
+    const long long nhv = r4d_geti_or(a, "n_head_v", 0);
+    if (nhv > 0 && nhv != H) return R4D_NO(RAD_E_SHAPE);
+    if ((long long)N * Hg > (long long)kMaxConvCtr) return R4D_NO(RAD_E_SHAPE);
+
+    const long long xpitch = r4d_row_pitch(x);
+    if (xpitch < 0) return R4D_NO(RAD_E_STRIDE);
+    if (!r4d_contig(cw) || !r4d_contig(o)) return R4D_NO(RAD_E_STRIDE);
+    const long long ab_stride = r4d_row_pitch(ta);
+    if (ab_stride < 0 || r4d_row_pitch(tb) != ab_stride) return R4D_NO(RAD_E_STRIDE);
+
+    R4D_DT(x, RAD_BF16); R4D_DT(cb, RAD_BF16); R4D_DT(cst, RAD_BF16);
+    R4D_DT(ta, RAD_BF16); R4D_DT(tb, RAD_BF16); R4D_DT(o, RAD_BF16); R4D_DT(z, RAD_BF16);
+    R4D_DT(alog, RAD_F32); R4D_DT(dtb, RAD_F32); R4D_DT(nw, RAD_F32);
+    if (cw->dtype != RAD_BF16 && cw->dtype != RAD_F32) return R4D_NO(RAD_E_DTYPE);
+    if (state->dtype != RAD_F32 && state->dtype != RAD_F16) return R4D_NO(RAD_E_DTYPE);
+    if (oq) {
+        if (oq->dtype != RAD_F8E4M3 && oq->dtype != RAD_I8) return R4D_NO(RAD_E_DTYPE);
+        R4D_DT(os, RAD_F32);
+        if (!r4d_contig(oq)) return R4D_NO(RAD_E_STRIDE);
+    }
+
+    /* The window as in gdn_conv_update: max_query_len = state_len_max - (width - 2). */
+    if (r4d_geti_or(a, "conv_width", 0) != R4D_GDN_CONV_W) return R4D_NO(RAD_E_UNSUPPORTED);
+    const long long state_len_max = cst->shape[2];
+    const long long mql = state_len_max - (R4D_GDN_CONV_W - 2);
+    if (mql < 1) return R4D_NO(RAD_E_SHAPE);
+
+    if (ru_state_form(a) <= 0) return R4D_NO(RAD_E_UNSUPPORTED);   /* the anchor form only */
+    const float scale = (float)r4d_getf(a, "scale", 1.0);
+    const float thr   = (float)r4d_getf(a, "softplus_thr", 20.0);
+    const float neps  = (float)r4d_getf(a, "eps", 0.0);
+    const int   nact  = r4d_act_code(a, "act", "norm_act", 0);
+    if (nact < 0) return R4D_NO(RAD_E_INVAL);
+    if ((float)r4d_getf(a, "l2_eps", 1e-6) != 1e-6f) return R4D_NO(RAD_E_UNSUPPORTED);
+    const long long z_row = gn_row_pitch(z, H * V);
+    if (z_row < 0) return R4D_NO(RAD_E_STRIDE);
+
+    RuConvT cv{};
+    cv.c.x = (const unsigned short*)x->data;  cv.c.xpitch = (long)xpitch;
+    cv.c.w = cw->data; cv.c.b = cb ? (const unsigned short*)cb->data : nullptr;
+    cv.c.cs = (unsigned short*)cst->data;
+    cv.c.cs_seq = (long)cst->stride[0]; cv.c.cs_dim = (long)cst->stride[1];
+    cv.c.cs_tok = (long)cst->stride[2];
+    cv.c.cidx = (const int*)cidx->data; cv.c.ci_stride = (long)cidx->stride[0];
+    cv.c.ctr = ru_conv_ctr(s, o->data);
+    if (!cv.c.ctr) return R4D_NO(RAD_E_NOMEM);
+    cv.state_len_max = (int)state_len_max;
+    cv.maxq = (int)mql;
+
+    const RuChainScope chain_scope(r4d_geti_or(a, "chain", 0) != 0);
+    return ru_tree_launch(
+        nullptr, nullptr, nullptr, ta->data, tb->data, (long)ab_stride, 1, alog->data, dtb->data,
+        state->data, (long)state->stride[0], (long)state->stride[1], o->data,
+        oq ? oq->data : nullptr, os ? os->data : nullptr, oq ? (long)r4d_row_pitch(oq) : 0,
+        os ? (long)r4d_row_pitch(os) : 0, had ? 3 : oq ? (oq->dtype == RAD_I8 ? 2 : 1) : 0,
+        cu->data, sidx->data, (long)sidx->stride[0], nacc ? nacc->data : nullptr, z->data,
+        (long)z_row, nw->data, neps, nact, N, (int)H, (int)Hg, scale, thr,
+        state->dtype == RAD_F16 ? 1 : 0, par ? par->data : nullptr, path ? path->data : nullptr,
+        path ? (long)path->shape[1] : 0, s, &cv, cw->dtype == RAD_F32 ? 2 : 1);
+}
+
+extern "C" int r4d_rad_gdn_conv_recurrent_update_tree(const RadArgs* a, RadStream s) {
+    return gdn_conv_recurrent_tree_entry(a, s, false);
+}
+
+extern "C" int r4d_rad_gdn_conv_recurrent_update_had_tree(const RadArgs* a, RadStream s) {
+    return gdn_conv_recurrent_tree_entry(a, s, true);
 }
 
 extern "C" int r4d_rad_gdn_conv_recurrent_update_had(const RadArgs* a, RadStream s) {

@@ -131,6 +131,10 @@ struct GdnFP8 {
      * 0 where no library serves them, and the caller then keeps the chain. */
     bool    tree = false;
     rad_op  op_conv_tree = 0, op_recur_tree = 0;
+    /* The pair (and, for a rotated int8 out-projection, its quantiser) as one launch:
+     * gdn_conv_recurrent_update_tree / _had_tree, where a library serves it. */
+    rad_op  op_cr_tree = 0;
+    bool    cr_tree_had = false;
     int64_t tree_rows = 0;
     /* Cleared by the architecture after declare where the drafter ended up proposing a chain: the
      * decode steps then keep the sequential pair (and its fold), which a chain needs nothing
@@ -374,6 +378,28 @@ inline int GdnFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, const Con
         }
         if (op_conv_tree && op_recur_tree) tree_rows = hi;
         else                               op_conv_tree = op_recur_tree = 0;
+        /* The fold of the pair. RADIANCE_GDN_TREE_FOLD=0 keeps the pair (for comparing the two). */
+        const char* fe = std::getenv("RADIANCE_GDN_TREE_FOLD");
+        cr_tree_had = w.o.q8_rot && w.o.cq();
+        const char* fname = cr_tree_had ? "gdn_conv_recurrent_update_had_tree"
+                                        : "gdn_conv_recurrent_update_tree";
+        if (tree_rows && !(fe && *fe == '0') && rad_op_declared(b, fname)) {
+            op_cr_tree = rw(b, RAD_OP(b, fname,
+                                RAD_PARAMS(RAD_RANGE("q_len", 1, hi), RAD_INT("head_k", cfg.head_k),
+                                           RAD_INT("head_v", cfg.head_v),
+                                           RAD_INT("conv_width", cfg.conv_width),
+                                           RAD_INT("n_head_v", cfg.n_head_v),
+                                           RAD_F64("scale", q_scale), RAD_F64("eps", g.eps),
+                                           RAD_STR("act", cfg.act),
+                                           RAD_STR("state_form", "anchor")),
+                                RAD_WEIGHTS(w_conv, w_a_log, w_dt_bias, w_out_norm)),
+                            {w.in.x, w.ab}, {w.o.x});
+            if (op_cr_tree && !rad_op_resolved(b, op_cr_tree)) op_cr_tree = 0;
+            if (op_cr_tree && w.o.cq()) {
+                const rad_buf oq[2] = { w.o.cq(), w.o.cs() };
+                RAD_ARCH_TRY(rad_op_writes(b, op_cr_tree, oq, 2));
+            }
+        }
     }
     /* The conv + recurrent fold preloads the deployment's whole convolution window, not
      * just this step's rows. Its fixed eight-token storage cannot serve even a one-token
@@ -553,6 +579,18 @@ inline void GdnFP8::step(RadCtx* c, const RadBatch* batch, bool own_ar,
                                                    : RAD_NONE;
         const RadOperand path = batch->spec_path
             ? praw2(batch->spec_path, RAD_I32, D, batch->spec_path_w) : RAD_NONE;
+        if (op_cr_tree) {
+            RAD_ISSUE_N(c, op_cr_tree, qd,
+                        bcol(w.in.x, 0, conv_dim, DT), RAD_W(w_conv), RAD_NONE,
+                        kv_cache(kv_conv, layer), praw(cv_idx, RAD_I32, D),
+                        bcol(w.ab, 0, H, DT), bcol(w.ab, H, H, DT),
+                        RAD_W(w_a_log), RAD_W(w_dt_bias), kv_cache(kv_state, layer),
+                        praw2(st_idx, RAD_I32, D, st_w), praw(batch->num_accepted, RAD_I32, D),
+                        praw(batch->cu_seqlens, RAD_I32, D + 1),
+                        bcol(w.in.x, conv_dim, v_dim, DT), RAD_W(w_out_norm), brows(w.o.x, DT),
+                        w.o.cq() ? brows(w.o.cq(), DT) : RAD_NONE,
+                        w.o.cq() ? brows(w.o.cs(), DT) : RAD_NONE, par, path);
+        } else {
         RAD_ISSUE_N(c, op_conv_tree, qd,
                     bcol(w.in.x, 0, conv_dim, DT), RAD_W(w_conv), RAD_NONE, kv_cache(kv_conv, layer),
                     praw(cv_idx, RAD_I32, D), praw(batch->num_accepted, RAD_I32, D),
@@ -568,6 +606,7 @@ inline void GdnFP8::step(RadCtx* c, const RadBatch* batch, bool own_ar,
                     w.o.cq() && !w.o.q8_rot ? brows(w.o.cq(), DT) : RAD_NONE,
                     w.o.cq() && !w.o.q8_rot ? brows(w.o.cs(), DT) : RAD_NONE, par, path);
         if (w.o.q8_rot) q_o.step(c, T, 0, DT);
+        }
     } else if (D > 0 && op_cr && qd <= cr_rows) {
         RAD_ISSUE_N(c, op_cr, qd,
                     bcol(w.in.x, 0, conv_dim, DT), RAD_W(w_conv), RAD_NONE, kv_cache(kv_conv, layer),
