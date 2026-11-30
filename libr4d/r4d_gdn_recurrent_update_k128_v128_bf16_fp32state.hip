@@ -1052,6 +1052,11 @@ struct RuConvT {
   int state_len_max, maxq;
 };
 
+// The body's barriers order LDS only (lds_barrier, r4d_common.h), so the stores of the state, the
+// factors and the outputs stay in flight across them instead of being waited for at each. No
+// thread reads global memory another thread of the workgroup writes, and the reads a later store
+// must not overtake (the replay's factor rows, the marker, the convolution's history before the
+// arrival) have had their values used before the barrier is reached, so they are complete.
 template <int NT, int SDT, int CV = 0>
 __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const unsigned short* __restrict__ q, const unsigned short* __restrict__ k,
@@ -1082,7 +1087,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   __shared__ int   spar[TM], sprow[TM];
   __shared__ unsigned int sanc[TM];
   __shared__ float swk[TM * TM], swq[TM * TM];   // [row][ancestor]; zero where not an ancestor
-  __shared__ float suh[RU_THR * TM];             // each thread's u per row
+  __shared__ float su[TM * RU_V];                // each row's u, a float a v row
   const int n = blockIdx.x, hv = blockIdx.y;
   const int bos = cu[n];
   int T = cu[n + 1] - bos;
@@ -1093,6 +1098,81 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   const int row = tid >> 1, half = tid & 1, k0 = half * RU_HK;
   const int hk = hv / (H / Hg);
   const float a_log_h = A_log[hv], dtb = dt_bias[hv];
+
+  // The step's own global reads are issued here, ahead of the anchor's replay, so their latency
+  // overlaps the anchor's own reads rather than adding to them: each row's parent, a and b, the
+  // gate rows the epilogue reads and, under CV, the convolution's inputs, taps and history. They
+  // are parked in LDS ahead of the replay (spar, sab, szg, txa, txb) and read from there.
+  constexpr int ZPT = TM * RU_V / RU_THR;        // gate values a thread stages
+  __shared__ float sab[2 * TM];                  // a of row t at t, b at TM + t
+  __shared__ unsigned short szg[TM * RU_V];      // the gate rows
+  int cpar = -1;
+  float cab = 0.0f;
+  unsigned short czg[ZPT];
+  if (!empty) {
+    if (tid < T) {
+      // -2 is an ordinary causal row: its predecessor is the row before. A parent that does not
+      // come before its child is not a tree this kernel can run; it is read as the row before.
+      int pp = par ? par[bos + tid] : -2;
+      if (pp < -1 || pp >= tid) pp = tid - 1;
+      cpar = pp;
+    }
+    if (tid < 2 * T) {
+      const size_t ai = (size_t)(bos + (tid < T ? tid : tid - T)) * ab_stride + hv;
+      const void* const ab = tid < T ? av : bv;
+      cab = abf16 ? bf2f(((const unsigned short*)ab)[ai]) : ((const float*)ab)[ai];
+    }
+#pragma unroll
+    for (int i = 0; i < ZPT; ++i) {
+      const int zi = tid + i * RU_THR;
+      if (zi < T * RU_V)
+        czg[i] = zg[(size_t)(bos + zi / RU_V) * zg_pitch + (size_t)hv * RU_V + (zi % RU_V)];
+    }
+  }
+  int cslot = -1, cv_eff = 0;
+  const int cv_ca = tid < RU_K ? hk * RU_K + tid : (Hg + hk) * RU_K + (tid - RU_K);
+  const int cv_cb = (2 * Hg + hv) * RU_V + tid;
+  float cwa[CW], cba = 0.0f, cwb[CW], cbb = 0.0f;
+  unsigned short cha[CST], chb[CST], cxa[TM], cxb[TM];
+  if constexpr (CV) {
+    using CWT = std::conditional_t<CV == 2, float, unsigned short>;
+    const CWT* const cw = (const CWT*)cv.c.w;
+    cslot = empty ? -1 : cv.c.cidx[(size_t)n * cv.c.ci_stride];
+    if (cslot >= 0) {
+      const int coff = naccept ? naccept[n] - 1 : 0;
+      cv_eff = cv.state_len_max - (cv.maxq - T);
+      const int* const pth = (path && path[(size_t)n * path_w] > 0) ? path + (size_t)n * path_w : nullptr;
+      const unsigned short* const xra = cv.c.x + (size_t)bos * cv.c.xpitch + cv_ca;
+      const unsigned short* const xrb = cv.c.x + (size_t)bos * cv.c.xpitch + cv_cb;
+#pragma unroll
+      for (int t = 0; t < TM; ++t)
+        if (t < T) {
+          cxa[t] = xra[(size_t)t * cv.c.xpitch];
+          if (tid < RU_V) cxb[t] = xrb[(size_t)t * cv.c.xpitch];
+        }
+      // A channel's taps, bias and window history. The history is the previous step's committed
+      // rows, read through `path` exactly as gdn_conv_update_tree reads them.
+      auto taps = [&](int d, float* wt, float* bs, unsigned short* hist) {
+        const cp_taps<CWT> w4 = *(const cp_taps<CWT>*)(cw + (size_t)d * CW);
+        wt[0] = cp_tap(w4.x); wt[1] = cp_tap(w4.y); wt[2] = cp_tap(w4.z); wt[3] = cp_tap(w4.w);
+        *bs = cv.c.b ? bf2f(cv.c.b[d]) : 0.0f;
+        const unsigned short* const sp = cv.c.cs + (size_t)cslot * cv.c.cs_seq + (size_t)d * cv.c.cs_dim;
+#pragma unroll
+        for (int i = 0; i < CST; ++i) {
+          const int L = coff + i;
+          int e = L;
+          if (L > CVAL && pth) {
+            const int m = L - CVAL;              // the m-th committed row, m >= 1
+            e = CVAL + (m - 1 < path_w ? pth[m - 1] : m);
+          }
+          if (e < 0 || e >= cv.state_len_max) e = L;
+          hist[i] = sp[(size_t)e * cv.c.cs_tok];
+        }
+      };
+      taps(cv_ca, cwa, &cba, cha);
+      if (tid < RU_V) taps(cv_cb, cwb, &cbb, chb);
+    }
+  }
 
   int nacc = naccept ? naccept[n] : 1;
   if (nacc > TM) nacc = TM;
@@ -1139,16 +1219,50 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
 #pragma unroll
     for (int j = 0; j < RU_HK; j += 8) ru_load8<NT, SDT>(&h[j], p + j);
   }
-  __syncthreads();                               // sprow
+  // The reads issued at the top, parked for the passes below; their registers are then free for
+  // the replay.
+  if (!empty) {
+    if (tid < T) spar[tid] = cpar;
+    if (tid < 2 * T) sab[tid < T ? tid : TM + tid - T] = cab;
+#pragma unroll
+    for (int i = 0; i < ZPT; ++i) {
+      const int zi = tid + i * RU_THR;
+      if (zi < T * RU_V) szg[zi] = czg[i];
+    }
+    if constexpr (CV) {
+      if (cslot >= 0) {
+#pragma unroll
+        for (int t = 0; t < TM; ++t)
+          if (t < T) {
+            txa[t * RU_THR + tid] = cxa[t];
+            if (tid < RU_V) txb[t * RU_V + tid] = cxb[t];
+          }
+      }
+    }
+  }
+  lds_barrier();                               // sprow, and the parked reads
 
-  for (int t = 0; t < nacc; ++t) {
+  // Under CV a row ahead: row t + 1's factors are in flight while row t is applied. (Without CV
+  // the extra registers spill; it reads them a row at a time.)
+  float nk[RU_HK], nv = 0.0f, ng = 0.0f, nb = 0.0f;
+  auto replay_load = [&](int t) {
     const ST* f = fr + (size_t)sprow[t] * RU_FSTR;
+#pragma unroll
+    for (int j = 0; j < RU_HK; j += 8) ru_load8<0, SDT>(&nk[j], f + grp * RU_K + k0 + j);
+    nv = (float)f[4 * RU_K + row];
+    ng = (float)f[4 * RU_K + RU_V + 2 * grp];
+    nb = (float)f[4 * RU_K + RU_V + 2 * grp + 1];
+  };
+  if (CV && nacc > 0) replay_load(0);
+  for (int t = 0; t < nacc; ++t) {
+    if (!CV) replay_load(t);
     float kk[RU_HK];
 #pragma unroll
-    for (int j = 0; j < RU_HK; j += 8) ru_load8<0, SDT>(&kk[j], f + grp * RU_K + k0 + j);
-    const float vv = (float)f[4 * RU_K + row];
-    const float eg = __expf((float)f[4 * RU_K + RU_V + 2 * grp]);
-    const float bt = (float)f[4 * RU_K + RU_V + 2 * grp + 1];
+    for (int j = 0; j < RU_HK; ++j) kk[j] = nk[j];
+    const float vv = nv;
+    const float eg = __expf(ng);
+    const float bt = nb;
+    if (CV && t + 1 < nacc) replay_load(t + 1);
     float dot = 0.0f;
 #pragma unroll
     for (int j = 0; j < RU_HK; ++j) { h[j] *= eg; dot += h[j] * kk[j]; }
@@ -1171,7 +1285,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p2 + j, &h[j]);
     }
   }
-  __syncthreads();
+  lds_barrier();
   if (RU_ANC_MARK && tid == 0) {
     fb0[RU_MARK_OFF] = (ST)1.0f;
     fb[RU_MARK_OFF]  = (ST)2.0f;
@@ -1181,11 +1295,9 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
 
   // ---- CV: the convolution, a channel a thread. Thread tid owns one q|k channel of the key head
   // (q below RU_K, k above) and, below RU_V, one v channel of the value head. A channel's inputs
-  // of the step are staged in LDS once (txa, txb) and each row's window sources are worked out
-  // once for the workgroup (twin), so the taps are LDS reads.
+  // of the step are staged in LDS (txa, txb) and each row's window sources are worked out once
+  // for the workgroup (twin), so the taps are LDS reads.
   const int cvG = H / Hg;
-  int cslot = 0, cv_eff = 0;
-  const int cv_ca = tid < RU_K ? hk * RU_K + tid : (Hg + hk) * RU_K + (tid - RU_K);
   // The window's rewrite, as r4d_gdn_conv_update_tree_kernel writes it: the history's tail, then
   // every input of the step at its row (`xs`: the channel's staged inputs, `xst` apart).
   auto cv_rewrite = [&](int d, const unsigned short* hist, const unsigned short* xs, int xst) {
@@ -1200,62 +1312,25 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     }
   };
   if constexpr (CV) {
-    using CWT = std::conditional_t<CV == 2, float, unsigned short>;
-    const CWT* const cw = (const CWT*)cv.c.w;
-    cslot = cv.c.cidx[(size_t)n * cv.c.ci_stride];
     if (cslot < 0) return;                       // padding: every workgroup of the sequence leaves
-    const int coff = naccept ? naccept[n] - 1 : 0;
-    cv_eff = cv.state_len_max - (cv.maxq - T);
-    const int* const pth = (path && path[(size_t)n * path_w] > 0) ? path + (size_t)n * path_w : nullptr;
-    const int cb = (2 * Hg + hv) * RU_V + tid;
-    // stage: the channels' inputs, their taps and history; a row's window sources
-    const unsigned short* const xra = cv.c.x + (size_t)bos * cv.c.xpitch + cv_ca;
-    const unsigned short* const xrb = cv.c.x + (size_t)bos * cv.c.xpitch + cb;
-#pragma unroll
-    for (int t = 0; t < TM; ++t)
-      if (t < T) {
-        txa[t * RU_THR + tid] = xra[(size_t)t * cv.c.xpitch];
-        if (tid < RU_V) txb[t * RU_V + tid] = xrb[(size_t)t * cv.c.xpitch];
-      }
     if (tid < T) {
       // gdn_conv_update_tree's walk: tap j of row t is an ancestor's input (its row) or, past the
       // block's first row, the history from its newest entry back (-1 - index).
       int cur = tid, hp = CST - 1;
 #pragma unroll
       for (int j = CW - 2; j >= 0; --j) {
-        if (cur >= 0) {
-          int pp = par ? par[bos + cur] : -2;
-          if (pp < -1 || pp >= cur) pp = cur - 1;
-          cur = pp;
-        }
+        if (cur >= 0) cur = spar[cur];
         int code;
         if (cur >= 0) code = cur;
         else { code = -1 - (hp < 0 ? 0 : hp); --hp; }
         twin[tid * 4 + j] = code;
       }
     }
-    auto taps = [&](int d, float* wt, float* bs, unsigned short* hist) {
-      const cp_taps<CWT> w4 = *(const cp_taps<CWT>*)(cw + (size_t)d * CW);
-      wt[0] = cp_tap(w4.x); wt[1] = cp_tap(w4.y); wt[2] = cp_tap(w4.z); wt[3] = cp_tap(w4.w);
-      *bs = cv.c.b ? bf2f(cv.c.b[d]) : 0.0f;
-      const unsigned short* const sp = cv.c.cs + (size_t)cslot * cv.c.cs_seq + (size_t)d * cv.c.cs_dim;
-#pragma unroll
-      for (int i = 0; i < CST; ++i) {
-        const int L = coff + i;
-        int e = L;
-        if (L > CVAL && pth) {
-          const int m = L - CVAL;                // the m-th committed row, m >= 1
-          e = CVAL + (m - 1 < path_w ? pth[m - 1] : m);
-        }
-        if (e < 0 || e >= cv.state_len_max) e = L;
-        hist[i] = sp[(size_t)e * cv.c.cs_tok];
-      }
-    };
-    float wa[CW], ba, wb[CW], bb = 0.0f;
-    unsigned short ha[CST], hb[CST];
-    taps(cv_ca, wa, &ba, ha);
-    if (tid < RU_V) taps(cb, wb, &bb, hb);
-    __syncthreads();                             // txa, txb, twin
+    float* const wa = cwa; float* const wb = cwb;
+    const float ba = cba, bb = cbb;
+    unsigned short* const ha = cha; unsigned short* const hb = chb;
+    const int cb = cv_cb;
+    lds_barrier();                             // twin
     auto conv = [&](const float* wt, float bs, const unsigned short* hist,
                     const unsigned short* xs, int xst, unsigned short* dst) {
       const float h0 = bf2f(hist[0]), h1 = bf2f(hist[1]), h2 = bf2f(hist[2]);
@@ -1282,7 +1357,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       cv_rewrite(cb, hb, txb + tid, RU_V);
     }
     // All history is read, so this workgroup may arrive on the key head's counter.
-    __syncthreads();
+    lds_barrier();
     if (cvG > 1 && tid == 0)
       arrived = __hip_atomic_fetch_add(cv.c.ctr + (size_t)n * Hg + hk, 1u, __ATOMIC_RELAXED,
                                        __HIP_MEMORY_SCOPE_AGENT);
@@ -1320,32 +1395,28 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     spart[tid * 2 + 1] = ssk;
   }
   if (tid < T) {
-    const size_t ai = (size_t)(bos + tid) * ab_stride + hv;
-    const float ra = abf16 ? bf2f(((const unsigned short*)av)[ai]) : ((const float*)av)[ai];
-    const float rb = abf16 ? bf2f(((const unsigned short*)bv)[ai]) : ((const float*)bv)[ai];
-    sg[tid]  = -alog * ru_softplus(ra + dtb, sp_thr);
-    sbt[tid] = 1.0f / (1.0f + __expf(-rb));
-    // -2 is an ordinary causal row: its predecessor is the row before. A parent that does not
-    // come before its child is not a tree this kernel can run; it is read as the row before.
-    int pp = par ? par[bos + tid] : -2;
-    if (pp < -1 || pp >= tid) pp = tid - 1;
-    spar[tid] = pp;
+    sg[tid]  = -alog * ru_softplus(sab[tid] + dtb, sp_thr);
+    sbt[tid] = 1.0f / (1.0f + __expf(-sab[TM + tid]));
   }
-  __syncthreads();
+  lds_barrier();
   if (tid < T) {
     const float ssq = spart[tid * 4]     + spart[tid * 4 + 2];
     const float ssk = spart[tid * 4 + 1] + spart[tid * 4 + 3];
     sscl[tid * 2]     = __frsqrt_rn(ssq + 1e-6f) * scale;
     sscl[tid * 2 + 1] = __frsqrt_rn(ssk + 1e-6f);
   }
-  if (tid == 0) {
-    for (int t = 0; t < T; ++t) {
-      const int pp = spar[t];
-      sL[t]   = (pp >= 0 ? sL[pp] : 0.0f) + sg[t];
-      sanc[t] = (pp >= 0 ? sanc[pp] : 0u) | (1u << t);
-    }
+  // Row t's root path, a lane a row: its rows as a mask (parents come before children, so the
+  // mask's bits from the lowest are the path from the root), and the sum of their log decays
+  // added from the root down.
+  if (tid < T) {
+    unsigned int m = 0u;
+    for (int c = tid; c >= 0; c = spar[c]) m |= 1u << c;
+    float L = 0.0f;
+    for (unsigned int b = m; b; b &= b - 1u) L += sg[__builtin_ctz(b)];
+    sL[tid]   = L;
+    sanc[tid] = m;
   }
-  __syncthreads();
+  lds_barrier();
   // ---- pair weights: thread (r, j)
   {
     const int r = tid >> 4, j = tid & (TM - 1);
@@ -1381,17 +1452,19 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     swk[tid] = wkv;
     swq[tid] = wqv;
   }
-  __syncthreads();
+  lds_barrier();
 
-  float* const uh = suh + tid * TM;
   for (int t = 0; t < T; ++t) {
     const int tok = bos + t;
     const float g = sg[t], bt = sbt[t];
     const float G = __expf(sL[t]);
     const float vraw = bf2f(vb[(size_t)t * vst + row]);
-    // k first, then q: the anchor never changes here, so the two dot products need not hold both
-    // vectors beside it (the sequential kernel must, since its state moves between them).
-    float u;
+    // The row's ancestors: the corrections below add only their terms, in the order of the rows,
+    // which leaves the sums as they were over every earlier row (the others' weights are zero).
+    const unsigned int anc = (unsigned int)__builtin_amdgcn_readfirstlane((int)sanc[t]) & ~(1u << t);
+    // The two dot products against the anchor, S0 k and S0 q, in one pass: two independent
+    // chains, each summed in its own order as before.
+    float u, on = 0.0f;
     {
       const unsigned short* kp = kb + (size_t)t * qst + k0;
       const float ks = sscl[t * 2 + 1];
@@ -1403,14 +1476,27 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
 #pragma unroll
         for (int e = 0; e < 8; ++e) kk[j + e] = bf2f(sk[e]) * ks;
       }
+      const unsigned short* qp = qb + (size_t)t * qst + k0;
+      const float qs = sscl[t * 2];
       float dot = 0.0f;
 #pragma unroll
-      for (int j = 0; j < RU_HK; ++j) dot += h[j] * kk[j];
+      for (int j = 0; j < RU_HK; j += 8) {
+        const uint4 wq = *(const uint4*)(qp + j);
+        const unsigned short* sq = (const unsigned short*)&wq;
+#pragma unroll
+        for (int e = 0; e < 8; ++e) {
+          dot += h[j + e] * kk[j + e];
+          on += h[j + e] * (bf2f(sq[e]) * qs);
+        }
+      }
       dot += r4d_xor_lane<1>(dot);
       float ck = 0.0f;
-      for (int j = 0; j < t; ++j) ck += swk[t * TM + j] * uh[j];
+      for (unsigned int b = anc; b; b &= b - 1u) {
+        const int j = __builtin_ctz(b);
+        ck += swk[t * TM + j] * su[j * RU_V + row];
+      }
       u = (vraw - (G * dot + ck)) * bt;
-      uh[t] = u;
+      su[t * RU_V + row] = u;                    // both lanes of the pair: the same value
 
       // This row's factors, at its row: the sequential kernel's, for the next step's replay.
       ST* f  = fb  + (size_t)t * RU_FSTR;
@@ -1444,20 +1530,13 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
         if (dup_f) { f0[4 * RU_K + row] = (ST)vraw; f2[4 * RU_K + row] = (ST)vraw; }
       }
     }
-    float on = 0.0f;
     {
-      const unsigned short* qp = qb + (size_t)t * qst + k0;
-      const float qs = sscl[t * 2];
-#pragma unroll
-      for (int j = 0; j < RU_HK; j += 8) {
-        const uint4 wq = *(const uint4*)(qp + j);
-        const unsigned short* sq = (const unsigned short*)&wq;
-#pragma unroll
-        for (int e = 0; e < 8; ++e) on += h[j + e] * (bf2f(sq[e]) * qs);
-      }
       on += r4d_xor_lane<1>(on);
       on *= G;
-      for (int j = 0; j < t; ++j) on += swq[t * TM + j] * uh[j];
+      for (unsigned int b = anc; b; b &= b - 1u) {
+        const int j = __builtin_ctz(b);
+        on += swq[t * TM + j] * su[j * RU_V + row];
+      }
       on += swq[t * TM + t] * u;
     }
 
@@ -1471,7 +1550,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       if (half == 0) son[t * RU_V + row] = on;
     }
   }
-  __syncthreads();
+  lds_barrier();
 
   // ---- the epilogue, every row at once. The arithmetic is the row-at-a-time form's (the gated
   // row norm, then the quantiser over the stored bf16), so the bytes are the same; what changes is
@@ -1483,7 +1562,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     for (int i = 0; i < RU_THR / 32; ++i) tot += swn[t * (RU_THR / 32) + i];
     const float sc = __frsqrt_rn(tot * (1.0f / RU_V) + neps);
     if (half == 0) {
-      const unsigned short zr = zg[(size_t)tok * zg_pitch + (size_t)hv * RU_V + row];
+      const unsigned short zr = szg[t * RU_V + row];
       float onf = son[t * RU_V + row];
       onf *= sc * nw[row] * ru_act(bf2f(zr), nact);
       const unsigned short ob = f2bf(onf);
@@ -1496,7 +1575,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   // one wave, then amax / 127 and round to nearest-even). A wave takes the rows t = wave (mod 8),
   // a lane four consecutive channels.
   if (oqm) {
-    __syncthreads();
+    lds_barrier();
     const int wv = __builtin_amdgcn_readfirstlane(tid >> 5), ln = tid & 31;
     for (int t = wv; t < T; t += RU_THR / 32) {
       const int tok = bos + t;
@@ -1543,7 +1622,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
           __hip_atomic_store(cv.c.ctr + (size_t)n * Hg + hk, 0u, __ATOMIC_RELAXED,
                              __HIP_MEMORY_SCOPE_AGENT);
       }
-      __syncthreads();
+      lds_barrier();
       if (!tlast) return;
     }
     unsigned short ha[CST];
