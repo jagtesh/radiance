@@ -347,6 +347,9 @@ struct LokrPool {
     std::string path, key, module;
     int32_t lora_pool = -1;
     int64_t A = 0, B = 0, C = 0, E = 0, y_col = 0;
+    /* N of the site weight's "fwhtN" transform (lora::Site::fwht), 0 for none: W2 meets the
+     * rotated activation, so its rows are copied as W2 H_N / N (lora::to_fwht_basis). */
+    int64_t fwht = 0;
     rad_buf w1 = 0, w2 = 0;   /* w2: the exact path's bf16 factor [S, C, E]; 0 under krea2_lokr_mx */
     std::vector<uint8_t> active;
     /* krea2_lokr_mx (--lora-fast): W2 as an OCP-MXFP4 weight in the stored forms of the

@@ -223,8 +223,14 @@ int declare_full_lokr(Builder& b, const LoraConfig& cfg, const std::vector<Site>
                     if (part.module != target.module || !pools.insert(s.pool).second) continue;
                     if (p.ctx.world_size != 1 || part.src_lo != 0 || part.src_hi != A*C || s.K_r != B*E)
                         return fail(err, path + ": full LoKr requires an unsharded complete module site");
+                    /* U's activation columns [j*E, (j+1)*E) are rotated in blocks of fwht: W2
+                     * meets them rotated the same way when E is whole blocks. */
+                    if (s.fwht > 0 && E % s.fwht)
+                        return fail(err, path + ": full LoKr factor W2 is " + std::to_string(E) +
+                                    " wide and its site's weight is rotated in blocks of " +
+                                    std::to_string(s.fwht) + " columns");
                     LokrPool lp; lp.path=path; lp.key=m.key; lp.module=target.module; lp.lora_pool=s.pool;
-                    lp.A=A; lp.B=B; lp.C=C; lp.E=E; lp.y_col=part.y_col; lp.active.assign(cfg.slots(), 0);
+                    lp.A=A; lp.B=B; lp.C=C; lp.E=E; lp.y_col=part.y_col; lp.fwht=s.fwht; lp.active.assign(cfg.slots(), 0);
                     const std::string stem="lokr."+std::to_string(p.lokr_pools.size());
                     lp.w1=persist(b,stem+".w1",RAD_F32,{cfg.slots(),A,B});
                     if (!lp.w1) return fail(err,"cannot declare full LoKr factors");
@@ -383,6 +389,17 @@ int copy_full_lokr(Program& p, int slot, const std::vector<Strength>& ads, RadSt
             th.emplace_back([&] { for (size_t i; (i = next.fetch_add(1)) < list.size();) encode(i); });
         for (auto& t : th) t.join();
     }
+    /* The exact path's W2 at a rotated site, in the weight's basis; kept until the sync below. */
+    std::vector<std::vector<uint16_t>> w2r(list.size());
+    for (size_t i = 0; i < list.size(); ++i) {
+        const auto& lp = p.lokr_pools[list[i]->pool];
+        if (lp.mx || lp.fwht <= 0) continue;
+        std::vector<float> w2((size_t)(lp.C * lp.E));
+        simd::to_f32(RAD_BF16, list[i]->module->t[3]->data, w2.data(), (int64_t)w2.size());
+        to_fwht_basis(w2.data(), lp.C, lp.E, lp.fwht);
+        w2r[i].resize(w2.size());
+        simd::f32_to_bf16(w2.data(), w2r[i].data(), (int64_t)w2.size());
+    }
     std::vector<std::vector<float>> w1s(list.size());
     for (size_t i = 0; i < list.size(); ++i) {
         const Copy& cp = *list[i];
@@ -400,7 +417,8 @@ int copy_full_lokr(Program& p, int slot, const std::vector<Strength>& ads, RadSt
         } else {
             // W2 remains owned by the adapter library until the sync below.
             char* dst2=(char*)p.buffers[lp.w2].ptr+slot*lp.C*lp.E*2;
-            if (rc >= 0) rc = rad_memcpy_async(dst2,m.t[3]->data,lp.C*lp.E*2,stream);
+            const void* src2 = w2r[i].empty() ? (const void*)m.t[3]->data : (const void*)w2r[i].data();
+            if (rc >= 0) rc = rad_memcpy_async(dst2,src2,lp.C*lp.E*2,stream);
         }
         if (rc < 0) return fail(err,"full LoKr device copy failed");
     }

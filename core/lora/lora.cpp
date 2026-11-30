@@ -327,8 +327,21 @@ void compositions(int P, int n, std::vector<std::vector<std::pair<int, int>>>* o
     if (n >= 1 && n <= P) rec(0, n);
 }
 
+/* The basis a site's A is packed in: the order of the weight's "fwhtN" transform, whose blocks
+ * this rank's columns must not cut (a COL slice starting or ending inside a block would rotate
+ * columns the rank does not hold). */
+int set_fwht(const WeightInfo& w, Site* s, std::string* err) {
+    s->fwht = w.enc_known ? std::max<int64_t>(0, rad_enc_fwht(&w.enc)) : 0;
+    if (s->fwht > 0 && (s->k_lo % s->fwht || s->K_r % s->fwht))
+        return fail(err, RAD_E_SHAPE,
+                    fmt("weight '%s' is rotated in blocks of %lld columns and this rank reads "
+                        "columns [%lld, %lld) of it", w.name.c_str(), (long long)s->fwht,
+                        (long long)s->k_lo, (long long)(s->k_lo + s->K_r)));
+    return RAD_OK;
+}
+
 bool same_layout(const Site& a, const Site& b) {
-    if (a.weight != b.weight || a.shard != b.shard || a.K_r != b.K_r || a.k_lo != b.k_lo ||
+    if (a.weight != b.weight || a.fwht != b.fwht || a.shard != b.shard || a.K_r != b.K_r || a.k_lo != b.k_lo ||
         a.K_full != b.K_full || a.N_r != b.N_r || a.R != b.R || a.n_modules != b.n_modules ||
         a.parts_resolved != b.parts_resolved || a.part_total != b.part_total ||
         a.part_lo != b.part_lo || a.part_hi != b.part_hi || a.part_y != b.part_y ||
@@ -619,9 +632,20 @@ bool op_is_site(const Program& prog, const OpInfo& op, rad_weight* b_out, std::s
             return no(fmt("%s reads K=%lld against a weight of %lld columns (a widened, rotated "
                           "input)", op.op.c_str(), k, (long long)w.decl.shape[1]));
     }
-    if (w.enc_known && w.enc.transform[0])
-        return no(fmt("weight '%s' is stored in the '%.*s' transform basis, so its GEMM is fed a "
-                      "transformed activation", w.name.c_str(), (int)RAD_ENC_STR, w.enc.transform));
+    if (w.enc_known && w.enc.transform[0]) {
+        /* A weight stored as v = w H_N / N (rad_encoding.h, "fwhtN") is fed x H_N, and the shrink
+         * reads that same activation: A x = (A H_N / N)(H_N x), so the adapter's A is packed in
+         * the weight's basis (Site::fwht). That holds where `a` is the rotated activation in
+         * column order with a scale per (row, group): the int8 grids behind had_quant_act_i8g. */
+        const char* dt = op.base.get_s("dtype");
+        const bool rot_i8 = (gq || gqb) && dt &&
+                            (!std::strcmp(dt, "i8a8h") || !std::strcmp(dt, "i8a8") ||
+                             !std::strcmp(dt, "w4a8i8_asym") || !std::strcmp(dt, "w5a8i8"));
+        if (rad_enc_fwht(&w.enc) <= 0 || !rot_i8)
+            return no(fmt("weight '%s' is stored in the '%.*s' transform basis and %s %s reads "
+                          "an activation the adapter cannot be rotated to meet", w.name.c_str(),
+                          (int)RAD_ENC_STR, w.enc.transform, op.op.c_str(), dt ? dt : "(no dtype)"));
+    }
     return true;
 }
 
@@ -704,7 +728,8 @@ int build_sites(const Program& prog, const TargetSet& targets, int max_rank,
             if (!whole) continue;
         }
         Site s;
-        const int st = make_site(prog, mi, targets, max_rank, (uint32_t)i, b, &s, err);
+        int st = make_site(prog, mi, targets, max_rank, (uint32_t)i, b, &s, err);
+        if (st >= 0) st = set_fwht(prog.weights[b], &s, err);
         if (st < 0 && gen_scope(prog)) {
             /* A generator's every plain GEMM is a candidate; one whose geometry cannot be told
              * stays the base, as a fused one does. */
@@ -1208,6 +1233,7 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
             if (am[i]) used += am[i]->rank;
         }
         out.r_used = compact ? used : s.R;
+        std::vector<float> rot(s.fwht > 0 ? (size_t)s.K_r : 0);
         for (size_t i = 0; i < n; ++i) {
             if (!am[i]) continue;
             const StTensor& A = *am[i]->A;
@@ -1216,7 +1242,12 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
             for (int64_t j = 0; j < r; ++j) {
                 uint16_t* dst = &out.a[(size_t)((t0 + j) * s.K_r)];
                 const int64_t at = j * kc + s.k_lo;
-                if (A.dtype == RAD_F32) simd::f32_to_bf16((const float*)A.data + at, dst, s.K_r);
+                if (s.fwht > 0) {
+                    /* Rotated from the file's own values, one rounding to bf16 after it. */
+                    for (int64_t k = 0; k < s.K_r; ++k) rot[(size_t)k] = rad_load_f32(A.data, A.dtype, at + k);
+                    to_fwht_basis(rot.data(), 1, s.K_r, s.fwht);
+                    simd::f32_to_bf16(rot.data(), dst, s.K_r);
+                } else if (A.dtype == RAD_F32) simd::f32_to_bf16((const float*)A.data + at, dst, s.K_r);
                 else if (A.dtype == RAD_BF16) std::memcpy(dst, A.data + 2 * at, (size_t)s.K_r * 2);
                 else for (int64_t k = 0; k < s.K_r; ++k) dst[k] = elem_bf16(A, at + k);
             }
@@ -1256,6 +1287,23 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
             if (rcs[(size_t)p] < 0) { *err = errs[(size_t)p]; return rcs[(size_t)p]; }
     }
     return RAD_OK;
+}
+
+void to_fwht_basis(float* v, int64_t rows, int64_t cols, int64_t n) {
+    if (n <= 1) return;
+    const float inv = 1.0f / (float)n;   /* n a power of two: exact */
+    for (int64_t r = 0; r < rows; ++r)
+        for (int64_t c0 = 0; c0 + n <= cols; c0 += n) {
+            float* b = v + r * cols + c0;
+            for (int64_t h = 1; h < n; h <<= 1)
+                for (int64_t i = 0; i < n; i += h << 1)
+                    for (int64_t j = i; j < i + h; ++j) {
+                        const float x = b[j], y = b[j + h];
+                        b[j] = x + y;
+                        b[j + h] = x - y;
+                    }
+            for (int64_t i = 0; i < n; ++i) b[i] *= inv;
+        }
 }
 
 int check_placed(const std::vector<AdapterInfo>& per_rank, std::string* err, const Program* prog,

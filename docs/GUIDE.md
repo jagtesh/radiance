@@ -2010,7 +2010,11 @@ below.
 Refused at startup or load, by name: DoRA, embedding or `lm_head` LoRA, `modules_to_save`, trained
 biases, PEFT's `layer_replication`, QA-LoRA and activated LoRA, a module the base does not have, and
 a module some op cannot carry -- a routed MoE expert, a rotated (ParoQuant) or otherwise transformed
-weight, a GEMM fed int8 codes in the WMMA's step order (`w4a8`, `w8a8`, `w2a8`). An audio
+weight, a GEMM fed int8 codes in the WMMA's step order (`w4a8`, `w8a8`, `w2a8`). A weight stored in
+the 128-wide Hadamard basis (`transform=fwht128`, the rotated int8 grids: IQ8R, IQ4R and relatives,
+read at `i8a8h`, `w4a8i8_asym` or `w5a8i8`) does carry adapters: its GEMM reads the activation
+rotated by H, so the adapter's `lora_A` (and a full LoKr's W2) is rotated once when it is loaded, to
+A H / 128 in bf16, and the shrink reads the same int8 codes and scales the base GEMM does. An audio
 generator and an embedding model refuse `--lora` and `--max-loras`; image and video generators take
 adapter files instead (§4.9.2). A fused GEMM over a targeted weight (the fp8 gated gate_up fold) is
 not used while LoRA is on, for base requests too; the unfused pair runs instead. A drafter keeps the
