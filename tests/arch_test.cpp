@@ -13025,6 +13025,72 @@ TEST(krea2_comfy_quark_binding_preserves_modulation_order_and_bf16_refiners) {
     CHECK_LINT(b, &c);
 }
 
+/* A rotated int8 container (IQ8R at the 128-group grid: i8 codes, a bf16 scale per [1 x 128],
+ * fwht128) as the comfy single-file recipe writes it: the layer-wise fusion block and the DiT's
+ * linears rotated, the refiner bf16. The linears read rotated int8 pairs at i8a8h, written by
+ * the producers' rotating quantisers; the E4M3 quantisers never run. The MXFP4 container beside
+ * it keeps its E4M3 producers and no int8 op. */
+TEST(krea2_rotated_int8_linears_read_their_producers_rotated_codes) {
+    RadEncoding iq8r = rad_enc_affine(RAD_I8, RAD_BF16, 1, 128);
+    rad_enc_copy_str(iq8r.transform, "fwht128");
+    const RadEncoding mx = rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32);
+    for (int rot = 0; rot < 2; ++rot)
+        for (int gate_fused = 0; gate_fused < 2; ++gate_fused) {
+            if (!rot && !gate_fused) continue;
+            MetaKV mk = krea2_meta();
+            mk.set("pipeline._class_name", "Krea2TurboPipeline")
+              .set("pipeline.external_auxiliary", "1").set("transformer.comfy_source", "1")
+              .set("pipeline.modes", "generate,identity_edit");
+            RadBuilder b;
+            if (!gate_fused) b.undeclared.insert("gate_had_quant_i8g");
+            for (const char* block : {"fuse.0.", "dit.blk.0."})
+                for (const char* projection : {"attn_qkv", "attn_gate", "attn_output", "ffn_gate_up", "ffn_down"})
+                    b.encs.push_back({std::string(block) + projection + ".weight", rot ? iq8r : mx});
+            b.encs.push_back({"fuse.mix.weight", rad_enc_plain(RAD_F32)});
+            const auto ctx = qimg_ctx(0, 1);
+            REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+            const auto& m = krea2::g_model[0];
+            CHECK_EQ(m.i8, rot != 0);
+            CHECK(m.rf[0].qkv.bf16);
+            if (rot) {
+                CHECK(m.lw[0].qkv.i8 && m.lw[0].qkv.i8_rot);
+                CHECK(m.dit[0].down.i8 && m.dit[0].down.i8_rot);
+                CHECK(m.a_hm.q8_fed && m.a_hm.q8_rot && m.a_hm.q8 && !m.a_hm.q);
+            }
+            for (const auto& o : b.ops)
+                if (o.op == "gemm_nt_q") CHECK_EQ(pstr(&o, "dtype"), std::string(rot ? "i8a8h" : "mxfp4a8"));
+
+            auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 16);
+            RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+            krea2::step(&c, &pass->b);
+            CHECK(c.step_fail.empty());
+            CHECK_LINT(b, &c);
+            std::map<std::string, int> n;
+            for (const auto& issue : c.issues) ++n[b.ops[issue.op - 1].op];
+            /* One DiT block: qkv, gate, o, gate_up, down. */
+            CHECK_EQ(n["gemm_nt_q"], 5);
+            if (rot) {
+                CHECK_EQ(n["rms_mod_quant_fp8"], 0);
+                CHECK_EQ(n["rms_mod"], 3);                    /* two norms and the final layer's */
+                CHECK_EQ(n["gated_had_quant_i8g"], 1);
+                CHECK_EQ(n["gate_had_quant_i8g"], gate_fused ? 1 : 0);
+                /* After each modulated norm, and after the unfused gate's mul. */
+                CHECK_EQ(n["had_quant_act_i8g"], gate_fused ? 2 : 3);
+                CHECK_EQ(n["quant_act_fp8"] + n["gate_quant_fp8"] + n["gated_quant_fp8"], 0);
+            } else {
+                CHECK_EQ(n["rms_mod_quant_fp8"], 2);
+                CHECK_EQ(n["gate_quant_fp8"], 1);
+                CHECK_EQ(n["gated_quant_fp8"], 1);
+                CHECK_EQ(n["had_quant_act_i8g"] + n["gate_had_quant_i8g"] + n["gated_had_quant_i8g"], 0);
+            }
+            auto cond = gen_pass(b, RAD_GEN_PASS_COND, 12);
+            RadCtx cc{.b=&b,.batch=&cond->b,.rank=0,.world=1};
+            krea2::step(&cc, &cond->b);
+            CHECK(cc.step_fail.empty());
+            CHECK_LINT(b, &cc);
+        }
+}
+
 TEST(krea2_identity_edit_declares_reference_attention_and_patch_sampler) {
     MetaKV mk = krea2_meta();
     mk.set("pipeline._class_name", "Krea2TurboPipeline")
