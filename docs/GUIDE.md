@@ -468,6 +468,14 @@ rad-convert /srv/stage/krea2-edit --recipe data/recipes/krea-2-turbo-comfy-iq8r.
 scripts/add-vae-decoder.py models/krea2/krea2-edit-iq8r.rad \
     --vae /code/ComfyUI/models/vae/qwen_image_vae.safetensors
 
+# The same at IQ8R's 256-column scale group (a u8 scale per [1 x 256] under a bf16 scale a row; one
+# fold per 256 of K in the GEMM, the activations one scale per (token, 256)): the fusion's down
+# projection stays at 128, and the plugin reads each layout off its weights
+rad-convert /srv/stage/krea2-edit --recipe data/recipes/krea-2-turbo-comfy-iq8r256.recipe --gpus 0 \
+    -o models/krea2/krea2-edit-iq8r256.rad
+scripts/add-vae-decoder.py models/krea2/krea2-edit-iq8r256.rad \
+    --vae /code/ComfyUI/models/vae/qwen_image_vae.safetensors
+
 # Anima, an image model (§5.6): the release's three single files merged (--add), Qwen3-0.6B-Base's
 # config.json and tokenizer.json (--config: the repository or a directory with just those two), and
 # ComfyUI's T5 tokenizer (comfy/text_encoders/t5_tokenizer/tokenizer.json, with its
@@ -2027,7 +2035,8 @@ weight, a GEMM fed int8 codes in the WMMA's step order (`w4a8`, `w8a8`, `w2a8`).
 the 128-wide Hadamard basis (`transform=fwht128`, the rotated int8 grids: IQ8R, IQ4R and relatives,
 read at `i8a8h`, `w4a8i8_asym` or `w5a8i8`) does carry adapters: its GEMM reads the activation
 rotated by H, so the adapter's `lora_A` (and a full LoKr's W2) is rotated once when it is loaded, to
-A H / 128 in bf16, and the shrink reads the same int8 codes and scales the base GEMM does. An audio
+A H / 128 in bf16, and the shrink reads the same int8 codes and scales the base GEMM does, one
+scale per 128 or, at IQ8R's 256 group, per 256 columns (the basis stays the 128-wide rotation's). An audio
 generator and an embedding model refuse `--lora` and `--max-loras`; image and video generators take
 adapter files instead (§4.9.2). A fused GEMM over a targeted weight (the fp8 gated gate_up fold) is
 not used while LoRA is on, for base requests too; the unfused pair runs instead. A drafter keeps the
