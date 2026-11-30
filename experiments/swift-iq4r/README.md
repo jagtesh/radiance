@@ -82,6 +82,46 @@ verify, 48 times a step:
 So one kernel explains four fifths of the difference: upstream's fused tree update of the delta
 net, with the rotated quantise of its output inside.
 
+## After the fused kernel and full chaining (2026-11-30)
+
+Same file, same prompts, tree of 15 over the 8-row block at temperature 1.5:
+
+| | greedy: tokens a step | ms a step | tok/s | temperature 1: tokens a step | ms a step | tok/s |
+|---|---|---|---|---|---|---|
+| upstream, `num-speculative-tokens: 15` | 4.088 | 35.30 | 115.8 | 3.928 | 35.53 | 110.6 |
+| radium before (three delta-net kernels, 174 of 594 launches unordered) | 4.163 | 37.27 | 111.7 | 3.923 | 37.51 | 104.6 |
+| radium, the fused delta-net tree kernel | 4.163 | 36.61 | 113.7 | 3.923 | 36.90 | 106.3 |
+| radium, upstream's IQR kernels as well (the bytes change with them) | 4.137 | 36.73 | 112.6 | 4.024 | 36.93 | 108.9 |
+| **radium, the whole verify step chained** (`RADIANCE_Q35_CHAIN=1`) | 4.137 | 35.88 | **115.3** | 4.024 | 36.15 | **111.3** |
+| radium, chained and without the packets' acquire (`RADIANCE_AQL_CHAIN_BARE=1`) | 4.137 | 37.10 | 111.5 | 4.024 | 37.30 | 107.9 |
+
+Level with upstream: 0.4% behind greedy, 0.6% ahead at temperature 1.
+
+- **The fused kernel** (`gdn_conv_recurrent_update_had_tree`, radium's own: upstream's does not
+  replay the previous step's path, which radium's core needs): 84.9 us in three launches to
+  70 us in one, byte-identical; upstream's is 58 us. On Swift's MXFP4 container the same fold
+  gives 34.49 to 33.89 ms a step, the same bytes.
+- **Where the step's time went, from launch stamps** (`stamps.py`, one served step):
+
+  | | upstream | radium before | radium chained |
+  |---|---|---|---|
+  | verify pass, first launch to last | 31.67 ms | 33.23 ms | 32.23 ms |
+  | of it with no kernel running | 0.06 ms | 1.53 ms | 0.02 ms |
+  | launches chained / unordered, of 594 | 585 / 579 | 429 / 174 | 589 / 589 |
+  | drafter query pass | 2.92 ms | 3.02 ms | 3.04 ms |
+  | drafter context pass | 0.29 ms | 0.31 ms | 0.30 ms |
+
+  The gap was never the kernels' own time: radium's plain kernels between chained ones (the
+  rotating norm quantiser, 128 a step; the gate's; the attention's norm and store) each put a
+  barrier back, and the a|b projection on its second lane ordered the update behind a join. Those
+  kernels already had chained forms; their rows were not on the chainable list.
+- **What is left** is the fused kernel's 12 us against upstream's, 48 times a step: 0.56 ms,
+  which is the whole of the remaining 32.23 against 31.67.
+- Without the packet processor's acquire the step is slower here (37.10 ms), not faster as
+  upstream reports; not looked into, and left off.
+- Chaining does nothing for Swift's MXFP4 container (34.11 against 33.89 ms): its GEMMs have no
+  chained forms.
+
 ## To match or beat
 
 1. The fused delta-net tree kernel with the rotated quantise in it (upstream's
