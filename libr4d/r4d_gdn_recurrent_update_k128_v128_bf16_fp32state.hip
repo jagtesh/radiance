@@ -782,7 +782,7 @@ void r4dchain_gdn_recurrent_update(const unsigned short* __restrict__ q,
                                      const float* __restrict__ nw, float neps, int nact,
                                      int H, int Hg, float scale, float sp_thr,
                                      const RuConv cv) {
-    r4d_chain_wait();
+    r4d_chain_wait_vec();
     r4d_gdn_recurrent_update_kernel_body<ABF16, NORM, VS, NT, ANC, STG, SDT, CV>(q, k, v, av, bv, ab_stride, A_log, dt_bias, state, st_slot, st_head, o, oq, os, oq_pitch, os_ld, cu, sidx, sidx_stride, naccept, zg, zg_pitch, nw, neps, nact, H, Hg, scale, sp_thr, cv);
     r4d_chain_done();
 }
@@ -1578,7 +1578,7 @@ void r4d_gdn_recurrent_tree_kernel(RU_TREE_PARAMS) {
 template <int NT, int SDT, int CV = 0>
 __global__ __launch_bounds__(RU_THR)
 void r4dchain_gdn_recurrent_tree(RU_TREE_PARAMS) {
-  r4d_chain_wait();
+  r4d_chain_wait_vec();
   r4d_gdn_recurrent_tree_body<NT, SDT, CV>(RU_TREE_ARGS);
   r4d_chain_done();
 }
