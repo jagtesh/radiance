@@ -47,3 +47,79 @@ one stream, production workers stopped, one warm-up pass before each measurement
 - Upstream quantises the drafter's linears as IQR four-bit trellis and its down projection as
   rotated int8, and reads the target's int8 head. Radium's head is 8-bit already; which of those
   rows radium has was not checked.
+
+## DFlash2 inside radium (2026-11-30)
+
+The drafter now runs in radium's own Inkling plugin, on the current M2XFP4 trunk, as a chain or
+under radium's tree. Same prompts and method as above; the bench build
+(`.claude/worktrees/qbench`), the served config, prompt lookup off in the requests.
+
+| radium, drafter | temperature 1: tokens a step | ms a step | tok/s | greedy: tokens a step | ms a step | tok/s |
+|---|---|---|---|---|---|---|
+| DSpark tree, floor 0.2 (production today) | 2.044 | 16.19 | 126.2 | 3.419 | 17.72 | 192.9 |
+| DSpark chain of 7 | 1.930 | 21.06 | 91.7 | 3.261 | 21.08 | 154.7 |
+| **DFlash2 chain of 7** | 2.393 | 20.34 | 117.6 | 4.443 | 20.35 | 218.3 |
+| DFlash2 tree of 7, no floor | 2.738 | 20.18 | 135.7 | 4.708 | 20.39 | 230.9 |
+| DFlash2 tree of 7, floor 0.2 | 2.643 | 18.16 | 145.5 | 4.602 | 19.31 | 238.3 |
+| **DFlash2 tree of 7, floor 0.3** | 2.437 | 16.53 | **147.5** | 4.404 | 18.38 | **239.6** |
+| DFlash2 tree of 7, floor 0.4 | 2.320 | 15.75 | 147.3 | 4.249 | 17.53 | 242.4 |
+| DFlash2 tree of 7, floor 0.5 | 2.202 | 15.15 | 145.3 | 4.088 | 17.07 | 239.5 |
+| upstream, DFlash2 adaptive (its best, IQ4R-V4 trunk) | 2.177 | 15.47 | 140.8 | 3.287 | 16.60 | 198.0 |
+
+- Against production: **+17% at temperature 1 and +24% greedy** (147.5 against 126.2, 239.6
+  against 192.9). Against upstream's best on this card: +5% and +21%.
+- Correctness: the DFlash2 chain's outputs are byte-identical to the DSpark chain's at both
+  temperatures (hashes `7f8d6f46ac5e` greedy, `178096857e06` at temperature 1), as they must be
+  when only the proposer changes. A tree's bytes differ from a chain's, as they already do with
+  DSpark.
+- `benchmarks/usecase-bench` on the served settings with prompt lookup on (tree, floor 0.3):
+  26 of 26 at temperature 0 and at 1, as production; 194 and 145 tok/s aggregate against 165 and
+  132 (`usecase-*.json`).
+- Swift (the shared DFlash2 block and tree kernel changed): the production build and the bench
+  build give the same bytes, acceptance and speed on the same prompts.
+
+### How wide a tree: 7, not 14
+
+A verify row costs about 0.7 ms on this card on top of a 10.6 ms one-row step, so a node pays only
+when it is likely to be accepted. With no floor, wider trees lose: 7 nodes 138 tok/s, 10 nodes
+126, 14 nodes 118.5 at temperature 1. With the floor at 0.3 the proposals of a 10- or 14-node tree
+are the 7-node tree's (2.439 and 2.453 tokens a step against 2.438): the floor ends nearly every
+proposal before the eighth node. Narrower trees lose tokens (4 nodes: 2.252). The floor sizes the
+tree each step, 3.4 nodes on average at 0.3; 7 is the ceiling it needs. (The rows above 7 and
+below it were run with the floor applied in the kernel only, so their step times do not show the
+floor's saving and are not listed.)
+
+Chain, tree, floor and upstream's adaptive window are one lever, which proposals to verify, so
+they do not add up: the tree with a floor is the best of them. What still multiplies with it is
+the cost side (upstream's no-acquire chained packets, a cheaper drafter pass).
+
+### What changed
+
+- `arch/inkling2loop/dflash2.h` (new) and `inkling2loop.cpp`: the wiring; the drafter is chosen when
+  the container carries one (`draft.architectures`), `--model-meta radiance.inkling.drafter=dspark`
+  keeps DSpark.
+- `arch/common/rad_block_dflash2.h`: a post-embedding op (Inkling norms its embedding), the target's
+  own head in place of a draft-head copy, and the tree's floor and soft cap. All off unless set.
+- `libr4d`: upstream's f32 `row_topk` (any N), and `dflash_tree` takes an optional `floor` and `cap`.
+- `core/engine_bringup.cpp`: the Inkling trunk's tree beside prompt lookup is allowed for this
+  drafter too.
+- `data/recipes/inkling-2-mini-m2xfp4-df2.recipe`: the drafter's linears at MXFP4.
+
+### Reproduce
+
+```sh
+hf download incoai/Inkling-2-Mini-DFlash2 --local-dir models/inkling-2-mini/dflash2
+rad-convert --gpus 0 --kernels libr4d --recipe data/recipes/inkling-2-mini-m2xfp4-df2.recipe \
+    --chat-template deploy/chat-templates/inkling-2-mini.jinja \
+    --draft-model models/inkling-2-mini/dflash2 --max-spec 7 --max-seqs 1 --kv-cache-dtype bf16 \
+    --max-ctx 16384 --reuse models/inkling-2-mini/inkling-2-mini-m2xfp4-head8.rad \
+    models/inkling-2-mini/source -o OUT.rad      # 15 s: the trunk is copied, 16.7 GB written
+```
+
+### Not done
+
+- Not in production: `build/` is untouched and the served containers still carry DSpark. The new
+  container (16.7 GB) was written to the RAM disk only; the disk has 8 GB free.
+- The no-filter variant (the LoRA-merged trunk) is not converted.
+- libref has no `floor` / `cap` for `dflash_tree` and no f32 `row_topk` beside libr4d's.
+- Above one stream the drafter's short block was not measured.
