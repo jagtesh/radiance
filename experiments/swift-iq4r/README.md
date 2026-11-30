@@ -1,7 +1,7 @@
 # A 27B in IQ4R-L: radium against upstream on the same file, one R9700
 
 2026-11-30. The bar for moving Swift to IQ4R-L is upstream's speed on the same container, matched
-or beaten. Test file: upstream's stock `qwen3.8-27b-iq4r-l-v4.rad` (17.4 GiB, DFlash2 drafter
+or beaten. Test file (`models/qwen3.8-27b-iq4r-l/`): upstream's stock `qwen3.8-27b-iq4r-l-v4.rad` (17.4 GiB, DFlash2 drafter
 trained at an 8-row block). Eight fixed prompts, 256 tokens (`experiments/inkling-kernels/
 measure_steps.py`), greedy at seed 1 and temperature 1 at seeds 1-3, one stream, production stopped.
 radium: Swift's settings without the Pi adapter (`sw.sh`); upstream 2.3.0: its one-card settings
@@ -121,6 +121,49 @@ Level with upstream: 0.4% behind greedy, 0.6% ahead at temperature 1.
   upstream reports; not looked into, and left off.
 - Chaining does nothing for Swift's MXFP4 container (34.11 against 33.89 ms): its GEMMs have no
   chained forms.
+
+## Parity, by upstream's definition (2026-11-30)
+
+Upstream's guide states what it holds itself to: a configuration's output is byte-identical
+across runs and restarts; speculation leaves the sampled law the target's, and greedy text is the
+unspeculated run's "up to the last-bit differences a different row count makes to the logits", so
+a different window, block or batch shape can give a different token at a near-tie; on an idle
+server. Both engines, the same file, greedy, the eight prompts at 256 tokens (`texts.py`), by
+where two runs' texts first differ:
+
+| compared | radium: identical of 8 | first differences (characters) | upstream: identical of 8 | first differences |
+|---|---|---|---|---|
+| the same configuration, run twice (chain 7; tree 15) | 8; 8 | none | not rerun here | |
+| tree 15, chained launches on against off | 8 | none | | |
+| no drafter against chain of 7 | 0 | 808 962 933 202 35 213 133 500 | 1 | 199 599 878 - 656 392 455 770 |
+| no drafter against tree of 15 | 1 | 708 962 582 202 144 213 - 500 | 4 | 751 - - - - 193 455 500 |
+| chain of 7 against tree of 15 | 2 | 708 - 582 - 35 301 133 783 | 2 | 199 599 878 - 656 193 - 500 |
+
+- Run to run, radium is byte-identical, and the fused kernel and chaining changed no byte.
+- Across verify shapes both engines' greedy text moves, in most prompts within 256 tokens, as
+  upstream's guide says it may. radium's moves in more prompts (7 or 8 of 8 against 4 to 7) and
+  sometimes sooner (35 and 133 characters in, where upstream's earliest is 193).
+- So radium meets upstream's definition in kind, and is more sensitive to the shape in degree.
+  Which kernel carries that is not found yet: a text comparison shows where a near-tie fell, not
+  how far apart the logits were. The next measurement is the logits of the same tokens through
+  one row, eight rows and a tree, kernel by kernel.
+- The two engines' texts differ from each other at every setting (0 to 2 of 8 identical), which
+  is expected: the delta net's tree update, the head and the attention are different kernels.
+
+## Chained rows (2026-11-30)
+
+Upstream chains 174 rows, radium 115 before this. Thirty rows radium has were chained upstream
+only. Ten are chained now, on upstream's kernels for them (`rope_bf16`, `gemm_w2a8_nt`,
+`qkv_norm_rope_h128_bf16`, `ple_gate_bf16`, `ple_conv_bf16`, `ngram_ids_i32`, `hc_enter_bf16`,
+`mtp_enter_bf16`, `mtp_enter_e4m3`), and Swift's MXFP4 container gives the same bytes. On the test
+file the step did not move (36.04 against 35.88 ms): the rows that mattered were already chained.
+
+Not chained yet, each needing a chained form written in a file radium has changed: `silu_mul_bf16`,
+`gelu_mul_bf16`, `act_mul_bf16`, `quant_act_i8g`, `rope_table_f32`, `logit_rerank_i8` / `_iqr`,
+`gdn_conv_recurrent_update_had` (the chain fold), `moe_gemm_bf16`, `moe_gather_inv_bf16`,
+`router_sigmoid_topk_scatter_f32`; and rows radium has no kernel for (the two-rank collectives, the
+h128 and wider-gqa attention decodes). Radium's own chained kernels all take the full wait where
+upstream uses the cheaper one in 15 files; not changed yet.
 
 ## To match or beat
 

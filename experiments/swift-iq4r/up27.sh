@@ -4,7 +4,7 @@ set -eu
 NAME=$1; EXTRA=${2:-}
 T=${TMPDIR:-/tmp}; UP=/opt/radiance/.claude/worktrees/upstream/build
 Y=$T/up27-$NAME.yaml
-printf 'server:\n  host: 127.0.0.1\n  port: 18994\nmodels:\n  q:\n    model: /dev/shm/q38/qwen3.8-27b-iq4r-l-v4.rad\n    tp: 1\n    max-num-seqs: 8\n    max-model-len: 200000\n    kv-cache-dtype: i8\n%b' "$EXTRA" > "$Y"
+printf 'server:\n  host: 127.0.0.1\n  port: 18994\nmodels:\n  q:\n    model: /opt/radiance/models/qwen3.8-27b-iq4r-l/qwen3.8-27b-iq4r-l-v4.rad\n    tp: 1\n    max-num-seqs: 8\n    max-model-len: 200000\n    kv-cache-dtype: i8\n%b' "$EXTRA" > "$Y"
 export RADIANCE_HOME="$UP/radiance_home"
 exec 9>/tmp/radiance-gpu-experiments.lock; flock 9
 "$UP/bin/radiance" --config "$Y" > "$T/up27-$NAME.log" 2>&1 &
