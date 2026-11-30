@@ -329,6 +329,7 @@ int     r4d_rad_sub_i32               (const RadArgs*, RadStream);
 int     r4d_rad_rms_mod               (const RadArgs*, RadStream);
 int     r4d_rad_rms_mod_quant_fp8     (const RadArgs*, RadStream);
 int     r4d_rad_rms_mod_quant_i8      (const RadArgs*, RadStream);
+int     r4d_rad_rms_mod_had_quant_i8g (const RadArgs*, RadStream);
 int     r4d_rad_flow_x0_step          (const RadArgs*, RadStream);
 int     r4d_rad_flow_res_multistep    (const RadArgs*, RadStream);
 int     r4d_rad_patch_unfold          (const RadArgs*, RadStream);
@@ -676,6 +677,10 @@ int r4d_rad_logits_gemm_vocab(const RadArgs*, RadStream);
 int64_t r4d_rad_logits_gemm_vocab_scratch(const RadArgs*);
 int r4d_rad_logit_rerank_iqr(const RadArgs*, RadStream);
 int r4d_rad_gemm_i8a8_tiled(const RadArgs*, RadStream);
+/* IQ8R's group-256 tiles (r4d_gemm_fp8a8.hip). */
+int r4d_rad_gemm_iq8r_m16(const RadArgs*, RadStream);
+int64_t r4d_rad_gemm_iq8r_m16_scratch(const RadArgs*);
+int r4d_rad_gemm_iq8r_tiled(const RadArgs*, RadStream);
 int r4d_rad_gemm_i8a8_rb8_tiled(const RadArgs*, RadStream);
 int r4d_rad_gemm_i8a8_rb32_tiled(const RadArgs*, RadStream);
 /* The IQR weights, decoded from their codes where they are read (r4d_gemm_iqr.hip). */
@@ -697,6 +702,10 @@ int r4d_rad_gated_had_quant_fp8(const RadArgs*, RadStream);
 int r4d_rad_gated_had_quant_i8g(const RadArgs*, RadStream);
 int r4d_rad_gate_quant_fp8  (const RadArgs*, RadStream);
 int r4d_rad_gate_had_quant_i8g(const RadArgs*, RadStream);
+/* The rotated int8 quantisers at group 256 (r4d_iq8r_quant.hip). */
+int r4d_rad_had_quant_act_iq8r(const RadArgs*, RadStream);
+int r4d_rad_gated_had_quant_iq8r(const RadArgs*, RadStream);
+int r4d_rad_gate_had_quant_iq8r(const RadArgs*, RadStream);
 int r4d_rad_gram_accum      (const RadArgs*, RadStream);
 /* The same accumulator over a plain bf16 activation, no scale operand. */
 int r4d_rad_gram_accum_bf16 (const RadArgs*, RadStream);

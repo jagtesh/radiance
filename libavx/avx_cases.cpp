@@ -240,6 +240,9 @@ std::vector<Case> build_cases() {
                                     HS("dtype", "bf16") });
         add("had_quant_act_i8",   { HI("M", 5), HI("n", 256), HI("group", group),
                                     HS("dtype", "bf16") });
+        if (group == 128)   /* and IQ8R's: two 128-wide rotations under a 256-column scale */
+            add("had_quant_act_i8g", { HI("M", 5), HI("n", 512), HI("group", 256),
+                                       HS("dtype", "bf16") });
         add("dequant",            { HI("M", 5), HI("n", 256), HI("group", group),
                                     HS("dtype", "bf16") });
         add("gated_had_quant_i8", { HI("M", 5), HI("n", 256), HI("group", group),
@@ -985,6 +988,12 @@ std::vector<Case> build_cases() {
             add("rms_mod_quant_fp8", { HI("M", 5), HI("n", 256), HF("eps", 1e-5), HI("group", 128),
                                        HI("gated", gated), HS("dtype", dt), HF("wadd", 1.0),
                                        HI("norm_once", 1) });
+            /* The rotating int8 form at both scale groups, Krea 2's norm. */
+            for (int grp : { 128, 256 })
+                add("rms_mod_had_quant_i8g", { HI("M", 5), HI("n", 512), HF("eps", 1e-5),
+                                               HI("group", grp), HI("gated", gated),
+                                               HS("dtype", dt), HF("wadd", 1.0),
+                                               HI("norm_once", 1) });
             /* A LayerNorm without a gain (FLUX's). */
             add("rms_mod", { HI("M", 7), HI("n", 645), HF("eps", 1e-6), HI("gated", gated),
                              HS("dtype", dt), HS("norm", "layer") });

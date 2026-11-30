@@ -1548,7 +1548,9 @@ static const RadOpSchema kSchemas[] = {
 { "had_quant_act_i8g", ARR(pQuant), ARR(oQuantFp8),
   "quant_act_i8g with a Walsh-Hadamard rotation of width `group` along n first: scale = "
   "amax(rotated) / 127 per group, [M, n/group] in f32, n a multiple of `group`. Pairs with an i8 "
-  "weight rotated the same way, its scale carrying the factor of `group` (dtype i8a8h)." },
+  "weight rotated the same way, its scale carrying the factor of `group` (dtype i8a8h). At group "
+  "256 (IQ8R) each 128-wide half is rotated on its own under the group's one scale, the weight's "
+  "scale carrying 1/128." },
 /* The calibration op, the only one no forward pass issues: it runs under a calibration flag and
  * its output is read at convert time, in another process, through a file. `dtype` is the input's:
  * fp8a8 where the tap is a quantiser's output, bf16 without `a_scale` for a plain activation. */
@@ -2048,6 +2050,10 @@ static const RadOpSchema kSchemas[] = {
 { "rms_mod_quant_fp8", ARR(pRmsModQ), ARR(oRmsModQ),
   "rms_mod with the norm chain in bf16, then (q, scale) = quant_act_fp8(z, group) as "
   "ln_mod_quant_fp8 makes them; z written when bound." },
+{ "rms_mod_had_quant_i8g", ARR(pRmsModQ), ARR(oRmsModQ),
+  "rms_mod with the norm chain in bf16, then (q, scale) = had_quant_act_i8g(z, group): the bf16 "
+  "row rotated by the 128-wide Hadamard in whole blocks, then int8 codes per (row, group), group "
+  "128 or 256 (two rotations under one scale); z, written when bound, is the unrotated row." },
 { "flow_x0_step", ARR(pMnD), ARR(oFlowX0),
   "a sampler step toward a data-ward velocity's clean estimate, in f32: st = 1 - t, "
   "d = x + st v, r = sigma_next / sigma, x = r x + (1 - r) d, each product and sum rounded "
@@ -2865,6 +2871,9 @@ SIMPLE("ref_rms_mod", "rms_mod", "norm",
        ref_rms_mod),
 SIMPLE("ref_rms_mod_quant_fp8", "rms_mod_quant_fp8", "norm",
        "gated residual, modulated RMS norm, block-scaled E4M3", DT_FLOAT, ref_rms_mod_quant_fp8),
+SIMPLE("ref_rms_mod_had_quant_i8g", "rms_mod_had_quant_i8g", "norm",
+       "gated residual, modulated RMS norm, 128-wide Hadamard, int8 per group", DT_FLOAT,
+       ref_rms_mod_had_quant_i8g),
 SIMPLE("ref_flow_x0_step", "flow_x0_step", "elem", "a sampler step toward the clean estimate",
        DT_FLOAT, ref_flow_x0_step),
 SIMPLE("ref_flow_res_multistep", "flow_res_multistep", "elem",

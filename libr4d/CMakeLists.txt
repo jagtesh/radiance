@@ -178,6 +178,8 @@ set(R4D_UNITS
   "r4d_quant_act_fp8|"
   "r4d_givens_rotate|"
   "r4d_fused_quant_fp8|"
+  # The rotated int8 quantisers at IQ8R's 256-column scale group.
+  "r4d_iq8r_quant|"
   "r4d_gram_accum_fp8|"
   "r4d_qsa_block_key_bf16|"
   "r4d_qsa_score_bf16|"

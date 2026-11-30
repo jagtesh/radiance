@@ -423,8 +423,9 @@ int ref_quant_cols_fp8(const RadArgs* a, RadStream) {
  * carries the matching rotation and /g.
  *
  * had_quant_act_i8g is the same at int8 codes (`top` 127), for the i8a8h weight, whose scale
- * carries the /g the same way. */
-static int had_quant_act_q8(const RadArgs* a, float top) {
+ * carries the /g the same way. Its rotation is at most `rot_cap` (128) wide: a wider group (IQ8R's
+ * 256) is whole 128-wide rotations under one scale, the weight's scale carrying /128. */
+static int had_quant_act_q8(const RadArgs* a, float top, int64_t rot_cap = 0) {
     if (!have(a, 3)) return RAD_E_INVAL;
     const RadTensor *x = &a->t[0], *q = &a->t[1], *s = &a->t[2];
     const int64_t n = p_int(a, "n", 0);
@@ -432,6 +433,7 @@ static int had_quant_act_q8(const RadArgs* a, float top) {
     /* n % g != 0 is refused: no weight block was rotated across the row's end. */
     if (n <= 0 || !pow2(g) || n % g != 0) return RAD_E_SHAPE;
     if (g > REF_HAD_MAX) return RAD_E_UNSUPPORTED;
+    const int64_t rw = rot_cap > 0 && g > rot_cap ? rot_cap : g;
     const int64_t rows = numel(x) / n;
     const int64_t ngrp = n / g;
     if (rows <= 0 || numel(q) < rows * n) return RAD_E_SHAPE;
@@ -445,7 +447,7 @@ static int had_quant_act_q8(const RadArgs* a, float top) {
         for (int64_t gi = 0; gi < ngrp; ++gi) {
             const int64_t k0 = gi * g;
             for (int64_t i = 0; i < g; ++i) buf[i] = ldt(x, xb + (k0 + i) * xs);
-            fwht(buf, g);
+            for (int64_t b = 0; b < g; b += rw) fwht(buf + b, rw);
             const float sc = q8_group([&](int64_t i) { return buf[i]; }, g, top, q,
                                       qb + k0 * qs, qs);
             stt(s, rowoff(s, r, ngrp) + gi * laststride(s), sc);
@@ -459,7 +461,7 @@ int ref_had_quant_act_fp8(const RadArgs* a, RadStream) {
 }
 
 int ref_had_quant_act_i8g(const RadArgs* a, RadStream) {
-    return had_quant_act_q8(a, 127.0f);
+    return had_quant_act_q8(a, 127.0f, 128);
 }
 
 /* ------------------------------------------------------------- givens_rotate */

@@ -539,8 +539,9 @@ AVX_KERNEL(gated_quant_fp8) {
  * Unlike had_quant_act_i8, 1/sqrt(g) is not applied here. <Hw, Ha> = g <w, a>, and the whole g is
  * divided out of the weight scale instead, where dividing a bf16 by a power of two is exact.
  *
- * had_quant_act_i8g is the same at int8 codes (`top` 127), for the i8a8h weight. */
-static int had_quant_q8(const RadArgs* a, float top) {
+ * had_quant_act_i8g is the same at int8 codes (`top` 127), for the i8a8h weight. Its rotation is
+ * at most `rot_cap` (128) wide: IQ8R's 256 group is two 128-wide rotations under one scale. */
+static int had_quant_q8(const RadArgs* a, float top, int64_t rot_cap = 0) {
     if (!rad_args_have(a, 3)) return RAD_E_INVAL;
     const RadTensor *x = &a->t[0], *q = &a->t[1], *s = &a->t[2];
     const int64_t n = p_int(a, "n", 0);
@@ -560,7 +561,7 @@ static int had_quant_q8(const RadArgs* a, float top) {
         float* out = scratch_f32_b((size_t)n);
         const float* v = in_row(x, rowoff(x, r, n), n, buf);
         if (v != buf) std::memcpy(buf, v, (size_t)n * sizeof(float));
-        fwht_row(buf, n, g);
+        fwht_row(buf, n, rot_cap > 0 && g > rot_cap ? rot_cap : g);
         for (int64_t gi = 0; gi < ngrp; ++gi) {
             float sc;
             fp8_group(buf, out, gi * g, gi * g + g, &sc, top);
@@ -576,7 +577,7 @@ AVX_KERNEL(had_quant_act_fp8) {
 }
 
 AVX_KERNEL(had_quant_act_i8g) {
-    return had_quant_q8(a, 127.0f);
+    return had_quant_q8(a, 127.0f, 128);
 }
 
 /* ------------------------------------------------------------- givens_rotate */
