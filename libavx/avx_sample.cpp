@@ -1027,8 +1027,15 @@ AVX_KERNEL(dflash_tree) {
     const int64_t astr  = p_int(a, "anchor_stride", 1);
     const int64_t N     = p_int(a, "nodes", steps);
     const float   temp  = p_f32(a, "temp", 1.0f);
+    /* `floor`: a node past the first whose path probability is under it ends the proposal with a
+     * negative parent (best-first takes nodes in descending probability, so every later one is
+     * under it too). `cap`: a tanh soft cap over the unary logit plus the edge score, before the
+     * softmax. 0 turns either off. */
+    const float   floor = p_f32(a, "floor", 0.0f);
+    const float   cap   = p_f32(a, "cap", 0.0f);
+    const float   least = floor > 0.0f ? std::log(floor) : -INFINITY;
     if (M <= 0 || steps <= 0 || K <= 0 || R <= 0 || nv <= 0 || astr <= 0 || N <= 0 ||
-        !(temp > 0.0f))
+        !(temp > 0.0f) || !(floor >= 0.0f && floor < 1.0f) || !(cap >= 0.0f))
         return RAD_E_SHAPE;
     if (numel(un) < M * steps * K) return RAD_E_SHAPE;
     if (numel(anc) < (M - 1) * astr + 1 || numel(out) < M * N || numel(par) < M * N)
@@ -1066,6 +1073,7 @@ AVX_KERNEL(dflash_tree) {
                 const bool valid = tok >= 0 && tok < nv;
                 if (valid)
                     sc += dot_r(ax.data(), in_row(succ, rowoff(succ, tok, R), R, rv.data()), R);
+                if (cap > 0.0f) sc = cap * std::tanh(sc / cap);
                 x[(size_t)c] = valid ? sc / temp : -INFINITY;
                 if (x[(size_t)c] > mx) mx = x[(size_t)c];
             }
@@ -1092,8 +1100,12 @@ AVX_KERNEL(dflash_tree) {
             } else {
                 Kid& k = front[(size_t)best];
                 k.taken = true;
-                sel.push_back({ k.l, k.tok, k.parent, k.lp });
-                if (j < N) expand((int64_t)sel.size() - 1);
+                if (j > 1 && k.lp < least) {
+                    sel.push_back({ steps, 0, -1, k.lp });
+                } else {
+                    sel.push_back({ k.l, k.tok, k.parent, k.lp });
+                    if (j < N) expand((int64_t)sel.size() - 1);
+                }
             }
             const Node& nd = sel.back();
             st_int_dt(out->dtype, out->data, rowoff(out, m, N) + (j - 1) * os, nd.tok);

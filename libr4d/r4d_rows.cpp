@@ -833,9 +833,9 @@ static const RadParamSpec pDflashTree[] = {
     { "anchor_stride", RAD_P_INT, RAD_OPTIONAL },
     { "nodes",   RAD_P_INT, RAD_REQUIRED },
     { "temp",    RAD_P_F64, RAD_OPTIONAL },
+    { "dtype",   RAD_P_STR, RAD_REQUIRED },
     { "floor",   RAD_P_F64, RAD_OPTIONAL },   /* a later node under this path probability ends the proposal (parent -1) */
     { "cap",     RAD_P_F64, RAD_OPTIONAL },   /* a tanh soft cap over unary + edge, before the softmax */
-    { "dtype",   RAD_P_STR, RAD_REQUIRED },
 };
 static const RadOperandSpec oDflashTree[] = {
     { "cand",    RAD_OPD_IN,     0 },

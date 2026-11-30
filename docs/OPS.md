@@ -3488,7 +3488,7 @@ therefore not established.
 | op | params | operands |
 |---|---|---|
 | `dflash_select` | `M` `steps` `top_k` `rank` `n_vocab` `anchor_stride`/opt `dtype` | `cand`, `unary`, `hp`?, `anchor`, `pred`w, `succ`w → `tokens` |
-| `dflash_tree` | `M` `steps` `top_k` `rank` `n_vocab` `anchor_stride`/opt `nodes` `temp`:f64/opt `dtype` | `cand`, `unary`, `hp`?, `anchor`, `pred`w, `succ`w → `tokens`, `parents` |
+| `dflash_tree` | `M` `steps` `top_k` `rank` `n_vocab` `anchor_stride`/opt `nodes` `temp`:f64/opt `dtype` `floor`:f64/opt `cap`:f64/opt | `cand`, `unary`, `hp`?, `anchor`, `pred`w, `succ`w → `tokens`, `parents` |
 
 `dflash_tree` grows the same lattice into a tree of `nodes` nodes instead of walking one path
 (`rad_drafter_tree`). Node 0 is the anchor at lattice position -1 with log probability 0. A node at
@@ -3498,7 +3498,7 @@ candidates, the child's log probability is its parent's plus x - logsumexp(x). B
 round takes the not-yet-taken child of a taken node with the largest log probability, ties to the
 one pushed first (lower parent, then lower c), until `nodes` are taken. Taken node j (1-based, so
 every parent comes before its child) is `tokens[s, j-1]`, and `parents[s, j-1]` its parent's node
-index, 0 for the anchor. A frontier that runs dry pads with token 0 under the last node.
+index, 0 for the anchor. A frontier that runs dry pads with token 0 under the last node. With `floor` > 0, a node past the first whose path probability is under it ends the proposal: it and every later node carry token 0 and parent -1. With `cap` > 0 each score is `cap * tanh(score / cap)` before the division by `temp` (a selector trained with its soft cap after the edge correction).
 
 `--dflash-mode mc-block` uses two native libr4d operations (engine/plugin ABI 30):
 
