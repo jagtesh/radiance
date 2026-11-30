@@ -1032,6 +1032,49 @@ TEST(a_transformed_or_rotated_weight_is_not_a_site) {
     CHECK(has(lora::explain_module(b.program(), t, "model.layers.0.self_attn.q_proj"), "perm"));
 }
 
+/* A weight stored in the fwht128 basis is a site where the GEMM reads the rotated int8 activation
+ * in column order (i8a8h behind had_quant_act_i8g): its Site records the order and A is packed in
+ * that basis. The same weight read by a GEMM fed anything else stays refused. */
+TEST(an_fwht_int8_weight_at_i8a8h_is_a_rotated_site) {
+    const RadModelMeta meta = llama_meta();
+    {
+        const RadBuildCtx ctx = ctx_for(0, 1);
+        Builder b(empty_registry(), meta, ctx);
+        b.set_sources([](const std::string& name, const Program&, WeightSource* out) {
+            if (name.find("blk.0.") != 0) return (int)RAD_E_NOTFOUND;
+            out->enc = rad_enc_affine(RAD_I8, RAD_BF16, 1, 128);
+            rad_enc_copy_str(out->enc.transform, "fwht128");
+            out->rank = 2; out->shape[0] = 256; out->shape[1] = 512;
+            return (int)RAD_OK;
+        });
+        auto decl = [&](const char* name, const char* src, int shard) {
+            AR::map_copy(&b, name, src);
+            RadWeightDecl d{};
+            d.dtype = RAD_I8; d.rank = 2; d.shape[0] = 256; d.shape[1] = 512;
+            d.access = RAD_ACCESS_PER_TOKEN; d.shard = shard; d.group = AR::grp_layer(0);
+            return rad_decl_weight(&b, name, &d);
+        };
+        const rad_weight wq = decl("blk.0.attn_q.weight", "model.layers.0.self_attn.q_proj.weight", RAD_SHARD_NONE);
+        const rad_weight wk = decl("blk.0.attn_k.weight", "model.layers.0.self_attn.k_proj.weight", RAD_SHARD_NONE);
+        REQUIRE(wq && wk);
+        REQUIRE(b.program().weights[wq].enc_known);
+        push_op(b, gemm_op("gemm_nt_q", 256, 512, "i8a8h", 1, 64, { wq, wq }, { 2, 3 }, true));
+        push_op(b, gemm_op("gemm_nt", 256, 512, "bf16", 1, 64, { wk }, { 1 }, false));
+        const lora::TargetSet t{ "q_proj", "k_proj" };
+        std::vector<lora::UnsupportedUse> un;
+        REQUIRE_EQ(lora::find_unsupported_uses(b.program(), t, &un), 1);
+        CHECK_EQ(un[0].weight, std::string("blk.0.attn_k.weight"));
+        CHECK(has(un[0].why, "fwht128"));
+        std::vector<lora::Site> s;
+        std::string err;
+        REQUIRE_EQ(lora::build_sites(b.program(), t, 16, &s, &err), RAD_OK);
+        REQUIRE_EQ(s.size(), (size_t)1);
+        CHECK_EQ(s[0].weight, std::string("blk.0.attn_q.weight"));
+        CHECK_EQ(s[0].fwht, (int64_t)128);
+        CHECK_EQ(s[0].K_r, (int64_t)512);
+    }
+}
+
 /* Adapters serve the token steps of a model that writes logits, or a generator that names its
  * adapter keys: declare refuses a generator that names none, an embedding model and a program with
  * no logits by name, and lets a text model through. */
