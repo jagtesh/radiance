@@ -152,3 +152,17 @@ use it; the all-M2XFP4 archives are deleted.
 - Above one stream the drafter's short block was not measured.
 - A tree wider than 7 with the floor's row saving was not timed (the core ties prompt lookup to
   the block's own node count); its proposals are the 7-node tree's to under 1%.
+
+## Aside: Swift in IQ4R-L, a first check (2026-11-30)
+
+Upstream's stock Qwen3.8-27B IQ4R-L-V4 container (`StillDeadcode/qwen3.8-27b-iqr-v4`, 17.4 GiB),
+served by radium's production build with Swift's settings, the same eight prompts:
+
+| | greedy: ms a step | tok/s | temperature 1: ms a step | tok/s |
+|---|---|---|---|---|
+| Swift 1.5 abliterated, MXFP4 (production) | 34.56 | 135.3 | 34.88 | 116.0 |
+| stock Qwen3.8-27B, IQ4R-L-V4, DFlash2 tree | 36.99 | 109.4 | 37.32 | 107.8 |
+
+Different models, so tokens a step are not comparable; the step is 7% slower. It loads and drafts
+with the tree. It does not start with the Swift Pi adapter: a runtime LoRA cannot attach to a
+weight stored in the fwht128 basis. Weights 16.94 GiB against 15.70.
