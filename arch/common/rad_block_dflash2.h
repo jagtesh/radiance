@@ -140,6 +140,13 @@ struct Dflash2 {
          * `tree_temp`. False: the greedy walk. */
         bool    tree      = false;
         double  tree_temp = 1.0;
+        /* `tree_floor` > 0: a node past the first whose path probability is under it ends the
+         * proposal (a negative parent), so a step verifies only the nodes worth their row.
+         * `tree_cap` > 0: the selector's tanh soft cap, taken over the unary logit plus the edge
+         * score before the tree's softmax (a drafter trained with it after the correction). Both
+         * are optional parameters of dflash_tree, declared only when set. */
+        double  tree_floor = 0.0;
+        double  tree_cap   = 0.0;
         /* A tree's draft nodes a step, 0 for `steps()`. More than the block drafts is a wider tree
          * over the same lattice (its depth is still at most `steps()`); the proposal buffers, the
          * drafter's declared depth and the verify are this wide. */
@@ -335,6 +342,25 @@ struct Dflash2 {
     rad_weight w_lm = 0;
     /* Candidates the coarse head proposes for the rerank (logit_rerank's and row_topk's ceiling).
      * Rescoring is exact, so a wider set can only find more of the exact top sel_topk. */
+    /* An op the plugin declares itself over x in place (M up to the query rows), issued after the
+     * embedding and its all-reduce, with `post_embed_w` its one weight: operands x, the weight, x.
+     * For a target whose input embedding is more than the table lookup (Inkling 2 norms the
+     * looked-up row), so the query block embeds as the target embeds its own tokens. 0: none. */
+    rad_op     op_post_embed = 0;
+    rad_weight post_embed_w = 0;
+    /* The target's own head, set by the plugin before declare: logits_gemm reads it over `sel_h`
+     * into an f32 `dlog` (the plugin declares it so), in place of a draft-head copy, so there is
+     * no `dflash.draft_head` tensor and no rerank (the scores are already the target head's).
+     * One rank only. 0: the copy. */
+    rad_weight w_thead = 0;
+    /* Its rows, where they are fewer than the codebooks' (a head declared over the tokenizer's
+     * vocabulary beside codebooks over the checkpoint's padded one); 0: head_rows(g). */
+    int64_t    thead_rows = 0;
+    /* The width of `dlog` under w_thead. The f32 row_topk takes any N, so it is the head's rows;
+     * a library whose top-K reads whole words would widen it here and have the rest filled. */
+    static int64_t thead_width(int64_t rows) { return rows; }
+    rad_op     op_tpad = 0;
+    int64_t    tpad = 0;
     static constexpr int64_t kRerankR = 32;
     int64_t    top_w = 0;                   /* the coarse top-K's width: kRerankR or sel_topk */
     rad_op op_hp = 0, op_sel = 0;
@@ -365,7 +391,8 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
                             int base_layer, rad_kvgroup group, rad_weight tok_embd,
                             const char* ck, const char* ck_lm, const Wire& wire) {
     g = geom; cfg = c; w = wire; first_layer = base_layer; kv = group; w_tok = tok_embd;
-    if (!ck || !ck_lm || !w_tok) return RAD_E_INVAL;
+    if (!ck || (!ck_lm && !w_thead) || !w_tok) return RAD_E_INVAL;
+    if (w_thead && (g.world > 1 || w_lm)) return RAD_E_UNSUPPORTED;
     if (g.n_layer <= 0 || g.n_layer > MAX_LAYERS) {
         fprintf(stderr, "radiance: dflash2 has %lld layers; this block carries at most %d\n",
                 (long long)g.n_layer, MAX_LAYERS);
@@ -451,7 +478,9 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
                          RAD_ACCESS_VOCAB, RAD_SHARD_NONE, grp_model());
         w_succ  = decl_w(b, nm.f("dflash.sel_succ"), RAD_BF16, {g.n_vocab_all, cfg.sel_rank},
                          RAD_ACCESS_VOCAB, RAD_SHARD_NONE, grp_model());
-
+    }
+    /* The target's own head (w_thead) is declared by the plugin; the copy is this block's. */
+    if (!cfg.lili && !w_thead) {
         const char* dhn = nm.f("dflash.draft_head.weight");
         RAD_ARCH_TRY(map_copy(b, dhn, ck_lm));
         /* The 8-bit form: int8 codes, one f16 scale per (row, 128 of K), symmetric, which
@@ -947,12 +976,31 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
                   {w.h}, {w.sel_h});
     /* LiLiCorr's head is the plugin's (rad_block_lilicorr.h), over sel_h. */
     if (cfg.lili) return RAD_OK;
-    op_dquant = rw(b, RAD_OP(b, "quant_act_i8",
-                      RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("n", g.n_embd),
-                                 RAD_INT("group", DF_W2_GROUP), RAD_STR("dtype", g.dtype)),
-                      RAD_NOWEIGHTS),
-                  {w.sel_h}, {w.dq, w.ds, w.dsum});
-    op_dlogits = head_i8
+    if (!w_thead)
+        op_dquant = rw(b, RAD_OP(b, "quant_act_i8",
+                          RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("n", g.n_embd),
+                                     RAD_INT("group", DF_W2_GROUP), RAD_STR("dtype", g.dtype)),
+                          RAD_NOWEIGHTS),
+                      {w.sel_h}, {w.dq, w.ds, w.dsum});
+    /* The target's head writes f32 logits (logits_gemm); the copies write the activation dtype. */
+    const char* const dlt = w_thead ? "f32" : g.dtype;
+    const int64_t hrows = w_thead && thead_rows > 0 ? thead_rows : head_rows(g);
+    tpad = w_thead ? thead_width(hrows) - hrows : 0;
+    if (tpad > 0) {
+        op_tpad = rw(b, RAD_OP(b, "fill",
+                        RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("n", tpad),
+                                   RAD_STR("dtype", "f32"), RAD_F64("value", -1e30)),
+                        RAD_NOWEIGHTS),
+                    {}, {w.dlog});
+        if (!op_tpad) return RAD_E_INVAL;
+    }
+    op_dlogits = w_thead
+        ? rw(b, RAD_OP(b, "logits_gemm",
+                RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("n_vocab", hrows),
+                           RAD_INT("n_embd", g.n_embd), RAD_STR("dtype", g.dtype)),
+                RAD_WEIGHTS(w_thead)),
+             {w.sel_h}, {w.dlog})
+        : head_i8
         ? rw(b, RAD_OP(b, "gemm_nt_q",
                 RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("N", head_rows(g)),
                            RAD_INT("K", g.n_embd), RAD_INT("group", DF_W2_GROUP),
@@ -965,6 +1013,7 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
                            RAD_STR("dtype", "w2a8")),
                 RAD_WEIGHTS(w_dh, w_dhs)),
              {w.dq, w.ds, w.dsum}, {w.dlog});
+    if (w_thead && !op_dlogits) return RAD_E_INVAL;
     /* Sharded, the top-R runs over this rank's plane, reports global ids and also writes the pair
      * plane the gather moves. Replicated, `vocab_off` is omitted: an optional parameter present
      * with value 0 is a different declaration from an absent one. */
@@ -981,12 +1030,12 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
         ? rw(b, RAD_OP(b, "row_topk",
                 RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("N", head_rows(g)),
                            RAD_INT("R", top_w), RAD_INT("vocab_off", g.vocab_off),
-                           RAD_STR("dtype", g.dtype)),
+                           RAD_STR("dtype", dlt)),
                 RAD_NOWEIGHTS),
              {w.dlog}, {w.cand, w.unary, w.dpair})
         : rw(b, RAD_OP(b, "row_topk",
-                RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("N", head_rows(g)),
-                           RAD_INT("R", top_w), RAD_STR("dtype", g.dtype)),
+                RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("N", hrows + tpad),
+                           RAD_INT("R", top_w), RAD_STR("dtype", dlt)),
                 RAD_NOWEIGHTS),
              {w.dlog}, {w.cand, w.unary});
     /* Exact rescoring when the target's head can be read row by row: the coarse head proposes its
@@ -1048,15 +1097,22 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
         rad_note(b, "DFlash2: --draft-coupling samples a chain; the drafter proposes no tree");
         cfg.tree = false;
     }
+    /* dflash_tree at one block: the floor and the cap are declared only when set, so a drafter
+     * with neither resolves the op it always did. */
+    auto tree_op = [&](int64_t steps, int64_t stride, int64_t nodes) {
+        RadParam tp[11] = {
+            RAD_RANGE("M", 1, g.max_seqs), RAD_INT("steps", steps), RAD_INT("top_k", cfg.sel_topk),
+            RAD_INT("rank", cfg.sel_rank), RAD_INT("n_vocab", g.n_vocab_all),
+            RAD_INT("anchor_stride", stride), RAD_INT("nodes", nodes),
+            RAD_F64("temp", cfg.tree_temp), RAD_STR("dtype", g.dtype)};
+        int n = 9;
+        if (cfg.tree_floor > 0.0) tp[n++] = RAD_F64("floor", cfg.tree_floor);
+        if (cfg.tree_cap > 0.0)   tp[n++] = RAD_F64("cap", cfg.tree_cap);
+        const rad_weight tw[] = { w_pred, w_succ };
+        return rad_decl_op(b, "dflash_tree", tp, n, tw, 2);
+    };
     if (cfg.tree) {
-        op_sel = RAD_OP(b, "dflash_tree",
-                   RAD_PARAMS(RAD_RANGE("M", 1, g.max_seqs), RAD_INT("steps", cfg.steps()),
-                              RAD_INT("top_k", cfg.sel_topk), RAD_INT("rank", cfg.sel_rank),
-                              RAD_INT("n_vocab", g.n_vocab_all),
-                              RAD_INT("anchor_stride", cfg.block),
-                              RAD_INT("nodes", cfg.nodes()), RAD_F64("temp", cfg.tree_temp),
-                              RAD_STR("dtype", g.dtype)),
-                   RAD_WEIGHTS(w_pred, w_succ));
+        op_sel = tree_op(cfg.steps(), cfg.block, cfg.nodes());
         if (op_sel && rad_op_resolved(b, op_sel)) {
             rw(b, op_sel, {w.cand, w.unary, w.hp}, {w.tokens, w.parents});
         } else {
@@ -1078,14 +1134,7 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
          * not the full pass's prefix): as many nodes as the block drafts, or the tree's own count
          * where that is fewer. */
         sel_lo_nodes = std::min<int64_t>(cfg.nodes(), block_lo - 1);
-        op_sel_lo = RAD_OP(b, "dflash_tree",
-                      RAD_PARAMS(RAD_RANGE("M", 1, g.max_seqs), RAD_INT("steps", block_lo - 1),
-                                 RAD_INT("top_k", cfg.sel_topk), RAD_INT("rank", cfg.sel_rank),
-                                 RAD_INT("n_vocab", g.n_vocab_all),
-                                 RAD_INT("anchor_stride", block_lo),
-                                 RAD_INT("nodes", sel_lo_nodes), RAD_F64("temp", cfg.tree_temp),
-                                 RAD_STR("dtype", g.dtype)),
-                      RAD_WEIGHTS(w_pred, w_succ));
+        op_sel_lo = tree_op(block_lo - 1, block_lo, sel_lo_nodes);
         if (op_sel_lo && rad_op_resolved(b, op_sel_lo)) {
             rw(b, op_sel_lo, {w.cand, w.unary, w.hp}, {w.tokens, w.parents});
         } else {
@@ -1139,7 +1188,7 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
             const int i = (int)l;
             pfa_w[i][0] = w_fcp[i];
             pfa_w[i][1] = w_gu[i].w;
-            pff_w[i][0] = l + 1 < g.n_layer ? w_acp[i + 1] : w_dh;
+            pff_w[i][0] = l + 1 < g.n_layer ? w_acp[i + 1] : w_thead ? w_thead : w_dh;
             pff_w[i][1] = l + 1 < g.n_layer ? w_q[i + 1].w : 0;
             for (int j = 0; j < 2; ++j) {
                 op_pfa[i][j] = decl_prefetch(b, pfa_w[i][j], cfg.prefetch);
@@ -1221,6 +1270,8 @@ inline void Dflash2::step(RadCtx* c, const RadBatch* batch) const {
     RAD_ISSUE_N(c, op_embed, T, praw(batch->token_ids, RAD_I32, T), RAD_W(w_tok), brows(w.x, T));
     if (op_embed_ar)
         RAD_ISSUE_N(c, op_embed_ar, (int64_t)T * g.n_embd, brows(w.x, T), RAD_NONE);
+    if (op_post_embed)
+        RAD_ISSUE_N(c, op_post_embed, T, brows(w.x, T), RAD_W(post_embed_w), brows(w.x, T));
 
     /* x += h2 waits for the norm after it, which takes it in (add_rmsnorm) where declared */
     bool add_pending = false;
@@ -1327,12 +1378,19 @@ inline void Dflash2::step(RadCtx* c, const RadBatch* batch) const {
 
     /* `dsum` is group-major, [n_embd/group][ceil(M/16)*16], so it has no row slice; pass it
      * whole. */
-    RAD_ISSUE_N(c, op_dquant, S, brows(w.sel_h, S), brows(w.dq, S), brows(w.ds, S), RAD_B(w.dsum));
-    /* The trailing operand is mxfp4's optional reference, absent here. Operands are positional,
-     * so an absent optional one is RAD_NONE, not a shorter list. The 8-bit head is symmetric and
-     * takes no asum. */
-    RAD_ISSUE_N(c, op_dlogits, S, brows(w.dq, S), brows(w.ds, S), RAD_W(w_dh), RAD_W(w_dhs),
-                brows(w.dlog, S), head_i8 ? RAD_NONE : RAD_B(w.dsum), RAD_NONE);
+    if (w_thead) {
+        const int64_t hr = thead_rows > 0 ? thead_rows : head_rows(g);
+        RAD_ISSUE_N(c, op_dlogits, S, brows(w.sel_h, S), RAD_W(w_thead),
+                    tpad ? bcol(w.dlog, 0, hr, S) : brows(w.dlog, S));
+        if (op_tpad) RAD_ISSUE_N(c, op_tpad, S, bcol(w.dlog, hr, tpad, S));
+    } else {
+        RAD_ISSUE_N(c, op_dquant, S, brows(w.sel_h, S), brows(w.dq, S), brows(w.ds, S), RAD_B(w.dsum));
+        /* The trailing operand is mxfp4's optional reference, absent here. Operands are positional,
+         * so an absent optional one is RAD_NONE, not a shorter list. The 8-bit head is symmetric
+         * and takes no asum. */
+        RAD_ISSUE_N(c, op_dlogits, S, brows(w.dq, S), brows(w.ds, S), RAD_W(w_dh), RAD_W(w_dhs),
+                    brows(w.dlog, S), head_i8 ? RAD_NONE : RAD_B(w.dsum), RAD_NONE);
+    }
     if (op_dtransform) RAD_ISSUE_N(c, op_dtransform, S, brows(w.dlog, S), brows(w.dlog, S));
     /* RAD_NONE fills the unused `pairs` slot. Sharded, this rank's top-R are only candidates and
      * the merge overwrites `cand`/`unary`. */

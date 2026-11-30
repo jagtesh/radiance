@@ -1750,15 +1750,19 @@ int Engine::declare() {
     if (cfg_.n_spec <= 0) drafter_ = RadDrafterDecl{};
     if (cfg_.draft_ngram_max > 0) {
         const bool inkling = drafter_name_ == "inkling-dspark";
+        /* Inkling's trunk verifies a lookup chain beside a draft tree, whichever drafter grows
+         * the tree: DSpark, or DFlash2 on the same trunk (arch/inkling2loop/dflash2.h). */
+        const bool ink_df2 = drafter_name_ == "inkling-dflash2";
+        const bool df2     = ink_df2 || drafter_name_ == "dflash2";
         int64_t query = rad_meta_geti(&meta_, "radiance.draft.query_block", 0);
-        if (drafter_name_ == "dflash2")
+        if (df2)
             query = rad_meta_geti(&meta_, "radiance.dflash2.query_block", query);
         if (query == 0)
             query = rad_meta_geti(&meta_, inkling ? "mtp_config.block_size"
                                                  : "draft.dflash_config.block_size", 0);
         const int64_t block = inkling && p0.drafter_tree ? rad_meta_geti(&meta_, "mtp_config.block_size", 0) : query;
-        if ((!inkling && drafter_name_ != "dflash2") || drafter_.block != block ||
-            drafter_.depth != query - 1 || (!inkling && p0.drafter_tree)) {
+        if ((!inkling && !df2) || drafter_.block != block ||
+            drafter_.depth != query - 1 || (!inkling && !ink_df2 && p0.drafter_tree)) {
             RAD_ERR("--draft-ngram-max requires a block drafter that preserves "
                     "the independent query block (requested %lld, declared %lld)",
                     (long long)query, (long long)drafter_.block);

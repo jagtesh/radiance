@@ -833,6 +833,8 @@ static const RadParamSpec pDflashTree[] = {
     { "anchor_stride", RAD_P_INT, RAD_OPTIONAL },
     { "nodes",   RAD_P_INT, RAD_REQUIRED },
     { "temp",    RAD_P_F64, RAD_OPTIONAL },
+    { "floor",   RAD_P_F64, RAD_OPTIONAL },   /* a later node under this path probability ends the proposal (parent -1) */
+    { "cap",     RAD_P_F64, RAD_OPTIONAL },   /* a tanh soft cap over unary + edge, before the softmax */
     { "dtype",   RAD_P_STR, RAD_REQUIRED },
 };
 static const RadOperandSpec oDflashTree[] = {
@@ -5500,6 +5502,11 @@ static const RadConstraint cMoeGather[] = {
 static const RadConstraint cRowTopK[] = {
     C_DIV("N", 8), C_GE("M", 1), C_GE("R", 1), C_LE("R", 32), C_IN("dtype", "bf16"),
 };
+/* rowtopk_f32 is exact for any N (no vector-width rule) and needs no tunable: RC = R, PT >= R. */
+static const RadConstraint cRowTopKF32[] = {
+    C_GE("N", 1), C_GE("M", 1), C_LE("M", 65535), C_GE("R", 1), C_LE("R", 32),
+    C_IN("dtype", "f32"),
+};
 static const RadConstraint cRowTopKMerge[] = {
     C_GE("M", 1), C_GE("R", 1), C_LE("R", 32), C_GE("world_size", 1), C_IN("dtype", "bf16"),
 };
@@ -9866,6 +9873,17 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
   ROW(cRowTopK), ROW(tTopk), nullptr,
   nullptr, nullptr, r4d_rad_rowtopk, r4d_rad_rowtopk_scratch, nullptr, nullptr,
+  r4d_shape_row_topk },
+
+{ "rowtopk_f32", "row_topk", "select",
+  "exact per-row top-R of an f32 matrix (a head's f32 logits), descending, ties to the lower "
+  "column; -0 ties +0 as libref's float compare does",
+  "any M <= 65535, any N, R <= 32; two launches (1024-column chunks keeping their top-R, then one "
+  "wave a row), caller-sized partial buffer, exact for any non-NaN data",
+  "f32 in, f32 values + i32 columns out (-1 / -inf for a slot past N)",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cRowTopKF32), NOTUNE,
+  nullptr, nullptr, r4d_rad_rowtopk_f32, r4d_rad_rowtopk_f32_scratch, nullptr, nullptr,
   r4d_shape_row_topk },
 
 { "logit_rerank", "logit_rerank", "select",

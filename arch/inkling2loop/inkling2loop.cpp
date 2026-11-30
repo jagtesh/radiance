@@ -2,6 +2,7 @@
 // layer has a distinct KV slot and four independent convolution histories.
 // Reference: ggml-org/llama.cpp, src/models/inkling2{,-loop}.cpp.
 #include <arch/rad_block_moe_fp8.h>
+#include <arch/rad_block_dflash2.h>
 #include "vision.h"
 #include "chat.h"
 #include <sstream>
@@ -17,6 +18,7 @@ struct OpWeight {
 #include "rad_spechub.h"
 #include <cstdlib>
 #include "dspark.h"
+#include "dflash2.h"
 struct Controller {
     OpWeight down, gain, forget;
 };
@@ -56,6 +58,7 @@ struct Model {
     MediaRows media_rows;
     Vision vision;
     DSpark draft;
+    InkDflash2 df2;     // the DFlash2 drafter, when the container carries one (dflash2.h)
     bool drafting = false;
 };
 static Model model;
@@ -64,8 +67,9 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
         return RAD_E_INVAL;
     out->shape_probe_ok = 1;
     out->enc_merge = 4;
-    const bool draft = !strcmp(rad_meta_gets(meta, "inkling.drafter", ""), "rnn_hidden");
-    out->draft_depth = draft ? DSpark::trained_block - 1 : 0;
+    const bool df2 = InkDflash2::present(meta);
+    const bool draft = df2 || !strcmp(rad_meta_gets(meta, "inkling.drafter", ""), "rnn_hidden");
+    out->draft_depth = df2 ? InkDflash2::depth(meta) : draft ? DSpark::trained_block - 1 : 0;
     out->draft_depth_fixed = 0;
     /* Chained launches pay on the verify step: its roughly 2,500 small dependent kernels wait
      * in their own prologue instead of behind the queue's barrier (libr4d/r4d_chain.h). On one
@@ -84,7 +88,8 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     Model& m = ctx->shape_probe ? scratch : model;
     m = Model{};
     m.drafting = ctx->max_spec > 0;
-    if (m.drafting && strcmp(rad_meta_gets(meta, "inkling.drafter", ""), "rnn_hidden"))
+    const bool use_df2 = m.drafting && InkDflash2::present(meta);
+    if (m.drafting && !use_df2 && strcmp(rad_meta_gets(meta, "inkling.drafter", ""), "rnn_hidden"))
         return RAD_E_UNSUPPORTED;
     m.nm = Names(ctx->scope);
     RAD_ARCH_TRY(geom_from(m.g, meta, ctx, "bf16", RAD_BF16));
@@ -542,6 +547,11 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         RAD_ARCH_TRY(m.media_rows.declare(b, T, E, m.x));
         RAD_ARCH_TRY(m.vision.declare(b, nm, meta, ctx, E));
     }
+    if (use_df2) {
+        RAD_ARCH_TRY(m.df2.declare(b, meta, ctx, m));
+        m.draft.parents = m.df2.parents;   // the trunk's tree operands read the proposer's parents
+        return RAD_OK;
+    }
     if (m.drafting)
         return m.draft.declare(b, meta, ctx, m);
     return RAD_OK;
@@ -611,12 +621,11 @@ struct Decoder {
     }
     void layer(int l, bool feedback) {
         if (m.drafting) {
-            if (visit == 5)
-                copy(m.x, m.draft.taps[0]);
-            if (visit == 23)
-                copy(m.x, m.draft.taps[1]);
-            if (visit == 41)
-                copy(m.x, m.draft.taps[2]);
+            const int t = visit == 5 ? 0 : visit == 23 ? 1 : visit == 41 ? 2 : -1;
+            if (t >= 0 && m.df2.on)
+                m.df2.tap(c, m.x, T, t);
+            else if (t >= 0)
+                copy(m.x, m.draft.taps[t]);
         }
         Layer& a = m.layers[l];
         Bank prior;
@@ -908,12 +917,15 @@ struct Decoder {
         if (!O && !m.drafting)
             return;
         mix(m.finalmix, blocks, m.x, m.mlp_input);
+        const rad_buf fin = m.df2.on ? m.df2.fin : m.draft.taps[3];
         if (m.drafting) {
-            weighted(m.finalnorm, m.mlp_input, m.draft.taps[3]);
+            weighted(m.finalnorm, m.mlp_input, fin);
+            if (m.df2.on)
+                m.df2.tap(c, fin, T, 3);
             if (!O)
                 return;
         }
-        RAD_ISSUE_N(c, m.gather, O, rows(m.drafting ? m.draft.taps[3] : m.mlp_input),
+        RAD_ISSUE_N(c, m.gather, O, rows(m.drafting ? fin : m.mlp_input),
                     praw(batch->out_ids, RAD_I32, O), brows(m.gathered, O));
         if (!m.drafting)
             RAD_ISSUE_N(c, m.finalnorm.op, O, brows(m.gathered, O), RAD_W(m.finalnorm.w),
@@ -929,6 +941,11 @@ struct Decoder {
 static void step(RadCtx* c, const RadBatch* batch) {
     if (batch->enc) {
         model.vision.step(c, batch);
+        return;
+    }
+    if (model.df2.on && batch->draft_pass) {
+        if (batch->draft_pass > 0) model.df2.df.step(c, batch);
+        else                       model.df2.df.context(c, batch);
         return;
     }
     if (model.drafting && batch->draft_pass) {

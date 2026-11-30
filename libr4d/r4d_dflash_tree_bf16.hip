@@ -40,7 +40,7 @@ __device__ __forceinline__ void r4d_dflash_tree_body(
     const r4d_u16* __restrict__ hp, const int* __restrict__ anchor,
     const r4d_u16* __restrict__ pred, const r4d_u16* __restrict__ succ,
     int* __restrict__ tok_out, int* __restrict__ par_out, int steps, int K, int R, int V, int N,
-    float inv_temp, int cand_ld, int hp_ld, int out_ld, int anchor_stride)
+    float inv_temp, int cand_ld, int hp_ld, int out_ld, int anchor_stride, float least, float cap)
 {
   const int s    = blockIdx.x;
   const int tid  = threadIdx.x;
@@ -103,7 +103,13 @@ __device__ __forceinline__ void r4d_dflash_tree_body(
 #pragma unroll 8
         for (int r = lane; r < R; r += DTR_WAVE) acc += sa[r] * r4d_bf2f(srow[r]);
         acc = r4d_wave_sum(ok ? acc : 0.0f);
-        if (lane == 0) ssc[c] = ok ? (acc + unary[at]) * inv_temp : -INFINITY;
+        // `cap` > 0: a tanh soft cap over the unary logit plus the edge score (a drafter trained
+        // with selector_softcap_mode after_correction)
+        if (lane == 0) {
+          float v = acc + unary[at];
+          if (cap > 0.0f) v = cap * tanhf(v / cap);
+          ssc[c] = ok ? v * inv_temp : -INFINITY;
+        }
       }
     }
     __syncthreads();
@@ -162,11 +168,15 @@ __device__ __forceinline__ void r4d_dflash_tree_body(
       } else {
         t = f_tok[bi]; p = f_par[bi]; l = f_l[bi]; lp = f_lp[bi];
         f_lp[bi] = -INFINITY;
+        // `least`: a node past the first whose path probability is under the floor ends the
+        // proposal with a negative parent. Best-first takes nodes in descending probability, so
+        // every later one is under it too.
+        if (j > 1 && lp < least) { t = 0; p = -1; l = steps; }
       }
       n_tok[j] = t; n_l[j] = l; n_lp[j] = lp;
       tok_out[(long)s * out_ld + (j - 1)] = t;
       par_out[(long)s * out_ld + (j - 1)] = p;
-      take = (bi >= 0 && b > -INFINITY) ? 1 : 0;
+      take = (bi >= 0 && b > -INFINITY && p >= 0) ? 1 : 0;
     }
     __syncthreads();
     if (take && j < N) expand(j);
@@ -178,19 +188,19 @@ __global__ __launch_bounds__(DTR_THREADS) void r4d_dflash_tree_kernel(
     const r4d_u16* __restrict__ hp, const int* __restrict__ anchor,
     const r4d_u16* __restrict__ pred, const r4d_u16* __restrict__ succ,
     int* __restrict__ tok, int* __restrict__ par, int steps, int K, int R, int V, int N,
-    float inv_temp, int cand_ld, int hp_ld, int out_ld, int anchor_stride) {
+    float inv_temp, int cand_ld, int hp_ld, int out_ld, int anchor_stride, float least, float cap) {
   r4d_dflash_tree_body(cand, unary, hp, anchor, pred, succ, tok, par, steps, K, R, V, N, inv_temp,
-                       cand_ld, hp_ld, out_ld, anchor_stride);
+                       cand_ld, hp_ld, out_ld, anchor_stride, least, cap);
 }
 __global__ __launch_bounds__(DTR_THREADS) void r4dchain_dflash_tree(
     const int* __restrict__ cand, const float* __restrict__ unary,
     const r4d_u16* __restrict__ hp, const int* __restrict__ anchor,
     const r4d_u16* __restrict__ pred, const r4d_u16* __restrict__ succ,
     int* __restrict__ tok, int* __restrict__ par, int steps, int K, int R, int V, int N,
-    float inv_temp, int cand_ld, int hp_ld, int out_ld, int anchor_stride) {
+    float inv_temp, int cand_ld, int hp_ld, int out_ld, int anchor_stride, float least, float cap) {
   r4d_chain_wait();
   r4d_dflash_tree_body(cand, unary, hp, anchor, pred, succ, tok, par, steps, K, R, V, N, inv_temp,
-                       cand_ld, hp_ld, out_ld, anchor_stride);
+                       cand_ld, hp_ld, out_ld, anchor_stride, least, cap);
   r4d_chain_done();
 }
 
@@ -222,6 +232,9 @@ extern "C" int r4d_rad_dflash_tree(const RadArgs* a, RadStream st) {
     const long long V     = r4d_geti_or(a, "n_vocab", 0);
     const long long N     = r4d_geti_or(a, "nodes", steps);
     const double    temp  = rad_args_getf_or(a, "temp", 1.0);
+    const double    floor = rad_args_getf_or(a, "floor", 0.0);
+    const double    cap   = rad_args_getf_or(a, "cap", 0.0);
+    if (!(floor >= 0.0 && floor < 1.0) || !(cap >= 0.0)) return R4D_NO(RAD_E_INVAL);
     /* M from the output plane, as dflash_select: the parameter is the band's bound. */
     if (tok->rank != 2 || par->rank != 2) return R4D_NO(RAD_E_SHAPE);
     const long long M = tok->shape[0];
@@ -254,6 +267,7 @@ extern "C" int r4d_rad_dflash_tree(const RadArgs* a, RadStream st) {
                        has_hp ? (const r4d_u16*)hp->data : nullptr, (const int*)anc->data,
                        (const r4d_u16*)pr->data, (const r4d_u16*)sc->data,
                        (int*)tok->data, (int*)par->data, (int)steps, (int)K, (int)R, (int)V, (int)N,
-                       (float)(1.0 / temp), (int)cand_ld, (int)hp_ld, (int)out_ld, (int)astr);
+                       (float)(1.0 / temp), (int)cand_ld, (int)hp_ld, (int)out_ld, (int)astr,
+                       floor > 0.0 ? logf((float)floor) : -INFINITY, (float)cap);
     return R4D_RAW((int)hipGetLastError());
 }
