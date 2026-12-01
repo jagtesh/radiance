@@ -86,7 +86,8 @@ public:
      * IScheduler::cancel() also tells it; this is the cheap path with no lookup. */
     bool cancel_requested() const { return cancel_.load(std::memory_order_acquire); }
 
-    /* Admission accounting, set once by the scheduler when the prompt is placed. */
+    /* Admission accounting, from the first time the scheduler places the prompt; a recompute
+     * after preemption does not replace it. */
     void set_prompt_stats(int32_t n_prompt, int32_t n_cached);
     /* What the prefix lookup matched in the attention cache before any cut, and why the reuse
      * fell short of it (SchedReq::HitCut as an int; 0 none). Set once, at first admission, for
