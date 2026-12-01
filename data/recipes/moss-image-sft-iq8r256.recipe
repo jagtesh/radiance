@@ -1,0 +1,20 @@
+# moss-image-sft-iq8r256.recipe -- MOSS-Image-SFT, the 42 DiT blocks' linears as IQ8R at the
+# 256-column scale group.
+#
+#   rad-convert models/moss-image-sft --arch mossimage \
+#       --recipe data/recipes/moss-image-sft-iq8r256.recipe --gpus 0 -o moss-image-sft-iq8r256.rad
+#
+# The source directory is the release's (transformer/, tokenizer/, scheduler/, model_index.json)
+# with the stub text_encoder/ the M2XFP4 container was converted with (arch/mossimage/m2xfp4.recipe).
+# Every block linear becomes rotated int8: codes in -127..127 in the 128-wide Hadamard domain with a
+# u8 scale per [1 x 256] of K under a bf16 scale a row (the 1/128 in the row's scale), round to
+# nearest with a scale search, no calibration data. arch/mossimage reads them at i8a8h (libr4d's
+# gemm_iq8r rows, one fold per 256 of K) over int8 activations rotated the same way, one scale per
+# (token, 256). The text embedder, the timestep MLP, the modulations and the input and output
+# projections keep the checkpoint's bf16. The rtn rule runs on the host: libquant has no card path
+# for it, so --gpus 0 does not move it to the card.
+
+dit.blk.*.attn_qkv.weight      rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+dit.blk.*.attn_output.weight   rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+dit.blk.*.ffn_gate_up.weight   rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search
+dit.blk.*.ffn_down.weight      rtn  codes=i8 group=256 scale=u8 scale2=bf16 block2=1x* transform=fwht128 clamp=sym rule=search

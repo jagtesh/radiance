@@ -73,6 +73,8 @@
 #include "../arch/esrgan/esrgan_gpu.cpp"
 /* Krea 2: a generator conditioned on twelve tapped layers of Qwen3-VL. */
 #include "../arch/krea2/krea2.cpp"
+/* MOSS-Image: a single-stream generator over the joint text and image. */
+#include "../arch/mossimage/mossimage.cpp"
 
 /* ==================================================================== fixtures and helpers */
 namespace {
@@ -13626,4 +13628,154 @@ TEST(inkling_physical_weights_and_independent_visit_state) {
         }
         unsetenv("RADIANCE_DRAFT_TREE_FLOOR");
     }
+}
+
+/* ==================================================================== mossimage */
+
+namespace {
+
+/* MOSS-Image cut to two DiT blocks of two 128-wide heads, a 512-wide SiTU feed-forward, block 1
+ * skipped in the negative branch. */
+MetaKV moss_meta() {
+    RadModelMeta m{};
+    m.arch_id = "mossimage"; m.name = "test-moss"; m.quant = "";
+    m.n_layers = 1; m.n_embd = 256; m.n_head = 2; m.n_head_kv = 2; m.head_dim = 128;
+    m.n_ff = 512; m.n_vocab = 248077; m.n_ctx_train = 4096;
+    m.rms_eps = 1e-6f; m.rope_theta = 1e4f; m.rope_scale = 1.0f;
+    MetaKV k(m);
+    k.set("pipeline._class_name", "MOSSImagePipeline")
+     .set("pipeline.uncond_skip_layers", "1")
+     .set("transformer.dim", "256")
+     .set("transformer.num_heads", "2")
+     .set("transformer.num_layers", "2")
+     .set("transformer.ffn_dim", "512");
+    return k;
+}
+
+}  /* namespace */
+
+/* The block linears at M2XFP4 (the served container), IQ8R at the 256-column group, and IQR-V4's
+ * computed trellis under one f32 scale a row (moss-image-sft-iq4r-l.recipe's 4-bit rows) beside its
+ * 5-bit attention output under a bf16 scale per [1 x 128]. A rotated container's linears read
+ * rotated int8 pairs at i8a8h at their weights' scale group, written by the modulated norms'
+ * rms_mod_had_quant_i8g where a library serves it (rms_mod and had_quant_act_i8g where not), and
+ * by had_quant_act_i8g after the attention and after SiTU; the E4M3 quantisers never run. The
+ * M2XFP4 container keeps its E4M3 producers and no int8 op. */
+TEST(mossimage_rotated_int8_linears_read_their_producers_rotated_codes) {
+    RadEncoding m2 = rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32);
+    rad_enc_copy_str(m2.scheme, "m2xfp4");
+    rad_enc_add_plane(&m2, "meta", RAD_U8, 1, 32);
+    RadEncoding i256 = rad_enc_affine(RAD_I8, RAD_U8, 1, 256);
+    rad_enc_add_plane(&i256, "scale.1", RAD_BF16, 1, 0);
+    rad_enc_copy_str(i256.transform, "fwht128");
+    auto trellis = [](uint32_t codes, bool rowf, int64_t run) {
+        RadEncoding e = rad_enc_affine(codes, rowf ? RAD_F32 : RAD_BF16, 1, rowf ? 0 : 128);
+        rad_enc_copy_str(e.scheme, "trellis");
+        const int i = rad_enc_add_table(&e, "trellis", RAD_I8, 65536, 1);
+        e.plane[i].block[0] = run;
+        e.plane[i].block[1] = 1;
+        rad_enc_add_table(&e, "trellis.mad", RAD_U32, 2, 1);
+        if (rowf) rad_enc_add_plane(&e, "scale.col", RAD_F32, 0, 128);
+        rad_enc_copy_str(e.transform, "fwht128");
+        return e;
+    };
+    const RadEncoding t4 = trellis(RAD_U4, true, 256), t5 = trellis(RAD_U5, false, 256);
+    /* layout 0: M2XFP4; 1: IQ8R at 256; 2: IQR trellis at 128. */
+    for (int layout = 0; layout < 3; ++layout)
+        for (int norm_fused = 0; norm_fused < 2; ++norm_fused) {
+            const bool rot = layout > 0;
+            if (!rot && !norm_fused) continue;
+            const int64_t grp = layout == 1 ? 256 : 128;
+            MetaKV mk = moss_meta();
+            RadBuilder b;
+            if (!norm_fused) b.undeclared.insert("rms_mod_had_quant_i8g");
+            for (const char* blk : {"dit.blk.0.", "dit.blk.1."})
+                for (const char* projection : {"attn_qkv", "attn_output", "ffn_gate_up", "ffn_down"}) {
+                    const bool out = !std::strcmp(projection, "attn_output");
+                    b.encs.push_back({std::string(blk) + projection + ".weight",
+                                      layout == 0 ? m2 : layout == 1 ? i256 : out ? t5 : t4});
+                }
+            const auto ctx = qimg_ctx(0, 1);
+            REQUIRE_EQ(mossimage::declare(&b, mk.meta(), &ctx), RAD_OK);
+            const auto& m = mossimage::g_model[0];
+            CHECK(!m.gd.w_bf16);
+            CHECK_EQ(m.i8, rot);
+            CHECK_EQ(m.g8, rot ? grp : 128);
+            CHECK_EQ(m.norm_i8, rot && norm_fused);
+            CHECK(m.dit[1].skip_uncond && !m.dit[0].skip_uncond);
+            if (rot) {
+                for (const auto& B : m.dit) {
+                    CHECK(B.qkv.i8 && B.qkv.i8_rot && B.o.i8_rot && B.gate_up.i8_rot && B.down.i8_rot);
+                    CHECK_EQ(B.qkv.iqr, layout == 2);
+                    CHECK_EQ(B.down.g8, grp);
+                    CHECK(!B.qkv.op_q && !B.down.op_q);   /* the producers write their codes */
+                }
+                CHECK(m.a_hm.q8_fed && m.a_hm.q8_rot && m.a_hm.q8 && !m.a_hm.q);
+                CHECK_EQ(m.a_hm.g8, grp);
+                CHECK_EQ(m.a_attn.g8, grp);
+                CHECK_EQ(m.a_ffn.g8, grp);
+            } else {
+                CHECK(m.dit[0].qkv.m2x && !m.a_hm.q8_fed && m.a_hm.q && !m.a_hm.q8);
+            }
+            for (const auto& o : b.ops)
+                if (o.op == "gemm_nt_q") {
+                    CHECK_EQ(pstr(&o, "dtype"), std::string(rot ? "i8a8h" : "m2xfp4"));
+                    if (rot) CHECK_EQ(pint(&o, "group"), grp);
+                }
+
+            auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 8, 2);
+            RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+            mossimage::step(&c, &pass->b);
+            CHECK(c.step_fail.empty());
+            CHECK_LINT(b, &c);
+            std::map<std::string, int> n;
+            for (const auto& issue : c.issues) {
+                const auto& o = b.ops[issue.op - 1];
+                ++n[o.op];
+                if (rot && (o.op == "rms_mod_had_quant_i8g" || o.op == "had_quant_act_i8g"))
+                    CHECK_EQ(pint(&o, "group"), grp);
+            }
+            /* Two blocks: qkv, o, gate_up, down each. */
+            CHECK_EQ(n["gemm_nt_q"], 8);
+            CHECK_EQ(n["situ"] + n["situ_quant_fp8"], 2);
+            if (rot) {
+                CHECK_EQ(n["rms_mod_quant_fp8"], 0);
+                CHECK_EQ(n["rms_mod_had_quant_i8g"], norm_fused ? 4 : 0);
+                /* the two norms a block when not fused, and the head's */
+                CHECK_EQ(n["rms_mod"], norm_fused ? 1 : 5);
+                CHECK_EQ(n["situ"], 2);
+                /* After the attention and after SiTU, and after each unfused norm. */
+                CHECK_EQ(n["had_quant_act_i8g"], 4 + (norm_fused ? 0 : 4));
+                CHECK_EQ(n["quant_act_fp8"] + n["situ_quant_fp8"] + n["quant_act_i8g"], 0);
+            } else {
+                CHECK_EQ(n["rms_mod_quant_fp8"], 4);
+                CHECK_EQ(n["rms_mod"], 1);
+                CHECK_EQ(n["had_quant_act_i8g"] + n["rms_mod_had_quant_i8g"], 0);
+            }
+        }
+}
+
+/* A bf16 container declares no codes and no quantiser: every block linear is gemm_nt over the bf16
+ * planes its producers write. */
+TEST(mossimage_bf16_linears_read_the_bf16_planes) {
+    MetaKV mk = moss_meta();
+    RadBuilder b;
+    for (const char* blk : {"dit.blk.0.", "dit.blk.1."})
+        for (const char* projection : {"attn_qkv", "attn_output", "ffn_gate_up", "ffn_down"})
+            b.encs.push_back({std::string(blk) + projection + ".weight", rad_enc_plain(RAD_BF16)});
+    const auto ctx = qimg_ctx(0, 1);
+    REQUIRE_EQ(mossimage::declare(&b, mk.meta(), &ctx), RAD_OK);
+    const auto& m = mossimage::g_model[0];
+    CHECK(m.gd.w_bf16 && !m.i8 && !m.norm_i8);
+    CHECK(m.dit[0].qkv.bf16 && !m.a_hm.q && !m.a_hm.q8);
+    auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 8, 2);
+    RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+    mossimage::step(&c, &pass->b);
+    CHECK(c.step_fail.empty());
+    CHECK_LINT(b, &c);
+    std::map<std::string, int> n;
+    for (const auto& issue : c.issues) ++n[b.ops[issue.op - 1].op];
+    CHECK_EQ(n["gemm_nt_q"], 0);
+    CHECK_EQ(n["rms_mod"], 5);
+    CHECK_EQ(n["quant_act_fp8"] + n["had_quant_act_i8g"] + n["rms_mod_quant_fp8"], 0);
 }
