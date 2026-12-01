@@ -71,6 +71,13 @@ int Engine::gen_loop() {
         const RadBatch* b = gen_->next(step);
         if (!b) {
             step_batch_.store(nullptr, std::memory_order_release);
+            /* A failed staging copy is not idleness: the request it was for would wait forever
+             * and the engine would look healthy. Stop, so the manager restarts the worker. */
+            if (const int fs = gen_->fatal_status(); fs < 0) {
+                RAD_ERR("generator staging failed: %s -- the engine cannot continue",
+                        rad_strerror(fs));
+                return stop(fs);
+            }
             /* Nothing is in flight on the card: queued memory jobs may run (§5.2). */
             mem_tick(/*quiescent=*/true);
             if (idle < 200) ++idle;
