@@ -932,7 +932,9 @@ int vocab_from_gguf(const GgufFile& g, VocabBuild& out) {
     } else {
         out.types.assign(out.tokens.size(), (uint8_t)RAD_TT_NORMAL);
     }
-    g.get_f32s("tokenizer.ggml.scores", &out.scores);
+    /* A scores array of the wrong length would be written short and read past at deserialize. */
+    if (!g.get_f32s("tokenizer.ggml.scores", &out.scores) || out.scores.size() != out.tokens.size())
+        out.scores.clear();
 
     auto id = [&](const char* k, int32_t* dst) {
         int64_t v = 0;
@@ -1094,6 +1096,14 @@ int vocab_serialize(const VocabBuild& in, StringSink& strings, uint64_t off,
         out.insert(out.end(), s, s + bytes);
         return at;
     };
+
+    /* vocab_deserialize reads n_tokens scores and types: a shorter array would be read past. */
+    if ((!in.scores.empty() && in.scores.size() != in.tokens.size()) ||
+        (!in.types.empty() && in.types.size() != in.tokens.size())) {
+        RAD_ERR("vocab_serialize: scores (%zu) or types (%zu) length differs from tokens (%zu)",
+                in.scores.size(), in.types.size(), in.tokens.size());
+        return RAD_E_INVAL;
+    }
 
     h.tok_text_off = place(8, tok_off.data(), tok_off.size() * sizeof(rad_stroff));
     if (!in.scores.empty())
