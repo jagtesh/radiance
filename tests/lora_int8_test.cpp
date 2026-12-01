@@ -10,7 +10,10 @@
  *     path (bf16 rotated W2, lora_shrink_offset a G-column slice, lokr_mix) -- at Krea 2's shapes;
  *   - krea2_lora_gemm's int8 shrink: A as packed for a rotated site, encoded to int8, through
  *     gemm_nt_q at i8a8h into bf16 t, then gemm_nt against B times its row scale, against
- *     lora_shrink and lora_expand.
+ *     lora_shrink and lora_expand;
+ *   - lora::i8_form: at an IQR site (a trellis-coded weight, Krea 2's IQ4R-L container) the
+ *     adapter's matrix takes plain rotated int8 at the 128 grid, which the 128-group cases above
+ *     multiply; an int8 weight keeps its own encoding, any other none.
  *
  * Both paths read the same quantised activation; the difference is what the fast path rounds (W2
  * or A to int8, U or t to bf16, the expand's output to bf16). Each case prints its relative error
@@ -211,7 +214,8 @@ TEST(i8_encode_stores_within_int8_rounding_at_both_grids) {
 /* krea2_lokr_i8 against the exact path at one module's shapes: W1 [A, B], W2 [C, E], scale group
  * `Gs`. The exact path groups W1 columns over the 128 rotation (lokr_group(E, 128)), the fast one
  * over lcm(128, Gs), so each slice is whole activation scale groups. */
-static void lokr_fast_vs_exact(int64_t A, int64_t B, int64_t C, int64_t E, int64_t Gs, int64_t want_G) {
+static void lokr_fast_vs_exact(int64_t A, int64_t B, int64_t C, int64_t E, int64_t Gs, int64_t want_G,
+                               int64_t use_G = 0) {
     const Ref ref = open_ref();
     REQUIRE(ref.had_quant && ref.gemm_q && ref.shrink_offset && ref.lokr_mix);
     const int64_t M = 6, K = B * E, N = A * C;
@@ -265,6 +269,7 @@ static void lokr_fast_vs_exact(int64_t A, int64_t B, int64_t C, int64_t E, int64
     LokrPool lf = le;
     lf.G = lora::lokr_group(E, std::lcm<int64_t>(128, Gs));
     CHECK_EQ(lf.G, want_G);
+    if (use_G) lf.G = use_G;   /* a multiple of the smallest, as declare_i8 takes where no row serves it */
     REQUIRE_EQ(B % lf.G, (int64_t)0);
     const int64_t qC = lf.w2_rows(), qE = lf.w2_cols(), nq = B / lf.G;
     REQUIRE_EQ(qE % Gs, (int64_t)0);
@@ -311,6 +316,9 @@ TEST(lokr_i8_matches_the_exact_path_at_krea2_shapes) {
     lokr_fast_vs_exact(4, 4, 640, 1728, 256, 4);     /* 1728 is 6.75 groups of 256 */
     lokr_fast_vs_exact(4, 4, 640, 1728, 128, 2);
     lokr_fast_vs_exact(4, 4, 1536, 1536, 128, 1);
+    /* The fusion's 1728-row W2 at the 128 grid (an IQR container): G 1 leaves 1728 rows, which
+     * the 128-row tile does not cut, so declare_i8 takes G 2. */
+    lokr_fast_vs_exact(4, 4, 1728, 640, 128, 1, 2);
 }
 
 /* krea2_lora_gemm's int8 shrink against lora_shrink + lora_expand at a rotated site. */
@@ -413,6 +421,49 @@ TEST(lora_int8_shrink_matches_the_exact_path) {
     lora_fast_vs_exact(1536, 1536, 32, 64, 256);
     lora_fast_vs_exact(6144, 1536, 16, 64, 256);
     lora_fast_vs_exact(1536, 4608, 32, 64, 128);
+    /* An IQR site's: the identity edit's rank 256 over the DiT's 6144-wide q|k|v. */
+    lora_fast_vs_exact(6144, 1536, 256, 256, 128);
+}
+
+/* The form an adapter's matrix takes: the weight's own for int8 at either grid; plain rotated
+ * int8 at 128 (codes for the GEMM's `b`, the bf16 scale for `b_scale`) for an IQR trellis at
+ * either of IQR-V4's scales; nothing for MXFP4 or an unrotated narrow weight. */
+TEST(i8_form_gives_an_iqr_site_plain_rotated_int8_at_128) {
+    RadEncoding i256 = rad_enc_affine(RAD_I8, RAD_U8, 1, 256);
+    rad_enc_add_plane(&i256, "scale.1", RAD_BF16, 1, 0);
+    rad_enc_copy_str(i256.transform, "fwht128");
+    auto trellis = [](uint32_t codes, bool rowf) {
+        RadEncoding e = rad_enc_affine(codes, rowf ? RAD_F32 : RAD_BF16, 1, rowf ? 0 : 128);
+        rad_enc_copy_str(e.scheme, "trellis");
+        const int i = rad_enc_add_table(&e, "trellis", RAD_I8, 65536, 1);
+        e.plane[i].block[0] = 256;
+        e.plane[i].block[1] = 1;
+        rad_enc_add_table(&e, "trellis.mad", RAD_U32, 2, 1);
+        if (rowf) rad_enc_add_plane(&e, "scale.col", RAD_F32, 0, 128);
+        rad_enc_copy_str(e.transform, "fwht128");
+        return e;
+    };
+    const int sel_iq8r[2][2] = { { 0, 0 }, { 1, 2 } };
+    for (int which = 0; which < 2; ++which) {
+        lora::I8Form f;
+        REQUIRE(lora::i8_form(i256, sel_iq8r[which], which ? 2 : 1, which, &f));
+        CHECK(lora::i8_grid(f.enc) == lora::I8Grid::Iq8r256);
+        CHECK_EQ(f.n_sel, which ? 2 : 1);
+        for (const RadEncoding& t : { trellis(RAD_U4, true), trellis(RAD_U5, false) }) {
+            const int sel[3] = { 0, 1, 2 };
+            REQUIRE(lora::i8_form(t, sel, 3, which, &f));
+            CHECK(lora::i8_grid(f.enc) == lora::I8Grid::Row128);
+            REQUIRE_EQ(f.n_sel, 1);
+            CHECK_EQ(std::string(f.enc.plane[f.sel[0]].role), std::string(which ? "scale" : "codes"));
+            CHECK_EQ(f.enc.plane[f.sel[0]].dtype, (uint32_t)(which ? RAD_BF16 : RAD_I8));
+        }
+    }
+    const int sel[2] = { 0, 1 };
+    lora::I8Form f;
+    CHECK(!lora::i8_form(rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32), sel, 2, 0, &f));
+    RadEncoding plain4 = trellis(RAD_U4, true);
+    std::memset(plain4.transform, 0, sizeof plain4.transform);
+    CHECK(!lora::i8_form(plain4, sel, 2, 0, &f));
 }
 
 RAD_TEST_MAIN()
