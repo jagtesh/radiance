@@ -144,7 +144,8 @@ fn substitute(r: &Route, profile: &str) -> Route {
 /// The model's LoRA profiles, as the engine reads them (core/gen/lora_conf.h): the lora.conf its
 /// `lora-conf` names (relative to the settings file); `[MODEL]` maps each LoRA to its file (a bare
 /// name in the model's `lora-dir`, a path with a '/' relative to lora.conf), each `[MODEL:PROFILE]`
-/// is a stack. In file order, each profile with its LoRAs and their files.
+/// is a stack; MODEL is the model's `lora-conf-model` when it has one. In file order, each profile
+/// with its LoRAs and their files.
 pub fn lora_profiles(cfg: &Config, model: &str) -> Result<(PathBuf, Vec<(String, Vec<(String, PathBuf)>)>), String> {
     let (file, catalog) = lora_catalog(cfg, model)?;
     let profiles = catalog.stacks.into_iter().map(|(name, stack)| {
@@ -159,15 +160,18 @@ pub(crate) struct LoraCatalog {
     pub stacks: Vec<(String, Vec<(String, f64)>)>,
 }
 
-pub(crate) fn lora_catalog(cfg: &Config, model: &str) -> Result<(PathBuf, LoraCatalog), String> {
+pub(crate) fn lora_catalog(cfg: &Config, served: &str) -> Result<(PathBuf, LoraCatalog), String> {
     let conf = cfg
-        .engine_opt(model, "lora-conf")
-        .ok_or_else(|| format!("model {model} has no lora-conf, so no LoRA profiles"))?;
+        .engine_opt(served, "lora-conf")
+        .ok_or_else(|| format!("model {served} has no lora-conf, so no LoRA profiles"))?;
+    // The sections are the model's own, or those its lora-conf-model names (a variant's).
+    let model = cfg.lora_conf_model(served);
+    let model = model.as_str();
     let file = resolve_path(&cfg.path, &conf);
     let fs = file.display().to_string();
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{fs}: {e}"))?;
     let secs = crate::config::parse_ini(&text, &fs)?;
-    let lora_dir = cfg.engine_opt(model, "lora-dir").map(|d| resolve_path(&cfg.path, &d));
+    let lora_dir = cfg.engine_opt(served, "lora-dir").map(|d| resolve_path(&cfg.path, &d));
     let base = file.parent().unwrap_or(Path::new(".")).to_path_buf();
     let mut loras = std::collections::BTreeMap::new();
     for (name, lines) in &secs {

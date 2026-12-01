@@ -114,6 +114,7 @@ pub static MODEL_SPECS: &[Spec] = &[
     spec("max-in-flight", "0", Kind::Int(0, 1000000), "requests passed through at once; 0: the worker's max-queued-requests + max-waiting-requests"),
     spec("preload", "off", Kind::Switch, "start at manager start instead of on the first request"),
     spec("start-requests", "on", Kind::Switch, "off: a request never starts this worker (only POST /manager/start)"),
+    spec("high-quality", "", Kind::Text, "a served model that MCP image tool calls with quality \"high\" go to instead (never an HTTP field), routes' fields applied (say, an 8-bit container of this one); it is never listed and must read this model's LoRA profiles (lora-conf-model); empty: none"),
 ];
 
 #[derive(Debug, Clone)]
@@ -126,6 +127,7 @@ pub struct Line {
 /// Sections in file order, each with its lines.
 pub fn parse_ini(text: &str, path: &str) -> Result<Vec<(String, Vec<Line>)>, String> {
     let mut out: Vec<(String, Vec<Line>)> = Vec::new();
+    let mut current: Option<String> = None;
     for (i, raw) in text.lines().enumerate() {
         let n = i + 1;
         let mut s = raw.to_string();
@@ -150,19 +152,19 @@ pub fn parse_ini(text: &str, path: &str) -> Result<Vec<(String, Vec<Line>)>, Str
             }
             let name = s[1..s.len() - 1].trim().to_string();
             if !out.iter().any(|(x, _)| *x == name) {
-                out.push((name, Vec::new()));
+                out.push((name.clone(), Vec::new()));
             }
+            current = Some(name);
             continue;
         }
         let Some(eq) = s.find('=') else {
             return Err(format!("{path}:{n}: expected 'name = value' inside a [section]"));
         };
-        let Some(last) = out.last_mut() else {
+        let Some(sec) = &current else {
             return Err(format!("{path}:{n}: expected 'name = value' inside a [section]"));
         };
         // A repeated section header appends to the first one, as the engine's map does.
-        let sec = last.0.clone();
-        let entry = out.iter_mut().find(|(x, _)| *x == sec).unwrap();
+        let entry = out.iter_mut().find(|(x, _)| x == sec).unwrap();
         entry.1.push(Line { key: s[..eq].trim().to_string(), value: s[eq + 1..].trim().to_string(), line: n });
     }
     Ok(out)
@@ -264,8 +266,11 @@ pub struct Route {
 #[derive(Debug, Clone)]
 pub struct ModelEntry {
     pub name: String,
-    /// `use =` of its [model:NAME] section (text, image), for the report.
+    /// The `use =` lines of its [model:NAME] section, joined, for the report.
     pub use_: String,
+    /// The sections they name, in order: [text] or [image], and another model's section that a
+    /// variant takes its options from (`use = model:krea2`).
+    pub uses: Vec<String>,
     pub opts: Values,
     /// The engine's options in its [model:NAME] section, as written (the manager reads a few: where
     /// a generator's LoRA profiles are).
@@ -283,7 +288,8 @@ pub struct Config {
     /// What loaded but deserves a look (a route whose LoRA file is missing, which is left out);
     /// `--check` prints them, a start or reload logs them.
     pub warnings: Vec<String>,
-    /// [global], [text] and [image], as written: the fallbacks of an engine option.
+    /// [global], [text], [image] and every [model:NAME] (disabled ones too), as written: the
+    /// sections a model's `use` lines may name, and the last fallback of an engine option.
     pub engine_sections: BTreeMap<String, Vec<(String, String)>>,
 }
 
@@ -291,14 +297,24 @@ impl Config {
     pub fn model(&self, name: &str) -> Option<&ModelEntry> {
         self.models.iter().find(|m| m.name == name)
     }
-    /// An engine option of a model as the engine resolves it from the file: its [model:NAME]
-    /// section, then its `use` section ([text] or [image]), then [global]; the last line wins.
+    /// An engine option of a model as the engine resolves it from the file (core/config.cpp
+    /// load_config_file): its [model:NAME] section, then the sections its `use` lines name, the
+    /// last first, then [global]; the last line wins.
     pub fn engine_opt(&self, model: &str, key: &str) -> Option<String> {
         let m = self.model(model)?;
         let last = |lines: &[(String, String)]| lines.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.clone());
         last(&m.engine)
-            .or_else(|| self.engine_sections.get(&m.use_).and_then(|l| last(l)))
+            .or_else(|| m.uses.iter().rev().find_map(|u| self.engine_sections.get(u).and_then(|l| last(l))))
             .or_else(|| self.engine_sections.get("global").and_then(|l| last(l)))
+    }
+    /// The model an MCP call asking quality "high" of `model` goes to (`high-quality`), if any.
+    pub fn high_quality(&self, model: &str) -> Option<&str> {
+        self.model(model).map(|m| m.opts.get("high-quality")).filter(|v| !v.is_empty())
+    }
+    /// The lora.conf sections a model reads ([MODEL], [MODEL:PROFILE]): its `lora-conf-model`, or
+    /// its own name, as the engine picks them.
+    pub fn lora_conf_model(&self, model: &str) -> String {
+        self.engine_opt(model, "lora-conf-model").filter(|v| !v.is_empty()).unwrap_or_else(|| model.to_string())
     }
     /// A path option: relative ones from the settings file's directory; None when empty.
     pub fn path_opt(&self, k: &str) -> Option<PathBuf> {
@@ -340,9 +356,10 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
         if name == "manager" {
             apply(MANAGER_SPECS, &mut manager, lines, name, &ps)?;
         } else if let Some(m) = name.strip_prefix("model:") {
-            let use_ = lines.iter().rev().find(|l| l.key == "use").map(|l| l.value.clone()).unwrap_or_default();
-            let engine = lines.iter().map(|l| (l.key.clone(), l.value.clone())).collect();
-            models.push(ModelEntry { name: m.to_string(), use_, opts: Values::new(MODEL_SPECS), engine });
+            let uses: Vec<String> = lines.iter().filter(|l| l.key == "use").map(|l| l.value.clone()).collect();
+            let engine: Vec<(String, String)> = lines.iter().map(|l| (l.key.clone(), l.value.clone())).collect();
+            engine_sections.insert(name.clone(), engine.clone());
+            models.push(ModelEntry { name: m.to_string(), use_: uses.join(", "), uses, opts: Values::new(MODEL_SPECS), engine });
         } else if matches!(name.as_str(), "global" | "text" | "image") {
             engine_sections
                 .entry(name.clone())
@@ -358,7 +375,36 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
             apply(MODEL_SPECS, &mut e.opts, lines, name, &ps)?;
         }
     }
+    // A high-quality variant is never listed: it is reached through its model's MCP calls (and by
+    // its exact ID). Settled before disabled models go, so a disabled model's variant stays hidden.
+    let variants: Vec<(String, String)> = models
+        .iter()
+        .filter(|m| !m.opts.get("high-quality").is_empty())
+        .map(|m| (m.name.clone(), m.opts.get("high-quality").to_string()))
+        .collect();
+    for (base, hq) in &variants {
+        let Some(e) = models.iter_mut().find(|e| e.name == *hq) else { continue };
+        let (v, src) = e.opts.v["listed"].clone();
+        if v == "on" && src != "default" {
+            return Err(format!("{ps}: [manager:{hq}] listed = on, but {hq} is the high-quality variant of {base}, which is never listed"));
+        }
+        e.opts.v.insert("listed", ("off".to_string(), format!("high-quality of {base}")));
+    }
     models.retain(|m| m.opts.on("enabled"));
+    for (base, hq) in &variants {
+        if !models.iter().any(|m| m.name == *base) {
+            continue;
+        }
+        if hq == base {
+            return Err(format!("{ps}: [manager:{base}] high-quality names {base} itself"));
+        }
+        let Some(v) = models.iter().find(|m| m.name == *hq) else {
+            return Err(format!("{ps}: [manager:{base}] high-quality = {hq} names no served [model:{hq}]"));
+        };
+        if !v.opts.get("high-quality").is_empty() {
+            return Err(format!("{ps}: [manager:{base}] high-quality = {hq}, which has a high-quality model of its own (one step only)"));
+        }
+    }
     let mut cfg = Config {
         path: path.to_path_buf(),
         manager,
@@ -368,6 +414,22 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
         warnings: Vec::new(),
         engine_sections,
     };
+
+    // A variant serves its model's LoRA profiles, so a route's lora_profile means the same on both.
+    for (base, hq) in &variants {
+        if cfg.model(base).is_none() {
+            continue;
+        }
+        let Some(conf) = cfg.engine_opt(base, "lora-conf") else { continue };
+        let same = |k: &str| cfg.engine_opt(base, k).map(|v| resolve_path(&cfg.path, &v)) == cfg.engine_opt(hq, k).map(|v| resolve_path(&cfg.path, &v));
+        if !same("lora-conf") || !same("lora-dir") || cfg.lora_conf_model(base) != cfg.lora_conf_model(hq) {
+            return Err(format!(
+                "{ps}: [manager:{base}] high-quality = {hq}: {hq} must read {base}'s LoRA profiles (lora-conf = {conf}, the same \
+                 lora-dir, lora-conf-model = {})",
+                cfg.lora_conf_model(base)
+            ));
+        }
+    }
 
     // Every public ID names one worker.
     let mut ids: HashSet<String> = HashSet::new();
@@ -516,6 +578,15 @@ mod tests {
         assert!(conf("[manager]\nmem-arbitration-rounds = 0\n").unwrap_err().contains("[1, 1000]"));
     }
 
+    /// A repeated header appends to its first section, as the engine's map does, whatever came
+    /// between.
+    #[test]
+    fn config_a_repeated_section_header_appends_to_that_section() {
+        let c = conf("[model:a]\n[manager:a]\nlisted = off\n[model:b]\n[manager:a]\ndisplay-name = A\n").unwrap();
+        assert_eq!(c.model("a").unwrap().opts.get("display-name"), "A");
+        assert_eq!(c.model("b").unwrap().opts.get("display-name"), "");
+    }
+
     #[test]
     fn config_disabled_models_are_not_served() {
         let c = conf("[model:a]\n[model:b]\n[manager:b]\nenabled = off\n").unwrap();
@@ -599,6 +670,67 @@ mod tests {
         std::fs::write(d.join("routes.toml"), "[\"k-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\nskip = [\"nope\"]\n")
             .unwrap();
         assert!(load_text(&d.join("radiance.conf"), text).unwrap_err().contains("skip names 'nope'"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// `high-quality`: the variant is a served model of its own, never listed, takes its model's
+    /// engine options through `use = model:NAME` and reads its model's lora.conf sections, so the
+    /// profile routes are its model's alone and mean the same on both.
+    #[test]
+    fn config_a_high_quality_variant_is_unlisted_and_shares_its_models_lora_profiles() {
+        let d = std::env::temp_dir().join(format!("rm-conf-hq-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("loras")).unwrap();
+        std::fs::write(d.join("loras/a.safetensors"), "").unwrap();
+        std::fs::write(d.join("lora.conf"), "[krea2]\na = a.safetensors\n[krea2:skye]\na = 1\n[krea2:base]\n").unwrap();
+        std::fs::write(
+            d.join("routes.toml"),
+            "[\"krea2-{profile}\"]\nmodel = \"krea2\"\nfor-each = \"lora-profile\"\nskip = [\"base\"]\n\
+             defaults = { lora_profile = \"{profile}\" }\n",
+        )
+        .unwrap();
+        let base = "[image]\nlora-dir = loras\n\
+                    [model:krea2]\nuse = image\nmodel = small.rad\nlora-conf = lora.conf\n\
+                    [manager:krea2]\nhigh-quality = krea2-hq\ncapabilities-out = image\n";
+        let variant = "[model:krea2-hq]\nuse = image\nuse = model:krea2\nmodel = big.rad\nlora-conf-model = krea2\n";
+        let load = |text: &str| load_text(&d.join("radiance.conf"), &format!("{text}[manager]\nroutes = routes.toml\n"));
+        let c = load(&format!("{base}{variant}")).unwrap();
+        assert_eq!(c.high_quality("krea2"), Some("krea2-hq"));
+        assert_eq!(c.high_quality("krea2-hq"), None);
+        let hq = c.model("krea2-hq").unwrap();
+        assert!(!hq.opts.on("listed"));
+        assert_eq!(hq.opts.v["listed"].1, "high-quality of krea2");
+        assert!(c.model("krea2").unwrap().opts.on("listed"));
+        // Its engine options: its own, then krea2's, then [image].
+        assert_eq!(hq.uses, ["image", "model:krea2"]);
+        assert_eq!(c.engine_opt("krea2-hq", "model").as_deref(), Some("big.rad"));
+        assert_eq!(c.engine_opt("krea2-hq", "lora-conf").as_deref(), Some("lora.conf"));
+        assert_eq!(c.engine_opt("krea2-hq", "lora-dir").as_deref(), Some("loras"));
+        assert_eq!((c.lora_conf_model("krea2-hq"), c.lora_conf_model("krea2")), ("krea2".to_string(), "krea2".to_string()));
+        let profiles = |m: &str| crate::routes_file::lora_profiles(&c, m).unwrap().1;
+        assert_eq!(profiles("krea2-hq"), profiles("krea2"));
+        assert_eq!(profiles("krea2-hq").len(), 2);
+        // The profile routes are krea2's only: no twins for the variant.
+        let ids: Vec<&str> = c.routes.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["krea2-skye"]);
+        assert!(c.routes.iter().all(|(_, r)| r.model == "krea2"));
+        assert!(print_config(&c).contains("[high-quality of krea2]"));
+
+        // Fail hard on a link that cannot work.
+        let err = |text: &str| load(text).unwrap_err();
+        assert!(err(base).contains("high-quality = krea2-hq names no served [model:krea2-hq]"));
+        assert!(err(&format!("{base}{variant}[manager:krea2-hq]\nenabled = off\n")).contains("names no served"));
+        assert!(err(&format!("{base}{variant}[manager:krea2-hq]\nlisted = on\n")).contains("never listed"));
+        assert!(err(&format!("{base}{variant}[manager:krea2-hq]\nhigh-quality = krea2\n")).contains("one step only"));
+        assert!(err("[model:krea2]\n[manager:krea2]\nhigh-quality = krea2\n").contains("itself"));
+        let no_share = variant.replace("lora-conf-model = krea2\n", "");
+        assert!(err(&format!("{base}{no_share}")).contains("must read krea2's LoRA profiles"));
+        let other_dir = format!("{variant}lora-dir = elsewhere\n");
+        assert!(err(&format!("{base}{other_dir}")).contains("must read krea2's LoRA profiles"));
+        // A disabled model's variant stays hidden, and is not an error.
+        let off = format!("{}{variant}", base.replace("capabilities-out = image\n", "enabled = off\n"));
+        let c = load_text(&d.join("radiance.conf"), &off).unwrap();
+        assert!(c.model("krea2").is_none() && !c.model("krea2-hq").unwrap().opts.on("listed"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 

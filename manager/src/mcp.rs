@@ -61,6 +61,7 @@ pub(crate) fn catalog(m: &Manager) -> Catalog {
             generate: !target.is_image_edit_preset(),
             edit: input.iter().any(|s| s == "image"),
             reference_layout: model.opts.on("image-reference-layout"),
+            high_quality: target.high_quality.is_some(),
         });
     }
     Catalog {
@@ -320,7 +321,9 @@ pub(crate) async fn call_tool(
                 body: json!({"error": {"message": "MCP request exceeds max-body-mib"}}).to_string().into_bytes(),
             };
         }
-        let response = server::inference_body(host, parts, Bytes::from(body), peer, Arc::new(Gone::default())).await;
+        // quality "high" travels as this call's flag, never in the body: only the MCP tools pick a
+        // model's high-quality worker.
+        let response = server::inference_body(host, parts, Bytes::from(body), peer, Arc::new(Gone::default()), input.high_quality).await;
         let status = response.status().as_u16();
         let retry_after = response.headers().get("retry-after").and_then(|h| h.to_str().ok()).map(str::to_owned);
         let body = match Limited::new(response.into_body(), mcp::RESPONSE_LIMIT).collect().await {

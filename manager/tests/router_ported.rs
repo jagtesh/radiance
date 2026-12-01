@@ -457,6 +457,83 @@ fn check_refuses_a_configuration_a_worker_cannot_resolve() {
     assert!(String::from_utf8_lossy(&r.stderr).contains("max-in-flite"), "{}", String::from_utf8_lossy(&r.stderr));
 }
 
+/// `high-quality` (docs/MANAGER.md §3.3): the variant is a worker of its own that only the MCP
+/// tools' quality "high" starts, never listed (nor in the MCP tools), reached through every route
+/// of its model with the route's fields. An HTTP client's OpenAI `quality`, in a body or a form,
+/// reaches the model's own worker as before, and nothing in a body can pass for the MCP flag.
+#[test]
+fn only_the_mcp_tools_reach_the_unlisted_high_quality_variant() {
+    let s = Setup::new("hq");
+    s.write_conf(
+        &(SHAPE.to_string()
+            + "[model:krea2-hq]\nuse = image\nuse = model:krea2\n\
+               [manager:krea2]\nhigh-quality = krea2-hq\ncapabilities-in = text,image\ncapabilities-out = image\n\
+               [manager:qwen-image]\ncapabilities-in = text,image\ncapabilities-out = image\n"),
+        "mcp-default-image = krea2\nmcp-default-edit = krea2\n",
+    );
+    let m = s.start();
+    let c = m.cards();
+    assert!(c.contains_key("krea2") && c.contains_key("krea2-skye") && !c.contains_key("krea2-hq"), "{c:?}");
+    assert_eq!(m.get("/v1/models/krea2-hq").status, 404);
+    let mcp = |v: Value| {
+        request(m.port, "POST", "/mcp", &[("Authorization", &format!("Bearer {KEY}")), ("Content-Type", "application/json")],
+                v.to_string().as_bytes()).json()
+    };
+    let tools = mcp(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
+    let generate = &tools["result"]["tools"][0]["inputSchema"]["properties"];
+    let ids: Vec<&str> = generate["model"]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert_eq!(ids, ["krea2", "qwen-image", "krea2-skye", "qwen-edit"]);
+    let q = generate["quality"]["description"].as_str().unwrap();
+    assert!(q.contains("krea2, krea2-skye") && !q.contains("qwen"), "{q}");
+
+    // HTTP: OpenAI's quality, and anything posing as the MCP flag, stay on krea2, passed on as sent.
+    for body in [
+        json!({"model": "krea2-skye", "prompt": "x", "quality": "high"}),
+        json!({"model": "krea2-skye", "prompt": "x", "quality": "high", "_high_quality": true, "high_quality": true}),
+    ] {
+        let r = m.post("/v1/images/generations", body.clone());
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert_eq!(r.headers["x-radiance-worker"], "krea2");
+        let mut want = body.clone();
+        want["model"] = json!("krea2");
+        want["lora_profile"] = json!("skye");
+        assert_eq!(r.json()["received"], want);
+    }
+    let bnd = "----radhq";
+    let form = |fields: &[(&str, &str)]| {
+        let mut b = String::new();
+        for (k, v) in fields {
+            b += &format!("--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n");
+        }
+        b + &format!("--{bnd}--\r\n")
+    };
+    let ct = format!("multipart/form-data; boundary={bnd}");
+    let edit = |fields: &[(&str, &str)]| {
+        request(m.port, "POST", "/v1/images/edits", &[("Authorization", &format!("Bearer {KEY}")), ("Content-Type", &ct)],
+                form(fields).as_bytes())
+    };
+    let r = edit(&[("model", "krea2-skye"), ("prompt", "x"), ("quality", "high"), ("_high_quality", "true")]);
+    assert_eq!(r.headers["x-radiance-worker"], "krea2");
+    assert_eq!((r.json()["fields"]["quality"].as_str(), r.json()["fields"]["lora_profile"].as_str()), (Some("high"), Some("skye")));
+    assert_eq!(m.status("krea2-hq")["starts"], 0, "{}", m.logs());
+
+    // MCP's quality "high": the variant, through the profile route.
+    let call = |id: u32, model: &str, quality: &str| {
+        mcp(json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+                   "params": {"name": "generate_image", "arguments": {"prompt": "x", "model": model, "quality": quality}}}))
+    };
+    call(2, "krea2-skye", "standard");
+    assert_eq!(m.status("krea2-hq")["starts"], 0);
+    call(3, "krea2-skye", "high");
+    assert_eq!(m.status("krea2-hq")["starts"], 1, "{}", m.logs());
+    // Its exact ID still routes, for testing.
+    assert_eq!(m.post("/v1/images/generations", json!({"model": "krea2-hq", "prompt": "x"})).headers["x-radiance-worker"], "krea2-hq");
+    // A model without a variant: MCP's high is ignored.
+    call(4, "qwen-image", "high");
+    assert_eq!(m.status("qwen-image")["starts"], 1, "{}", m.logs());
+    assert_eq!(m.status("krea2-hq")["starts"], 1);
+}
+
 #[test]
 fn experiment_revisions_survive_races_artifact_failures_and_restart() {
     const API: &str = "/v1/experiments";

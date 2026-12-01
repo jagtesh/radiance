@@ -201,6 +201,29 @@ TEST(the_settings_file_applies_its_sections_in_order_under_the_command_line) {
     CHECK(n.config_file.empty());
 }
 
+/* A variant takes another model's section with `use = model:NAME` (its own `use` lines are not
+ * followed, so it names [image] itself) and replaces what differs; --lora-conf-model points it at
+ * that model's lora.conf sections. */
+TEST(a_model_section_can_take_another_models_options_by_use) {
+    const std::string conf = write_conf(
+        "[image]\nmax-num-seqs = 1\n"
+        "[model:krea2]\nuse = image\nlora-dir = /tmp\nlora-conf = /l/lora.conf\nmax-queued-requests = 10\n"
+        "max-waiting-requests = 2\n"
+        "[model:krea2-hq]\nuse = image\nuse = model:krea2\nmax-queued-requests = 12\nlora-conf-model = krea2\n");
+    Config b, v;
+    CHECK_EQ(parse({ "--config", conf.c_str(), "--served-model-name", "krea2" }, &b), 0);
+    CHECK_EQ(b.max_queued_requests, (int64_t)10);
+    CHECK(b.lora_conf_model.empty());
+    CHECK_EQ(parse({ "--config", conf.c_str(), "--served-model-name", "krea2-hq" }, &v), 0);
+    CHECK_EQ(v.max_queued_requests, (int64_t)12);
+    CHECK_EQ(v.lora.conf, std::string("/l/lora.conf"));
+    CHECK_EQ(v.lora.dir, std::string("/tmp"));
+    CHECK_EQ(v.lora_conf_model, std::string("krea2"));
+    CHECK_EQ(v.normal_max_seqs > 0 ? v.normal_max_seqs : v.max_seqs, (int64_t)1);
+    CHECK_EQ(v.given["--max-queued-requests"], std::string("radiance.conf [model:krea2-hq]"));
+    CHECK_EQ(v.given["--max-waiting-requests"], std::string("radiance.conf [model:krea2]"));
+}
+
 /* A mistake in the file stops the start, as a mistyped flag does. */
 TEST(the_settings_file_refuses_what_the_command_line_would) {
     LogGuard lg;
@@ -876,6 +899,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--max-loras", { "2", "--lora-target-modules", "q_proj" } },
         { "--max-lora-rank", { "32", "--lora", "a=/adapters/a" } },
         { "--lora-conf-errors", { "keep" } },
+        { "--lora-conf-model", { "krea2" } },
         { "--lora-fast", { "off", "--lora", "a=/adapters/a" } },
         { "--resize-fma", { "off" } },
         { "--mem-weights-spill-max-gib", { "15" } },

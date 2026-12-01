@@ -3413,8 +3413,12 @@ int Engine::run_server() {
                 }
                 if (!cfg_.lora.conf.empty()) {
                     /* lora.conf: this model's LoRAs and stacks, re-read when it changes. A stack may
-                     * name only the model's own LoRAs (the parser checks), each file must be there. */
-                    const std::string conf = cfg_.lora.conf, dir = cfg_.lora.dir, served = cfg_.served_model_name;
+                     * name only the model's own LoRAs (the parser checks), each file must be there.
+                     * The sections are the served name's, or those --lora-conf-model names (a
+                     * variant serves its model's). */
+                    const std::string conf = cfg_.lora.conf, dir = cfg_.lora.dir,
+                                      served = cfg_.lora_conf_model.empty() ? cfg_.served_model_name
+                                                                            : cfg_.lora_conf_model;
                     try {
                         lora_set_ = std::make_shared<gen::LoraProfileSource>(
                             [conf, served, dir] { return gen::load_lora_conf(conf, served, dir); },
