@@ -261,11 +261,12 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
     cfg.vram_weights_mib = to_mib_up(b.weights);
     const int64_t w_over = cfg.vram_weights_mib * kMiB - b.weights;
     cfg.vram_kv_mib      = to_mib(std::max<int64_t>(b.kv - w_over, 0));
-    /* A streamed plan's maps are charged in kv_one but reserved outside the paged split, so the MiB
-     * truncation would leave the pool short of the one conversation kv_one was sized for. Under
-     * streaming kv_one is a requirement, so it is rounded up. */
-    if (cfg.kv_streams && kv_one > 0 &&
-        b.kv >= kv_one && cfg.vram_kv_mib * kMiB < kv_one)
+    /* One --max-model-len sequence is a requirement, not a share (and a streamed plan's maps are
+     * charged in kv_one too). kv_one is the least whole MiB that pages it, so the truncation above
+     * and the MiB the weights' round-up takes back leave a pool that holds the floor (b.kv ==
+     * kv_one: no lender, or a tight grant) a MiB short of it, and every paged group short of the
+     * context. Rounded up, out of the headroom, as the weights' MiB is (upstream 2.4.0). */
+    if (kv_one > 0 && b.kv >= kv_one && cfg.vram_kv_mib * kMiB < kv_one)
         cfg.vram_kv_mib = to_mib_up(kv_one);
     /* A cache given its whole ceiling is rounded up to cover it, out of the headroom as the
      * weights' MiB is: truncated, a ceiling under a MiB would be an empty pool and one just over a

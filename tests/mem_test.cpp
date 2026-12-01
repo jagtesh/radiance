@@ -485,6 +485,32 @@ TEST(without_a_lender_the_experts_come_first_and_the_cache_keeps_one_sequence) {
     CHECK_EQ(b.experts, b.elastic - f.kv_one);
 }
 
+/* A cache held at its one-sequence floor keeps every MiB of it: the MiB truncation and the MiB the
+ * weights' round-up takes back must not leave it a MiB short of --max-model-len (upstream 2.4.0). */
+TEST(a_cache_at_its_one_sequence_floor_keeps_every_mib_of_it) {
+    const int64_t MiB = 1024 * 1024;
+    VramFacts f = big_moe_facts();
+    f.lends     = false;
+    f.arena    += 12345;
+    Config c = derive_config();
+    VramBudget b;
+    CHECK_OK(vram_budget_resolve(c, { f }, &b));
+    CHECK_EQ(b.kv, f.kv_one);
+    CHECK(c.vram_weights_mib * MiB > b.weights);   /* the weights did round up */
+    CHECK_EQ(c.vram_kv_mib * MiB, f.kv_one);
+
+    /* The same with a lender whose experts want the whole card. */
+    VramFacts g = big_moe_facts();
+    g.lends        = true;
+    g.expert_floor = g.experts;
+    g.arena       += 12345;
+    Config c2 = derive_config();
+    VramBudget b2;
+    CHECK_OK(vram_budget_resolve(c2, { g }, &b2));
+    CHECK_EQ(b2.kv, g.kv_one);
+    CHECK_EQ(c2.vram_kv_mib * MiB, g.kv_one);
+}
+
 /* The cache always gets at least one full-length sequence: an accepted context no pool can hold
  * would be a configuration error, and any expert shortfall is the planner's to report. */
 TEST(the_cache_keeps_one_full_length_sequence_even_against_the_expert_floor) {
