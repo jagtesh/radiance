@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -523,6 +524,56 @@ TEST(full_lokr_inventory_preserves_fused_rows_and_refuses_factor_narrowing) {
     invalid_builder.program() = std::move(invalid_program);
     CHECK_EQ(lora::declare_full_lokr(invalid_builder, cfg, sites, 8192, &err), (int)RAD_E_UNSUPPORTED);
     CHECK(err.find("BF16") != std::string::npos);
+}
+
+/* A full LoKr at a site stored in the fwht128 basis: a W2 width that is not whole 128-blocks runs
+ * G = lcm(E, 128) / E W1 columns a shrink, its pool holding [G C, G E] a slot (LokrPool::G); a
+ * width that is, or an unrotated site, keeps [C, E]; a W1 whose columns do not group is refused. */
+TEST(full_lokr_at_a_rotated_site_groups_w1_columns_where_w2_does_not_tile_the_block) {
+    const std::string dir = new_dir("full-lokr-rotated");
+    const std::string path = dir + "/full.safetensors";
+    const std::string key = "transformer.transformer_blocks.0.attn.to_q";
+    struct Case { int64_t B, E, fwht, K_r, G; };
+    const Case cases[] = {
+        { 4, 32, 128, kD, 4 },     /* 32 shares 32 with 128: four columns, 128 wide */
+        { 4, 32, 0, kD, 1 },       /* unrotated: as it always was */
+        { 1, 128, 128, kD, 1 },    /* whole blocks: rotated in place */
+        { 3, 48, 0, 144, 1 },
+        { 3, 48, 128, 144, 0 },    /* G 8 does not divide B 3: refused */
+    };
+    for (const Case& c : cases) {
+        write_st(path, { tensor(key + ".lokr_w1", "BF16", { 2, c.B }, 81),
+                         tensor(key + ".lokr_w2", "BF16", { kQ / 2, c.E }, 82) });
+        Program P; std::map<std::string, Truth> truth; std::string err;
+        REQUIRE_EQ(build_gen(0, 1, &P, &truth), RAD_OK);
+        std::vector<lora::Site> sites;
+        REQUIRE_EQ(lora::build_sites(P, {"*"}, 16, &sites, &err), RAD_OK);
+        for (auto& s : sites) {
+            s.fwht = c.fwht;
+            if (s.K_r == kD) s.K_r = c.K_r;
+        }
+        Builder b(empty_registry(), gen_meta(), ctx_for(0, 1)); b.program() = std::move(P);
+        LoraConfig cfg; cfg.adapters = {{"full", path}}; cfg.max_loras = 2;
+        const int rc = lora::declare_full_lokr(b, cfg, sites, 8192, &err);
+        if (c.G == 0) {
+            CHECK_EQ(rc, (int)RAD_E_UNSUPPORTED);
+            CHECK(err.find("do not group by 8") != std::string::npos);
+            continue;
+        }
+        REQUIRE_EQ(rc, RAD_OK);
+        const auto& pools = b.program().lokr_pools;
+        REQUIRE_EQ(pools.size(), (size_t)1);
+        const LokrPool& lp = pools[0];
+        CHECK_EQ(lp.G, c.G);
+        CHECK_EQ(lp.fwht, c.fwht);
+        const RadBufDecl& d = b.program().buffers[lp.w2].decl;
+        CHECK_EQ(d.shape[0], (int64_t)cfg.slots());
+        CHECK_EQ(d.shape[1], c.G * (kQ / 2));
+        CHECK_EQ(d.shape[2], c.G * c.E);
+        /* The mix's t is B C wide whatever G: B / G shrinks of G C each. */
+        CHECK_EQ(b.program().lokr_width, c.B * (kQ / 2));
+    }
+    std::filesystem::remove_all(dir);
 }
 
 TEST(krea_mix_rows_adapter_delta_is_exact_and_slots_reset_independently) {

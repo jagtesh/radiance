@@ -749,8 +749,11 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
             }
             continue;
         }
+        /* B / G shrinks, each over G E columns against the [G C, G E] W2 (LokrPool::G), filling
+         * the mix's t at G C a shrink: shrink q's outputs are W1 columns qG .. qG+G-1. */
+        const int64_t nq = lp.B / lp.G, qE = lp.w2_cols(), qC = lp.w2_rows();
         const size_t begin = factor_base;
-        factor_base += (size_t)lp.B;
+        factor_base += (size_t)nq;
         if (factor_base>s.lokr.size())
             return abort_step_msg(h, RAD_E_STATE, "LoKr factor issue list is incomplete");
         if (!lp.active[gen_lora_slot_]) continue;
@@ -762,17 +765,17 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         for (int64_t c = 0; c < n; c += program_->lokr_rows) {
             const int64_t nc = std::min(program_->lokr_rows, n-c);
             RadOperand slot = RAD_B_N(program_->lora_rows, (int64_t)gen_lora_slot_*program_->lora_rows_n, nc);
-            for (int64_t j = 0; j < lp.B; ++j) {
+            for (int64_t j = 0; j < nq; ++j) {
                 RadOperand x = xa, sc = xs;
-                x.offset += c*xw+j*lp.E; x.rows=nc; x.cols=lp.E;
+                x.offset += c*xw+j*qE; x.rows=nc; x.cols=qE;
                 if (sc.kind == RAD_OPK_BUF) {
                     const auto& sd = program_->buffers[sc.handle].decl;
                     const int64_t stride = sd.rank>=2 ? sd.shape[sd.rank-1] : 1;
-                    sc.offset += c*stride+(li.group>0 ? j*lp.E/li.group : 0);
-                    const int64_t origin = li.group>0 ? (j*lp.E)%li.group : 0;
-                    sc.rows=nc; sc.cols=li.group>0 ? (lp.E+origin+li.group-1)/li.group : 1;
+                    sc.offset += c*stride+(li.group>0 ? j*qE/li.group : 0);
+                    const int64_t origin = li.group>0 ? (j*qE)%li.group : 0;
+                    sc.rows=nc; sc.cols=li.group>0 ? (qE+origin+li.group-1)/li.group : 1;
                 }
-                RadOperand tv=RAD_B_N(program_->lokr_t,lokr_lane_offset+j*lp.C,nc); tv.cols=lp.C;
+                RadOperand tv=RAD_B_N(program_->lokr_t,lokr_lane_offset+j*qC,nc); tv.cols=qC;
                 const RadOperand op[]={x,sc,slot,RAD_B(lp.w2),tv};
                 const LokrIssue& factor = s.lokr[begin+(size_t)j];
                 if (factor.pool!=li.pool)

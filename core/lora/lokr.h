@@ -15,5 +15,11 @@ int validate_full_lokr(const Program&, const std::vector<Strength>&, std::string
 /* The request's full-LoKr modules into `slot`: W1 times its strength, and W2 as it is (exact) or
  * encoded to MXFP4 and laid out for its GEMM (krea2_lokr_mx), on the host's cores. */
 int copy_full_lokr(Program&, int slot, const std::vector<Strength>&, RadStream, std::string* err);
+/* LokrPool::G for a W2 E wide at a site rotated in blocks of fwht (0: none): 1 when E is whole
+ * blocks or nothing is rotated, else lcm(E, fwht) / E. */
+int64_t lokr_group(int64_t E, int64_t fwht);
+/* The exact path's W2 [C, E] (bf16) for a rotated site (lp.fwht > 0) as its slot holds it: placed
+ * lp.G times down the diagonal of a [G C, G E] factor (LokrPool::G), then each row as w H_N / N. */
+void rotated_w2(const LokrPool& lp, const void* w2_bf16, std::vector<uint16_t>* out);
 }
 }
