@@ -17,6 +17,7 @@ architecture narratives are recoverable from Git rather than kept as current gui
 | Actual resource and request limits | [Engine](ENGINE_LIMITS_AUDIT.md), [pipeline](PIPELINE_LIMITS_AUDIT.md) |
 | Conversion and supported formats | [IQR](IQR.md), [MoE four-bit conversion](MOE-W4.md), [YaRN](YARN.md) |
 | Implement a current plugin | [Plugin API](PLUGIN.md), [operation contracts](OPS.md) |
+| What radium took from upstream Radiance and what still differs | [Upstream sync](UPSTREAM_SYNC.md), [kernel convergence](KERNEL_CONVERGENCE.md) |
 
 The operation table is retained because tests check it against exported schemas.
 Third-party notices, model provenance, fixture instructions and evidence exclusion
