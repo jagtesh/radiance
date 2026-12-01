@@ -185,7 +185,7 @@ when that section drifts from its option table).
 | `max-in-flight` | 0 | requests passed through at once; 0 = the worker's `max-queued-requests + max-waiting-requests` |
 | `preload` | off | start at manager start instead of on the first request |
 | `start-requests` | on | off: a request never starts this worker (only `/manager/start`); for a model that must never evict another by accident |
-| `high-quality` | (none) | a served model that requests asking `quality: "high"` go to instead, the route's fields applied (section 3.3); it is never listed and must read this model's LoRA profiles |
+| `high-quality` | (none) | a served model that MCP image tool calls with `quality: "high"` go to instead (never an HTTP field), the route's fields applied (section 3.3); it is never listed and must read this model's LoRA profiles |
 
 `routes.toml` (`manager/src/routes_file.rs`) holds every public ID that is not a
 model's own name, one table an ID, in the order `/v1/models` lists them (after the models):
@@ -228,9 +228,9 @@ with the fields it sets.
 
 A model may have a second container that is closer to the unquantised model and needs more VRAM
 (Krea 2's 8-bit `krea2-edit-iq8r256.rad` beside the 4-bit default). It is served as its own model,
-with its own worker, started on demand and arbitrated like any other, but it adds no public ID: a
-request reaches it by asking for quality, so every route of the model (each LoRA profile's, each
-size's) works at high quality without a twin.
+with its own worker, started on demand and arbitrated like any other, but it adds no public ID: an
+MCP image tool call reaches it by asking for quality, so every route of the model (each LoRA
+profile's, each size's) works at high quality without a twin.
 
 ```ini
 [manager:krea2]
@@ -252,20 +252,25 @@ lora-conf-model = krea2            # krea2's lora.conf sections
   manager reads the same for its routes and experiments. The configuration is refused when the
   variant would not read the same file, `lora-dir` and sections as its model, since a route's
   `lora_profile` must mean the same on both.
-- **Selection.** After the route's `set` and `defaults` are applied, a request whose `quality` is
-  `"high"` (the client's, or a route's own `set`) goes to the model's `high-quality` worker, with
-  `model` in the body renamed to it and everything else as the route made it. On a multipart form
-  (an edit) the `quality` field does the same. `krea2-skye` with `quality: "high"` is krea2-hq with
-  the skye stack. The field is passed on: the engine reads OpenAI's `quality` (auto, low, medium,
-  high, standard, hd), where high is the full step count, so nothing has to be stripped. Any other
-  value, and `"high"` on a model without a variant, leaves the request where it was: OpenAI
-  clients send `quality` to every image model, and refusing it would break them. Only `"high"`
-  selects the variant (`"hd"`, DALL-E 3's word, does not), so nothing starts it unless asked.
+- **Selection: the MCP tools only.** `generate_image` and `edit_image` take an optional `quality`
+  argument (`"standard"` or `"high"`), shown only when a listed ID has a variant and naming those
+  IDs; it says the variant is slower to start and may displace other models. `"high"` on such an
+  ID travels to the routing as a flag of the in-process call (`radiance_mcp::Inference::
+  high_quality`, then `server::inference_body`'s `high`), never as a body field. After the route's
+  `set` and `defaults` are applied, the flag moves the request to the model's `high-quality`
+  worker, with `model` in the body renamed to it and everything else as the route made it:
+  `krea2-skye` with quality high is krea2-hq with the skye stack. `"high"` on a model without a
+  variant is served as standard.
+- **Not HTTP.** The HTTP entry point always passes the flag as false, so nothing a client sends
+  can select the variant. A body's or a form's `quality` is OpenAI's field (auto, low, medium,
+  high, standard, hd; the engine reads high as the full step count) and reaches the model's own
+  worker as it did before: HTTP clients send it without meaning the 8-bit container. The same
+  holds for a route's `set = { quality = "high" }`; there is no route key for the variant. A field
+  posing as the flag (`_high_quality`, the MCP job record's private note of the argument, which
+  the MCP layer takes out before dispatch) is only a body field to the routing and selects nothing.
 - **Listing.** The variant is never in `/v1/models` or the MCP tools (`listed` is forced off; an
   explicit `listed = on` is refused) and `for-each = "lora-profile"` routes stay the model's.
-  Its exact ID still routes, for testing. MCP's `generate_image` and `edit_image` take an optional
-  `quality` argument (`"standard"` or `"high"`), shown only when a listed ID has a variant and
-  naming those IDs; it says the variant is slower to start and may displace other models.
+  Its exact ID still routes, for testing.
 - **Mistakes refuse the configuration**: `high-quality` naming no served model (or a disabled
   one), the model itself, or a model that has a variant of its own; a variant that does not share
   its model's LoRA profiles.

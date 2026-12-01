@@ -114,7 +114,7 @@ pub static MODEL_SPECS: &[Spec] = &[
     spec("max-in-flight", "0", Kind::Int(0, 1000000), "requests passed through at once; 0: the worker's max-queued-requests + max-waiting-requests"),
     spec("preload", "off", Kind::Switch, "start at manager start instead of on the first request"),
     spec("start-requests", "on", Kind::Switch, "off: a request never starts this worker (only POST /manager/start)"),
-    spec("high-quality", "", Kind::Text, "a served model that requests asking quality \"high\" go to instead, routes' fields applied (say, an 8-bit container of this one); it is never listed and must read this model's LoRA profiles (lora-conf-model); empty: none"),
+    spec("high-quality", "", Kind::Text, "a served model that MCP image tool calls with quality \"high\" go to instead (never an HTTP field), routes' fields applied (say, an 8-bit container of this one); it is never listed and must read this model's LoRA profiles (lora-conf-model); empty: none"),
 ];
 
 #[derive(Debug, Clone)]
@@ -307,7 +307,7 @@ impl Config {
             .or_else(|| m.uses.iter().rev().find_map(|u| self.engine_sections.get(u).and_then(|l| last(l))))
             .or_else(|| self.engine_sections.get("global").and_then(|l| last(l)))
     }
-    /// The model a request asking quality "high" of `model` goes to (`high-quality`), if any.
+    /// The model an MCP call asking quality "high" of `model` goes to (`high-quality`), if any.
     pub fn high_quality(&self, model: &str) -> Option<&str> {
         self.model(model).map(|m| m.opts.get("high-quality")).filter(|v| !v.is_empty())
     }
@@ -375,7 +375,7 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
             apply(MODEL_SPECS, &mut e.opts, lines, name, &ps)?;
         }
     }
-    // A high-quality variant is never listed: it is reached through its model's requests (and by
+    // A high-quality variant is never listed: it is reached through its model's MCP calls (and by
     // its exact ID). Settled before disabled models go, so a disabled model's variant stays hidden.
     let variants: Vec<(String, String)> = models
         .iter()

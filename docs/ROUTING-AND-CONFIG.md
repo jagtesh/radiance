@@ -50,13 +50,15 @@ Krea LoRA profiles come from `lora.conf` (radiance.conf's `lora-conf` for krea2)
 come from that registry. Clients select named `lora_profile` values, not checkpoint paths. Qwen and
 Kroma have no Krea LoRA registry and reject that parameter.
 
-High quality is a request field, not a model ID. `[manager:krea2]`'s `high-quality = krea2-hq`
-sends a request whose `quality` is `"high"` (JSON body or form field; MCP's `quality` argument),
+High quality is an MCP tool argument, not a model ID or an HTTP field. `[manager:krea2]`'s
+`high-quality = krea2-hq` sends a `generate_image` or `edit_image` call with `quality: "high"`,
 through `krea2` or any route to it, to `[model:krea2-hq]`, the 8-bit container, after the route's
-`set` and `defaults`: `{"model": "krea2-skye", "quality": "high"}` is krea2-hq with the skye stack.
-krea2-hq is its own worker, started only by such a request, never listed, and reads krea2's
-lora.conf sections (`lora-conf-model = krea2`). Other `quality` values, and models without a
-variant, are served as before. [MANAGER.md §3.3](MANAGER.md) has the rules.
+`set` and `defaults`: model `krea2-skye` with quality high is krea2-hq with the skye stack. The MCP
+layer passes it as a flag of its in-process call into the routing; the HTTP API cannot set it, and
+an HTTP body's or form's OpenAI `quality` (or a route's `set` of it) reaches krea2 as before.
+krea2-hq is its own worker, started only by such a call (or a request naming it exactly), never
+listed, and reads krea2's lora.conf sections (`lora-conf-model = krea2`).
+[MANAGER.md §3.3](MANAGER.md) has the rules.
 
 ## Read-only inspection
 
