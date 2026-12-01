@@ -836,7 +836,12 @@ int HttpTransport::serve(const Router& router, const TransportOptions& o) {
                 if (!more) sink.done();
                 return true;
             },
-            [st](bool ok) { if (st->on_close) st->on_close(ok); });
+            [st](bool ok) {
+                /* The producer's captures (generations, sinks, tickets) go before on_close runs,
+                 * not whenever httplib frees the provider. */
+                st->next = nullptr;
+                if (st->on_close) st->on_close(ok);
+            });
     };
 
     /* The sum of buffered bodies across all connections, and its budget. Bodies are buffered
