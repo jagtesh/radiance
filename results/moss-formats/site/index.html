@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOSS quantisation formats</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* One neutral dark room for judging pictures: a single column, each prompt a viewer whose
+   picture is swapped in place so differences show as movement. Single theme by choice. */
+:root {
+  color-scheme: dark;
+  --bg: #17181a;
+  --panel: #202225;
+  --line: #34373c;
+  --ink: #e6e4df;
+  --muted: #9a9892;
+  --accent: #e0b25a;
+  --good: #7fc79a;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--font-body); }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 80px; display: flex; flex-direction: column; gap: 40px; }
+h1 { font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0 0 10px; text-wrap: balance; }
+h2 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.note { color: var(--muted); font-size: 14px; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 15px; }
+.tablewrap { overflow-x: auto; }
+th, td { text-align: left; padding: 7px 18px 7px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 13px; }
+td.num, th.num { text-align: right; padding-right: 22px; }
+td.best { color: var(--good); }
+.how { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; font-size: 14px; color: var(--muted); }
+.how kbd { font: 500 12px var(--font-mono); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+section.shot { display: flex; flex-direction: column; gap: 12px; }
+.prompt { font: 400 13px/1.5 var(--font-mono); color: var(--muted); max-width: 90ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { background: var(--panel); color: var(--muted); border: 0; border-right: 1px solid var(--line); padding: 8px 14px; font: 500 14px var(--font-body); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #1b1a17; }
+.seg button:focus-visible, .zoom:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.zoom { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font: 500 14px var(--font-body); cursor: pointer; }
+.zoom[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.dist { font: 400 13px var(--font-mono); color: var(--muted); margin-left: auto; }
+.frame { background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: auto; max-height: 82vh; }
+.frame img { display: block; width: 100%; max-width: 100%; height: auto; }
+.frame.zoomed img { width: 200%; max-width: none; }
+.group { display: flex; flex-direction: column; gap: 36px; }
+.grouphead { border-top: 1px solid var(--line); padding-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="stack">
+    <h1>MOSS-Image: 4-bit float, 4-bit integer and 8-bit integer, next to the unquantised model</h1>
+    <p class="lede">The smallest image generator served here, in four containers. Five prompts at 1024 × 1024, the model's normal 50 guided steps, the same seed on every container. No adapters: MOSS is served without any.</p>
+  </header>
+
+  <section class="stack">
+    <h2>Size, memory, time and distance from bf16</h2>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Format</th><th class="num">Container</th><th class="num">VRAM, engine idle</th><th class="num">Denoise, one picture</th><th class="num">Mean PSNR against bf16</th></tr></thead>
+      <tbody>
+        <tr><td>M2XFP4, 4-bit float (served today)</td><td class="num">3.34 GB</td><td class="num">4.55 GB</td><td class="num">34.0 s</td><td class="num">12.0 dB</td></tr>
+        <tr><td>IQ4R-L, 4-bit rotated integer, calibrated</td><td class="num">3.51 GB</td><td class="num">4.51 GB</td><td class="num">34.9 s</td><td class="num">18.7 dB</td></tr>
+        <tr><td>IQ8R, 8-bit rotated integer</td><td class="num">5.44 GB</td><td class="num">6.40 GB</td><td class="num">35.6 s</td><td class="num best">22.5 dB</td></tr>
+        <tr><td>bf16, unquantised reference</td><td class="num">10.17 GB</td><td class="num">11.09 GB</td><td class="num">53.1 s</td><td class="num">reference</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">Times and memory are from one engine on an otherwise idle card, second request. PSNR is in dB against the bf16 picture of the same prompt and seed; higher is closer. Fifty sampling steps amplify small numerical differences into different details, so the absolute values are low for every format; the number only ranks how far each one drifted.</p>
+  </section>
+
+  <section class="stack">
+    <h2>Distance from bf16, by prompt</h2>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Prompt</th><th class="num">M2XFP4</th><th class="num">IQ4R-L</th><th class="num">IQ8R</th></tr></thead>
+      <tbody id="psnr"></tbody>
+    </table>
+    </div>
+    <p class="note">IQ8R is closest on four prompts and falls to 12.1 dB on the fisherman portrait, where IQ4R-L is closest. Look at that one before trusting the mean.</p>
+  </section>
+
+  <section class="stack">
+    <h2>How each container was made</h2>
+    <p><strong>M2XFP4</strong> is the container in production, untouched. <strong>IQ8R</strong> is round-to-nearest with a scale search, no calibration data. <strong>IQ4R-L</strong> is the trellis format fitted against calibration statistics recorded from the bf16 model over six prompts that are not among the five shown here; it averages about 4.76 bits a weight. The per-layer bit widths were copied from the text model's recipe and were not tuned for MOSS.</p>
+  </section>
+
+  <div class="how">Each viewer swaps the picture in place. Click a name, or hover the viewer and press <kbd>1</kbd> to <kbd>4</kbd>. Turn on 2× and scroll to a face or to lettering, then flip: the scroll position stays put.</div>
+
+  <div class="group" id="none">
+    <div class="grouphead stack"><h2>Pictures</h2><p class="note">bf16 reference, M2XFP4, IQ4R-L, IQ8R.</p></div>
+  </div>
+</main>
+<script>
+const SHOTS = [
+  { id: "lighthouse", title: "Lighthouse", prompt: "A weathered lighthouse on a rocky coast at golden hour, waves breaking, a small red boat in the foreground, detailed, photographic", m: 11.0, q4: 17.4, q8: 27.9 },
+  { id: "fisherman", title: "Fisherman, close portrait", prompt: "Close-up portrait of an elderly fisherman with a grey beard and deep wrinkles, wearing a yellow raincoat, overcast harbour behind him, natural light, 85mm photograph", m: 10.6, q4: 20.7, q8: 12.1 },
+  { id: "cafe", title: "Cafe, full figure", prompt: "A young woman with freckles reading a paperback at a small table by the window of a Paris cafe, a cup of coffee, rain on the glass, candid photograph, full figure", m: 12.4, q4: 15.0, q8: 23.8 },
+  { id: "sign", title: "Lettered shop sign", prompt: "A hand-painted wooden shop sign that reads \"FRESH BREAD DAILY\" hanging above a bakery door on a cobblestone street, morning light", m: 12.7, q4: 22.0, q8: 25.3 },
+  { id: "market", title: "Night market, many small faces", prompt: "A crowded night market street in Taipei, many small faces, neon signs, steam rising from food stalls, wide angle photograph", m: 13.5, q4: 18.4, q8: 23.4 }
+];
+const NAMES = { bf16: "bf16 reference", m2xfp4: "M2XFP4", iq4rl: "IQ4R-L", iq8r: "IQ8R" };
+const tb = document.getElementById("psnr");
+const sum = { m: 0, q4: 0, q8: 0 };
+for (const s of SHOTS) {
+  const best = Math.max(s.m, s.q4, s.q8);
+  for (const k of ["m", "q4", "q8"]) sum[k] += s[k];
+  const cell = v => `<td class="num${v === best ? " best" : ""}">${v.toFixed(1)}</td>`;
+  tb.insertAdjacentHTML("beforeend", `<tr><td>${s.title}</td>${cell(s.m)}${cell(s.q4)}${cell(s.q8)}</tr>`);
+}
+tb.insertAdjacentHTML("beforeend", `<tr><td>Mean</td><td class="num">${(sum.m / 5).toFixed(1)}</td><td class="num">${(sum.q4 / 5).toFixed(1)}</td><td class="num best">${(sum.q8 / 5).toFixed(1)}</td></tr>`);
+
+function viewer(parent, s, variants, distText) {
+  const sec = document.createElement("section");
+  sec.className = "shot";
+  const src = v => `img/${v}-${s.id}.jpg`;
+  sec.innerHTML = `<h2>${s.title}</h2><p class="prompt"></p>
+    <div class="bar"><div class="seg" role="group" aria-label="Container"></div>
+    <button class="zoom" type="button" aria-pressed="false">2×</button><span class="dist"></span></div>
+    <div class="frame"><img alt="" width="1024" height="1024"></div>`;
+  sec.querySelector(".prompt").textContent = s.prompt;
+  sec.querySelector(".dist").textContent = distText;
+  const seg = sec.querySelector(".seg"), img = sec.querySelector("img"), frame = sec.querySelector(".frame");
+  const buttons = variants.map((v, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = `${i + 1}  ${NAMES[v]}`;
+    b.addEventListener("click", () => show(i));
+    seg.appendChild(b);
+    new Image().src = src(v);
+    return b;
+  });
+  function show(i) {
+    img.src = src(variants[i]);
+    img.alt = `${s.title}, ${NAMES[variants[i]]}`;
+    buttons.forEach((b, j) => b.setAttribute("aria-pressed", j === i ? "true" : "false"));
+  }
+  const zoom = sec.querySelector(".zoom");
+  zoom.addEventListener("click", () => {
+    const on = frame.classList.toggle("zoomed");
+    zoom.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  sec.addEventListener("mouseenter", () => { viewer.active = show; viewer.count = variants.length; });
+  sec.addEventListener("focusin", () => { viewer.active = show; viewer.count = variants.length; });
+  show(0);
+  parent.appendChild(sec);
+}
+document.addEventListener("keydown", e => {
+  const n = Number(e.key);
+  if (viewer.active && n >= 1 && n <= viewer.count) viewer.active(n - 1);
+});
+const none = document.getElementById("none");
+for (const s of SHOTS) viewer(none, s, ["bf16", "m2xfp4", "iq4rl", "iq8r"], `from bf16: M2XFP4 ${s.m.toFixed(1)}, IQ4R-L ${s.q4.toFixed(1)}, IQ8R ${s.q8.toFixed(1)} dB`);
+</script>
+</body>
+</html>
