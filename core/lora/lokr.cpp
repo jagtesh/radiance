@@ -208,12 +208,21 @@ bool declare_i8(Builder& b, const LoraConfig& cfg, const Site& s, LokrPool* lp, 
     int64_t group = 0;
     if (!i8_site(b, s, &group, why)) return false;
     if (lp->B * lp->E != s.K_r) return no("its activation is not B rows of W2's width");
-    const int64_t G = lokr_group(lp->E, std::lcm(s.fwht, group));
-    if (lp->B % G) return no(fmt("W2 is %lld wide and W1's %lld columns do not group by %lld", (long long)lp->E,
-                                 (long long)lp->B, (long long)G));
-    const int64_t nq = lp->B / G, rows = std::max<int64_t>(1, P.lokr_z_rows);
+    const int64_t G0 = lokr_group(lp->E, std::lcm(s.fwht, group));
+    if (lp->B % G0) return no(fmt("W2 is %lld wide and W1's %lld columns do not group by %lld", (long long)lp->E,
+                                  (long long)lp->B, (long long)G0));
+    /* The smallest G first; where no row serves G C rows (at the 128 grid a 1728-row W2 at G 1,
+     * which the 128-row tile does not cut), the next multiple of it that divides B: G copies of
+     * W2 down the diagonal are the same product at any such G. */
+    const int64_t rows = std::max<int64_t>(1, P.lokr_z_rows);
+    int64_t G = G0, nq = 0;
     I8Gemm ig;
-    if (!i8_gemm_declare(b, s.gemm, G * lp->C, G * lp->E, nq, nq * rows, &ig, why)) return false;
+    for (;; G += G0) {
+        if (G > lp->B) return false;
+        if (lp->B % G) continue;
+        nq = lp->B / G;
+        if (i8_gemm_declare(b, s.gemm, G * lp->C, G * lp->E, nq, nq * rows, &ig, why)) break;
+    }
     lp->i8 = true;
     lp->G = G;
     lp->mx_gemm = ig.op;

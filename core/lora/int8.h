@@ -4,7 +4,9 @@
  * Used by the generators' fast adapter paths at a site whose trunk GEMM is rotated int8
  * (core/lora/gemm.h krea2_lora_gemm, core/lora/lokr.h krea2_lokr_i8): a LoRA's A or a full LoKr's
  * W2, already in the weight's fwht128 basis, is encoded once when its stack loads and then runs
- * through the base layer's own int8 GEMM rows over the activation's int8 codes. */
+ * through the base layer's own int8 GEMM rows over the activation's int8 codes. At an IQR site,
+ * whose weight is trellis-coded, the matrix is plain rotated int8 at the 128 grid instead (I8Form)
+ * and runs through the plain int8 rows of the same GEMM, over the same activation. */
 #pragma once
 #include "lora.h"
 #include "rad_encoding.h"
@@ -23,6 +25,18 @@ enum class I8Grid { None, Row128, Iq8r256 };
 
 /* Which of them `enc` is (int8 codes, at transform `fwht128`), else None. */
 I8Grid i8_grid(const RadEncoding& enc);
+
+/* The encoding an adapter's matrix takes in place of base weight `enc` (`which` 0 the GEMM's `b`
+ * view, 1 its `b_scale`): the weight's own where it is int8 codes at one of I8Grid's grids; at an
+ * IQR site (a narrower rotated form, trellis or table, that the GEMM decodes to the 128 grid) a
+ * plain rotated int8 one at Row128, whose codes and scale the plain int8 rows (gemm_i8a8) read.
+ * False when `enc` is neither. */
+struct I8Form {
+    RadEncoding enc{};
+    int         sel[RAD_ENC_MAX_PLANES] = {};
+    int         n_sel = 0;
+};
+bool i8_form(const RadEncoding& enc, const int* sel, int n_sel, int which, I8Form* out);
 
 /* The canonical planes of d [N, K] at `grid`, K a multiple of its group: codes [N][K] int8 in
  * [-127, 127], round to nearest even. Row128: `scale` [N][K / 128] bf16, each the group's
@@ -50,9 +64,10 @@ struct I8Gemm {
 };
 
 /* Is `s` a rotated int8 site the fast paths take: gemm_nt_q at i8a8h ranged over M, its weight
- * int8 at one of I8Grid's grids in the fwht128 basis, over an int8 activation that is exactly a
- * [rows, s.K_r] buffer with an f32 scale [rows, K_r / group] at the GEMM's own group, into a
- * bf16 [rows, s.N_r] output? `group` gets the group; `why` says what does not fit. */
+ * int8 at one of I8Grid's grids in the fwht128 basis (or an IQR form at group 128, i8_form),
+ * over an int8 activation that is exactly a [rows, s.K_r] buffer with an f32 scale
+ * [rows, K_r / group] at the GEMM's own group, into a bf16 [rows, s.N_r] output? `group` gets
+ * the group; `why` says what does not fit. */
 bool i8_site(Builder& b, const Site& s, int64_t* group, std::string* why);
 
 /* Is op `gemm` gemm_nt_q at i8a8h? */

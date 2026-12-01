@@ -72,6 +72,34 @@ I8Grid i8_grid(const RadEncoding& enc) {
     return I8Grid::None;
 }
 
+namespace {
+
+/* An IQR weight: rotated 128 wide, its codes narrower than int8 (a trellis, a table's or a grid's
+ * indices), which the site's GEMM decodes to the int8 grid at a scale per (row, 128). */
+bool iqr_form(const RadEncoding& enc) {
+    const int c = rad_enc_find(&enc, "codes");
+    return std::strncmp(enc.transform, "fwht128", RAD_ENC_STR) == 0 && c >= 0 &&
+           rad_dtype_bits(enc.plane[c].dtype) > 0 && rad_dtype_bits(enc.plane[c].dtype) < 8;
+}
+
+}  /* namespace */
+
+bool i8_form(const RadEncoding& enc, const int* sel, int n_sel, int which, I8Form* out) {
+    *out = I8Form{};
+    if (i8_grid(enc) != I8Grid::None) {
+        out->enc = enc;
+        out->n_sel = n_sel;
+        for (int k = 0; k < n_sel && k < RAD_ENC_MAX_PLANES; ++k) out->sel[k] = sel[k];
+        return n_sel > 0;
+    }
+    if (!iqr_form(enc)) return false;
+    out->enc = rad_enc_affine(RAD_I8, RAD_BF16, 1, kRow128);
+    rad_enc_copy_str(out->enc.transform, "fwht128");
+    out->sel[0] = rad_enc_find(&out->enc, which == 0 ? "codes" : "scale");
+    out->n_sel = 1;
+    return out->sel[0] >= 0;
+}
+
 double i8_encode(I8Grid grid, const float* d, int64_t N, int64_t K, int8_t* codes, void* scale,
                  uint16_t* scale2) {
     const int64_t g = grid == I8Grid::Iq8r256 ? kIq8r : kRow128, ng = K / g;
@@ -136,18 +164,26 @@ std::vector<const Resolved*> resolved_rows(const Program& P, uint32_t op) {
     return v;
 }
 
-/* Weight `w`'s selected planes reshaped for an [N, K] matrix: codes [N, K], a scale per (row,
- * group) [N, K / group], a scale a row [N, 1]. */
-bool planes_for(const WeightInfo& w, int64_t N, int64_t K, RadTensor* pt) {
-    weight_planes(w, pt);
-    for (int k = 0; k < w.n_sel; ++k) {
-        const RadEncPlane& pl = w.enc.plane[w.sel[k]];
+/* A form's selected planes for an [N, K] matrix: codes [N, K], a scale per (row, group)
+ * [N, K / group], a scale a row [N, 1]. */
+bool planes_for(const I8Form& f, int64_t N, int64_t K, RadTensor* pt) {
+    for (int k = 0; k < f.n_sel; ++k) {
+        const RadEncPlane& pl = f.enc.plane[f.sel[k]];
         if (pl.kind != RAD_PLANE_TILED || pl.block[0] != 1) return false;
+        pt[k] = RadTensor{};
+        pt[k].dtype = pl.dtype;
+        pt[k].rank = 2;
         pt[k].shape[0] = N;
         pt[k].shape[1] = pl.block[1] > 0 ? K / pl.block[1] : 1;
         pt[k].stride[0] = pt[k].shape[1];
+        pt[k].stride[1] = 1;
     }
-    return w.n_sel > 0;
+    return f.n_sel > 0;
+}
+
+/* The form of base weight `w` as the GEMM's operand `which` (0 b, 1 b_scale). */
+bool form_of(const WeightInfo& w, int which, I8Form* f) {
+    return w.enc_known && i8_form(w.enc, w.sel, w.n_sel, which, f);
 }
 
 }  /* namespace */
@@ -181,6 +217,8 @@ bool i8_site(Builder& b, const Site& s, int64_t* group, std::string* why) {
     for (rad_weight x : w) {
         const WeightInfo& wi = P.weights[x];
         const I8Grid gr = wi.enc_known ? i8_grid(wi.enc) : I8Grid::None;
+        /* An IQR weight: the adapter's matrix takes the plain 128 grid (i8_form). */
+        if (gr == I8Grid::None && gv == kRow128 && wi.enc_known && iqr_form(wi.enc)) continue;
         if (gr != (gv == kIq8r ? I8Grid::Iq8r256 : I8Grid::Row128))
             return no("its weight is not int8 codes at its GEMM's scale grid");
     }
@@ -214,7 +252,10 @@ bool i8_gemm_declare(Builder& b, uint32_t gemm, int64_t N, int64_t K, int64_t m_
         else if (g.weight_opd[i] == obs) out->base[1] = g.weights[i];
     }
     if (!out->base[0] || !out->base[1]) return no("its weight has no b / b_scale");
-    out->grid = i8_grid(P.weights[out->base[0]].enc);
+    I8Form f[2];
+    for (int i = 0; i < 2; ++i)
+        if (!form_of(P.weights[out->base[i]], i, &f[i])) return no("its weight is neither int8 nor an IQR form");
+    out->grid = i8_grid(f[0].enc);
     long long gv = 0;
     if (out->grid == I8Grid::None || !g.base.get_i("group", &gv) || K % gv) return no("its K is not a whole number of scale groups");
     Geometry gg = g.base;
@@ -235,15 +276,14 @@ bool i8_gemm_declare(Builder& b, uint32_t gemm, int64_t N, int64_t K, int64_t m_
     if (rs.empty()) return no("its int8 GEMM has no resolved row");
     const int opd[2] = { opd_index(P.ops[dg], "b"), opd_index(P.ops[dg], "b_scale") };
     for (int i = 0; i < 2; ++i) {
-        const WeightInfo& wi = P.weights[out->base[i]];
         RadTensor pt[RAD_ENC_MAX_PLANES];
-        if (!planes_for(wi, N, K, pt)) return no("its weight's planes do not reshape");
+        if (!planes_for(f[i], N, K, pt)) return no("its weight's planes do not reshape");
         std::string tag;
         for (const Resolved* r : rs) {
             const RadKernelInfo* ki = r->row->info;
             RadLayout L{};
             if (!ki->layout || !ki->relayout ||
-                ki->layout(r->geom.params(), r->geom.n_params(), opd[i], &wi.enc, wi.sel, pt, wi.n_sel, &L) != RAD_OK)
+                ki->layout(r->geom.params(), r->geom.n_params(), opd[i], &f[i].enc, f[i].sel, pt, f[i].n_sel, &L) != RAD_OK)
                 return no(std::string("kernel ") + ki->name + " has no stored form for the matrix");
             if (L.align > 256) return no("the stored form wants more than 256-byte alignment");
             if (tag.empty()) { tag = L.tag ? L.tag : "?"; out->bytes[i] = L.bytes; }
@@ -260,7 +300,10 @@ int i8_gemm_store(const Program& P, uint32_t op, const rad_weight base[2], const
                   std::string* err) {
     const std::vector<const Resolved*> rs = resolved_rows(P, op);
     if (rs.empty()) { *err = "its int8 GEMM has no resolved row"; return RAD_E_STATE; }
-    const I8Grid grid = i8_grid(P.weights[base[0]].enc);
+    I8Form f[2];
+    for (int k = 0; k < 2; ++k)
+        if (!form_of(P.weights[base[k]], k, &f[k])) { *err = "its base weight is neither int8 nor an IQR form"; return RAD_E_STATE; }
+    const I8Grid grid = i8_grid(f[0].enc);
     if (grid == I8Grid::None) { *err = "its base weight is not int8"; return RAD_E_STATE; }
     const int64_t g = grid == I8Grid::Iq8r256 ? kIq8r : kRow128;
     std::vector<int8_t> codes((size_t)(N * K));
@@ -272,7 +315,7 @@ int i8_gemm_store(const Program& P, uint32_t op, const rad_weight base[2], const
     const OpInfo& o = P.ops[op];
     const int opd[2] = { opd_index(o, "b"), opd_index(o, "b_scale") };
     for (int k = 0; k < 2; ++k) {
-        const WeightInfo& wi = P.weights[base[k]];
+        const I8Form& wi = f[k];
         RadTensor pt[RAD_ENC_MAX_PLANES];
         if (!planes_for(wi, N, K, pt)) { *err = "its weight's planes do not reshape"; return RAD_E_STATE; }
         for (int q = 0; q < wi.n_sel; ++q) {
