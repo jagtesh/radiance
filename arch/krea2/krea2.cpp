@@ -167,6 +167,9 @@ struct FuseBlock {
     rad_op     op_n1 = 0, op_qkn = 0, op_attn = 0, op_gq = 0, op_sig = 0, op_ar1 = 0, op_add1 = 0;
     bool       gq_tok = false;   /* op_gq's rows are tokens (out_gate) */
     rad_op     op_n2 = 0, op_ar2 = 0, op_add2 = 0;
+    /* The GPTQ calibration (RADIANCE_CALIB_DIR): the Gram of each linear's bf16 input; the
+     * attention gate reads q|k|v's. */
+    CalibTap   tap_qkv{}, tap_o{}, tap_gu{}, tap_dn{};
 };
 
 struct DitLayer {
@@ -181,6 +184,8 @@ struct DitLayer {
     bool       gq_tok = false;   /* op_gq's rows are tokens (out_gate) */
     rad_op     op_ar1 = 0, op_ar2 = 0;
     rad_op     op_attn_ref = 0;   /* the identity edit's, with the reference bias */
+    /* The GPTQ calibration, as FuseBlock's. */
+    CalibTap   tap_qkv{}, tap_o{}, tap_gu{}, tap_dn{};
 };
 
 /* Weight groups (movement units) by network. */
@@ -214,6 +219,12 @@ struct Model {
     /* Where a library serves rms_mod_had_quant_i8g, a DiT block's modulated norms write the
      * rotated int8 codes in their own pass (no q_n1, q_n2). */
     bool  norm_i8 = false;
+    /* The GPTQ calibration tap (RADIANCE_CALIB_DIR over a bf16 container): on while `tap_live`,
+     * over the DiT blocks RADIANCE_CALIB_LAYERS names, and the layer-wise fusion blocks in the run
+     * that names block 0 (a mutable count: step() reads the model const). */
+    bool  calib = false;
+    mutable bool tap_live = false;
+    mutable long long calib_rows = 0;
     const char* source(const char* diffusers, const char* comfy) const {
         return comfy_source ? comfy : diffusers;
     }
@@ -744,6 +755,15 @@ static int declare_fuse_block(RadBuilder* b, Model& m, FuseBlock& F, const char*
                                 m.b_fo, rows));
     F.op_ar2 = all_reduce(b, g, m.b_fo, rows);
     F.op_add2 = add_op(b, rows, D, F.x, m.b_fo, F.x);
+    /* The calibration taps on the layer-wise blocks' linears (the refiners stay bf16), summed on
+     * the host (CalibTap::host). */
+    if (m.calib && !refiner && calib_layer_on(0)) {
+        RAD_ARCH_TRY(F.tap_qkv.declare(b, nm, rows, nm.f("%s.attn_qkv", dn), m.a_fh.x, D, true));
+        RAD_ARCH_TRY(F.tap_o.declare(b, nm, rows, nm.f("%s.attn_output", dn), m.a_fattn.x, qd, true));
+        RAD_ARCH_TRY(F.tap_gu.declare(b, nm, rows, nm.f("%s.ffn_gate_up", dn), m.a_fh.x, D, true));
+        RAD_ARCH_TRY(F.tap_dn.declare(b, nm, rows, nm.f("%s.ffn_down", dn), m.a_fffn.x, g.n_ff,
+                                      true));
+    }
     if (!F.op_n1 || !F.op_qkn || !F.op_attn || !F.op_gq || !F.op_add1 || !F.op_n2 || !F.op_add2)
         return RAD_E_INVAL;
     return RAD_OK;
@@ -1112,6 +1132,14 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                     grp_layer(grp), { nm.ckpt("%s.%s", pre, src.down) }, m.a_ffn,
                                     m.b_ao));
         B.op_ar2 = all_reduce(b, g, m.b_ao, T);
+        /* The calibration taps, summed on the host: the 28 blocks' Grams are 43 GB. */
+        if (m.calib && calib_layer_on(li)) {
+            RAD_ARCH_TRY(B.tap_qkv.declare(b, nm, T, nm.f("%s.attn_qkv", dn), m.a_hm.x, D, true));
+            RAD_ARCH_TRY(B.tap_o.declare(b, nm, T, nm.f("%s.attn_output", dn), m.a_attn.x, qd, true));
+            RAD_ARCH_TRY(B.tap_gu.declare(b, nm, T, nm.f("%s.ffn_gate_up", dn), m.a_hm.x, D, true));
+            RAD_ARCH_TRY(B.tap_dn.declare(b, nm, T, nm.f("%s.ffn_down", dn), m.a_ffn.x, g.n_ff,
+                                          true));
+        }
         if (!B.op_n1 || !B.op_qkr || (!B.op_attn && !B.op_attn_ref) || !B.op_gq || !B.op_n2)
             return RAD_E_INVAL;
         if ((m.identity_edit && !B.op_attn_ref) || ((m.generate || m.kroma_enhance) && !B.op_attn))
@@ -1440,6 +1468,21 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         }
     }
 
+    /* GPTQ's Hessians are taken from the bf16 model, whose linears read the bf16 planes the taps
+     * sum, at one rank (a column-split linear's rank sees a slice of K). A sizing declare declares
+     * them too: its plan is the real one's at fewer rows. */
+    if (calib_dir()) {
+        if (!gd.w_bf16 || gd.world != 1) {
+            fprintf(stderr, "radiance: krea2: RADIANCE_CALIB_DIR records the Hessians of a bf16 "
+                            "container's linears at one rank; this one is %s at %d\n",
+                    gd.w_bf16 ? "bf16" : "quantised", gd.world);
+            return RAD_E_UNSUPPORTED;
+        }
+        m.calib = true;
+        m.tap_live = true;
+        m.calib_rows = 0;
+    }
+
     /* ---- the per-image state, the conditioning store, and in issue order the language model,
      * the text fusion, the DiT and the decoder */
     const int64_t lane_rows = (int64_t)kMaxLanes * kMaxImageTokens;
@@ -1598,6 +1641,7 @@ static void step_fuse(RadCtx* c, const Model& m, const FuseBlock& F, int64_t r0,
     const RadOperand x = brow_slice(F.x, r0, R, D);
     RAD_ISSUE_N(c, F.op_n1, R, x, RAD_W(F.w_n1), brows(m.a_fh.x, R));
     F.q_h.step(c, R);
+    F.tap_qkv.step(c, m.a_fh.x, R, m.tap_live);
     F.qkv.step(c, m.a_fh, m.b_fqkv, R);
     F.gate.step(c, m.a_fh, m.b_fg, R);
     RAD_ISSUE_N(c, F.op_qkn, R, brows(m.b_fqkv, R), RAD_NONE, RAD_W(F.w_qn), RAD_W(F.w_kn));
@@ -1618,13 +1662,16 @@ static void step_fuse(RadCtx* c, const Model& m, const FuseBlock& F, int64_t r0,
                     RAD_P_T2(rad_buf_ptr(c, m.a_fattn.cs()), RAD_F32, rh, nb),
                     RAD_P_T2(rad_buf_ptr(c, m.a_fattn.x), RAD_BF16, rh, hd));
     }
+    F.tap_o.step(c, m.a_fattn.x, R, m.tap_live);
     F.o.step(c, m.a_fattn, m.b_fo, R);
     if (F.op_ar1) RAD_ISSUE_N(c, F.op_ar1, R * D, brows(m.b_fo, R), RAD_NONE);
     RAD_ISSUE_N(c, F.op_add1, R, x, brows(m.b_fo, R), x);
     RAD_ISSUE_N(c, F.op_n2, R, x, RAD_W(F.w_n2), brows(m.a_fh.x, R));
     F.q_h2.step(c, R);
+    F.tap_gu.step(c, m.a_fh.x, R, m.tap_live);
     F.gate_up.step(c, m.a_fh, m.b_fgu, R);
     F.gq.step(c, m.b_fgu, R);
+    F.tap_dn.step(c, m.a_fffn.x, R, m.tap_live);
     F.down.step(c, m.a_fffn, m.b_fo, R);
     if (F.op_ar2) RAD_ISSUE_N(c, F.op_ar2, R * D, brows(m.b_fo, R), RAD_NONE);
     RAD_ISSUE_N(c, F.op_add2, R, x, brows(m.b_fo, R), x);
@@ -1653,6 +1700,42 @@ static void step_cond(RadCtx* c, const RadBatch* batch, const Model& m) {
     RAD_ISSUE_N(c, m.op_store, P, brows(m.b_txt, P), praw(G->lane, RAD_I32, G->n_lane),
                 brow_slice(m.b_store, G->branch * m.cond_rows,
                            2 * (int64_t)kMaxLanes * m.cond_rows - G->branch * m.cond_rows, Dd));
+}
+
+/* The tap's rows, and its files once the DiT's reach RADIANCE_CALIB_TOKENS: one per linear,
+ * gram.r0.<dit.blk.L | fuse.I>.<linear>.bin, which a recipe's `gptq calib=DIR` reads for the
+ * weight of that name; the attention gate's is q|k|v's, written under its own name too. */
+static void calib_pass(RadCtx* c, const Model& m, int64_t N) {
+    if (!m.calib || !m.tap_live) return;
+    m.calib_rows += N;
+    if (m.calib_rows < calib_target()) return;
+    bool ok = true;
+    int n = 0;
+    auto write = [&](const char* pre, int i, const CalibTap& qkv, const CalibTap& o,
+                     const CalibTap& gu, const CalibTap& dn) {
+        if (!qkv.op) return;
+        const std::pair<const CalibTap*, const char*> taps[] = {
+            { &qkv, "attn_qkv" }, { &qkv, "attn_gate" }, { &o, "attn_output" },
+            { &gu, "ffn_gate_up" }, { &dn, "ffn_down" } };
+        for (const auto& t : taps) {
+            char stem[64];
+            std::snprintf(stem, sizeof stem, "%s.%d.%s", pre, i, t.second);
+            ok = t.first->write(c, stem) && ok;
+        }
+        ++n;
+    };
+    for (size_t i = 0; i < m.lw.size(); ++i) {
+        const FuseBlock& F = m.lw[i];
+        write("fuse", (int)i, F.tap_qkv, F.tap_o, F.tap_gu, F.tap_dn);
+    }
+    for (size_t l = 0; l < m.dit.size(); ++l) {
+        const DitLayer& B = m.dit[l];
+        write("dit.blk", (int)l, B.tap_qkv, B.tap_o, B.tap_gu, B.tap_dn);
+    }
+    m.tap_live = false;
+    fprintf(stderr, "radiance: krea2: wrote the Hessians of %d block(s) after %lld DiT rows "
+                    "(%lld text-fusion rows) to %s%s\n", n, m.calib_rows,
+            m.lw.empty() ? 0LL : m.lw[0].tap_qkv.rows, calib_dir(), ok ? "" : ", with errors");
 }
 
 /* One denoising step: the entries' modulation, the joint rows, the blocks, and the image rows'
@@ -1724,6 +1807,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
                         l > 0 ? mod(l - 1, 5, 1) : RAD_NONE, mod(l, 0, 2), RAD_W(B.w_n1), cu,
                         brows(m.b_h, N), brows(m.a_hm.x, N));
         B.q_n1.step(c, N);
+        B.tap_qkv.step(c, m.a_hm.x, N, m.tap_live);
         B.qkv.step(c, m.a_hm, m.b_qkv, N);
         B.gate.step(c, m.a_hm, m.b_g, N);
         RAD_ISSUE_N(c, B.op_qkr, N, brows(m.b_qkv, N), pos, RAD_W(B.w_qn), RAD_W(B.w_kn));
@@ -1749,6 +1833,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
                         RAD_P_T2(rad_buf_ptr(c, m.a_attn.cs()), RAD_F32, rh, nb),
                         RAD_P_T2(rad_buf_ptr(c, m.a_attn.x), RAD_BF16, rh, hd));
         }
+        B.tap_o.step(c, m.a_attn.x, N, m.tap_live);
         B.o.step(c, m.a_attn, m.b_ao, N);
         if (B.op_ar1) RAD_ISSUE_N(c, B.op_ar1, N * D, brows(m.b_ao, N), RAD_NONE);
         if (q8)
@@ -1758,12 +1843,15 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
             RAD_ISSUE_N(c, B.op_n2, N, brows(m.b_ao, N), mod(l, 2, 1), mod(l, 3, 2), RAD_W(B.w_n2),
                         cu, brows(m.b_h, N), brows(m.a_hm.x, N));
         B.q_n2.step(c, N);
+        B.tap_gu.step(c, m.a_hm.x, N, m.tap_live);
         B.gate_up.step(c, m.a_hm, m.b_gu, N);
         B.gq.step(c, m.b_gu, N);
+        B.tap_dn.step(c, m.a_ffn.x, N, m.tap_live);
         B.down.step(c, m.a_ffn, m.b_ao, N);
         if (B.op_ar2) RAD_ISSUE_N(c, B.op_ar2, N * D, brows(m.b_ao, N), RAD_NONE);
     }
     (void)nD;
+    calib_pass(c, m, N);
     /* ---- the last block's feed-forward gated in, the image rows out, the final layer */
     RAD_ISSUE_N(c, m.op_g2, N, brows(m.b_ao, N), mod(L - 1, 5, 1), cu, brows(m.b_h, N));
     RAD_ISSUE_N(c, m.op_gimg, NI, brows(m.b_h, N), praw(G->img_rows, RAD_I32, NI),
