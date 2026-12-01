@@ -30,3 +30,19 @@ bf16 model, so which is closer to it is not measured.
   at one query head a KV head; Krea 2 has four).
 - The conversion's rounding quantiser has no GPU path (nor upstream's); it took 9.5 minutes on
   the CPU.
+
+## Where the stack's time goes (`--profile-ops`, default stack, device time a DiT block a step)
+
+| | MXFP4 | IQ8R-256 |
+|---|---|---|
+| the block's own GEMMs | 21.6 ms (`gemm_nt_q` mxfp4a8, the LoRA and LoKr fast paths' GEMMs included) | 18.0 ms (`gemm_nt_q` i8a8h) |
+| LoKr factor multiply | inside the row above, plus `gemm_nt` bf16 3.5 ms | **43.3 ms** (`lora_shrink_offset` i8, about 500 launches) |
+| `lokr_mix` | 6.0 ms | 6.0 ms |
+| LoRA shrink and expand | inside the first row | 8.3 ms (`lora_shrink` i8, `lora_expand_mm`) |
+| attention | 4.2 ms | 3.8 ms |
+| everything | 41.6 ms | 82 ms |
+
+The int8 base model is not the slow part: its GEMMs take less device time than MXFP4's. Over half
+of the int8 step is one op, the full LoKr's W2 multiply on the exact path: the same 4096 x 1536
+product MXFP4 does as one tuned GEMM launch a K slice (W2 stored as MXFP4, `krea2_lokr_mx`) is
+issued here as about eight times as many launches of the generic shrink.
