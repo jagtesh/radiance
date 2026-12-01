@@ -3699,4 +3699,90 @@ TEST(single_files_merge_by_name_and_read_their_metadata_elsewhere) {
     CHECK_EQ(ck.tok_dir(), meta);
 }
 
+TEST(add_lora_is_order_independent_and_supports_comfyui_suffixes) {
+    auto f32_tensor = [](const std::string& name, std::vector<int64_t> shape,
+                         const std::vector<float>& vals) {
+        T t{ name, "F32", std::move(shape), {} };
+        t.bytes.resize(vals.size() * sizeof(float));
+        std::memcpy(t.bytes.data(), vals.data(), t.bytes.size());
+        return t;
+    };
+    auto bf16_vals = [](const std::string& name, std::vector<int64_t> shape,
+                        const std::vector<float>& vals) {
+        T t{ name, "BF16", std::move(shape), {} };
+        t.bytes.resize(vals.size() * 2);
+        for (size_t i = 0; i < vals.size(); ++i)
+            rad_store_f32(t.bytes.data(), RAD_BF16, (int64_t)i, vals[i]);
+        return t;
+    };
+
+    /* Case 1: .alpha appears BEFORE .lora_A.weight, plus an orphan .alpha that must be ignored.
+     * A = I_2, B = 2*I_2, alpha = 4.0, rank = 2 => delta = (4/2) * (2*I_2 * I_2) = 4*I_2. */
+    {
+        const std::string dir = write_checkpoint(
+            { bf16_vals("blk.0.attn_q.weight", { 2, 2 }, { 0.0f, 0.0f, 0.0f, 0.0f }) }, kConfig);
+        const std::string lora_path = fresh_dir() + "/adapter.safetensors";
+        write_shard(lora_path, {
+            f32_tensor("unused.alpha", { 1 }, { 99.0f }),
+            f32_tensor("blk.0.attn_q.alpha", { 1 }, { 4.0f }),
+            bf16_vals("blk.0.attn_q.lora_B.weight", { 2, 2 }, { 2.0f, 0.0f, 0.0f, 2.0f }),
+            bf16_vals("blk.0.attn_q.lora_A.weight", { 2, 2 }, { 1.0f, 0.0f, 0.0f, 1.0f }),
+        });
+        Checkpoint ck;
+        REQUIRE_EQ(ck.open(dir), RAD_OK);
+        std::vector<std::string> merged;
+        REQUIRE_EQ(ck.add_lora(lora_path, 1.0, &merged), RAD_OK);
+        CHECK_EQ(merged.size(), 1u);
+        const SrcTensor* w = ck.find("blk.0.attn_q.weight");
+        REQUIRE(w != nullptr);
+        CHECK_NEAR(rad_load_f32(w->data, RAD_BF16, 0), 4.0f, 1e-3f);
+        CHECK_NEAR(rad_load_f32(w->data, RAD_BF16, 1), 0.0f, 1e-3f);
+        CHECK_NEAR(rad_load_f32(w->data, RAD_BF16, 2), 0.0f, 1e-3f);
+        CHECK_NEAR(rad_load_f32(w->data, RAD_BF16, 3), 4.0f, 1e-3f);
+    }
+
+    /* Case 2: ComfyUI suffixes (.lora_down.weight / .lora_up.weight) with .alpha first. */
+    {
+        const std::string dir = write_checkpoint(
+            { bf16_vals("blk.0.attn_q.weight", { 2, 2 }, { 1.0f, 0.0f, 0.0f, 1.0f }) }, kConfig);
+        const std::string lora_path = fresh_dir() + "/comfy.safetensors";
+        write_shard(lora_path, {
+            f32_tensor("blk.0.attn_q.alpha", { 1 }, { 6.0f }),
+            bf16_vals("blk.0.attn_q.lora_down.weight", { 2, 2 }, { 1.0f, 0.0f, 0.0f, 1.0f }),
+            bf16_vals("blk.0.attn_q.lora_up.weight", { 2, 2 }, { 1.0f, 0.0f, 0.0f, 1.0f }),
+        });
+        Checkpoint ck;
+        REQUIRE_EQ(ck.open(dir), RAD_OK);
+        std::vector<std::string> merged;
+        REQUIRE_EQ(ck.add_lora(lora_path, 1.0, &merged), RAD_OK);
+        CHECK_EQ(merged.size(), 1u);
+        const SrcTensor* w = ck.find("blk.0.attn_q.weight");
+        REQUIRE(w != nullptr);
+        /* Base 1.0 + (6/2) * 1.0 = 4.0 on diagonal. */
+        CHECK_NEAR(rad_load_f32(w->data, RAD_BF16, 0), 4.0f, 1e-3f);
+        CHECK_NEAR(rad_load_f32(w->data, RAD_BF16, 3), 4.0f, 1e-3f);
+    }
+}
+
+TEST(index_weight_map_matches_subdirectory_shard_paths) {
+    const std::string dir = fresh_dir();
+    std::filesystem::create_directory(dir + "/sub1");
+    std::filesystem::create_directory(dir + "/sub2");
+    const T base_x = bf16("x.weight", { 2, 2 }, 1.0f);
+    const T base_y = bf16("y.weight", { 2, 2 }, 2.0f);
+    const T sub2_x = bf16("x.weight", { 2, 2 }, 5.0f);
+    write_shard(dir + "/sub1/shard.safetensors", { base_x, base_y });
+    write_shard(dir + "/sub2/shard.safetensors", { sub2_x });
+    write_file(dir + "/config.json", kConfig);
+    write_file(dir + "/model.safetensors.index.json",
+               R"({"weight_map":{"x.weight":"sub2/shard.safetensors","y.weight":"sub1/shard.safetensors"}})");
+    Checkpoint ck;
+    REQUIRE_EQ(ck.open(dir), RAD_OK);
+    const SrcTensor* x = ck.find("x.weight");
+    const SrcTensor* y = ck.find("y.weight");
+    REQUIRE(x && y);
+    CHECK_EQ(std::memcmp(x->data, sub2_x.bytes.data(), sub2_x.bytes.size()), 0);
+    CHECK_EQ(std::memcmp(y->data, base_y.bytes.data(), base_y.bytes.size()), 0);
+}
+
 RAD_TEST_MAIN()

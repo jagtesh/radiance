@@ -508,14 +508,20 @@ int Checkpoint::add_shard(const std::string& p, const std::string& prefix,
     shards_.push_back(std::make_unique<SafeTensorsFile>());
     RAD_TRY(shards_.back()->open(p));
     RAD_TRY(read_diffusion_mxfp4(*shards_.back(), prefix));
-    const std::string file = p.substr(p.find_last_of('/') + 1);
     for (const auto& t : shards_.back()->tensors()) {
         /* The index decides which shard a tensor is read from: a directory merging two
          * checkpoints (a finetune's shards beside links to the base model's) holds some names
-         * twice. */
+         * twice. Match against the relative shard path, which may include a subdirectory: the
+         * file name alone skipped every tensor of `sub/x.safetensors` (upstream 2.4.0). */
         if (owner) {
             auto it = owner->find(t.name);
-            if (it != owner->end() && it->second != file) continue;
+            if (it != owner->end()) {
+                const std::string& want = it->second;
+                const bool match = p == want ||
+                    (p.size() > want.size() && p[p.size() - want.size() - 1] == '/' &&
+                     p.compare(p.size() - want.size(), want.size(), want) == 0);
+                if (!match) continue;
+            }
         }
         if (index_.count(prefix + t.name)) {
             RAD_ERR("%s: '%s' is also in %s, and no index entry says which copy to read", p.c_str(),
@@ -2206,41 +2212,50 @@ int Checkpoint::add_lora(const std::string& path, double strength,
         if (st.open(f) != RAD_OK) return RAD_E_FORMAT;
         std::vector<Pair> pairs;
         std::map<std::string, size_t> by_module;
+        /* A module's entry is made by whichever of its tensors comes first: a header lists
+         * `x.alpha` before `x.lora_A.weight`, and an alpha or B seen before its A was dropped,
+         * so the merge ran at the wrong strength without a word (upstream 2.4.0). */
+        auto get_pair = [&](const std::string& mod) -> Pair& {
+            auto [it, ins] = by_module.emplace(mod, pairs.size());
+            if (ins) {
+                Pair p;
+                p.module = mod;
+                pairs.push_back(std::move(p));
+            }
+            return pairs[it->second];
+        };
+        auto ends_with = [](const std::string& s, const char* suf, size_t n) {
+            return s.size() > n && s.compare(s.size() - n, n, suf) == 0;
+        };
         for (const StTensor& t : st.tensors()) {
-            if (t.name.size() > 12 && t.name.compare(t.name.size() - 12, 12, ".dora.scalar") == 0) {
+            if (ends_with(t.name, ".dora.scalar", 12)) {
                 RAD_ERR("lora: '%s' is a DoRA adapter; only plain LoRA merges (a magnitude vector "
                         "has no place in a weight merge)", t.name.c_str());
                 return RAD_E_UNSUPPORTED;
             }
-            const char* suf = nullptr;
-            if (t.name.size() > 14 && t.name.compare(t.name.size() - 14, 14, ".lora_A.weight") == 0)
-                suf = ".lora_A.weight";
-            else if (t.name.size() > 18 &&
-                     t.name.compare(t.name.size() - 18, 18, ".lora_down.weight") == 0)
-                suf = ".lora_down.weight";
-            if (suf) {
-                Pair p;
-                p.module = t.name.substr(0, t.name.size() - std::strlen(suf));
-                p.a      = &t;
-                by_module[p.module] = pairs.size();
-                pairs.push_back(std::move(p));
-            } else if (t.name.size() > 14 &&
-                       t.name.compare(t.name.size() - 14, 14, ".lora_B.weight") == 0) {
-                auto it = by_module.find(t.name.substr(0, t.name.size() - 14));
-                if (it != by_module.end()) pairs[it->second].b = &t;
-            } else if (t.name.size() > 6 &&
-                       t.name.compare(t.name.size() - 6, 6, ".alpha") == 0) {
-                auto it = by_module.find(t.name.substr(0, t.name.size() - 6));
-                if (it != by_module.end()) pairs[it->second].al = &t;
-            }
+            if (ends_with(t.name, ".lora_A.weight", 14))
+                get_pair(t.name.substr(0, t.name.size() - 14)).a = &t;
+            else if (ends_with(t.name, ".lora_down.weight", 17))
+                get_pair(t.name.substr(0, t.name.size() - 17)).a = &t;
+            else if (ends_with(t.name, ".lora_B.weight", 14))
+                get_pair(t.name.substr(0, t.name.size() - 14)).b = &t;
+            else if (ends_with(t.name, ".lora_up.weight", 15))
+                get_pair(t.name.substr(0, t.name.size() - 15)).b = &t;
+            else if (ends_with(t.name, ".alpha", 6))
+                get_pair(t.name.substr(0, t.name.size() - 6)).al = &t;
         }
+        /* Drop entries that only carried an orphan .alpha with neither A nor B. */
+        pairs.erase(std::remove_if(pairs.begin(), pairs.end(),
+                                   [](const Pair& p) { return !p.a && !p.b; }),
+                    pairs.end());
         if (pairs.empty()) {
             RAD_ERR("lora: %s holds no .lora_A.weight / .lora_down.weight tensors", f.c_str());
             return RAD_E_NOTFOUND;
         }
         for (Pair& p : pairs) {
-            if (!p.b) {
-                RAD_ERR("lora: '%s' ships its A but no B", p.module.c_str());
+            if (!p.a || !p.b) {
+                RAD_ERR("lora: '%s' ships its %s but no %s", p.module.c_str(),
+                        p.a ? "A" : "B", p.a ? "B" : "A");
                 return RAD_E_FORMAT;
             }
             /* The targets: `<module>.weight`, else the same with a wrapper prefix stripped, else
