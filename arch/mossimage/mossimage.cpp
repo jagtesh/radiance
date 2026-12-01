@@ -104,6 +104,9 @@ struct DitLayer {
     GateQuantFP8 gq{};
     rad_op     op_n1 = 0, op_n2 = 0, op_qkr = 0, op_attn = 0;
     bool       skip_uncond = false;
+    /* The GPTQ calibration (RADIANCE_CALIB_DIR): the Gram of each linear's bf16 input. */
+    CalibTap   tap_qkv{}, tap_o{}, tap_gu{}, tap_dn{};
+    bool       calib = false;
 };
 
 struct Model {
@@ -153,6 +156,12 @@ struct Model {
     rad_buf b_dl2 = 0, b_img = 0;
     rad_op  op_dn = 0;
     std::string bn_std, bn_mean;
+
+    /* ---- the calibration tap: on while `tap_live`, over the blocks RADIANCE_CALIB_LAYERS names
+     * (a mutable count: step() reads the model const) */
+    bool    calib = false;
+    mutable bool tap_live = false;
+    mutable long long calib_rows = 0;
 };
 
 static Model g_model[MAX_RANKS];
@@ -511,6 +520,15 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m, double
         MOSS_TRY(B.down.declare(b, nm, g, nm.f("%s.ffn_down", dn), D, F, RAD_SHARD_COL,
                                     grp_layer(grp), { nm.ckpt("%s.proj.ffn_down.weight", pre) },
                                     m.a_ffn, m.b_ao));
+        /* The calibration tap reads each linear's bf16 input: a bf16 container's, the one GPTQ
+         * is fitted against. Every pass's rows count, text and image, both guidance entries. */
+        if (m.calib && calib_layer_on(li)) {
+            B.calib = true;
+            MOSS_TRY(B.tap_qkv.declare(b, nm, T, nm.f("%s.attn_qkv", dn), m.a_hm.x, D));
+            MOSS_TRY(B.tap_o.declare(b, nm, T, nm.f("%s.attn_output", dn), m.a_attn.x, D));
+            MOSS_TRY(B.tap_gu.declare(b, nm, T, nm.f("%s.ffn_gate_up", dn), m.a_hm.x, D));
+            MOSS_TRY(B.tap_dn.declare(b, nm, T, nm.f("%s.ffn_down", dn), m.a_ffn.x, F));
+        }
         if (!B.op_n1 || !B.op_qkr || !B.op_attn || !B.op_n2) MOSS_FAIL(RAD_E_INVAL);
     }
     m.op_zero = rw(b, RAD_OP(b, "fill",
@@ -641,6 +659,17 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                             "activations\n");
             return RAD_E_UNSUPPORTED;
         }
+    }
+    /* GPTQ's Hessians are taken from the bf16 model, whose linears read the bf16 planes the taps
+     * sum. A sizing declare declares them too: its plan is the real one's at fewer rows. */
+    if (calib_dir()) {
+        if (!gd.w_bf16) {
+            fprintf(stderr, "radiance: mossimage: RADIANCE_CALIB_DIR records the Hessians of a "
+                            "bf16 container's block linears; this one is quantised\n");
+            return RAD_E_UNSUPPORTED;
+        }
+        m.calib = true;
+        m.tap_live = true;
     }
     m.gt = gd;
     m.gt.w_bf16 = true;
@@ -812,11 +841,13 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
                         l > 0 ? mod(5, 1) : RAD_NONE, mod(0, 2), RAD_W(B.w_n1), cu,
                         brows(m.b_h, N), brows(m.a_hm.x, N));
         B.q_n1.step(c, N);
+        B.tap_qkv.step(c, m.a_hm.x, N, m.tap_live);
         B.qkv.step(c, m.a_hm, m.b_qkv, N);
         RAD_ISSUE_N(c, B.op_qkr, N, brows(m.b_qkv, N), pos, RAD_W(B.w_qn), RAD_W(B.w_kn));
         RAD_ISSUE_N(c, B.op_attn, N, bcol(m.b_qkv, 0, D, N), bcol(m.b_qkv, D, D, N),
                     bcol(m.b_qkv, 2 * D, D, N), cu, brows(m.a_attn.x, N));
         B.q_attn.step(c, N);
+        B.tap_o.step(c, m.a_attn.x, N, m.tap_live);
         B.o.step(c, m.a_attn, m.b_ao, N);
         if (skip) zero_neg();
         if (q8)
@@ -826,8 +857,10 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
             RAD_ISSUE_N(c, B.op_n2, N, brows(m.b_ao, N), mod(2, 1), mod(3, 2), RAD_W(B.w_n2), cu,
                         brows(m.b_h, N), brows(m.a_hm.x, N));
         B.q_n2.step(c, N);
+        B.tap_gu.step(c, m.a_hm.x, N, m.tap_live);
         B.gate_up.step(c, m.a_hm, m.b_gu, N);
         B.gq.step(c, m.b_gu, N);
+        B.tap_dn.step(c, m.a_ffn.x, N, m.tap_live);
         B.down.step(c, m.a_ffn, m.b_ao, N);
         if (skip) zero_neg();
     }
@@ -844,6 +877,33 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
                 praw(G->seed, RAD_U32, 2 * S), icu, RAD_NONE, RAD_NONE, brows(m.b_state, LR),
                 brows(m.b_prev, LR), praw(G->sigma_prev, RAD_F32, S),
                 praw(G->sampler, RAD_I32, S), praw(G->step, RAD_I32, S));
+
+    /* The tap's rows, and its files once they reach RADIANCE_CALIB_TOKENS: one per linear,
+     * gram.r0.dit.blk.<l>.<linear>.bin, which a recipe's `gptq calib=DIR` reads for
+     * dit.blk.<l>.<linear>.weight. */
+    if (m.calib && m.tap_live) {
+        m.calib_rows += N;
+        if (m.calib_rows >= calib_target()) {
+            bool ok = true;
+            int n = 0;
+            for (int64_t l = 0; l < L; ++l) {
+                const DitLayer& B = m.dit[(size_t)l];
+                if (!B.calib) continue;
+                const std::pair<const CalibTap*, const char*> taps[] = {
+                    { &B.tap_qkv, "attn_qkv" }, { &B.tap_o, "attn_output" },
+                    { &B.tap_gu, "ffn_gate_up" }, { &B.tap_dn, "ffn_down" } };
+                for (const auto& t : taps) {
+                    char stem[64];
+                    std::snprintf(stem, sizeof stem, "dit.blk.%d.%s", (int)l, t.second);
+                    ok = calib_write(c, t.first->h, t.first->K, m.calib_rows, stem, 0) && ok;
+                }
+                ++n;
+            }
+            m.tap_live = false;
+            fprintf(stderr, "radiance: mossimage: wrote the Hessians of %d block(s) after %lld rows "
+                            "to %s%s\n", n, m.calib_rows, calib_dir(), ok ? "" : ", with errors");
+        }
+    }
 }
 
 /* One image's latent copied to `vdec.lat2`, which the driver reads for the VAE service. */
