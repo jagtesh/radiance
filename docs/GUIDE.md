@@ -2036,7 +2036,10 @@ the 128-wide Hadamard basis (`transform=fwht128`, the rotated int8 grids: IQ8R, 
 read at `i8a8h`, `w4a8i8_asym` or `w5a8i8`) does carry adapters: its GEMM reads the activation
 rotated by H, so the adapter's `lora_A` (and a full LoKr's W2) is rotated once when it is loaded, to
 A H / 128 in bf16, and the shrink reads the same int8 codes and scales the base GEMM does, one
-scale per 128 or, at IQ8R's 256 group, per 256 columns (the basis stays the 128-wide rotation's). An audio
+scale per 128 or, at IQ8R's 256 group, per 256 columns (the basis stays the 128-wide rotation's). A
+full LoKr whose W2 is not a whole number of 128-blocks wide (Krea 2's text fusion down projection,
+1728) runs its W1 columns in groups that are (two of 1728, 3456 wide), against W2 repeated down a
+block diagonal: exact, at twice that factor's work and four times its slot bytes. An audio
 generator and an embedding model refuse `--lora` and `--max-loras`; image and video generators take
 adapter files instead (§4.9.2). A fused GEMM over a targeted weight (the fp8 gated gate_up fold) is
 not used while LoRA is on, for base requests too; the unfused pair runs instead. A drafter keeps the

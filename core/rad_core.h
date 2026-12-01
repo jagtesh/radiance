@@ -335,8 +335,8 @@ struct LoraMixPool {
     std::vector<uint8_t> active;
 };
 /* One full-factor LoKr module at one GEMM (core/lora/lokr.h). The exact path issues `shrink` (one
- * per W1 column, B of them) then `mix`; krea2_lokr_mx issues `gemm` (the site's own MXFP4 GEMM
- * over the reshaped activation, Program::lokr_z its output) then `mix`. */
+ * per G W1 columns, B / G of them: LokrPool::G) then `mix`; krea2_lokr_mx issues `gemm` (the
+ * site's own MXFP4 GEMM over the reshaped activation, Program::lokr_z its output) then `mix`. */
 struct LokrIssue {
     int32_t  pool = -1;
     uint32_t shrink = 0, mix = 0, gemm = 0;
@@ -350,7 +350,15 @@ struct LokrPool {
     /* N of the site weight's "fwhtN" transform (lora::Site::fwht), 0 for none: W2 meets the
      * rotated activation, so its rows are copied as W2 H_N / N (lora::to_fwht_basis). */
     int64_t fwht = 0;
-    rad_buf w1 = 0, w2 = 0;   /* w2: the exact path's bf16 factor [S, C, E]; 0 under krea2_lokr_mx */
+    /* W1 columns one exact-path shrink covers. 1 unless the site is rotated and E does not tile
+     * the rotation block: then G = lcm(E, fwht) / E adjacent column blocks run as one, against
+     * W2 placed G times down the diagonal of a [G C, G E] factor (B a multiple of G):
+     * W1 (x) W2 = sum over r < G of W1[:, r::G] (x) E_r(W2), and the G E wide slices are whole
+     * rotation blocks. The mix is unchanged: shrink q's G C outputs are W1 columns qG .. qG+G-1. */
+    int64_t G = 1;
+    int64_t w2_rows() const { return G * C; }
+    int64_t w2_cols() const { return G * E; }
+    rad_buf w1 = 0, w2 = 0;   /* w2: the exact path's bf16 factor [S, G C, G E]; 0 under krea2_lokr_mx */
     std::vector<uint8_t> active;
     /* krea2_lokr_mx (--lora-fast): W2 as an OCP-MXFP4 weight in the stored forms of the
      * detached GEMM `mx_gemm` (b, b_scale, b_ref), `mx_bytes[i]` a slot, S slots back to back;
