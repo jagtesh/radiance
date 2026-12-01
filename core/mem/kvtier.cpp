@@ -227,6 +227,17 @@ void IdleTiers::note_used(const BlockHash& key, const std::vector<int32_t>& bloc
     if (!host_on()) return;
     std::lock_guard lk(mu_);
     Rec& r = recs_[key];
+    if (r.pending && r.doomed) {
+        /* Published again while a forget waits on a transfer: report() would erase the record
+         * and the device entry would be unknown to the tiers from then on (never copied to host,
+         * never parked, lost outright when VRAM evicts it). Remember the use; report() brings
+         * the record back as a device record instead (upstream 2.4.0). */
+        r.reborn = true;
+        r.reborn_blocks = blocks;
+        r.reborn_ns = now_ns;
+        r.reborn_depth = depth;
+        return;
+    }
     if (r.tier == KVTier::Device && !r.pending) r.blocks = blocks;
     /* Before touch, which files a host record under it. */
     r.depth = depth;
@@ -294,6 +305,8 @@ void IdleTiers::forget(const BlockHash& key) {
     if (r.pending) {
         /* Mid-transfer: erasing now would be a use-after-free. report() cleans up. */
         r.doomed = true;
+        r.reborn = false;
+        r.reborn_blocks.clear();
         return;
     }
     unlist(r);
@@ -625,6 +638,21 @@ void IdleTiers::report(const TierJob& job, bool ok, uint64_t now_ns) {
          * until it reports. Free each distinct slot once. */
         if (job.host_slot >= 0 && job.host_slot != r.host_slot) give_slot(job.host_slot);
         free_host(r);
+        if (r.reborn) {
+            /* Used again after the forget: a device record from now on, as rebound() makes
+             * one; no host copy survives, so a saved mark goes with it. */
+            if (r.saved && on_saved_gone_) on_saved_gone_(job.key);
+            r.saved = false;
+            r.doomed = false;
+            r.reborn = false;
+            r.tier = KVTier::Device;
+            r.blocks = std::move(r.reborn_blocks);
+            r.reborn_blocks.clear();
+            r.depth = r.reborn_depth;
+            touch(job.key, r, r.reborn_ns);
+            queue_copy(job.key, r);
+            return;
+        }
         recs_.erase(it);
         return;
     }
