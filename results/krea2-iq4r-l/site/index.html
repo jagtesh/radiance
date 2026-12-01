@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krea 2 four-bit rotated</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* One neutral dark room for judging pictures: a single column, each prompt a viewer whose
+   picture is swapped in place so differences show as movement. Single theme by choice. */
+:root {
+  color-scheme: dark;
+  --bg: #17181a;
+  --panel: #202225;
+  --line: #34373c;
+  --ink: #e6e4df;
+  --muted: #9a9892;
+  --accent: #e0b25a;
+  --good: #7fc79a;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--font-body); }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 80px; display: flex; flex-direction: column; gap: 40px; }
+h1 { font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0 0 10px; text-wrap: balance; }
+h2 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.note { color: var(--muted); font-size: 14px; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 15px; }
+.tablewrap { overflow-x: auto; }
+th, td { text-align: left; padding: 7px 18px 7px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 13px; }
+td.num, th.num { text-align: right; padding-right: 22px; }
+td.best { color: var(--good); }
+.how { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; font-size: 14px; color: var(--muted); }
+.how kbd { font: 500 12px var(--font-mono); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+section.shot { display: flex; flex-direction: column; gap: 12px; }
+.prompt { font: 400 13px/1.5 var(--font-mono); color: var(--muted); max-width: 90ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { background: var(--panel); color: var(--muted); border: 0; border-right: 1px solid var(--line); padding: 8px 14px; font: 500 14px var(--font-body); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #1b1a17; }
+.seg button:focus-visible, .zoom:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.zoom { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font: 500 14px var(--font-body); cursor: pointer; }
+.zoom[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.dist { font: 400 13px var(--font-mono); color: var(--muted); margin-left: auto; }
+.frame { background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: auto; max-height: 82vh; }
+.frame img { display: block; width: 100%; max-width: 100%; height: auto; }
+.frame.zoomed img { width: 200%; max-width: none; }
+.group { display: flex; flex-direction: column; gap: 36px; }
+.grouphead { border-top: 1px solid var(--line); padding-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="stack">
+    <h1>Krea 2 Turbo: the 4-bit rotated format against today's 4-bit and the 8-bit</h1>
+    <p class="lede">Five prompts at 1024 × 1024, 8 steps, the same seed on every container, all from one build. The unquantised reference only fits the card without adapters, so the pictures with your default stack compare the three quantised containers with each other.</p>
+  </header>
+
+  <section class="stack">
+    <h2>Size, memory, time and distance from bf16</h2>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Format</th><th class="num">Container</th><th class="num">VRAM, engine idle</th><th class="num">Denoise, no adapters</th><th class="num">Denoise, default stack</th><th class="num">Mean PSNR against bf16</th></tr></thead>
+      <tbody>
+        <tr><td>MXFP4, 4-bit float (served today)</td><td class="num">8.23 GB</td><td class="num">14.83 GB</td><td class="num">5.42 s</td><td class="num">9.44 s</td><td class="num">17.9 dB</td></tr>
+        <tr><td>IQ4R-L, 4-bit rotated integer, calibrated</td><td class="num">9.22 GB</td><td class="num">15.87 GB</td><td class="num">5.94 s</td><td class="num">10.24 s</td><td class="num">22.0 dB</td></tr>
+        <tr><td>IQ8R, 8-bit rotated integer</td><td class="num">14.06 GB</td><td class="num">20.65 GB</td><td class="num">6.09 s</td><td class="num">10.24 s</td><td class="num best">25.0 dB</td></tr>
+        <tr><td>bf16, unquantised reference</td><td class="num">25.69 GB</td><td class="num">26.76 GB</td><td class="num">9.57 s</td><td class="num">does not fit</td><td class="num">reference</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">One engine on an otherwise idle card, second request. PSNR is in dB against the bf16 picture of the same prompt and seed; higher is closer. An 8-step model turns small numerical differences into different details, so the absolute values are low for every format; the number only ranks how far each one drifted.</p>
+  </section>
+
+  <section class="stack">
+    <h2>Distance from bf16, by prompt, no adapters</h2>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Prompt</th><th class="num">MXFP4</th><th class="num">IQ4R-L</th><th class="num">IQ8R</th></tr></thead>
+      <tbody id="psnr"></tbody>
+    </table>
+    </div>
+    <p class="note">IQ4R-L is closer than MXFP4 on all five prompts. IQ8R is closest on four; on the cafe prompt IQ4R-L is.</p>
+  </section>
+
+  <section class="stack">
+    <h2>How the 4-bit rotated container was made</h2>
+    <p>Fitted on the GPU against statistics recorded from the unquantised model over twelve prompts that are not among the five shown here, without adapters. It averages about 4.87 bits a weight. Your adapter stacks run on it through the same fast paths as on the 8-bit container. One identity edit was run on it and gave a sound picture; that edit was not compared across formats.</p>
+  </section>
+
+  <div class="how">Each viewer swaps the picture in place. Click a name, or hover the viewer and press <kbd>1</kbd> to <kbd>4</kbd>. Turn on 2× and scroll to a face or to lettering, then flip: the scroll position stays put.</div>
+
+  <div class="group" id="none">
+    <div class="grouphead stack"><h2>Without adapters</h2><p class="note">bf16 reference, MXFP4, IQ4R-L, IQ8R.</p></div>
+  </div>
+  <div class="group" id="stack">
+    <div class="grouphead stack"><h2>With the default stack</h2><p class="note">openkrea2 0.9 and realism 0.9. MXFP4, IQ4R-L, IQ8R; no bf16 reference.</p></div>
+  </div>
+</main>
+<script>
+const SHOTS = [
+  { id: "lighthouse", title: "Lighthouse", prompt: "A weathered lighthouse on a rocky coast at golden hour, waves breaking, a small red boat in the foreground, detailed, photographic", m: 20.7, q4: 24.5, q8: 24.6 },
+  { id: "fisherman", title: "Fisherman, close portrait", prompt: "Close-up portrait of an elderly fisherman with a grey beard and deep wrinkles, wearing a yellow raincoat, overcast harbour behind him, natural light, 85mm photograph", m: 20.4, q4: 24.5, q8: 29.2 },
+  { id: "cafe", title: "Cafe, full figure", prompt: "A young woman with freckles reading a paperback at a small table by the window of a Paris cafe, a cup of coffee, rain on the glass, candid photograph, full figure", m: 14.9, q4: 18.5, q8: 17.7 },
+  { id: "sign", title: "Lettered shop sign", prompt: "A hand-painted wooden shop sign that reads \"FRESH BREAD DAILY\" hanging above a bakery door on a cobblestone street, morning light", m: 17.1, q4: 22.8, q8: 29.3 },
+  { id: "market", title: "Night market, many small faces", prompt: "A crowded night market street in Taipei, many small faces, neon signs, steam rising from food stalls, wide angle photograph", m: 16.4, q4: 19.6, q8: 23.9 }
+];
+const NAMES = { bf16: "bf16 reference", mx: "MXFP4", iq4rl: "IQ4R-L", iq8r: "IQ8R" };
+const tb = document.getElementById("psnr");
+const sum = { m: 0, q4: 0, q8: 0 };
+for (const s of SHOTS) {
+  const best = Math.max(s.m, s.q4, s.q8);
+  for (const k of ["m", "q4", "q8"]) sum[k] += s[k];
+  const cell = v => `<td class="num${v === best ? " best" : ""}">${v.toFixed(1)}</td>`;
+  tb.insertAdjacentHTML("beforeend", `<tr><td>${s.title}</td>${cell(s.m)}${cell(s.q4)}${cell(s.q8)}</tr>`);
+}
+tb.insertAdjacentHTML("beforeend", `<tr><td>Mean</td><td class="num">${(sum.m / 5).toFixed(1)}</td><td class="num">${(sum.q4 / 5).toFixed(1)}</td><td class="num best">${(sum.q8 / 5).toFixed(1)}</td></tr>`);
+
+function viewer(parent, s, kind, variants, distText) {
+  const sec = document.createElement("section");
+  sec.className = "shot";
+  const src = v => `img/${v}-${s.id}-${kind}.jpg`;
+  sec.innerHTML = `<h2>${s.title}</h2><p class="prompt"></p>
+    <div class="bar"><div class="seg" role="group" aria-label="Container"></div>
+    <button class="zoom" type="button" aria-pressed="false">2×</button><span class="dist"></span></div>
+    <div class="frame"><img alt="" width="1024" height="1024"></div>`;
+  sec.querySelector(".prompt").textContent = s.prompt;
+  sec.querySelector(".dist").textContent = distText;
+  const seg = sec.querySelector(".seg"), img = sec.querySelector("img"), frame = sec.querySelector(".frame");
+  const buttons = variants.map((v, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = `${i + 1}  ${NAMES[v]}`;
+    b.addEventListener("click", () => show(i));
+    seg.appendChild(b);
+    new Image().src = src(v);
+    return b;
+  });
+  function show(i) {
+    img.src = src(variants[i]);
+    img.alt = `${s.title}, ${NAMES[variants[i]]}`;
+    buttons.forEach((b, j) => b.setAttribute("aria-pressed", j === i ? "true" : "false"));
+  }
+  const zoom = sec.querySelector(".zoom");
+  zoom.addEventListener("click", () => {
+    const on = frame.classList.toggle("zoomed");
+    zoom.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  sec.addEventListener("mouseenter", () => { viewer.active = show; viewer.count = variants.length; });
+  sec.addEventListener("focusin", () => { viewer.active = show; viewer.count = variants.length; });
+  show(0);
+  parent.appendChild(sec);
+}
+document.addEventListener("keydown", e => {
+  const n = Number(e.key);
+  if (viewer.active && n >= 1 && n <= viewer.count) viewer.active(n - 1);
+});
+const none = document.getElementById("none"), stack = document.getElementById("stack");
+for (const s of SHOTS) viewer(none, s, "none", ["bf16", "mx", "iq4rl", "iq8r"], `from bf16: MXFP4 ${s.m.toFixed(1)}, IQ4R-L ${s.q4.toFixed(1)}, IQ8R ${s.q8.toFixed(1)} dB`);
+for (const s of SHOTS) viewer(stack, s, "stack", ["mx", "iq4rl", "iq8r"], "");
+</script>
+</body>
+</html>
