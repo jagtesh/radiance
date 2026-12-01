@@ -19,9 +19,25 @@ pub struct Target {
     pub name: String,
     pub description: String,
     pub listed: bool,
+    /// The worker an MCP call asking quality "high" goes to instead (`high-quality` of the model's
+    /// [manager:NAME]); None: the model has none.
+    pub high_quality: Option<String>,
 }
 
 impl Target {
+    /// The target of a request the MCP tools sent with quality "high" (`high`): the model's
+    /// high-quality worker if it has one. Nothing in a request body selects it: `high` is the
+    /// in-process caller's flag (server::inference_body), so a client's or a route's OpenAI
+    /// `quality` field still reaches the engine with its own meaning.
+    pub fn for_quality(mut self, high: bool) -> Target {
+        if high {
+            if let Some(hq) = self.high_quality.take() {
+                self.model = hq;
+            }
+        }
+        self
+    }
+
     pub fn is_image_edit_preset(&self) -> bool {
         matches!(
             self.params.as_ref().and_then(|p| p.get("mode")).and_then(Value::as_str),
@@ -50,7 +66,8 @@ impl Routes {
         let mut r = Routes::default();
         for m in &cfg.models {
             let t = Target { model: m.name.clone(), params: None, kind: IdKind::Model, name: String::new(),
-                             description: String::new(), listed: true };
+                             description: String::new(), listed: true,
+                             high_quality: cfg.high_quality(&m.name).map(String::from) };
             r.ids.insert(m.name.clone(), t);
             r.order.push(m.name.clone());
         }
@@ -58,7 +75,7 @@ impl Routes {
             let (params, kind) =
                 if params.is_empty() { (None, IdKind::Alias) } else { (Some(params.clone()), IdKind::Preset) };
             let t = Target { model: model.clone(), params, kind, name: name.clone(), description: description.clone(),
-                             listed: *listed };
+                             listed: *listed, high_quality: cfg.high_quality(model).map(String::from) };
             r.ids.insert(id.clone(), t);
             r.order.push(id.clone());
         }
@@ -88,8 +105,10 @@ pub fn apply_params(body: &mut Map<String, Value>, params: &Map<String, Value>) 
 }
 
 /// Resolve the worker from the public ID, then use its served name as the request's `model`.
-/// A preset can replace that name with an adapter served by the same worker.
-pub fn rewrite_json(body: &[u8], target_lookup: impl Fn(&str) -> Option<Target>) -> JsonRoute {
+/// A preset can replace that name with an adapter served by the same worker. `high` (the MCP
+/// tools' quality "high", never a body field) then moves the request to the model's high-quality
+/// worker (Target::for_quality).
+pub fn rewrite_json(body: &[u8], target_lookup: impl Fn(&str) -> Option<Target>, high: bool) -> JsonRoute {
     let Ok(Value::Object(mut obj)) = serde_json::from_slice::<Value>(body) else {
         return JsonRoute::NotJson;
     };
@@ -100,6 +119,13 @@ pub fn rewrite_json(body: &[u8], target_lookup: impl Fn(&str) -> Option<Target>)
     obj.insert("model".into(), Value::String(t.model.clone()));
     if let Some(p) = &t.params {
         apply_params(&mut obj, p);
+    }
+    // The MCP tools' quality "high" picks the model's high-quality worker; the request keeps
+    // everything else the route gave it (its LoRA profile, its size).
+    let base = t.model.clone();
+    let t = t.for_quality(high);
+    if t.model != base && obj.get("model").and_then(Value::as_str) == Some(base.as_str()) {
+        obj.insert("model".into(), Value::String(t.model.clone()));
     }
     JsonRoute::Routed { id, target: t, body: serde_json::to_vec(&Value::Object(obj)).unwrap() }
 }
@@ -415,7 +441,7 @@ mod tests {
         let r = routes();
         let look = |id: &str| r.resolve(id).cloned();
         let body = br#"{"model":"radiance-swift-ftp-nothink","temperature":1.3,"chat_template_kwargs":{"x":1},"seed":4}"#;
-        let JsonRoute::Routed { id, target, body } = rewrite_json(body, look) else { panic!() };
+        let JsonRoute::Routed { id, target, body } = rewrite_json(body, look, false) else { panic!() };
         assert_eq!(id, "radiance-swift-ftp-nothink");
         assert_eq!(target.model, "radiance-swift");
         let v: Value = serde_json::from_slice(&body).unwrap();
@@ -425,19 +451,74 @@ mod tests {
         assert_eq!(v["reasoning_effort"], "none");
         assert_eq!(v["seed"], 4);
         // `key?`: set only when absent.
-        let JsonRoute::Routed { body, .. } = rewrite_json(br#"{"model":"krea2-skye","prompt":"p"}"#, look) else { panic!() };
+        let JsonRoute::Routed { body, .. } = rewrite_json(br#"{"model":"krea2-skye","prompt":"p"}"#, look, false) else { panic!() };
         let v: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!((v["model"].as_str(), v["lora_profile"].as_str()), (Some("krea2"), Some("skye")));
         let JsonRoute::Routed { body, .. } =
-            rewrite_json(br#"{"model":"krea2-skye","lora_profile":"edit"}"#, look) else { panic!() };
+            rewrite_json(br#"{"model":"krea2-skye","lora_profile":"edit"}"#, look, false) else { panic!() };
         assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["lora_profile"], "edit");
         // An alias: the name only.
-        let JsonRoute::Routed { body, .. } = rewrite_json(br#"{"model":"qwen-edit","n":1}"#, look) else { panic!() };
+        let JsonRoute::Routed { body, .. } = rewrite_json(br#"{"model":"qwen-edit","n":1}"#, look, false) else { panic!() };
         assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), serde_json::json!({"model":"qwen-image","n":1}));
-        assert!(matches!(rewrite_json(br#"{"model":"nope"}"#, look), JsonRoute::Unknown(m) if m == "nope"));
-        assert!(matches!(rewrite_json(br#"{"prompt":"x"}"#, look), JsonRoute::NoModel));
-        assert!(matches!(rewrite_json(b"[1]", look), JsonRoute::NotJson));
-        assert!(matches!(rewrite_json(b"", look), JsonRoute::NotJson));
+        assert!(matches!(rewrite_json(br#"{"model":"nope"}"#, look, false), JsonRoute::Unknown(m) if m == "nope"));
+        assert!(matches!(rewrite_json(br#"{"prompt":"x"}"#, look, false), JsonRoute::NoModel));
+        assert!(matches!(rewrite_json(b"[1]", look, false), JsonRoute::NotJson));
+        assert!(matches!(rewrite_json(b"", look, false), JsonRoute::NotJson));
+    }
+
+    /// `high-quality`: the MCP tools' flag moves a request to the model's variant after the
+    /// route's fields, which it keeps; a body's OpenAI `quality`, the client's or a route's, never
+    /// does; a model without a variant is left alone.
+    #[test]
+    fn routing_only_the_flag_picks_the_high_quality_worker_after_the_route() {
+        let d = std::env::temp_dir().join(format!("rm-routes-hq-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("r.toml"),
+            "[krea2-skye]\nmodel = \"krea2\"\ndefaults = { lora_profile = \"skye\" }\n\
+             [krea2-mid]\nmodel = \"krea2\"\nset = { size = \"1536x1536\" }\n\
+             [krea2-best]\nmodel = \"krea2\"\nset = { quality = \"high\" }\n\
+             [qwen-edit]\nmodel = \"qwen-image\"\n",
+        )
+        .unwrap();
+        let c = crate::config::load_text(
+            &d.join("radiance.conf"),
+            "[model:krea2]\n[model:krea2-hq]\n[model:qwen-image]\n[manager:krea2]\nhigh-quality = krea2-hq\n\
+             [manager]\nroutes = r.toml\n",
+        )
+        .unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+        let r = Routes::new(&c);
+        let look = |id: &str| r.resolve(id).cloned();
+        let route = |body: &[u8], high: bool| {
+            let JsonRoute::Routed { target, body, .. } = rewrite_json(body, look, high) else { panic!() };
+            (target.model, serde_json::from_slice::<Value>(&body).unwrap())
+        };
+        let (w, v) = route(br#"{"model":"krea2","prompt":"p"}"#, true);
+        assert_eq!((w.as_str(), v["model"].as_str()), ("krea2-hq", Some("krea2-hq")));
+        assert!(v.get("quality").is_none());
+        // A profile route's defaults and a size route's set reach the variant.
+        let (w, v) = route(br#"{"model":"krea2-skye","prompt":"p"}"#, true);
+        assert_eq!((w.as_str(), v["lora_profile"].as_str()), ("krea2-hq", Some("skye")));
+        let (w, v) = route(br#"{"model":"krea2-mid","prompt":"p","size":"64x64"}"#, true);
+        assert_eq!((w.as_str(), v["size"].as_str()), ("krea2-hq", Some("1536x1536")));
+        // A body's quality is OpenAI's, passed on as it was, whoever set it.
+        for q in [r#""high""#, r#""hd""#, r#""standard""#, "null"] {
+            let b = format!(r#"{{"model":"krea2-skye","prompt":"p","quality":{q}}}"#);
+            let (w, v) = route(b.as_bytes(), false);
+            assert_eq!(w, "krea2", "{q}");
+            assert_eq!(v["quality"].to_string(), q);
+        }
+        let (w, v) = route(br#"{"model":"krea2-best","prompt":"p"}"#, false);
+        assert_eq!((w.as_str(), v["quality"].as_str()), ("krea2", Some("high")));
+        assert_eq!(route(br#"{"model":"krea2","prompt":"p","_high_quality":true,"high_quality":true}"#, false).0, "krea2");
+        // A model without a variant: the flag does nothing.
+        assert_eq!(route(br#"{"model":"qwen-edit","prompt":"p"}"#, true).0, "qwen-image");
+        // The variant by its exact ID, unlisted but routed.
+        let hq = r.resolve("krea2-hq").unwrap();
+        assert_eq!((hq.model.as_str(), hq.high_quality.as_deref()), ("krea2-hq", None));
+        assert_eq!(route(br#"{"model":"krea2-hq","prompt":"p"}"#, false).0, "krea2-hq");
+        assert!(!c.model("krea2-hq").unwrap().opts.on("listed"));
     }
 
     #[test]
@@ -448,7 +529,7 @@ mod tests {
         let body = br#"{"model":"radiance-swift-pi","enable_thinking":true,"reasoning_effort":"high",
             "chat_template_kwargs":{"enable_thinking":true},"thinking":{"type":"adaptive"},
             "reasoning":{"effort":"high"}}"#;
-        let JsonRoute::Routed { target, body, .. } = rewrite_json(body, |id| routes.resolve(id).cloned())
+        let JsonRoute::Routed { target, body, .. } = rewrite_json(body, |id| routes.resolve(id).cloned(), false)
             else { panic!() };
         assert_eq!(target.model, "radiance-swift");
         let request: Value = serde_json::from_slice(&body).unwrap();

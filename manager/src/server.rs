@@ -400,12 +400,16 @@ async fn inference(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, go
         Ok(x) => x,
         Err(r) => return r,
     };
-    inference_body(m, parts, body, peer, gone).await
+    // A client never selects a high-quality worker: only the MCP tools do (mcp.rs).
+    inference_body(m, parts, body, peer, gone, false).await
 }
 
-/// The same routing, preset rewrite, admission and proxy used by native HTTP and MCP.
+/// The same routing, preset rewrite, admission and proxy used by native HTTP and MCP. `high`:
+/// the MCP tools' quality "high", which sends the request to its model's `high-quality` worker.
+/// It is a parameter of this in-process call, not anything in the body, so an HTTP client cannot
+/// set it.
 pub(crate) async fn inference_body(
-    m: Arc<Manager>, parts: hyper::http::request::Parts, body: Bytes, peer: SocketAddr, gone: Arc<Gone>,
+    m: Arc<Manager>, parts: hyper::http::request::Parts, body: Bytes, peer: SocketAddr, gone: Arc<Gone>, high: bool,
 ) -> Resp {
     let routes = m.routes();
     let look = |id: &str| routes.resolve(id).cloned();
@@ -418,6 +422,7 @@ pub(crate) async fn inference_body(
             return error(StatusCode::NOT_FOUND, "not_found_error", &format!("no such model: {id}"));
         };
         let mut sets = t.params.as_ref().map(routing::params_as_fields).unwrap_or_default();
+        let t = t.for_quality(high);
         if !sets.iter().any(|(name, _, default)| name == "model" && !default) {
             sets.retain(|(name, _, _)| name != "model");
             sets.insert(0, ("model".to_string(), t.model.clone(), false));
@@ -427,7 +432,7 @@ pub(crate) async fn inference_body(
         };
         (t, Bytes::from(b))
     } else {
-        match routing::rewrite_json(&body, look) {
+        match routing::rewrite_json(&body, look, high) {
             JsonRoute::Routed { target, body, .. } => (target, Bytes::from(body)),
             JsonRoute::Unknown(id) => {
                 return error(StatusCode::NOT_FOUND, "not_found_error", &format!("no such model: {id}"));
