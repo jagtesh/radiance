@@ -13,7 +13,11 @@
  *   y += z       add.
  *
  * TUNED FOR KREA2: its trunk GEMMs are gemm_nt_q at mxfp4a8 over e4m3 activations scaled per
- * (row, 128) into a bf16 [rows, N] output, which is what the fp8 row reads. A site that is not
+ * (row, 128) into a bf16 [rows, N] output, which is what the fp8 row reads. On its rotated int8
+ * containers (gemm_nt_q at i8a8h over int8 codes of the rotated activation scaled per (row,
+ * group)) the shrink is instead that GEMM declared again at N = Rp, A (already in the weight's
+ * fwht128 basis) stored as int8 at the weight's own grid (int8.h), and the expand and add as
+ * above. A site that is not
  * keeps the exact ops, and another model's adapters (Qwen, MOSS) may want another layout -- name
  * such a path for its model, behind the same --lora-fast. Not libref's answer (A rounded to block
  * fp8, t to bf16, another summation order): --lora-fast off is.
@@ -36,6 +40,12 @@ bool krea2_lora_gemm_fits(Builder& b, const LoraConfig& cfg, const std::vector<S
 /* The pool's three ops (rows a launch at most `rows`) and its slot buffers; LoraPool::gemm set.
  * False with `why` and nothing usable declared when a row or a stored form does not fit. */
 bool krea2_lora_gemm_declare(Builder& b, LoraPool* lp, int64_t rows, std::string* why);
+
+/* The same at rotated int8 sites: does every GEMM of pool `p` fit (lora::i8_site, one group)?
+ * `gemm` gets one of them, whose weights the stored A takes after. */
+bool krea2_lora_gemm_i8_fits(Builder& b, const LoraConfig& cfg, const std::vector<Site>& sites,
+                             int32_t pool, uint32_t* gemm, std::string* why);
+bool krea2_lora_gemm_i8_declare(Builder& b, LoraPool* lp, uint32_t gemm, int64_t rows, std::string* why);
 
 /* One pool's packed adapter as the slot holds it, on the host (thread-safe; run pools in
  * parallel): A as block fp8 through the shrink's relayout, its scales, B times its row scale. */

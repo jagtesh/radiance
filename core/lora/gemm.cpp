@@ -1,6 +1,7 @@
 /* lora/gemm.cpp -- see gemm.h (krea2_lora_gemm). */
 #include "gemm.h"
 #include "declare.h"
+#include "int8.h"
 #include "util/simd.h"
 #include "build/rad_build.h"
 #include "rad_device.h"
@@ -146,8 +147,101 @@ bool krea2_lora_gemm_declare(Builder& b, LoraPool* lp, int64_t rows, std::string
     return true;
 }
 
+bool krea2_lora_gemm_i8_fits(Builder& b, const LoraConfig& cfg, const std::vector<Site>& sites,
+                             int32_t pool, uint32_t* gemm, std::string* why) {
+    auto no = [&](const std::string& w) { *why = w; return false; };
+    if (!cfg.fast) return no("--lora-fast is off");
+    int64_t group = 0;
+    *gemm = 0;
+    for (const Site& s : sites) {
+        if (s.pool != pool) continue;
+        int64_t g = 0;
+        if (!i8_site(b, s, &g, why)) return false;
+        if (group && g != group) return no("its GEMMs read the activation at two scale groups");
+        if (s.N_r < 128) return no("its N is under 128");
+        group = g;
+        if (!*gemm) *gemm = s.gemm;
+    }
+    return *gemm != 0 || no("no site");
+}
+
+bool krea2_lora_gemm_i8_declare(Builder& b, LoraPool* lp, uint32_t gemm, int64_t rows, std::string* why) {
+    Program& P = b.program();
+    auto no = [&](const std::string& w) { *why = w; return false; };
+    const int64_t Rp = (lp->R + kBlk - 1) / kBlk * kBlk;
+    rows = std::max<int64_t>(1, rows);
+    long long group = 0;
+    P.ops[gemm].base.get_i("group", &group);
+    I8Gemm ig;
+    if (!i8_gemm_declare(b, gemm, Rp, lp->K, 1, rows, &ig, why)) return false;
+    const RadParam ep[4] = { RAD_RANGE("M", 1, rows), RAD_INT("N", lp->N), RAD_INT("K", Rp), RAD_STR("dtype", "bf16") };
+    const rad_op ex = b.decl_op_detached("gemm_nt", ep, 4);
+    if (!ex || !b.op_resolved(ex)) return no(fmt("no row serves its bf16 expand (N %lld, K %lld)", (long long)lp->N, (long long)Rp));
+    const RadParam ap[3] = { RAD_RANGE("M", 1, rows), RAD_INT("n", lp->N), RAD_STR("dtype", "bf16") };
+    const rad_op ad = b.decl_op_detached("add", ap, 3);
+    if (!ad || !b.op_resolved(ad)) return no("no row serves its add");
+    for (const Resolved* r : resolved_rows(P, ex))
+        if (r->row->info->layout) return no(std::string("row ") + r->row->info->name + " relays out B");
+
+    lp->gemm = true;
+    lp->Rp = Rp;
+    lp->g_op = ig.op; lp->g_ex = ex; lp->g_ad = ad;
+    lp->g_group = group;
+    lp->g_base[0] = ig.base[0]; lp->g_base[1] = ig.base[1];
+    lp->g_a_bytes = ig.bytes[0];
+    lp->g_as_bytes = ig.bytes[1];
+    lp->g_a  = persist(b, "lora." + lp->weight + ".g_a", RAD_U8, lp->S * lp->g_a_stride());
+    lp->g_as = persist(b, "lora." + lp->weight + ".g_as", RAD_U8, lp->S * lp->g_as_slot());
+    lp->g_b  = persist(b, "lora." + lp->weight + ".g_b", RAD_BF16, lp->S * lp->N * Rp);
+    if (!lp->g_a || !lp->g_as || !lp->g_b) return no("cannot declare its slot buffers");
+    P.lora_gt_width = std::max(P.lora_gt_width, Rp);
+    P.lora_gz_width = std::max(P.lora_gz_width, lp->N);
+    return true;
+}
+
+namespace {
+
+/* B times its row's scale, bf16 [N, Rp], columns past r zero. */
+void scaled_b(const LoraPool& lp, const PackedSite& ps, int64_t r, uint16_t* bp) {
+    for (int64_t y = 0; y < lp.N; ++y) {
+        const float sc = ps.scale[(size_t)y];
+        if (sc == 0.0f) continue;
+        simd::bf16_scale_bf16(&ps.b[(size_t)(y * lp.R)], bp + y * lp.Rp, r, sc);
+    }
+}
+
+/* krea2_lora_gemm_pack at a rotated int8 site: A as int8 at the weight's grid. */
+int pack_i8(const Program& P, const LoraPool& lp, const PackedSite& ps, std::vector<uint8_t> out[3],
+            std::string* err) {
+    const int64_t Rp = lp.Rp, K = lp.K, N = lp.N, R = lp.R;
+    out[2].assign((size_t)(N * Rp * 2), 0);
+    if (ps.empty) {
+        out[0].assign((size_t)lp.g_a_bytes, 0);
+        out[1].assign((size_t)lp.g_as_bytes, 0);
+        return RAD_OK;
+    }
+    if ((int64_t)ps.a.size() != R * K || (int64_t)ps.b.size() != N * R || (int64_t)ps.scale.size() != N) {
+        *err = "pool '" + lp.weight + "' was packed for another geometry";
+        return RAD_E_STATE;
+    }
+    const int64_t r = ps.r_used > 0 && ps.r_used < R ? ps.r_used : R;
+    std::vector<float> af((size_t)(Rp * K), 0.0f);
+    simd::to_f32(RAD_BF16, ps.a.data(), af.data(), r * K);
+    const int64_t bytes[2] = { lp.g_a_bytes, lp.g_as_bytes };
+    const int rc = i8_gemm_store(P, lp.g_op, lp.g_base, bytes, af.data(), Rp, K, out, nullptr, err);
+    if (rc != RAD_OK) {
+        *err = "the int8 A of '" + lp.weight + "': " + *err;
+        return rc;
+    }
+    scaled_b(lp, ps, r, (uint16_t*)out[2].data());
+    return RAD_OK;
+}
+
+}  /* namespace */
+
 int krea2_lora_gemm_pack(const Program& P, const LoraPool& lp, const PackedSite& ps,
                          std::vector<uint8_t> out[3], std::string* err) {
+    if (lp.g_group > 0) return pack_i8(P, lp, ps, out, err);
     const int64_t Rp = lp.Rp, K = lp.K, N = lp.N, R = lp.R;
     const int64_t sk = K / kBlk, sr = Rp / kBlk;
     out[0].assign((size_t)lp.g_a_bytes, 0);

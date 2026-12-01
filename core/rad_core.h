@@ -335,8 +335,9 @@ struct LoraMixPool {
     std::vector<uint8_t> active;
 };
 /* One full-factor LoKr module at one GEMM (core/lora/lokr.h). The exact path issues `shrink` (one
- * per G W1 columns, B / G of them: LokrPool::G) then `mix`; krea2_lokr_mx issues `gemm` (the
- * site's own MXFP4 GEMM over the reshaped activation, Program::lokr_z its output) then `mix`. */
+ * per G W1 columns, B / G of them: LokrPool::G) then `mix`; krea2_lokr_mx and krea2_lokr_i8 issue
+ * `gemm` (the site's own MXFP4 or int8 GEMM over the reshaped activation, Program::lokr_z its
+ * output) then `mix`. */
 struct LokrIssue {
     int32_t  pool = -1;
     uint32_t shrink = 0, mix = 0, gemm = 0;
@@ -370,6 +371,11 @@ struct LokrPool {
     rad_buf    mx_plane[3] = { 0, 0, 0 };
     int64_t    mx_bytes[3] = { 0, 0, 0 };
     rad_weight mx_base[3] = { 0, 0, 0 };
+    /* krea2_lokr_i8 (--lora-fast) at a rotated int8 site (gemm_nt_q at i8a8h): the same fields
+     * over the site's int8 GEMM declared again, W2 in the weight's basis (with G as for the exact
+     * path, over lcm(fwht, group)) encoded as int8 at the weight's grid: planes 0 and 1 (b,
+     * b_scale), plane 2 unused. */
+    bool       i8 = false;
     /* Bytes from one slot's copy of plane i to the next (256-aligned). */
     int64_t mx_stride(int i) const { return (mx_bytes[i] + 255) / 256 * 256; }
 };
@@ -410,7 +416,16 @@ struct LoraPool {
     rad_buf    g_a = 0, g_as = 0, g_b = 0;
     int64_t    g_a_bytes = 0;
     uint32_t   g_op = 0, g_ex = 0, g_ad = 0;   /* the shrink, expand and add, shared by the pool's sites */
+    /* At a rotated int8 site (gemm_nt_q at i8a8h, Krea2's int8 containers) the shrink is the
+     * site's int8 GEMM declared again: `g_group` its scale group (0 on the fp8 path), A [Rp, K]
+     * in the weight's basis as int8 at the weight's grid (`g_base` the site's b / b_scale weights,
+     * whose encoding it takes), `g_a` its codes' and `g_as` its scales' stored forms,
+     * `g_as_bytes` a slot. */
+    int64_t    g_group = 0, g_as_bytes = 0;
+    rad_weight g_base[2] = { 0, 0 };
     int64_t g_a_stride() const { return (g_a_bytes + 255) / 256 * 256; }
+    /* Bytes of one slot's g_as. */
+    int64_t g_as_slot() const { return g_group > 0 ? g_as_bytes : (Rp / 128) * (K / 128) * 2; }
 };
 /* The f32 intermediate t = A.x of one rank capacity R, one per lane (lane 1 runs beside lane 0). */
 struct LoraScratch {

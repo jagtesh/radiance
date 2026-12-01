@@ -1,6 +1,7 @@
 /* lora/declare.cpp -- see declare.h. */
 #include "lora/declare.h"
 #include "lora/gemm.h"
+#include "lora/int8.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
 #include "build/rad_build.h"
@@ -165,7 +166,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
     P.lora_g_rows = std::min<int64_t>(rows, kGemmChunk);
     P.lora_gt_width = P.lora_gz_width = 0;
     std::map<std::string, int> exact_why;
-    int n_gemm = 0;
+    int n_gemm = 0, n_gemm8 = 0;
     P.lora_pools.clear();
     P.lora_pools.resize(pool_weights.size());
     for (size_t p = 0; p < pool_weights.size(); ++p) {
@@ -194,6 +195,14 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
                 ++n_gemm;
                 continue;
             }
+            /* A rotated int8 site: the shrink through its own int8 GEMM. */
+            uint32_t g8 = 0;
+            if (lora::i8_gemm_at(P, first->gemm) &&
+                ((lora::krea2_lora_gemm_i8_fits(b, *d.cfg, sites, (int32_t)p, &g8, &why) &&
+                  lora::krea2_lora_gemm_i8_declare(b, &lp, g8, P.lora_g_rows, &why)))) {
+                ++n_gemm8;
+                continue;
+            }
             ++exact_why[why];
         }
         const int64_t sa[3] = { S, lp.R, lp.K }, sb[3] = { S, lp.N, lp.R }, ss[2] = { S, lp.N };
@@ -209,8 +218,9 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
     if (gen && d.sites_out) {
         std::string why;
         for (const auto& [w, n] : exact_why) why += fmt("%s%d: %s", why.empty() ? "" : "; ", n, w.c_str());
-        RAD_INFO("lora: %d of %zu weights take krea2_lora_gemm (fp8 shrink, bf16 expand)%s%s", n_gemm,
-                 P.lora_pools.size(), why.empty() ? "" : "; exact ops because ", why.c_str());
+        const std::string i8s = n_gemm8 ? fmt(", %d with an int8 shrink at rotated int8 sites", n_gemm8) : std::string();
+        RAD_INFO("lora: %d of %zu weights take krea2_lora_gemm (fp8 shrink, bf16 expand)%s%s%s", n_gemm + n_gemm8,
+                 P.lora_pools.size(), i8s.c_str(), why.empty() ? "" : "; exact ops because ", why.c_str());
     }
     if (P.lora_gt_width > 0) {
         const int64_t st[2] = { 2 * P.lora_g_rows, P.lora_gt_width }, sz[2] = { 2 * P.lora_g_rows, P.lora_gz_width };
@@ -231,7 +241,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         size_t n_pools = 0;
         for (const LoraPool& p : P.lora_pools) {
             ++n_pools;
-            slot_bytes += p.gemm ? p.g_a_stride() + 2 * (p.Rp / 128) * (p.K / 128) + 2 * p.N * p.Rp
+            slot_bytes += p.gemm ? p.g_a_stride() + p.g_as_slot() + 2 * p.N * p.Rp
                                  : 2 * p.R * p.K + 2 * p.N * p.R + 4 * p.N;
         }
         RAD_INFO("lora: %zu weights carry adapters: %d slots of rank %d, %s a slot on this rank, %s "

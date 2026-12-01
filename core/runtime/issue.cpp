@@ -600,9 +600,10 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
     }
     const int64_t xw = xd.rank >= 2 ? xd.shape[xd.rank - 1] : 0;
     if (gen && s.g_shrink) {
-        /* krea2_lora_gemm (core/lora/gemm.h): t = x A^T on the fp8 row, z = t B^T on the bf16 row,
-         * y += z, over chunks of lora_g_rows rows. The slot's buffers and the scratch are named by
-         * address: a generator pass is never recorded. */
+        /* krea2_lora_gemm (core/lora/gemm.h): t = x A^T on the fp8 row (the site's own int8 row at
+         * a rotated int8 site), z = t B^T on the bf16 row, y += z, over chunks of lora_g_rows rows.
+         * The slot's buffers and the scratch are named by address: a generator pass is never
+         * recorded. */
         const size_t ui = (size_t)s.pool * (size_t)pool.S + (size_t)gen_lora_slot_;
         const int64_t used = ui < program_->lora_rused.size() ? program_->lora_rused[ui] : s.R;
         const uint32_t gops[3] = { s.g_shrink, s.g_expand, s.g_add };
@@ -639,8 +640,7 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
             char* const tb = (char*)buf_tmpl_[program_->lora_gt].data + (int64_t)lane * gr * program_->lora_gt_width * 2;
             char* const zb = (char*)buf_tmpl_[program_->lora_gz].data + (int64_t)lane * gr * program_->lora_gz_width * 2;
             char* const ga = (char*)program_->buffers[pool.g_a].ptr + (int64_t)gen_lora_slot_ * pool.g_a_stride();
-            char* const gs = (char*)program_->buffers[pool.g_as].ptr +
-                             (int64_t)gen_lora_slot_ * (pool.Rp / 128) * (pool.K / 128) * 2;
+            char* const gs = (char*)program_->buffers[pool.g_as].ptr + (int64_t)gen_lora_slot_ * pool.g_as_slot();
             char* const gb = (char*)program_->buffers[pool.g_b].ptr + (int64_t)gen_lora_slot_ * pool.N * pool.Rp * 2;
             for (int64_t c = 0; c < n; c += gr) {
                 const int64_t nc = std::min(gr, n - c);
@@ -651,8 +651,13 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
                 RadOperand so_[8], eo_[8];
                 for (int k = 0; k < 8; ++k) so_[k] = eo_[k] = RAD_NONE;
                 so_[sa] = x; so_[sas] = a_s;
-                so_[sb] = raw(ga, RAD_F8E4M3, pool.Rp, pool.K);
-                so_[sbs] = raw(gs, RAD_BF16, pool.Rp / 128, pool.K / 128);
+                if (pool.g_group > 0) {   /* the int8 shrink: a bf16 scale per (row, group) */
+                    so_[sb] = raw(ga, RAD_I8, pool.Rp, pool.K);
+                    so_[sbs] = raw(gs, RAD_BF16, pool.Rp, pool.K / pool.g_group);
+                } else {
+                    so_[sb] = raw(ga, RAD_F8E4M3, pool.Rp, pool.K);
+                    so_[sbs] = raw(gs, RAD_BF16, pool.Rp / 128, pool.K / 128);
+                }
                 so_[sy] = raw(tb, RAD_BF16, nc, pool.Rp);
                 int rc = issue_body((rad_op)s.g_shrink, so_, ns, nc);
                 if (rc < 0) return rc;
@@ -698,25 +703,28 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         const LokrIssue& li = s.lokr[factor_base];
         const LokrPool& lp = program_->lokr_pools[li.pool];
         if (li.gemm) {
-            /* krea2_lokr_mx (core/lora/lokr.cpp): the site's MXFP4 GEMM again, over the activation's
-             * rows viewed as B rows of E each and the slot's W2 planes, into lokr_z; then the mix. */
+            /* krea2_lokr_mx / krea2_lokr_i8 (core/lora/lokr.cpp): the site's MXFP4 or int8 GEMM again,
+             * over the activation's rows viewed as B / G rows of G E each and the slot's W2 planes,
+             * into lokr_z; then the mix. */
             ++factor_base;
             if (!lp.active[gen_lora_slot_]) continue;
+            const char* const tag = lp.mx ? "krea2_lokr_mx" : "krea2_lokr_i8";
             if ((int)op_domain_[li.gemm].load(std::memory_order_relaxed) != dom ||
                 (int)op_domain_[li.mix].load(std::memory_order_relaxed) != dom)
-                return abort_step_msg(h, RAD_E_UNSUPPORTED, "krea2_lokr_mx: its GEMM and mix must run in the GEMM's domain");
+                return abort_step_msg(h, RAD_E_UNSUPPORTED, fmt("%s: its GEMM and mix must run in the GEMM's domain", tag));
             const int8_t od[6] = { li.opd_a, li.opd_a_scale, li.opd_b, li.opd_bscale, li.opd_bref, li.opd_y };
-            for (int8_t o : od)
-                if (o < 0 || o >= n_opd || n_opd > 8)
-                    return abort_step_msg(h, RAD_E_STATE, "krea2_lokr_mx: the GEMM's operands do not line up with the site's");
+            for (int k = 0; k < 6; ++k)
+                if ((k != 4 || lp.mx) && (od[k] < 0 || od[k] >= n_opd || n_opd > 8))
+                    return abort_step_msg(h, RAD_E_STATE, fmt("%s: the GEMM's operands do not line up with the site's", tag));
+            const int64_t nq = lp.B / lp.G, qE = lp.w2_cols(), qC = lp.w2_rows();
             if (xs.kind != RAD_OPK_BUF || xa.cols != 0 || xs.cols != 0 || xw != lp.B * lp.E || li.group <= 0 ||
-                lp.E % li.group != 0 || !program_->lokr_z)
-                return abort_step_msg(h, RAD_E_STATE, "krea2_lokr_mx: the activation is not the [rows, K] codes and "
-                                                      "[rows, K / group] scales it was declared for");
+                qE % li.group != 0 || !program_->lokr_z)
+                return abort_step_msg(h, RAD_E_STATE, fmt("%s: the activation is not the [rows, K] codes and "
+                                                          "[rows, K / group] scales it was declared for", tag));
             const RadBufDecl& sd = program_->buffers[xs.handle].decl;
             const int64_t sw2 = sd.rank >= 2 ? sd.shape[sd.rank - 1] : 0;
             if (sw2 * li.group != xw)
-                return abort_step_msg(h, RAD_E_STATE, "krea2_lokr_mx: the activation scale is not [rows, K / group]");
+                return abort_step_msg(h, RAD_E_STATE, fmt("%s: the activation scale is not [rows, K / group]", tag));
             const int64_t zr = program_->lokr_z_rows, zw = program_->lokr_z_width;
             char* const zbase = (char*)buf_tmpl_[program_->lokr_z].data + (lane_ ? 1 : 0) * zr * zw * 2;
             auto raw = [](void* ptr, uint32_t dt, int64_t r, int64_t c) {
@@ -729,16 +737,26 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
                 int64_t dx = 0, dsc = 0;
                 if (!byte_delta(buf_bits_[xa.handle], xa.offset + c * xw, &dx) ||
                     !byte_delta(buf_bits_[xs.handle], xs.offset + c * sw2, &dsc))
-                    return abort_step_msg(h, RAD_E_ALIGN, "krea2_lokr_mx: an activation row is not on a byte");
+                    return abort_step_msg(h, RAD_E_ALIGN, fmt("%s: an activation row is not on a byte", tag));
                 RadOperand dg[8];
                 for (int i = 0; i < n_opd; ++i) dg[i] = opd[i];
-                dg[li.opd_a] = raw((char*)buf_tmpl_[xa.handle].data + dx, xd.dtype, lp.B * nc, lp.E);
-                dg[li.opd_a_scale] = raw((char*)buf_tmpl_[xs.handle].data + dsc, RAD_F32, lp.B * nc, lp.E / li.group);
+                dg[li.opd_a] = raw((char*)buf_tmpl_[xa.handle].data + dx, xd.dtype, nq * nc, qE);
+                dg[li.opd_a_scale] = raw((char*)buf_tmpl_[xs.handle].data + dsc, RAD_F32, nq * nc, qE / li.group);
                 const int8_t ow[3] = { li.opd_b, li.opd_bscale, li.opd_bref };
-                for (int k = 0; k < 3; ++k)
-                    dg[ow[k]] = RAD_B_N(lp.mx_plane[k], (int64_t)gen_lora_slot_ * lp.mx_stride(k), lp.mx_bytes[k]);
-                dg[li.opd_y] = raw(zbase, RAD_BF16, lp.B * nc, lp.C);
-                int rc = issue_body((rad_op)li.gemm, dg, n_opd, lp.B * nc);
+                if (lp.mx) {
+                    for (int k = 0; k < 3; ++k)
+                        dg[ow[k]] = RAD_B_N(lp.mx_plane[k], (int64_t)gen_lora_slot_ * lp.mx_stride(k), lp.mx_bytes[k]);
+                } else {
+                    /* The int8 rows read their weight as int8 [N, K] and a bf16 scale per (row, group). */
+                    char* const wc = (char*)program_->buffers[lp.mx_plane[0]].ptr + (int64_t)gen_lora_slot_ * lp.mx_stride(0);
+                    char* const ws = (char*)program_->buffers[lp.mx_plane[1]].ptr + (int64_t)gen_lora_slot_ * lp.mx_stride(1);
+                    if (!program_->buffers[lp.mx_plane[0]].ptr || !program_->buffers[lp.mx_plane[1]].ptr)
+                        return abort_step_msg(h, RAD_E_STATE, "krea2_lokr_i8: its W2 planes have no address");
+                    dg[ow[0]] = raw(wc, RAD_I8, qC, qE);
+                    dg[ow[1]] = raw(ws, RAD_BF16, qC, qE / li.group);
+                }
+                dg[li.opd_y] = raw(zbase, RAD_BF16, nq * nc, qC);
+                int rc = issue_body((rad_op)li.gemm, dg, n_opd, nq * nc);
                 if (rc < 0) return rc;
                 const RadOperand t = raw(zbase, RAD_BF16, nc, lp.B * lp.C);
                 const RadOperand slot = RAD_B_N(program_->lora_rows, (int64_t)gen_lora_slot_ * program_->lora_rows_n, nc);
