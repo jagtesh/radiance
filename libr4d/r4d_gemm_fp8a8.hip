@@ -546,8 +546,10 @@ __device__ __forceinline__ void gemm_fp8a8_body(
      * `acc_row(lane, t)` is `(lane>>4)*8 + t`, so with the output index `col * rows + r` a lane's
      * eight slots are eight consecutive addresses in one 16-byte piece; one store instead of eight
      * removes the epilogue's M-proportional cost. Bit-identical. Requires `rows` % 8 == 0 for
-     * 16-byte alignment (`r` is already a multiple of 8). */
-    const bool vec8 = BIAS ? (c_ld & 7u) == 0u && ((uintptr_t)Y & 15u) == 0u : (rows & 7u) == 0u;
+     * 16-byte alignment (`r` is already a multiple of 8), and Y itself 16-byte aligned on both
+     * paths: no entry point checks the output's address, so a caller's view at an odd offset
+     * takes the scalar stores rather than a misaligned vector store (upstream 2.4.0). */
+    const bool vec8 = ((uintptr_t)Y & 15u) == 0u && (BIAS ? (c_ld & 7u) == 0u : (rows & 7u) == 0u);
     /* C's row pitch: N, or the caller's with BIAS. The split-K partial plane (never with BIAS)
      * stays dense at N. */
     const uint32_t cld = BIAS ? c_ld : rows;
