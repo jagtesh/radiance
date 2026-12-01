@@ -1094,6 +1094,13 @@ typedef struct RadGeneratorDecl {
      * mode by `mode_name` (the images API's `mode`), and every pass carries its index
      * (RadGenBatch::mode). NULL or "" for a program with one declaration. */
     const char* mode_name;
+
+    /* ---- appended in ABI 41 (MOSS-Image's schedule; upstream's ABI 45 field) */
+    /* A flow-matching schedule whose unshifted linspace ends at `sigma_lower` instead of 1/steps
+     * (0: diffusers' default) -- MOSSImageScheduler's table, which ends at
+     * shift/(train_steps + shift - 1), so the last sigma is the same for every step count.
+     * Read only by the linspace path: ignored with `n_sigmas`, `sigma_grid` and a fixed `sigmas`. */
+    double      sigma_lower;
 } RadGeneratorDecl;
 
 /* RadGeneratorDecl::beta_schedule: betas linear in sqrt(beta) (Stable Diffusion's
