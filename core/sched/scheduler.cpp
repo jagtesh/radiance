@@ -862,7 +862,10 @@ int Scheduler::cancel(uint64_t id) {
     auto it = by_id_.find(id);
     if (it == by_id_.end()) return RAD_E_NOTFOUND;
     SchedReq& s = *reqs_[(size_t)it->second];
-    if (s.req->state == ReqState::Finished || s.req->state == ReqState::Cancelled)
+    /* A Failed request is closed too: closing it again would rewrite its state to Cancelled,
+     * count it twice and push its id onto completed_ a second time. */
+    if (s.req->state == ReqState::Finished || s.req->state == ReqState::Cancelled ||
+        s.req->state == ReqState::Failed)
         return RAD_OK;
 
     /* Blocks go back now (spec §14), unless a step in flight or a drafter snapshot still names

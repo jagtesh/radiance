@@ -5985,6 +5985,25 @@ TEST(a_sequence_stops_at_the_context_whatever_max_tokens_says) {
     CHECK(f.sch.find(big)->output.capacity() <= (size_t)(170 + RAD_SCHED_MAX_SPEC));
 }
 
+/* Cancelling a request that already failed leaves it Failed and counts nothing (upstream's case,
+ * failed here by a prompt that fills the context rather than by an empty free list: radium never
+ * fails an idle fresh admission for want of blocks). */
+TEST(cancel_on_failed_request_is_idempotent_and_preserves_failed_state) {
+    Fixture f;
+    f.build(/*blocks=*/64, /*states=*/64);
+    f.cfg.max_seqs = 2;
+    f.cfg.max_ctx = 170;
+    CHECK_OK(f.start());
+    const uint64_t id = f.submit(170, /*max_tokens=*/8);
+    CHECK(f.sch.step() == nullptr);
+    REQUIRE(f.sch.find(id) != nullptr);
+    REQUIRE_EQ((int)f.sch.find(id)->state, (int)ReqState::Failed);
+    const int64_t before = f.sch.metrics().cancelled;
+    CHECK_OK(f.sch.cancel(id));
+    CHECK_EQ((int)f.sch.find(id)->state, (int)ReqState::Failed);
+    CHECK_EQ(f.sch.metrics().cancelled, before);
+}
+
 /* The cache's reserve is measured against what is held, not what is backed. An elastic pool that
  * has handed its unused top back to the card reads almost no free blocks however little is held,
  * and trimming against that would drain the whole cache after every request. */
