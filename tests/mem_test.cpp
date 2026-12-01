@@ -9477,6 +9477,33 @@ TEST(reborn_entry_while_pending_doomed_survives_and_second_forget_clears_it) {
     }
 }
 
+/* clear() (the admin prefix-cache reset) retires the snapshots too, except one reserved and not
+ * yet committed; committed, that one goes at the next clear (upstream 2.4.0). */
+TEST(prefix_cache_clear_retires_unpinned_checkpoints_and_keeps_pinned_ones) {
+    Fixture f;
+    f.build(/*hybrid=*/true, /*ckpt_slots=*/4);
+    const std::vector<int32_t> toks = tok_run(1, 32);
+    publish(f, /*id=*/1, toks, 32);
+    const std::vector<BlockHash> ch = chain_of(toks);
+    REQUIRE(ch.size() >= 2);
+    /* Checkpoint 0: committed and unpinned. */
+    ckpt_at(f, /*session=*/1, ch, 16);
+    /* Checkpoint 1: reserved (pinned) and not yet committed. */
+    int32_t reserved_slot = -1;
+    CHECK_OK(f.pc.reserve_checkpoint(/*session=*/1, /*pos=*/32, ch[1], &reserved_slot));
+    REQUIRE(reserved_slot >= 0);
+    CHECK_EQ(f.ck.used_slots(), 2);
+
+    f.pc.clear();
+    CHECK_EQ(f.pc.stats().ckpt_evictions, 1);
+    CHECK_EQ(f.ck.used_slots(), 1);
+
+    /* Committing (unpinning) the second checkpoint and clearing again retires its slot too. */
+    f.pc.commit_checkpoint(ch[1]);
+    f.pc.clear();
+    CHECK_EQ(f.ck.used_slots(), 0);
+}
+
 RAD_TEST_MAIN()
 
 /* A streamed-only op exists only when the architecture's capability table says it can stream AND
