@@ -1,0 +1,33 @@
+# moss-image-sft-iq4r-l.recipe -- MOSS-Image-SFT, the 42 DiT blocks' linears as IQR-V4 at ~4.76 bits a
+# weight (IQ4R-L's 4/5-bit mix), the rest bf16.
+#
+#   CALIB=<the bf16 model's Grams, RADGRAM2> rad-convert models/moss-image-sft --arch mossimage \
+#       --recipe data/recipes/moss-image-sft-iq4r-l.recipe --gpus 0 -o moss-image-sft-iq4r-l.rad
+#
+# The source directory is the release's, as for moss-image-sft-iq8r256.recipe. The Grams come from
+# the bf16 container served with RADIANCE_CALIB_DIR set (arch/mossimage's tap: each block linear's
+# bf16 input summed over every denoising step of a few prompts, both guidance entries, text and
+# image rows; RADIANCE_CALIB_TOKENS rows in all), one file per linear,
+# gram.r0.dit.blk.<l>.<linear>.bin.
+#
+# IQR-V4 as q38-27b-iq4r-l-v4.recipe fits it (docs/IQR.md): every linear rotated by fwht128 and
+# fitted by GPTQ in act order inside a tail-biting trellis down each column, 2^16 states whose
+# values are computed from the state (tcq=16 tcq_code=mad), damping 0.01. The input projections take
+# one f32 scale a row (block=1x* scale=f32); the attention output, which the heads feed, a bf16
+# scale per [1 x 128] (group=128 scale=bf16 dyn=1) at five bits. Widths are the text recipe's
+# pattern by projection -- q|k|v at four bits, the attention output and both feed-forward linears
+# at five -- not prices measured on this model; the trellis runs (tcq_rows) and gains are its values
+# for those widths. arch/mossimage reads them at i8a8h (libr4d's gemm_iqr rows, the codes kept at
+# their width in VRAM and decoded where they are read) over rotated int8 activations, one scale per
+# (token, 128). The trellis fit runs on the card with --gpus 0.
+#
+# Block 0's down projection is damped at 5% of its Hessian's mean diagonal rather than 1%: its Gram
+# (K 8192, diagonal from 21 to 3.1e6 over 2.2M rows) carries an eigenvalue of -166 from the f32
+# accumulation, past 1% damping (76), which the factor refuses and libquant would then round to
+# nearest.
+
+dit.blk.0.ffn_down.weight      gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.05 calib=$CALIB tcq_order=1
+dit.blk.*.attn_qkv.weight      gptq codes=u4 tcq=16 tcq_code=mad tcq_rows=1024 block=1x* scale=f32 transform=fwht128 tcq_gain=1.12 damp=0.01 calib=$CALIB tcq_order=1
+dit.blk.*.attn_output.weight   gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 group=128 scale=bf16 dyn=1 transform=fwht128 tcq_gain=1.2 damp=0.01 calib=$CALIB
+dit.blk.*.ffn_gate_up.weight   gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=512 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+dit.blk.*.ffn_down.weight      gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
