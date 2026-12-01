@@ -1,0 +1,48 @@
+# krea-2-turbo-comfy-iq4r-l.recipe -- Krea 2 Turbo from ComfyUI's single DiT file, the linears of the
+# DiT's 28 blocks and of the text fusion's two layer-wise blocks as IQR-V4 at ~4.8 bits a weight
+# (IQ4R-L's 4/5-bit mix).
+#
+#   tools/stage_krea2_quark.py krea2-turbo-bf16 krea2_turbo_bf16.safetensors STAGE/krea2-edit
+#   CALIB=<the bf16 model's Grams, RADGRAM2> rad-convert STAGE/krea2-edit \
+#       --recipe data/recipes/krea-2-turbo-comfy-iq4r-l.recipe --gpus 0 -o krea2-edit-iq4r-l.rad
+#
+# The staged directory is the DiT alone in Krea's own key names, as for
+# krea-2-turbo-comfy-iq8r256.recipe. The Grams come from a bf16 container of the same file
+# (krea-2-bf16.recipe) served with RADIANCE_CALIB_DIR set (arch/krea2's taps: each linear's bf16
+# input, summed on the host over every denoising step of prompts other than the test five, text and
+# image rows, and the layer-wise fusion blocks' rows over the conditioning passes), one file per
+# linear, gram.r0.<dit.blk.L | fuse.I>.<linear>.bin; the attention gate's is q|k|v's input.
+#
+# IQR-V4 as q38-27b-iq4r-l-v4.recipe and moss-image-sft-iq4r-l.recipe fit it (docs/IQR.md): every
+# linear rotated by fwht128 and fitted by GPTQ in act order inside a tail-biting trellis down each
+# column, 2^16 states whose values are computed from the state (tcq=16 tcq_code=mad), damping 0.01.
+# The input projections take one f32 scale a row (block=1x* scale=f32); the attention output, which
+# the heads feed, a bf16 scale per [1 x 128] (group=128 scale=bf16 dyn=1) at five bits. Widths are
+# the text recipe's pattern -- q|k|v at four bits, everything else (the sigmoid gate's projection,
+# the attention output, both feed-forward linears) at five -- not prices measured on this model.
+# The trellis runs (tcq_rows) are the text recipe's except where a run would cross a part of a
+# fused weight: q|k|v at 512 rows (the DiT's k and v are 1536 rows each, the fusion's parts 2560)
+# rather than 1024, and the fusion's gate|up at 256 (each half is 6912 rows) rather than 512.
+#
+# The fusion's down projection has 6912 columns, which IQ8R-256 kept at a 128 scale group; here
+# every rotated layout reads its activation at 128 (one f32 scale a row, or a bf16 one a 128), so
+# nothing differs for it. arch/krea2 reads every linear at i8a8h (libr4d's gemm_iqr rows, the codes
+# kept at their width in VRAM) over rotated int8 activations, one scale per (token, 128). The
+# refiner blocks (fuse.2, fuse.3) and every other tensor keep the file's own encoding, as the MXFP4
+# and IQ8R containers hold them. The trellis fit runs on the card with --gpus 0.
+
+fuse.0.attn_qkv.weight         gptq codes=u4 tcq=16 tcq_code=mad tcq_rows=512 block=1x* scale=f32 transform=fwht128 tcq_gain=1.12 damp=0.01 calib=$CALIB tcq_order=1
+fuse.1.attn_qkv.weight         gptq codes=u4 tcq=16 tcq_code=mad tcq_rows=512 block=1x* scale=f32 transform=fwht128 tcq_gain=1.12 damp=0.01 calib=$CALIB tcq_order=1
+fuse.0.attn_gate.weight        gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+fuse.1.attn_gate.weight        gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+fuse.0.attn_output.weight      gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 group=128 scale=bf16 dyn=1 transform=fwht128 tcq_gain=1.2 damp=0.01 calib=$CALIB
+fuse.1.attn_output.weight      gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 group=128 scale=bf16 dyn=1 transform=fwht128 tcq_gain=1.2 damp=0.01 calib=$CALIB
+fuse.0.ffn_gate_up.weight      gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+fuse.1.ffn_gate_up.weight      gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+fuse.0.ffn_down.weight         gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+fuse.1.ffn_down.weight         gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+dit.blk.*.attn_qkv.weight      gptq codes=u4 tcq=16 tcq_code=mad tcq_rows=512 block=1x* scale=f32 transform=fwht128 tcq_gain=1.12 damp=0.01 calib=$CALIB tcq_order=1
+dit.blk.*.attn_gate.weight     gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+dit.blk.*.attn_output.weight   gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 group=128 scale=bf16 dyn=1 transform=fwht128 tcq_gain=1.2 damp=0.01 calib=$CALIB
+dit.blk.*.ffn_gate_up.weight   gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=512 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
+dit.blk.*.ffn_down.weight      gptq codes=u5 tcq=16 tcq_code=mad tcq_rows=256 block=1x* scale=f32 transform=fwht128 tcq_gain=1.16 damp=0.01 calib=$CALIB tcq_order=1
