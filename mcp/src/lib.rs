@@ -261,13 +261,15 @@ impl Catalog {
             }
             body["lora_profile"] = profile.clone();
         }
-        // The manager moves quality "high" to the model's high-quality worker. A model without
-        // one serves the request as standard, as the HTTP API does, so it is not sent.
+        // quality "high" goes to the host as Inference::high_quality, never as the OpenAI field:
+        // `_high_quality` is the job record's note of it (part of the retry key's arguments) and
+        // is taken out before dispatch, as `_references` is. A model without a high-quality
+        // worker is served as standard.
         match a.get("quality").map(|q| q.as_str()) {
             None | Some(Some("standard")) => {}
             Some(Some("high")) => {
                 if self.models.iter().any(|m| m.id == model && m.high_quality) {
-                    body["quality"] = json!("high");
+                    body["_high_quality"] = json!(true);
                 }
             }
             _ => return Err("quality must be \"standard\" or \"high\"".into()),
@@ -344,6 +346,9 @@ pub struct BackendResponse {
 pub struct Inference {
     pub path: &'static str,
     pub body: Value,
+    /// quality "high": the host sends the request to its model's high-quality worker. Not a body
+    /// field, so the host's HTTP clients cannot ask for it.
+    pub high_quality: bool,
 }
 
 struct Ticket {
@@ -459,7 +464,8 @@ impl Service {
                             }
                             body["images"] = json!(images);
                         }
-                        let response = dispatch(Inference { path:if edit {"/v1/images/edits"} else {"/v1/images/generations"},body }).await;
+                        let high_quality = body.as_object_mut().unwrap().remove("_high_quality").is_some();
+                        let response = dispatch(Inference { path:if edit {"/v1/images/edits"} else {"/v1/images/generations"},body,high_quality }).await;
                         if !(200..300).contains(&response.status) {
                             let detail: Value = serde_json::from_slice(&response.body).unwrap_or_else(|_|json!({"message":String::from_utf8_lossy(&response.body).chars().take(2048).collect::<String>()}));
                             return Ok(("failed",json!({"error":detail,"http_status":response.status,"retry_after":response.retry_after})));
@@ -960,13 +966,15 @@ mod tests {
         assert!(tools["tools"][1]["inputSchema"]["properties"].get("quality").is_none());
 
         let high = c.prepare(false, &json!({"prompt":"p","model":"image-style","quality":"high","lora_profile":"skye"})).unwrap();
-        assert_eq!((high["quality"].as_str(), high["model"].as_str()), (Some("high"), Some("image-style")));
+        // Never the OpenAI field: the record's private note, which dispatch turns into the flag.
+        assert_eq!((high["_high_quality"].as_bool(), high["model"].as_str()), (Some(true), Some("image-style")));
+        assert!(high.get("quality").is_none());
         assert_eq!(high["lora_profile"], "skye");
         let standard = c.prepare(false, &json!({"prompt":"p","model":"image-style","quality":"standard"})).unwrap();
-        assert!(standard.get("quality").is_none());
+        assert!(standard.get("quality").is_none() && standard.get("_high_quality").is_none());
         // A model without one serves the request as standard.
         let plain = c.prepare(false, &json!({"prompt":"p","model":"image-native","quality":"high"})).unwrap();
-        assert!(plain.get("quality").is_none());
+        assert!(plain.get("quality").is_none() && plain.get("_high_quality").is_none());
         for bad in [json!("hd"), json!(true), json!("")] {
             let e = c.prepare(false, &json!({"prompt":"p","model":"image-style","quality":bad})).unwrap_err();
             assert!(e.contains("standard") && e.contains("high"), "{e}");
@@ -1013,6 +1021,23 @@ mod tests {
                 assert!(guidance.contains(example), "{guidance}");
             }
             assert_eq!(tool["annotations"]["openWorldHint"], true);
+        }
+    }
+    /// quality "high" reaches the host as the dispatch flag, with no quality or private field in
+    /// the body it forwards.
+    #[tokio::test]
+    async fn quality_high_reaches_the_host_as_a_flag_not_a_body_field() {
+        let f = Fixture::new();
+        for (quality, want) in [("high", true), ("standard", false)] {
+            let mut c = catalog();
+            c.models[1].high_quality = true;
+            let args = json!({"prompt":"p","model":"image-style","quality":quality});
+            let result = f.service.call("generate_image", args, c, f.settings.clone(), move |input| async move {
+                assert_eq!(input.high_quality, want);
+                assert!(input.body.get("quality").is_none() && input.body.get("_high_quality").is_none(), "{}", input.body);
+                image_response()
+            }).await;
+            assert_eq!(result["isError"], false, "{result}");
         }
     }
     #[tokio::test]
