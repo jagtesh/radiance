@@ -596,10 +596,12 @@ inline int GateQuantFP8::declare(RadBuilder* b, const Geom& g, rad_buf gate_up, 
         return op_q ? RAD_OK : RAD_E_INVAL;
     }
     if (clipped) {
-        /* No rotated int8 form: its quantiser would be quant_act_i8g, unrotated; and no clamp
-         * with `silu_only`. */
-        if (!gate_up || !a.x || n <= 0 || rot || silu_only || (a.q8_fed && a.q8_rot) ||
-            std::strcmp(act_name, "silu"))
+        /* No clamp with `silu_only` or over a rotated E4M3 weight. Rotated int8 codes
+         * (ActFP8::q8_rot) are had_quant_act_i8g's over the clipped bf16 product, at the pair's
+         * group. */
+        const bool hi8 = a.q8_fed && a.q8_rot;
+        if (!gate_up || !a.x || n <= 0 || rot || silu_only || std::strcmp(act_name, "silu") ||
+            (hi8 && !situ_gate_cap))
             return RAD_E_INVAL;
         const int64_t rows = max_rows > 0 ? max_rows : g.max_tok;
         if (!situ_gate_cap && fuse_clamped && !step && !bf16 && !a.q8_fed && a.cq() && a.cs() &&
@@ -649,9 +651,10 @@ inline int GateQuantFP8::declare(RadBuilder* b, const Geom& g, rad_buf gate_up, 
             if (!a.cq() || !a.cs()) return RAD_E_INVAL;
             op_quant =
                 rw(b,
-                   RAD_OP(b, a.q8_fed ? "quant_act_i8g" : "quant_act_fp8",
+                   RAD_OP(b, hi8 ? "had_quant_act_i8g" : a.q8_fed ? "quant_act_i8g" : "quant_act_fp8",
                           RAD_PARAMS(RAD_RANGE("M", 1, rows), RAD_INT("n", n),
-                                     RAD_INT("group", RAD_FP8_BLOCK), RAD_STR("dtype", g.dtype)),
+                                     RAD_INT("group", hi8 ? a.g8 : (int64_t)RAD_FP8_BLOCK),
+                                     RAD_STR("dtype", g.dtype)),
                           RAD_NOWEIGHTS),
                    { a.x }, { a.cq(), a.cs() });
             if (!op_quant) return RAD_E_INVAL;
@@ -732,7 +735,8 @@ inline void GateQuantFP8::step(RadCtx* c, rad_buf gate_up, int64_t T, int64_t r0
         if (op_quant)
             RAD_ISSUE_N(c, op_quant, rows, brow_slice(a.x, r0, rows, n),
                         brow_slice(a.cq(), r0, rows, n),
-                        brow_slice(a.cs(), r0, rows, n / RAD_FP8_BLOCK));
+                        brow_slice(a.cs(), r0, rows,
+                                   n / (a.q8_fed && a.q8_rot ? a.g8 : (int64_t)RAD_FP8_BLOCK)));
         return;
     }
     if (bf16 || op_q) {
