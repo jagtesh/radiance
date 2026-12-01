@@ -9426,6 +9426,57 @@ TEST(saved_entries_expire_with_the_ttl_and_a_capacity_drop_never_takes_one) {
     std::filesystem::remove_all(shm);
 }
 
+/* A write-back's record forgotten mid-transfer and then published again comes back as a device
+ * record when the write-back reports, with the new blocks; a second forget before the report
+ * clears that (upstream 2.4.0). */
+TEST(reborn_entry_while_pending_doomed_survives_and_second_forget_clears_it) {
+    /* (A) Entry forgotten while pending writeback, then reborn via note_used before report():
+     * report() must resurrect it on Device with the new blocks and free the old host slot. */
+    {
+        IdleTiers t;
+        CHECK_OK(t.configure(tier_config(4096, 1024)));
+        t.note_used(bh(7), {70}, 0);
+        std::vector<TierJob> jobs;
+        t.plan_writeback(16, &jobs);
+        REQUIRE_EQ(jobs.size(), 1u);
+
+        t.forget(bh(7));
+        CHECK(t.doomed(bh(7)));
+        t.note_used(bh(7), {99}, 10);
+        t.report(jobs[0], true);
+
+        CHECK(!t.doomed(bh(7)));
+        CHECK(t.tier_of(bh(7)) == KVTier::Device);
+        CHECK(t.writeback_waiting());
+        CHECK_EQ(t.arena().used_slots(), 0);
+
+        std::vector<TierJob> jobs2;
+        t.plan_writeback(16, &jobs2);
+        REQUIRE_EQ(jobs2.size(), 1u);
+        REQUIRE_EQ(jobs2[0].blocks.size(), 1u);
+        CHECK_EQ(jobs2[0].blocks[0], 99);
+    }
+
+    /* (B) Second forget() after rebirth clears reborn state so report() erases the record. */
+    {
+        IdleTiers t;
+        CHECK_OK(t.configure(tier_config(4096, 1024)));
+        t.note_used(bh(7), {70}, 0);
+        std::vector<TierJob> jobs;
+        t.plan_writeback(16, &jobs);
+        REQUIRE_EQ(jobs.size(), 1u);
+
+        t.forget(bh(7));
+        t.note_used(bh(7), {99}, 10);
+        t.forget(bh(7));
+        t.report(jobs[0], true);
+
+        CHECK(t.doomed(bh(7)));
+        CHECK(!t.writeback_waiting());
+        CHECK_EQ(t.arena().used_slots(), 0);
+    }
+}
+
 RAD_TEST_MAIN()
 
 /* A streamed-only op exists only when the architecture's capability table says it can stream AND
