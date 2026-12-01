@@ -1447,7 +1447,17 @@ bool Ctx::host_join_drains(const RadOperand* opd, int n_opd) const {
 
 int Ctx::host_join_wait(bool drain) {
     ++n_host_syncs_;
-    if (drain) return rad_stream_sync(cur_stream());
+    if (drain) {
+        /* Both lanes: a host op on one lane may read a buffer the other is still writing, and
+         * an untracked operand gives no event to wait on. Upstream 2.4.0. */
+        RAD_TRY(rad_stream_sync(cur_stream()));
+        host_touch_pending_[lane_] = false;
+        if (lane1_) {
+            RAD_TRY(rad_stream_sync(lane_ ? stream_ : lane1_));
+            host_touch_pending_[lane_ ^ 1] = false;
+        }
+        return RAD_OK;
+    }
     for (int l = 0; l < 2; ++l) {
         if (!host_touch_pending_[l]) continue;
         RAD_TRY(rad_event_sync(host_touch_ev_[l]));

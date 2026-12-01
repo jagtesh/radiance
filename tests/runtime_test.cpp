@@ -2866,4 +2866,34 @@ TEST(repeat_mode_flags_a_kernel_that_is_not_a_function_of_its_inputs) {
     CHECK(has(good.log, "1 issue(s) run twice, 0 of them answered differently"));
 }
 
+/* A host op whose operand the host arena does not track drains the stream before it reads; with
+ * a second lane it must drain that one too, or it reads a buffer lane 1 is still writing
+ * (upstream 2.4.0). */
+TEST(host_join_wait_drain_syncs_lane1_before_host_op_reads_device_buffer) {
+    ord_setup();
+    Fixture f;
+    f.P.scratch_regions = 2;
+    rad_buf db = f.add_buffer("dev_val", RAD_I32, 4, 1, 0);
+    rad_op wr = f.add_op("rope", "M", { 8192 }, { k_late_write }, { "late_write" }, nullptr, {});
+    rad_op hst = host_op(f, k_host_read, "host_read");
+    f.P.ops[wr].bands[0].dom[RAD_DOMAIN_DEVICE].scratch_bytes = 0;
+    CHECK_OK(f.start());
+    REQUIRE_EQ(f.ctx.set_op_domain(hst, RAD_DOMAIN_HOST), RAD_OK);
+
+    for (int round = 0; round < 3; ++round) {
+        *g_ord_value = 5000 + round;
+        dev_put(f, f.ctx.buf_ptr(db), -7);
+        g_ord_seen = -1;
+        CHECK_OK(f.step(4, round, [&](Ctx& c) {
+            const RadOperand o[1] = { RAD_B(db) };
+            CHECK_OK(c.set_lane(1));
+            CHECK_OK(c.issue(wr, o, 1, RAD_N_BATCH));
+            CHECK_OK(c.set_lane(0));
+            CHECK_OK(c.issue(hst, o, 1, RAD_N_BATCH));
+        }));
+        CHECK_EQ(g_ord_seen, 5000 + round);
+        CHECK_OK(rad_stream_sync(f.ctx.stream()));
+    }
+}
+
 RAD_TEST_MAIN_HOST_KARGS()
