@@ -59,7 +59,7 @@ std::vector<Row> cpp_rows() {
 }
 
 /* The layout at RAD_ABI_VERSION 40 / RAD_FORMAT_VER 2 (see the file header). */
-constexpr uint32_t kTableAbi = 40, kTableFormat = 2;
+constexpr uint32_t kTableAbi = 41, kTableFormat = 2;
 const AbiRow kTable[] = {
 #include "abi_layout_table.h"
 };
@@ -216,6 +216,13 @@ TEST(rad_yarn_is_the_same_function_in_c_and_cpp) {
         y.factor = c[0]; y.low = c[1]; y.high = c[2]; y.magnitude = c[3];
         CHECK_EQ((int)rad_yarn_valid(y), abi_c_yarn_valid(c[0], c[1], c[2], c[3]));
     }
+}
+
+/* ABI 41: a schedule's own lower bound (upstream's ABI 45 field) sits past the generator
+ * declaration's old end, after radium's mode_name. */
+TEST(the_schedule_lower_bound_is_appended_past_the_generator_declarations_end) {
+    CHECK_EQ(offsetof(RadGeneratorDecl, sigma_lower), (size_t)384);
+    CHECK_EQ(sizeof(RadGeneratorDecl), (size_t)392);
 }
 
 RAD_TEST_MAIN()

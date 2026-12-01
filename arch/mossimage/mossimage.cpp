@@ -631,6 +631,12 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     d.base_seq = 256;
     d.max_seq = 4096;
     d.shift_terminal = 0.0;
+    /* MOSSImageScheduler ends the unshifted linspace at shift / (num_train_timesteps + shift - 1)
+     * = 5/1004, not diffusers' 1/steps, so the last sigma is 25/1024 = 0.0244 at every step
+     * count (with 1/steps it was 0.0926 at 50 steps and 0.4167 at 8). The reference's snap of each
+     * shifted sigma to the 1/1000 training grid is not reproduced (it moves a sigma by at most
+     * 0.0005; upstream measured no visible difference). */
+    d.sigma_lower = 5.0 / 1004.0;
     /* The card's scale: uncond + s (cond - uncond). */
     d.cfg_original = 0;
     d.default_cfg = rad_meta_getf(meta, "pipeline.default_cfg", 3.0);
