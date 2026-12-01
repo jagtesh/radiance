@@ -70,3 +70,14 @@ launches), `lokr_mix` 6.1, `gemm_nt` bf16 3.6 and `add` 2.7 (the low-rank expand
 attention 4.3; no `lora_shrink_offset` remains. On the host (tests/lora_int8_test.cpp, libref)
 int8 W2 or A holds 4 to 5e-5 of the matrix's energy as error, and the adapter's delta is within
 0.7 to 0.9% (relative rms) of the exact path's.
+
+## Against the bf16 model (2026-12-01)
+
+`site/` is the comparison page (published as an artifact): five prompts, 1024x1024, 8 steps, one
+seed each; bf16 reference, MXFP4 and IQ8R-256 without adapters, and MXFP4 against IQ8R-256 with
+the default stack. The bf16 container (`krea-2-bf16.recipe`, 23.9 GiB) fits the card only with
+generate-only modes, a 1024x1024 arena and no adapter pools, so the stack has no bf16 reference.
+
+PSNR against the bf16 picture, no adapters (dB): lighthouse 20.7 MXFP4 / 24.6 IQ8R, fisherman
+20.4 / 29.2, cafe 14.9 / 17.7, sign 17.1 / 29.3, market 16.4 / 23.9; mean 17.9 / 24.9. With the
+stack, MXFP4 against IQ8R: 18.1, 20.3, 14.2, 16.2, 15.2.
