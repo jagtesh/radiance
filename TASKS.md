@@ -476,6 +476,24 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
 
 ### Memory manager and radiance manager (tracked from 2026-11-16)
 
+- **2026-12-01 production rollout of main (3da0aecf).** build/ rebuilt whole and rolled out with
+  /manager/restart: the fused GDN tree kernel and vector-cache waits (Swift 34.0 -> 33.4 ms a
+  step), the rotated-int8 paths of krea2 and mossimage, LoRA/LoKr on rotated weights with the int8
+  fast paths, the 16 upstream 2.4.1 fixes (docs/UPSTREAM_SYNC.md; MOSS's schedule ends at the
+  reference's last sigma now, plugin ABI 41). MOSS serves `moss-image-sft-iq8r256.rad`; its
+  M2XFP4, bf16 and uncalibrated IQR containers are deleted, the calibrated IQ4R-L one is kept.
+- **Open, image formats.** Krea 2 on IQ4R-L (calibrated, adapters on fast paths) against MXFP4 and
+  IQ8R: in progress (results/krea2-iq4r-l when done). A high-quality variant of a model reached by
+  a request's `quality` field / the MCP tools, unlisted: in progress (branch hq-variant).
+  Qwen-Image: still Quark MXFP4; its plugin has no rotated-int8 linears yet (upstream's does, and
+  an IQ8R recipe); the same three-way test as MOSS is the next step if wanted.
+- **Open, converter.** `rad-convert` crashes on a trellis rule with `tcq_order=1` and no `calib=`
+  (libquant/lq_registry.cpp:169); the f32 Gram can go indefinite on wide inputs (MOSS
+  blk.0.ffn_down needed damping 0.05); round-to-nearest with a scale search has no GPU path.
+- **Study.** docs/UPSTREAM_REBASE_STUDY.md: the manager in front of one patched-upstream process a
+  model, through upstream's VramBroker; about 1.7k lines of patch for the minimum, about 35
+  agent-days for a minimum cut; decision open.
+
 - [x] Inkling 2 Mini serves incoai's DFlash2 drafter under the tree (2026-11-30): 7 nodes, floor
   0.3, on the current M2XFP4 trunk; 147.5 tok/s at temperature 1 and 239.6 greedy against 126.2
   and 192.9 for DSpark; both served entries switched, `build/` rebuilt, DSpark archives deleted
