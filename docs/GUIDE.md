@@ -466,7 +466,7 @@ tools/stage_krea2_quark.py krea2-turbo-bf16 \
 rad-convert /srv/stage/krea2-edit --recipe data/recipes/krea-2-turbo-comfy-iq8r.recipe --gpus 0 \
     -o models/krea2/krea2-edit-iq8r.rad
 scripts/add-vae-decoder.py models/krea2/krea2-edit-iq8r.rad \
-    --vae /code/ComfyUI/models/vae/qwen_image_vae.safetensors
+    --vae models/vae-qwen21/qwen_image_vae.safetensors
 
 # The same at IQ8R's 256-column scale group (a u8 scale per [1 x 256] under a bf16 scale a row; one
 # fold per 256 of K in the GEMM, the activations one scale per (token, 256)): the fusion's down
@@ -474,7 +474,7 @@ scripts/add-vae-decoder.py models/krea2/krea2-edit-iq8r.rad \
 rad-convert /srv/stage/krea2-edit --recipe data/recipes/krea-2-turbo-comfy-iq8r256.recipe --gpus 0 \
     -o models/krea2/krea2-edit-iq8r256.rad
 scripts/add-vae-decoder.py models/krea2/krea2-edit-iq8r256.rad \
-    --vae /code/ComfyUI/models/vae/qwen_image_vae.safetensors
+    --vae models/vae-qwen21/qwen_image_vae.safetensors
 
 # Anima, an image model (§5.6): the release's three single files merged (--add), Qwen3-0.6B-Base's
 # config.json and tokenizer.json (--config: the repository or a directory with just those two), and
