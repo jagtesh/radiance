@@ -25,7 +25,8 @@ bf16 model, so which is closer to it is not measured.
   shows the stack's effect in both. All 288 full-factor sites and all 256 low-rank ones take
   the exact ops here; MXFP4 takes `krea2_lora_gemm` and `krea2_lokr_mx`. VRAM with the stack
   was not read on this run.
-- Adapters on this container run on the exact ops; the fast LoRA kernels fit only MXFP4.
+- Adapters on this container ran on the exact ops when this was written; the fast paths now fit
+  it too (below, 2026-12-01).
 - Attention scores stay bf16: upstream's Krea 2 does the same (its int8 scores are Qwen-Image's,
   at one query head a KV head; Krea 2 has four).
 - The conversion's rounding quantiser has no GPU path (nor upstream's); it took 9.5 minutes on
@@ -46,3 +47,26 @@ The int8 base model is not the slow part: its GEMMs take less device time than M
 of the int8 step is one op, the full LoKr's W2 multiply on the exact path: the same 4096 x 1536
 product MXFP4 does as one tuned GEMM launch a K slice (W2 stored as MXFP4, `krea2_lokr_mx`) is
 issued here as about eight times as many launches of the generic shrink.
+
+## The fast adapter paths on the int8 container (2026-12-01)
+
+`krea2_lora_gemm` and the full LoKr's fast path now run on rotated int8 sites through the layer's
+own int8 GEMM rows (`gemm_nt_q` i8a8h): the LoRA's A and the LoKr's W2, in the weight's Hadamard
+basis, are encoded to int8 at the weight's grid when the stack loads (`krea2_lokr_i8`,
+core/lora/int8.h). Same setup as above, default stack, second request:
+
+| | MXFP4 | IQ8R-256 before | IQ8R-256 now |
+|---|---|---|---|
+| denoise, no LoRA | | 5.97 s | 5.97 s (byte-identical picture) |
+| denoise, default stack | 9.38 s (byte-identical picture) | 19.76 s | 10.17 s |
+| default stack with `--lora-fast off` | 26.6 s | 19.76 s | 19.76 s (byte-identical to before) |
+| fast against exact picture, PSNR | 25.7 dB | | 31.5 dB |
+
+Log: 150 of 167 LoRA weights take the int8 shrink and 256 of 288 LoKr sites `krea2_lokr_i8`
+(W2 as int8: 813 MiB a slot, against 1.52 GiB bf16 for all 288 before); the other 17 and 32 are
+bf16 GEMMs, kept exact. Device time a DiT block a step (`--profile-ops`, all ops of the step over
+28 blocks): 45.9 ms, of which `gemm_nt_q` i8a8h 26.9 ms (19.9 the base, 7.0 the adapters, 55
+launches), `lokr_mix` 6.1, `gemm_nt` bf16 3.6 and `add` 2.7 (the low-rank expand and its add),
+attention 4.3; no `lora_shrink_offset` remains. On the host (tests/lora_int8_test.cpp, libref)
+int8 W2 or A holds 4 to 5e-5 of the matrix's energy as error, and the adapter's delta is within
+0.7 to 0.9% (relative rms) of the exact path's.
