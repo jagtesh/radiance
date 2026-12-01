@@ -1442,6 +1442,11 @@ int vocab_normalize(const std::vector<VocabStep>& steps, std::string* text) {
         if (s.kind == RAD_NORM_REPLACE && (s.flags & 1)) {
             std::string why;
             if (TokRegex::compile(s.arg0, &st.re, &why) < 0) return RAD_E_UNSUPPORTED;
+        } else if (s.kind == RAD_NORM_PRECOMPILED) {
+            /* apply_norm reads the map; without it a Precompiled normalizer was a null
+             * dereference (upstream 2.4.0). */
+            st.pmap = std::make_unique<PrecompiledMap>();
+            if (st.pmap->load(s.arg0, nullptr) < 0) return RAD_E_FORMAT;
         }
         apply_norm(*text, st);
     }
