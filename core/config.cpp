@@ -172,6 +172,9 @@ static const Flag g_flags[] = {
     "                                    ([lora:NAME] file = ...) and this model's named stacks\n"
     "                                    ([MODEL:PROFILE], picked with lora_profile); re-read when\n"
     "                                    it changes"},
+    { "--lora-conf-model",    "NAME",   "the model whose lora.conf sections ([NAME], [NAME:PROFILE])\n"
+    "                                    this one serves, as a second container of a model does\n"
+    "                                    (its high-quality variant); default: the served model name"},
     { "--lora-conf-errors",   "WHAT",   "exit (default) | keep -- when an edited lora.conf cannot be\n"
     "                                    served (a LoRA's file is missing, a line does not parse):\n"
     "                                    exit stops the engine, and its next start reports the error;\n"
@@ -1182,6 +1185,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         }
         else if (S("--lora-dir"))              { if (!(v = need(i))) return RAD_E_INVAL; c->lora.dir = v; }
         else if (S("--lora-conf"))             { if (!(v = need(i))) return RAD_E_INVAL; c->lora.conf = v; }
+        else if (S("--lora-conf-model"))       { if (!(v = need(i))) return RAD_E_INVAL; c->lora_conf_model = v; }
         else if (S("--max-loras"))             { if (!num(0, 64, &c->lora.max_loras)) return RAD_E_INVAL; }
         else if (S("--max-lora-rank"))         { if (!num(1, 512, &c->lora.max_rank)) return RAD_E_INVAL; }
         else if (S("--lora-conf-errors")) {
@@ -2131,6 +2135,8 @@ const ShowRow kShow[] = {
           return c.lora.dir.empty() ? std::string("none") : c.lora.dir; } },
     { "--lora-conf",          [](const Config& c) {
           return c.lora.conf.empty() ? std::string("none") : c.lora.conf; } },
+    { "--lora-conf-model",    [](const Config& c) {
+          return c.lora_conf_model.empty() ? std::string("the served name") : c.lora_conf_model; } },
     { "--max-loras",          [](const Config& c) {
           return c.lora.enabled() ? num(c.lora.slots()) : std::string("0 (off)"); } },
     { "--lora-conf-errors",   [](const Config& c) { return std::string(c.lora.conf_exit ? "exit" : "keep"); } },

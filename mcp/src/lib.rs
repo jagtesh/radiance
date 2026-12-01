@@ -24,6 +24,9 @@ pub struct Model {
     pub generate: bool,
     pub edit: bool,
     pub reference_layout: bool,
+    /// Its model has a high-quality worker that `quality: "high"` selects (the manager's
+    /// `high-quality`).
+    pub high_quality: bool,
 }
 
 pub struct Catalog {
@@ -90,6 +93,22 @@ impl Catalog {
                     required.push("image");
                 }
             }
+            // Only where it does something: the IDs whose model has a high-quality worker.
+            let hq: Vec<&str> = self
+                .models
+                .iter()
+                .filter(|m| m.high_quality && ids.contains(&m.id.as_str()))
+                .map(|m| m.id.as_str())
+                .collect();
+            if !hq.is_empty() {
+                let which = if hq.len() == ids.len() {
+                    "every model here".to_string()
+                } else {
+                    hq.join(", ")
+                };
+                properties["quality"] = json!({"type":"string","enum":["standard","high"],"default":"standard",
+                    "description":format!("high: serve the request from the model's high-quality container (8-bit weights, closer to the unquantised model), with the same model ID, LoRA profile and preset settings. Slower to start (a separate, larger worker loads on first use) and needs more GPU memory, so it may displace other models. Applies to {which}; ignored by other models.")});
+            }
             if !edit {
                 properties["stages"] = json!({"type":"array","maxItems":16,
                     "items":{"type":"object","properties":{
@@ -139,6 +158,7 @@ impl Catalog {
             "resolution",
             "stages",
             "lora_profile",
+            "quality",
             "request_id",
             "image",
         ];
@@ -240,6 +260,17 @@ impl Catalog {
                 return Err("lora_profile must be a nonempty string".into());
             }
             body["lora_profile"] = profile.clone();
+        }
+        // The manager moves quality "high" to the model's high-quality worker. A model without
+        // one serves the request as standard, as the HTTP API does, so it is not sent.
+        match a.get("quality").map(|q| q.as_str()) {
+            None | Some(Some("standard")) => {}
+            Some(Some("high")) => {
+                if self.models.iter().any(|m| m.id == model && m.high_quality) {
+                    body["quality"] = json!("high");
+                }
+            }
+            _ => return Err("quality must be \"standard\" or \"high\"".into()),
         }
         if edit {
             let image = a.get("image").ok_or("image is required")?;
@@ -829,6 +860,7 @@ mod tests {
                     generate: true,
                     edit: true,
                     reference_layout: false,
+                    high_quality: false,
                 },
                 Model {
                     id: "image-style".into(),
@@ -836,6 +868,7 @@ mod tests {
                     generate: true,
                     edit: false,
                     reference_layout: false,
+                    high_quality: false,
                 },
             ],
             default_image: "image-native".into(),
@@ -906,6 +939,38 @@ mod tests {
             .unwrap()
             .get("reference_position")
             .is_none());
+    }
+    /// quality is offered only where a model has a high-quality worker, and sent only there.
+    #[test]
+    fn quality_is_offered_and_sent_only_for_models_with_a_high_quality_worker() {
+        let mut c = catalog();
+        for tool in c.tools()["tools"].as_array().unwrap().iter().take(2) {
+            assert!(tool["inputSchema"]["properties"].get("quality").is_none(), "{tool}");
+        }
+        c.models[1].high_quality = true;
+        let tools = c.tools();
+        let generate = &tools["tools"][0];
+        let q = &generate["inputSchema"]["properties"]["quality"];
+        assert_eq!(q["enum"], json!(["standard", "high"]));
+        assert_eq!(q["default"], "standard");
+        let text = q["description"].as_str().unwrap();
+        assert!(text.contains("image-style") && !text.contains("image-native"), "{text}");
+        assert!(text.contains("Slower to start") && text.contains("displace other models"), "{text}");
+        // edit_image lists only image-native, which has none.
+        assert!(tools["tools"][1]["inputSchema"]["properties"].get("quality").is_none());
+
+        let high = c.prepare(false, &json!({"prompt":"p","model":"image-style","quality":"high","lora_profile":"skye"})).unwrap();
+        assert_eq!((high["quality"].as_str(), high["model"].as_str()), (Some("high"), Some("image-style")));
+        assert_eq!(high["lora_profile"], "skye");
+        let standard = c.prepare(false, &json!({"prompt":"p","model":"image-style","quality":"standard"})).unwrap();
+        assert!(standard.get("quality").is_none());
+        // A model without one serves the request as standard.
+        let plain = c.prepare(false, &json!({"prompt":"p","model":"image-native","quality":"high"})).unwrap();
+        assert!(plain.get("quality").is_none());
+        for bad in [json!("hd"), json!(true), json!("")] {
+            let e = c.prepare(false, &json!({"prompt":"p","model":"image-style","quality":bad})).unwrap_err();
+            assert!(e.contains("standard") && e.contains("high"), "{e}");
+        }
     }
     #[test]
     fn sources_are_unambiguous_and_guidance_is_in_both_tool_schemas() {

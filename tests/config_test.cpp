@@ -201,6 +201,28 @@ TEST(the_settings_file_applies_its_sections_in_order_under_the_command_line) {
     CHECK(n.config_file.empty());
 }
 
+/* A variant takes another model's section with `use = model:NAME` (its own `use` lines are not
+ * followed, so it names [image] itself) and replaces what differs; --lora-conf-model points it at
+ * that model's lora.conf sections. */
+TEST(a_model_section_can_take_another_models_options_by_use) {
+    const std::string conf = write_conf(
+        "[image]\nmax-num-seqs = 1\n"
+        "[model:krea2]\nuse = image\nmodel = a.rad\nlora-conf = lora.conf\nmax-queued-requests = 4\n"
+        "[model:krea2-hq]\nuse = image\nuse = model:krea2\nmodel = b.rad\nlora-conf-model = krea2\n");
+    Config b, v;
+    CHECK_EQ(parse({ "--config", conf.c_str(), "--served-model-name", "krea2" }, &b), 0);
+    CHECK_EQ(b.model, std::string("a.rad"));
+    CHECK(b.lora_conf_model.empty());
+    CHECK_EQ(parse({ "--config", conf.c_str(), "--served-model-name", "krea2-hq" }, &v), 0);
+    CHECK_EQ(v.model, std::string("b.rad"));
+    CHECK_EQ(v.lora.conf, std::string("lora.conf"));
+    CHECK_EQ(v.lora_conf_model, std::string("krea2"));
+    CHECK_EQ(v.max_queued_requests, (int64_t)4);
+    CHECK_EQ(v.normal_max_seqs > 0 ? v.normal_max_seqs : v.max_seqs, (int64_t)1);
+    CHECK_EQ(v.given["--model"], std::string("radiance.conf [model:krea2-hq]"));
+    CHECK_EQ(v.given["--max-queued-requests"], std::string("radiance.conf [model:krea2]"));
+}
+
 /* A mistake in the file stops the start, as a mistyped flag does. */
 TEST(the_settings_file_refuses_what_the_command_line_would) {
     LogGuard lg;
