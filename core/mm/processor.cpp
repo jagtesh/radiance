@@ -511,12 +511,13 @@ int smart_resize_image(int64_t h, int64_t w, int32_t factor, int64_t min_px, int
 int smart_resize_video(int64_t t, int64_t h, int64_t w, int32_t tfactor, int32_t factor,
                        int64_t min_px, int64_t max_px, int64_t* oh, int64_t* ow, std::string* why) {
     if (t < tfactor) { if (why) *why = "too few frames"; return RAD_E_INVAL; }
+    /* Before the scale below, which divides by h and w. */
+    if (h <= 0 || w <= 0) { if (why) *why = "the video has no size"; return RAD_E_INVAL; }
     if (h < factor || w < factor) {
         const double s = std::max((double)factor / (double)h, (double)factor / (double)w);
         h = (int64_t)((double)h * s);
         w = (int64_t)((double)w * s);
     }
-    if (h <= 0 || w <= 0) { if (why) *why = "the video has no size"; return RAD_E_INVAL; }
     if ((double)std::max(h, w) / (double)std::min(h, w) > 200.0) {
         if (why) *why = "the video's aspect ratio is over 200:1";
         return RAD_E_INVAL;
