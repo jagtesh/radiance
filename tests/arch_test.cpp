@@ -13042,8 +13042,23 @@ TEST(krea2_rotated_int8_linears_read_their_producers_rotated_codes) {
     rad_enc_add_plane(&i256, "scale.1", RAD_BF16, 1, 0);
     rad_enc_copy_str(i256.transform, "fwht128");
     const RadEncoding mx = rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32);
-    /* layout 0: MXFP4; 1: rotated int8 at 128; 2: IQ8R at 256. */
-    for (int layout = 0; layout < 3; ++layout)
+    /* IQR-V4's computed trellis (krea-2-turbo-comfy-iq4r-l.recipe): one f32 scale a row on the
+     * input projections, a bf16 scale per [1 x 128] on the attention output. */
+    auto trellis = [](uint32_t codes, bool rowf, int64_t run) {
+        RadEncoding e = rad_enc_affine(codes, rowf ? RAD_F32 : RAD_BF16, 1, rowf ? 0 : 128);
+        rad_enc_copy_str(e.scheme, "trellis");
+        const int i = rad_enc_add_table(&e, "trellis", RAD_I8, 65536, 1);
+        e.plane[i].block[0] = run;
+        e.plane[i].block[1] = 1;
+        rad_enc_add_table(&e, "trellis.mad", RAD_U32, 2, 1);
+        if (rowf) rad_enc_add_plane(&e, "scale.col", RAD_F32, 0, 128);
+        rad_enc_copy_str(e.transform, "fwht128");
+        return e;
+    };
+    const RadEncoding t4 = trellis(RAD_U4, true, 512), t5 = trellis(RAD_U5, true, 256),
+                      t5o = trellis(RAD_U5, false, 256);
+    /* layout 0: MXFP4; 1: rotated int8 at 128; 2: IQ8R at 256; 3: IQR-V4 (IQ4R-L). */
+    for (int layout = 0; layout < 4; ++layout)
         for (int gate_fused = 0; gate_fused < 2; ++gate_fused)
             for (int norm_fused = 0; norm_fused < 2; ++norm_fused) {
                 const bool rot = layout > 0;
@@ -13059,8 +13074,11 @@ TEST(krea2_rotated_int8_linears_read_their_producers_rotated_codes) {
                 for (const char* block : {"fuse.0.", "dit.blk.0."})
                     for (const char* projection : {"attn_qkv", "attn_gate", "attn_output", "ffn_gate_up", "ffn_down"}) {
                         const bool fuse_down = !std::strcmp(block, "fuse.0.") && !std::strcmp(projection, "ffn_down");
+                        const bool qkv = !std::strcmp(projection, "attn_qkv");
+                        const bool out = !std::strcmp(projection, "attn_output");
                         b.encs.push_back({std::string(block) + projection + ".weight",
-                                          !rot ? mx : layout == 1 || fuse_down ? i128 : i256});
+                                          layout == 3 ? (qkv ? t4 : out ? t5o : t5)
+                                          : !rot ? mx : layout == 1 || fuse_down ? i128 : i256});
                     }
                 b.encs.push_back({"fuse.mix.weight", rad_enc_plain(RAD_F32)});
                 const auto ctx = qimg_ctx(0, 1);
@@ -13081,6 +13099,11 @@ TEST(krea2_rotated_int8_linears_read_their_producers_rotated_codes) {
                     CHECK_EQ(m.a_fffn.g8, 128);           /* its reader, fuse.0's down, is at 128 */
                     CHECK_EQ(m.lw[0].down.g8, 128);
                     CHECK_EQ(m.dit[0].qkv.g8, grp);
+                    /* An IQR container's linears are the gemm_iqr rows' (codes kept narrow). */
+                    for (const rad::arch::LinearFP8* l : {&m.dit[0].qkv, &m.dit[0].gate, &m.dit[0].o,
+                                               &m.dit[0].gate_up, &m.dit[0].down, &m.lw[0].qkv,
+                                               &m.lw[0].down})
+                        CHECK_EQ(l->iqr, layout == 3);
                 }
                 int n_q = 0, n_q128 = 0;
                 for (const auto& o : b.ops)
@@ -13090,7 +13113,7 @@ TEST(krea2_rotated_int8_linears_read_their_producers_rotated_codes) {
                     }
                 /* Ten DiT and fusion linears declared over the two blocks given; at 256 only the
                  * fusion's down projection is at 128. */
-                if (rot) CHECK_EQ(n_q128, layout == 1 ? n_q : 1);
+                if (rot) CHECK_EQ(n_q128, layout == 2 ? 1 : n_q);
 
                 auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 16);
                 RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
@@ -13124,6 +13147,9 @@ TEST(krea2_rotated_int8_linears_read_their_producers_rotated_codes) {
                         for (const auto& issue : c.issues)
                             if (b.ops[issue.op - 1].op == "gate_had_quant_i8g")
                                 CHECK_EQ(pint(&b.ops[issue.op - 1], "n"), layout == 2 ? m.gd.q_dim() : 128);
+                    /* No calibration tap without RADIANCE_CALIB_DIR. */
+                    CHECK(!m.calib && !m.dit[0].tap_qkv.op && !m.lw[0].tap_dn.op);
+                    CHECK_EQ(n["gram_accum"], 0);
                 } else {
                     CHECK_EQ(n["rms_mod_quant_fp8"], 2);
                     CHECK_EQ(n["gate_quant_fp8"], 1);

@@ -48,6 +48,9 @@
  * not), the DiT's modulated norms' rms_mod_had_quant_i8g where a library serves it (rms_mod and
  * had_quant_act_i8g where not), and had_quant_act_i8g after the fusion's norms. A reader kept at
  * the other grid (the fusion's down projection, at 128 in a 256 container) sets its producer's.
+ * The narrower IQR forms (krea-2-turbo-comfy-iq4r-l.recipe's computed trellis under one f32 scale
+ * a row, or a bf16 one a 128) are the 128 grid's: LinearFP8 keeps their codes narrow and declares
+ * the same gemm_nt_q at i8a8h, which libr4d's gemm_iqr rows serve.
  *
  * ============================== TENSOR PARALLEL ==============================
  *
