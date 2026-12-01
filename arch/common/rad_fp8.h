@@ -2144,17 +2144,32 @@ inline rad_op decl_gated_fold_iqr(RadBuilder* b, int64_t rows, int64_t N, int64_
 /* One tap of the GPTQ calibration (calib_dir): the Gram of a linear's bf16 input, summed over the
  * corpus in a PERSIST [K, K] f32 buffer that calib_write() saves. The buffer is arena memory, which
  * is not zeroed when it is allocated, and gram_accum adds to what it finds: the first live step
- * zeroes it. */
+ * zeroes it.
+ *
+ * `host`: the sum is kept on the host instead, as the packed upper triangle (half the bytes), for
+ * a model whose Grams do not fit beside its bf16 weights (Krea 2's 28 blocks hold 43 GB of them).
+ * The device buffer is then a transient scratch: each step zeroes it, sums the pass's rows into
+ * it, copies it back through calib_staging() and adds it here, with nothing issued in between, so
+ * the scratch never overlaps a live buffer's use. The cost is one stream sync a tap a pass. */
 struct CalibTap {
     rad_buf h = 0;
     rad_op  op = 0;
     int64_t K = 0;
+    bool    host = false;
     mutable bool zeroed = false;   /* step() is const to the plugins' step functions */
+    mutable long long rows = 0;    /* rows summed */
+    mutable std::vector<float> tri;   /* host: the packed upper triangle, row by row */
+    mutable bool failed = false;
 
-    int declare(RadBuilder* b, Names& nm, int64_t max_tok, const char* name, rad_buf a, int64_t k) {
+    int declare(RadBuilder* b, Names& nm, int64_t max_tok, const char* name, rad_buf a, int64_t k,
+                bool on_host = false) {
         K = k;
-        zeroed = false;
-        h = decl_b(b, nm.f("%s.gram", name), RAD_F32, { k, k }, RAD_BUF_PERSIST);
+        host = on_host;
+        zeroed = failed = false;
+        rows = 0;
+        tri.clear();
+        h = host ? decl_b(b, nm.f("%s.gram", name), RAD_F32, { k, k })
+                 : decl_b(b, nm.f("%s.gram", name), RAD_F32, { k, k }, RAD_BUF_PERSIST);
         if (!h) return RAD_E_INVAL;
         op = rw(b, RAD_OP(b, "gram_accum",
                     RAD_PARAMS(RAD_RANGE("M", 1, max_tok), RAD_INT("n", k),
@@ -2166,7 +2181,11 @@ struct CalibTap {
     /* gram_accum takes a, a_scale?, h: no scale for a bf16 input. The zeroing goes on the
      * rank's stream (lane 0's), where every caller steps its taps. */
     void step(RadCtx* c, rad_buf a, int64_t T, bool live) const {
-        if (!op || !live) return;
+        if (!op || !live || failed) return;
+        if (host) {
+            step_host(c, a, T);
+            return;
+        }
         if (!zeroed) {
             if (rad_memset_async(rad_buf_ptr(c, h), 0, K * K * 4, rad_stream(c)) < 0) {
                 rad_step_fail(c, "calibration: zeroing a Gram accumulator failed");
@@ -2175,6 +2194,56 @@ struct CalibTap {
             zeroed = true;
         }
         RAD_ISSUE_N(c, op, T, brows(a, T), RAD_NONE, brows(h, K));
+        rows += T;
+    }
+    /* <dir>/gram.r<rank>.<what>.bin (calib_write) with the rows this tap summed. */
+    bool write(RadCtx* c, const char* what) const {
+        if (!op) return false;
+        if (!host) return calib_write(c, h, K, rows, what, 0);
+        if (failed || tri.empty()) return false;
+        std::vector<float> full((size_t)(K * K));
+        const float* d = tri.data();
+        for (int64_t i = 0; i < K; ++i)
+            for (int64_t j = i; j < K; ++j, ++d) {
+                full[(size_t)(i * K + j)] = *d;
+                full[(size_t)(j * K + i)] = *d;
+            }
+        return calib_write_host(full.data(), K, rows, what, 0, rad_rank(c));
+    }
+
+private:
+    void step_host(RadCtx* c, rad_buf a, int64_t T) const {
+        const RadStream s = rad_stream(c);
+        const int64_t bytes = K * K * 4;
+        float* staging = calib_staging(c, bytes);
+        void* scratch = rad_buf_ptr(c, h);
+        if (!staging || !scratch || rad_memset_async(scratch, 0, bytes, s) < 0) {
+            failed = true;
+            rad_step_fail(c, "calibration: no Gram scratch or host staging");
+            return;
+        }
+        RAD_ISSUE_N(c, op, T, brows(a, T), RAD_NONE, brows(h, K));
+        if (rad_memcpy_async(staging, scratch, bytes, s) < 0) {
+            failed = true;
+            rad_step_fail(c, "calibration: copying a Gram back failed");
+            return;
+        }
+        rad_stream_sync(s);
+        if (tri.empty()) tri.assign((size_t)(K * (K + 1) / 2), 0.0f);
+        /* Rows split among threads by stride, which balances the triangle's shrinking rows. */
+        const unsigned hw = std::thread::hardware_concurrency();
+        const unsigned nt = std::max(1u, std::min(8u, hw / 4));
+        std::vector<std::thread> th;
+        for (unsigned t = 0; t < nt; ++t)
+            th.emplace_back([this, staging, nt, t] {
+                for (int64_t i = t; i < K; i += nt) {
+                    const float* sr = staging + (size_t)(i * K + i);
+                    float* d = tri.data() + (size_t)(i * K - i * (i - 1) / 2);
+                    for (int64_t j = 0; j < K - i; ++j) d[j] += sr[j];
+                }
+            });
+        for (std::thread& x : th) x.join();
+        rows += T;
     }
 };
 
