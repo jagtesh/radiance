@@ -935,6 +935,10 @@ struct Config {
     bool resize_fma = true;            /* --resize-fma: simd::set_resize_fma (util/simd.h) */
     std::string model;                 /* path to the .rad, or a Hugging Face repo id (hf_model.h) */
     LoraConfig  lora;                  /* --lora, --max-loras, --max-lora-rank, --lora-target-modules */
+    /* --lora-conf-model: the model whose lora.conf sections ([MODEL], [MODEL:PROFILE]) this one
+     * serves, so a second container of a model (its high-quality variant) shares its LoRAs and
+     * stacks. Empty: the served model name. */
+    std::string lora_conf_model;
     std::string download_dir;          /* where a repo id is fetched to; empty = the XDG cache */
     std::string model_revision;        /* --model-revision: the hub revision a repo id fetches;
                                           empty = the repo's moving default branch */

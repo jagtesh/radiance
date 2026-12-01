@@ -418,6 +418,10 @@ pub(crate) async fn inference_body(
             return error(StatusCode::NOT_FOUND, "not_found_error", &format!("no such model: {id}"));
         };
         let mut sets = t.params.as_ref().map(routing::params_as_fields).unwrap_or_default();
+        // The form's quality after the route's fields, as rewrite_json reads a JSON body's.
+        let set = |default: bool| sets.iter().find(|(n, _, d)| n == "quality" && *d == default).map(|(_, v, _)| v.clone());
+        let quality = set(false).or_else(|| routing::multipart_field(&body, &bnd, "quality")).or_else(|| set(true));
+        let t = t.for_quality(quality.as_deref());
         if !sets.iter().any(|(name, _, default)| name == "model" && !default) {
             sets.retain(|(name, _, _)| name != "model");
             sets.insert(0, ("model".to_string(), t.model.clone(), false));

@@ -19,9 +19,24 @@ pub struct Target {
     pub name: String,
     pub description: String,
     pub listed: bool,
+    /// The worker a request asking `quality: "high"` goes to instead (`high-quality` of the
+    /// model's [manager:NAME]); None: the model has none, and the field only reaches the engine.
+    pub high_quality: Option<String>,
 }
 
 impl Target {
+    /// The target for a request whose `quality` (after the route's fields) is `quality`: "high"
+    /// moves it to the model's high-quality worker, anything else leaves it. The field itself is
+    /// passed on: the engine reads quality "high" as its full step count.
+    pub fn for_quality(mut self, quality: Option<&str>) -> Target {
+        if quality == Some("high") {
+            if let Some(hq) = self.high_quality.take() {
+                self.model = hq;
+            }
+        }
+        self
+    }
+
     pub fn is_image_edit_preset(&self) -> bool {
         matches!(
             self.params.as_ref().and_then(|p| p.get("mode")).and_then(Value::as_str),
@@ -50,7 +65,8 @@ impl Routes {
         let mut r = Routes::default();
         for m in &cfg.models {
             let t = Target { model: m.name.clone(), params: None, kind: IdKind::Model, name: String::new(),
-                             description: String::new(), listed: true };
+                             description: String::new(), listed: true,
+                             high_quality: cfg.high_quality(&m.name).map(String::from) };
             r.ids.insert(m.name.clone(), t);
             r.order.push(m.name.clone());
         }
@@ -58,7 +74,7 @@ impl Routes {
             let (params, kind) =
                 if params.is_empty() { (None, IdKind::Alias) } else { (Some(params.clone()), IdKind::Preset) };
             let t = Target { model: model.clone(), params, kind, name: name.clone(), description: description.clone(),
-                             listed: *listed };
+                             listed: *listed, high_quality: cfg.high_quality(model).map(String::from) };
             r.ids.insert(id.clone(), t);
             r.order.push(id.clone());
         }
@@ -88,7 +104,8 @@ pub fn apply_params(body: &mut Map<String, Value>, params: &Map<String, Value>) 
 }
 
 /// Resolve the worker from the public ID, then use its served name as the request's `model`.
-/// A preset can replace that name with an adapter served by the same worker.
+/// A preset can replace that name with an adapter served by the same worker. Quality "high" then
+/// moves the request to the model's high-quality worker (Target::for_quality).
 pub fn rewrite_json(body: &[u8], target_lookup: impl Fn(&str) -> Option<Target>) -> JsonRoute {
     let Ok(Value::Object(mut obj)) = serde_json::from_slice::<Value>(body) else {
         return JsonRoute::NotJson;
@@ -100,6 +117,13 @@ pub fn rewrite_json(body: &[u8], target_lookup: impl Fn(&str) -> Option<Target>)
     obj.insert("model".into(), Value::String(t.model.clone()));
     if let Some(p) = &t.params {
         apply_params(&mut obj, p);
+    }
+    // Quality "high", the client's or the route's, picks the model's high-quality worker; the
+    // request keeps everything else the route gave it (its LoRA profile, its size).
+    let base = t.model.clone();
+    let t = t.for_quality(obj.get("quality").and_then(Value::as_str));
+    if t.model != base && obj.get("model").and_then(Value::as_str) == Some(base.as_str()) {
+        obj.insert("model".into(), Value::String(t.model.clone()));
     }
     JsonRoute::Routed { id, target: t, body: serde_json::to_vec(&Value::Object(obj)).unwrap() }
 }
@@ -438,6 +462,57 @@ mod tests {
         assert!(matches!(rewrite_json(br#"{"prompt":"x"}"#, look), JsonRoute::NoModel));
         assert!(matches!(rewrite_json(b"[1]", look), JsonRoute::NotJson));
         assert!(matches!(rewrite_json(b"", look), JsonRoute::NotJson));
+    }
+
+    /// `high-quality`: quality "high", the client's or a route's, moves a request to the model's
+    /// variant after the route's fields, which it keeps; a model without one is left alone.
+    #[test]
+    fn routing_quality_high_picks_the_high_quality_worker_after_the_route() {
+        let d = std::env::temp_dir().join(format!("rm-routes-hq-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("r.toml"),
+            "[krea2-skye]\nmodel = \"krea2\"\ndefaults = { lora_profile = \"skye\" }\n\
+             [krea2-mid]\nmodel = \"krea2\"\nset = { size = \"1536x1536\" }\n\
+             [krea2-best]\nmodel = \"krea2\"\nset = { quality = \"high\" }\n\
+             [qwen-edit]\nmodel = \"qwen-image\"\n",
+        )
+        .unwrap();
+        let c = crate::config::load_text(
+            &d.join("radiance.conf"),
+            "[model:krea2]\n[model:krea2-hq]\n[model:qwen-image]\n[manager:krea2]\nhigh-quality = krea2-hq\n\
+             [manager]\nroutes = r.toml\n",
+        )
+        .unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+        let r = Routes::new(&c);
+        let look = |id: &str| r.resolve(id).cloned();
+        let route = |body: &[u8]| {
+            let JsonRoute::Routed { target, body, .. } = rewrite_json(body, look) else { panic!() };
+            (target.model, serde_json::from_slice::<Value>(&body).unwrap())
+        };
+        let (w, v) = route(br#"{"model":"krea2","prompt":"p","quality":"high"}"#);
+        assert_eq!((w.as_str(), v["model"].as_str(), v["quality"].as_str()), ("krea2-hq", Some("krea2-hq"), Some("high")));
+        // A profile route's defaults reach the variant.
+        let (w, v) = route(br#"{"model":"krea2-skye","prompt":"p","quality":"high"}"#);
+        assert_eq!((w.as_str(), v["lora_profile"].as_str()), ("krea2-hq", Some("skye")));
+        let (w, v) = route(br#"{"model":"krea2-mid","prompt":"p","size":"64x64","quality":"high"}"#);
+        assert_eq!((w.as_str(), v["size"].as_str()), ("krea2-hq", Some("1536x1536")));
+        // A route may ask for it itself.
+        assert_eq!(route(br#"{"model":"krea2-best","prompt":"p"}"#).0, "krea2-hq");
+        // Anything but "high" stays on the model.
+        for q in [r#""standard""#, r#""low""#, r#""hd""#, "null", "7"] {
+            let b = format!(r#"{{"model":"krea2-skye","prompt":"p","quality":{q}}}"#);
+            assert_eq!(route(b.as_bytes()).0, "krea2", "{q}");
+        }
+        assert_eq!(route(br#"{"model":"krea2","prompt":"p"}"#).0, "krea2");
+        // A model without a variant: served as standard, the field passed on for the engine.
+        let (w, v) = route(br#"{"model":"qwen-edit","prompt":"p","quality":"high"}"#);
+        assert_eq!((w.as_str(), v["model"].as_str(), v["quality"].as_str()), ("qwen-image", Some("qwen-image"), Some("high")));
+        // The variant by its exact ID, unlisted but routed.
+        let hq = r.resolve("krea2-hq").unwrap();
+        assert_eq!((hq.model.as_str(), hq.high_quality.as_deref()), ("krea2-hq", None));
+        assert!(!c.model("krea2-hq").unwrap().opts.on("listed"));
     }
 
     #[test]

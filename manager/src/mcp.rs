@@ -61,6 +61,7 @@ pub(crate) fn catalog(m: &Manager) -> Catalog {
             generate: !target.is_image_edit_preset(),
             edit: input.iter().any(|s| s == "image"),
             reference_layout: model.opts.on("image-reference-layout"),
+            high_quality: target.high_quality.is_some(),
         });
     }
     Catalog {
