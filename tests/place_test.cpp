@@ -1331,108 +1331,192 @@ bool published_matches(Mover& m, const Program& prog, rad_weight w,
 }
 }  /* namespace */
 
-/* A checkpoint served directly has no container, and its file tier reads each spilled weight's
- * tensors from the safetensors shards where they lie (WeightInfo::file_segs): here every layer's
- * weight is two tensors in two shard files at offsets off the O_DIRECT alignment, as a joined
- * gate|up is. Planned without a container, the spilled layers go to the file tier; staged, each
- * weight holds its tensors' bytes back to back. A weight without extents cannot go there. */
-TEST(a_checkpoint_weight_is_staged_from_its_shards_on_the_file_tier) {
-    Fixture f;
-    const int L = 4;
-    const int64_t per = 1 * MiB + 1000, half = 300 * 1024 + 6;   /* neither block-aligned */
-    build_dense(f, L, per, /*host_kernel=*/false);
-    const std::string shard[2] = { "place_test_ckpt-1.safetensors", "place_test_ckpt-2.safetensors" };
-    std::vector<uint8_t> file[2];
-    int64_t at[2] = { 8 + 4096 + 7, 8 + 13 };                    /* past a "header" */
-    std::map<rad_weight, std::vector<uint8_t>> want;
-    for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w) {
-        WeightInfo& wi = f.prog.weights[w];
-        wi.stored_bytes = wi.logical_bytes;
-        if (wi.decl.group.layer < 0) continue;
-        const int64_t part[2] = { half, wi.stored_bytes - half };
-        for (int k = 0; k < 2; ++k) {
-            wi.file_segs.push_back(WeightInfo::FileSeg{ k, (uint64_t)at[k], part[k] });
-            at[k] += part[k] + 24;                               /* the next tensor, unaligned */
-        }
-    }
-    for (int k = 0; k < 2; ++k) {
-        file[k].resize((size_t)at[k]);
-        for (int64_t i = 0; i < at[k]; ++i) file[k][(size_t)i] = container_byte(i + k * 977);
-        FILE* fp = std::fopen(shard[k].c_str(), "wb");
-        REQUIRE(fp != nullptr);
-        CHECK_EQ(std::fwrite(file[k].data(), 1, file[k].size(), fp), file[k].size());
-        std::fclose(fp);
-    }
-    for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w)
-        for (const WeightInfo::FileSeg& sg : f.prog.weights[w].file_segs)
-            want[w].insert(want[w].end(), file[sg.file].begin() + (int64_t)sg.off,
-                           file[sg.file].begin() + (int64_t)sg.off + sg.bytes);
-    {
-        DirectFile probe;
-        if (probe.open(shard[0].c_str(), RAD_DIO_READ) < 0) {
-            std::printf("  SKIP the working directory has no O_DIRECT\n");
-            for (const std::string& s : shard) std::remove(s.c_str());
-            return;
-        }
-    }
-
-    const int64_t stride = align_up(per, RAD_ALIGN_UNIT);
-    Config c = base_config();
-    c.placement = "layer_offload";
-    c.vram_weights_mib = 3;      /* the embedding, the staging ring, at most a layer */
-    c.host_pool_mib = (RAD_PLACE_FILE_STAGE_SLOTS * stride) / MiB + 1;   /* the staging alone */
-    c.weights_disk_tier = true;
-    PlannerInput in{&f.prog, &c, 0, 1, nullptr, 0};
-    in.container = false;
-    Plan p;
-    CHECK_OK(Planner(in).plan(&p));
-    std::vector<rad_weight> on_file;
-    for (const MoveUnit& mu : p.units)
-        if (mu.tier == Tier::SSD) {
-            CHECK(mu.site == Site::DeviceStaged);
-            for (rad_weight w : mu.weights) on_file.push_back(w);
-        }
-    if (on_file.empty()) std::fputs(p.report(f.prog).c_str(), stderr);
-    REQUIRE(!on_file.empty());
-
-    Mover m;
-    MoverConfig mc;
-    mc.source_paths = { shard[0], shard[1] };
-    CHECK_OK(m.init(f.prog, p, mc));
-    RadStream s = nullptr;
-    CHECK_OK(rad_stream_create(&s, 0));
-    CHECK_OK(m.bind_compute_stream(s));
-    /* The exact schedule, op by op; a slot a finished layer gives back passes through the
-     * quarantine first, so an op may take a few dispatches before its unit is staged. */
-    int staged = 0, dispatch = 0;
-    for (const OpInfo& o : f.prog.ops) {
-        for (rad_weight w : o.weights) {
-            if (std::find(on_file.begin(), on_file.end(), w) == on_file.end()) continue;
-            const WeightSlot* slot = nullptr;
-            for (int t = 0; t < 8 && !(slot && slot->ptr); ++t) {
-                CHECK_OK(m.begin_dispatch(dispatch++, nullptr));
-                CHECK_OK(m.prefetch_to_op(o.index));
-                rad_stream_sync(m.transfer_stream());
-                slot = m.residency()->lookup(w);
+/* A dense layer on the file tier is read by the file stager before its first op, every pass, as a
+ * routed layer with no counts is: from a container's plane, or from a checkpoint's shards where
+ * WeightInfo::file_segs says (each weight here two tensors in two shard files, at offsets off the
+ * O_DIRECT alignment, as a joined gate|up is). Planned by layer_offload with the file tier, the
+ * spilled layers go to the drive and the plan charges the stager's two buffers and read windows;
+ * each layer's weights are published with their bytes while its ops are issued, and as null after
+ * the pass. A checkpoint weight without extents cannot go to the drive. */
+TEST(a_dense_layer_on_the_file_tier_is_read_by_the_file_stager) {
+    for (int ckpt = 0; ckpt < 2; ++ckpt) {
+        Fixture f;
+        const int L = 8;
+        const int64_t per = 1 * MiB + 1000, half = 300 * 1024 + 6;   /* neither block-aligned */
+        /* Each layer: a norm the loader widens (bf16 in the file, f32 as declared), then the
+         * GEMM's weight. */
+        const int64_t norm_src = 5120 * 2;
+        {
+            const rad_weight m = f.weight("token_embd.weight", 1 * MiB, RAD_ACCESS_VOCAB, -1, -1);
+            f.op("embed", {m}, false);
+            for (int l = 0; l < L; ++l) {
+                const rad_weight n = f.weight("blk." + std::to_string(l) + ".attn_norm.weight",
+                                              2 * norm_src, RAD_ACCESS_PER_TOKEN, l, -1);
+                WeightInfo& ni = f.prog.weights[n];
+                ni.widen = true;
+                ni.n_sel = 1;
+                ni.sel[0] = 0;
+                ni.enc.n_planes = 1;
+                ni.enc.plane[0].dtype = RAD_BF16;
+                f.op("norm", {n}, false);
+                const rad_weight w = f.weight("blk." + std::to_string(l) + ".ffn_down.weight", per,
+                                              RAD_ACCESS_PER_TOKEN, l, -1);
+                f.op("gemm", {w}, false);
             }
-            REQUIRE(slot && slot->ptr);
-            std::vector<uint8_t> got((size_t)f.prog.weights[w].stored_bytes);
-            CHECK_OK(rad_memcpy_async(got.data(), slot->ptr, (int64_t)got.size(), s));
-            rad_stream_sync(s);
-            CHECK(got == want[w]);
-            ++staged;
         }
-    }
-    CHECK_EQ(staged, (int)on_file.size());
-    CHECK(m.stats().ssd_reads >= (uint64_t)on_file.size());
-    rad_stream_destroy(s);
+        std::vector<std::string> files;
+        std::vector<std::vector<uint8_t>> img;
+        if (ckpt) {
+            files = { "place_test_ckpt-1.safetensors", "place_test_ckpt-2.safetensors" };
+            img.resize(2);
+            int64_t at[2] = { 8 + 4096 + 7, 8 + 13 };                 /* past a "header" */
+            for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w) {
+                WeightInfo& wi = f.prog.weights[w];
+                wi.stored_bytes = wi.logical_bytes;
+                if (wi.decl.group.layer < 0) continue;
+                if (wi.widen) {
+                    wi.file_segs.push_back(WeightInfo::FileSeg{ 1, (uint64_t)at[1], norm_src });
+                    at[1] += norm_src + 2;
+                    continue;
+                }
+                const int64_t part[2] = { half, wi.stored_bytes - half };
+                for (int k = 0; k < 2; ++k) {
+                    wi.file_segs.push_back(WeightInfo::FileSeg{ k, (uint64_t)at[k], part[k] });
+                    at[k] += part[k] + 24;                            /* the next tensor, unaligned */
+                }
+            }
+            for (int k = 0; k < 2; ++k) {
+                img[k].resize((size_t)at[k]);
+                for (int64_t i = 0; i < at[k]; ++i) img[k][(size_t)i] = container_byte(i + k * 977);
+            }
+        } else {
+            files = { "place_test_dense.rad" };
+            img.resize(1);
+            int64_t off = 4 * (int64_t)RAD_ALIGN_UNIT;
+            for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w) {
+                WeightInfo& wi = f.prog.weights[w];
+                wi.stored_bytes = wi.logical_bytes;
+                wi.file_offset = (uint64_t)off;
+                off = align_up(off + weight_source_bytes(wi), RAD_ALIGN_UNIT);
+            }
+            img[0].resize((size_t)off);
+            for (int64_t i = 0; i < off; ++i) img[0][(size_t)i] = container_byte(i);
+        }
+        for (size_t k = 0; k < files.size(); ++k) {
+            FILE* fp = std::fopen(files[k].c_str(), "wb");
+            REQUIRE(fp != nullptr);
+            CHECK_EQ(std::fwrite(img[k].data(), 1, img[k].size(), fp), img[k].size());
+            std::fclose(fp);
+        }
+        auto cleanup = [&] { for (const std::string& n : files) std::remove(n.c_str()); };
+        {
+            DirectFile probe;
+            if (probe.open(files[0].c_str(), RAD_DIO_READ) < 0) {
+                std::printf("  SKIP the working directory has no O_DIRECT\n");
+                cleanup();
+                return;
+            }
+        }
+        /* What each weight must hold when published. */
+        std::map<rad_weight, std::vector<uint8_t>> want;
+        for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w) {
+            const WeightInfo& wi = f.prog.weights[w];
+            std::vector<uint8_t> src;
+            if (!ckpt)
+                src.assign(img[0].begin() + (int64_t)wi.file_offset,
+                           img[0].begin() + (int64_t)wi.file_offset + weight_source_bytes(wi));
+            for (const WeightInfo::FileSeg& sg : wi.file_segs)
+                src.insert(src.end(), img[sg.file].begin() + (int64_t)sg.off,
+                           img[sg.file].begin() + (int64_t)sg.off + sg.bytes);
+            if (!wi.widen) { want[w] = src; continue; }
+            /* bf16 -> f32 is the 16 bits moved up: exact, NaN payloads included. */
+            want[w].assign(src.size() * 2, 0);
+            for (size_t e = 0; e < src.size() / 2; ++e) {
+                want[w][4 * e + 2] = src[2 * e];
+                want[w][4 * e + 3] = src[2 * e + 1];
+            }
+        }
 
-    /* Without extents (a cast, an import: nothing to read in place) the same plan has no tier
-     * for the spilled layers. */
-    for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w) f.prog.weights[w].file_segs.clear();
-    Plan q;
-    CHECK_EQ(Planner(in).plan(&q), RAD_E_NOMEM);
-    for (const std::string& sh : shard) std::remove(sh.c_str());
+        const int64_t stride = align_up(2 * norm_src, RAD_ALIGN_UNIT) + align_up(per, RAD_ALIGN_UNIT);
+        Config c = base_config();
+        c.placement = "layer_offload";
+        c.vram_weights_mib = 9;   /* the embedding, the staging ring, the two buffers, 3 layers */
+        c.host_pool_mib = (RAD_PLACE_FILE_STAGE_SLOTS * stride +
+                           RAD_PLACE_FILE_WINDOWS * RAD_PLACE_FILE_WINDOW_BYTES) / MiB + 1;
+        c.weights_disk_tier = true;
+        PlannerInput in{&f.prog, &c, 0, 1, nullptr, 0};
+        in.container = !ckpt;
+        Plan p;
+        CHECK_OK(Planner(in).plan(&p));
+        std::vector<rad_weight> on_file;
+        for (const MoveUnit& mu : p.units)
+            if (mu.tier == Tier::SSD) {
+                CHECK(mu.site == Site::DeviceStaged);
+                for (rad_weight w : mu.weights) on_file.push_back(w);
+            }
+        if (on_file.empty()) std::fputs(p.report(f.prog).c_str(), stderr);
+        REQUIRE(!on_file.empty());
+        CHECK_EQ(p.file_layer_max, stride);
+        CHECK(p.file_stage_vram >= 2 * p.file_layer_max + (int64_t)RAD_ALIGN_UNIT);
+        CHECK_EQ(p.file_windows, (int64_t)RAD_PLACE_FILE_WINDOWS * RAD_PLACE_FILE_WINDOW_BYTES);
+        CHECK(p.totals.bytes[(int)Tier::VRAM] + p.slab_overhead + p.file_stage_vram <= p.vram_budget);
+
+        Mover m;
+        MoverConfig mc;
+        if (ckpt) mc.source_paths = files;
+        else      mc.container_path = files[0];
+        CHECK_OK(m.init(f.prog, p, mc));
+        RadStream s = nullptr;
+        CHECK_OK(rad_stream_create(&s, 0));
+        CHECK_OK(m.bind_compute_stream(s));
+        FileStager fs;
+        CHECK_OK(fs.init(f.prog, p, &m));
+        REQUIRE(fs.enabled());
+        CHECK_EQ(fs.n_layers() * 2, on_file.size());   /* a norm and a GEMM weight a layer */
+        auto holds = [&](rad_weight w) {
+            const WeightSlot* slot = m.residency()->lookup(w);
+            if (!slot || !slot->ptr) return false;
+            std::vector<uint8_t> got((size_t)f.prog.weights[w].stored_bytes);
+            rad_stream_sync(m.transfer_stream());
+            if (rad_memcpy_async(got.data(), slot->ptr, (int64_t)got.size(), s) < 0) return false;
+            rad_stream_sync(s);
+            return got == want[w];
+        };
+        for (int pass = 0; pass < 2; ++pass) {
+            RadBatch b{};
+            b.n_tok = 8;
+            CHECK(fs.begin_pass(&b));
+            int seen = 0;
+            for (const OpInfo& o : f.prog.ops) {
+                bool resync = false;
+                CHECK_OK(fs.before_op(o.index, s, &resync));
+                for (rad_weight w : o.weights)
+                    if (std::find(on_file.begin(), on_file.end(), w) != on_file.end()) {
+                        CHECK(holds(w));
+                        ++seen;
+                    }
+            }
+            CHECK_EQ(seen, (int)on_file.size());
+            CHECK_OK(fs.end_pass(s));
+            for (rad_weight w : on_file) {
+                const WeightSlot* slot = m.residency()->lookup(w);
+                CHECK(!slot || !slot->ptr);
+            }
+        }
+        CHECK_EQ(m.stats().ssd_layers, (uint64_t)(2 * fs.n_layers()));
+        rad_stream_sync(m.transfer_stream());
+        rad_stream_destroy(s);
+
+        /* A checkpoint weight without extents (a cast, an import: nothing to read in place) has
+         * no tier when the plan spills it. */
+        if (ckpt) {
+            for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w)
+                f.prog.weights[w].file_segs.clear();
+            Plan q;
+            CHECK_EQ(Planner(in).plan(&q), RAD_E_NOMEM);
+        }
+        cleanup();
+    }
 }
 
 TEST(the_file_stager_reads_each_routed_layer_from_the_container) {

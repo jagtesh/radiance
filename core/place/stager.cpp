@@ -401,12 +401,11 @@ int FileStager::init(const Program& prog, const Plan& plan, Mover* mover,
                       : 0;
     whole_ = false;
 
-    /* The plan's file-tier units, and under a dynamic plan every movable routed unit of a class
-     * that has some: a deposit can relabel those to the file tier (see stager.h, "which units").
-     * A unit declared and never read has no op span and is left out. */
-    auto on_file = [](const MoveUnit& mu) {
-        return mu.tier == Tier::SSD && mu.access == RAD_ACCESS_CONDITIONAL;
-    };
+    /* The plan's file-tier units, routed or dense (a dense layer's are read whole, as a layer
+     * with no counts is), and under a dynamic plan every movable routed unit of a class that has
+     * some: a deposit can relabel those to the file tier (see stager.h, "which units"). A unit
+     * declared and never read has no op span and is left out. */
+    auto on_file = [](const MoveUnit& mu) { return mu.tier == Tier::SSD; };
     std::vector<uint8_t> file_class(plan.classes.size(), 0);
     for (const MoveUnit& mu : plan.units)
         if (on_file(mu) && mu.slab_class >= 0 && (size_t)mu.slab_class < file_class.size())
@@ -428,8 +427,8 @@ int FileStager::init(const Program& prog, const Plan& plan, Mover* mover,
     /* A layer's copies stay published until the next one starts, so interleaved layers would need
      * a third buffer for the read-ahead; with no fallback address, such a plan is refused. */
     if (c > 0) {
-        RAD_ERR("file stager: routed layers %d and %d are read by interleaved ops (%d..%d and "
-                "%d..%d), and a routed layer read from the container is published one layer at a "
+        RAD_ERR("file stager: layers %d and %d are read by interleaved ops (%d..%d and "
+                "%d..%d), and a layer read from the drive is published one layer at a "
                 "time", layers_[c - 1].layer, layers_[c].layer, layers_[c - 1].first_op,
                 layers_[c - 1].last_op, layers_[c].first_op, layers_[c].last_op);
         layers_.clear();
@@ -440,8 +439,8 @@ int FileStager::init(const Program& prog, const Plan& plan, Mover* mover,
     buf_[1] = mover->file_buffer(1);
     cap_ = mover->file_buffer_bytes();
     if (!buf_[0] || !buf_[1] || cap_ < plan.file_layer_max) {
-        RAD_ERR("file stager: the plan reads %zu routed layers from the container and the mover "
-                "holds no buffers for them", layers_.size());
+        RAD_ERR("file stager: the plan reads %zu layers from the drive and the mover holds no "
+                "buffers for them", layers_.size());
         layers_.clear();
         return RAD_E_STATE;
     }
