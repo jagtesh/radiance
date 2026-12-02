@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1329,6 +1330,110 @@ bool published_matches(Mover& m, const Program& prog, rad_weight w,
     return std::memcmp(got.data(), img.data() + wi.file_offset, (size_t)wi.stored_bytes) == 0;
 }
 }  /* namespace */
+
+/* A checkpoint served directly has no container, and its file tier reads each spilled weight's
+ * tensors from the safetensors shards where they lie (WeightInfo::file_segs): here every layer's
+ * weight is two tensors in two shard files at offsets off the O_DIRECT alignment, as a joined
+ * gate|up is. Planned without a container, the spilled layers go to the file tier; staged, each
+ * weight holds its tensors' bytes back to back. A weight without extents cannot go there. */
+TEST(a_checkpoint_weight_is_staged_from_its_shards_on_the_file_tier) {
+    Fixture f;
+    const int L = 4;
+    const int64_t per = 1 * MiB + 1000, half = 300 * 1024 + 6;   /* neither block-aligned */
+    build_dense(f, L, per, /*host_kernel=*/false);
+    const std::string shard[2] = { "place_test_ckpt-1.safetensors", "place_test_ckpt-2.safetensors" };
+    std::vector<uint8_t> file[2];
+    int64_t at[2] = { 8 + 4096 + 7, 8 + 13 };                    /* past a "header" */
+    std::map<rad_weight, std::vector<uint8_t>> want;
+    for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w) {
+        WeightInfo& wi = f.prog.weights[w];
+        wi.stored_bytes = wi.logical_bytes;
+        if (wi.decl.group.layer < 0) continue;
+        const int64_t part[2] = { half, wi.stored_bytes - half };
+        for (int k = 0; k < 2; ++k) {
+            wi.file_segs.push_back(WeightInfo::FileSeg{ k, (uint64_t)at[k], part[k] });
+            at[k] += part[k] + 24;                               /* the next tensor, unaligned */
+        }
+    }
+    for (int k = 0; k < 2; ++k) {
+        file[k].resize((size_t)at[k]);
+        for (int64_t i = 0; i < at[k]; ++i) file[k][(size_t)i] = container_byte(i + k * 977);
+        FILE* fp = std::fopen(shard[k].c_str(), "wb");
+        REQUIRE(fp != nullptr);
+        CHECK_EQ(std::fwrite(file[k].data(), 1, file[k].size(), fp), file[k].size());
+        std::fclose(fp);
+    }
+    for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w)
+        for (const WeightInfo::FileSeg& sg : f.prog.weights[w].file_segs)
+            want[w].insert(want[w].end(), file[sg.file].begin() + (int64_t)sg.off,
+                           file[sg.file].begin() + (int64_t)sg.off + sg.bytes);
+    {
+        DirectFile probe;
+        if (probe.open(shard[0].c_str(), RAD_DIO_READ) < 0) {
+            std::printf("  SKIP the working directory has no O_DIRECT\n");
+            for (const std::string& s : shard) std::remove(s.c_str());
+            return;
+        }
+    }
+
+    const int64_t stride = align_up(per, RAD_ALIGN_UNIT);
+    Config c = base_config();
+    c.placement = "layer_offload";
+    c.vram_weights_mib = 3;      /* the embedding, the staging ring, at most a layer */
+    c.host_pool_mib = (RAD_PLACE_FILE_STAGE_SLOTS * stride) / MiB + 1;   /* the staging alone */
+    c.weights_disk_tier = true;
+    PlannerInput in{&f.prog, &c, 0, 1, nullptr, 0};
+    in.container = false;
+    Plan p;
+    CHECK_OK(Planner(in).plan(&p));
+    std::vector<rad_weight> on_file;
+    for (const MoveUnit& mu : p.units)
+        if (mu.tier == Tier::SSD) {
+            CHECK(mu.site == Site::DeviceStaged);
+            for (rad_weight w : mu.weights) on_file.push_back(w);
+        }
+    if (on_file.empty()) std::fputs(p.report(f.prog).c_str(), stderr);
+    REQUIRE(!on_file.empty());
+
+    Mover m;
+    MoverConfig mc;
+    mc.source_paths = { shard[0], shard[1] };
+    CHECK_OK(m.init(f.prog, p, mc));
+    RadStream s = nullptr;
+    CHECK_OK(rad_stream_create(&s, 0));
+    CHECK_OK(m.bind_compute_stream(s));
+    /* The exact schedule, op by op; a slot a finished layer gives back passes through the
+     * quarantine first, so an op may take a few dispatches before its unit is staged. */
+    int staged = 0, dispatch = 0;
+    for (const OpInfo& o : f.prog.ops) {
+        for (rad_weight w : o.weights) {
+            if (std::find(on_file.begin(), on_file.end(), w) == on_file.end()) continue;
+            const WeightSlot* slot = nullptr;
+            for (int t = 0; t < 8 && !(slot && slot->ptr); ++t) {
+                CHECK_OK(m.begin_dispatch(dispatch++, nullptr));
+                CHECK_OK(m.prefetch_to_op(o.index));
+                rad_stream_sync(m.transfer_stream());
+                slot = m.residency()->lookup(w);
+            }
+            REQUIRE(slot && slot->ptr);
+            std::vector<uint8_t> got((size_t)f.prog.weights[w].stored_bytes);
+            CHECK_OK(rad_memcpy_async(got.data(), slot->ptr, (int64_t)got.size(), s));
+            rad_stream_sync(s);
+            CHECK(got == want[w]);
+            ++staged;
+        }
+    }
+    CHECK_EQ(staged, (int)on_file.size());
+    CHECK(m.stats().ssd_reads >= (uint64_t)on_file.size());
+    rad_stream_destroy(s);
+
+    /* Without extents (a cast, an import: nothing to read in place) the same plan has no tier
+     * for the spilled layers. */
+    for (rad_weight w = 1; (size_t)w < f.prog.weights.size(); ++w) f.prog.weights[w].file_segs.clear();
+    Plan q;
+    CHECK_EQ(Planner(in).plan(&q), RAD_E_NOMEM);
+    for (const std::string& sh : shard) std::remove(sh.c_str());
+}
 
 TEST(the_file_stager_reads_each_routed_layer_from_the_container) {
     /* Three routed layers of four 20 MiB experts; 0 and 2 are popular and stay resident, so 1
