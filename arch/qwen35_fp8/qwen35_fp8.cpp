@@ -241,7 +241,8 @@ struct Model {
     MediaRows   mrows{};
 
     std::vector<Layer> layers;
-    CalibFull          calib;   /* --calib-dir over an int8 trunk (rad_calib_full.h) */
+    CalibFull          calib;   /* --calib-dir over an int8 or E4M3 trunk (rad_calib_full.h) */
+    int                cs_head = -1;   /* the lm_head's input, recorded with the last layer */
 
     /* The pipelined prefill (step_pipelined): on where declare allowed it; the bounds buffer it
      * cuts a step by, rewritten by every pipelined step from the pinned table `pipe_tbl` of
@@ -1269,19 +1270,46 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                                      f.mlp_ar_in, f.mlp_ar_out));
 #if !QWEN35_MOE
         if (m.calib.records(l)) {
-            /* The codes each int8 GEMM reads, in the domain its weight is stored in (i8_rot). */
+            /* The codes each GEMM reads: an int8 trunk's, in the domain its weight is stored in
+             * (i8_rot), or an E4M3 trunk's pair (block fp8, MXFP4), in the model's own domain. */
             const ActFP8& ao = lay.full ? m.a_attn : m.a_go;
             const LinearFP8& li = lay.full ? lay.attn.qg : lay.gdn.in;
             const LinearFP8& lo = lay.full ? lay.attn.o : lay.gdn.out;
-            if (!m.a_h.q8 || !ao.q8 || !m.a_ffn.q8 || !lay.mlp.gate_up.i8 || !lo.i8) {
-                fprintf(stderr, "radiance: qwen35: --calib-dir records an int8 trunk; layer %lld "
-                                "is not one\n", (long long)l);
+            auto e4m3 = [](const LinearFP8& w) {
+                return !w.bf16 && !w.gguf && !w.i8 && !w.paro && !w.paro5 && !w.w4 && !w.reads_x;
+            };
+            const bool i8 = m.a_h.q8 && ao.q8 && m.a_ffn.q8 && lay.mlp.gate_up.i8 && lo.i8;
+            const bool f8 = !i8 && m.a_h.q && m.a_h.s && ao.q && ao.s && m.a_ffn.q && m.a_ffn.s &&
+                            !m.a_h.q8_fed && !ao.q8_fed && !m.a_ffn.q8_fed && e4m3(li) && e4m3(lo) &&
+                            e4m3(lay.mlp.gate_up) && e4m3(lay.mlp.down);
+            if (!i8 && !f8) {
+                fprintf(stderr, "radiance: qwen35: --calib-dir records an int8 or E4M3 trunk; layer "
+                                "%lld is neither\n", (long long)l);
                 return RAD_E_INVAL;
             }
             auto dom = [](const LinearFP8& w) { return w.i8_rot ? (uint32_t)RAD_FP8_BLOCK : 0u; };
             const std::string L = "model.language_model.layers." + std::to_string(l);
             const std::string mix = L + (lay.full ? ".self_attn" : ".linear_attn");
             const std::string op = lay.full ? ".o_proj" : ".out_proj";
+            if (f8) {
+                lay.cs_in = (int)m.calib.sites.size();
+                /* The linears by name, as qwen35_bf16 writes them (tools/calib_pack.py). */
+                const std::string in_lin =
+                    lay.full ? mix + ".q_proj," + mix + ".k_proj," + mix + ".v_proj"
+                             : mix + ".in_proj_qkv," + mix + ".in_proj_z," + mix + ".in_proj_a," +
+                                   mix + ".in_proj_b";
+                RAD_ARCH_TRY(m.calib.site_fp8(b, g, l, L + ".input", in_lin, m.a_h.q, m.a_h.s, g.n_embd));
+                lay.cs_o = (int)m.calib.sites.size();
+                RAD_ARCH_TRY(m.calib.site_fp8(b, g, l, mix + op + ".input", mix + op, ao.q, ao.s, lo.K));
+                lay.cs_mlp = (int)m.calib.sites.size();
+                RAD_ARCH_TRY(m.calib.site_fp8(b, g, l, L + ".post_attention.input",
+                                              L + ".mlp.gate_proj," + L + ".mlp.up_proj", m.a_h.q,
+                                              m.a_h.s, g.n_embd));
+                lay.cs_down = (int)m.calib.sites.size();
+                RAD_ARCH_TRY(m.calib.site_fp8(b, g, l, L + ".mlp.down_proj.input", L + ".mlp.down_proj",
+                                              m.a_ffn.q, m.a_ffn.s, g.n_ff));
+                continue;
+            }
             lay.cs_in = (int)m.calib.sites.size();
             RAD_ARCH_TRY(m.calib.site_i8(b, g, l, L + ".input", mix, m.a_h.q8, m.a_h.s8, g.n_embd,
                                          dom(li)));
@@ -1298,6 +1326,14 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         }
 #endif
     }
+#if !QWEN35_MOE
+    /* The run whose range ends at the last layer also records the lm_head's input: the final
+     * norm's bf16 output, which the head's GEMM (or its row gather) reads. */
+    if (m.calib.on && m.calib.hi == m.n_main && g.act_dtype == RAD_BF16) {
+        m.cs_head = (int)m.calib.sites.size();
+        RAD_ARCH_TRY(m.calib.site(b, g, -1, "lm_head.input", "lm_head", m.a_h.x, g.n_embd, g.n_embd));
+    }
+#endif
 #if QWEN35_MOE
     /* Each routed layer predicts the next one's experts at its router input (MoeFP8::xp_next). */
     for (int64_t l = 0; l + 1 < m.n_main; ++l) m.layers[(size_t)l].mlp.xp_next = &m.layers[(size_t)l + 1].mlp;
@@ -1866,10 +1902,10 @@ static void step(RadCtx* c, const RadBatch* batch) {
         }
     }
 
-    m.calib.after_step(c, batch->n_tok);
-
     RAD_ISSUE(c, m.op_final_norm,
               brows(m.b_x, batch->n_tok), RAD_W(m.w_out_norm), brows(m.a_h.x, batch->n_tok));
+    if (m.cs_head >= 0) m.calib.tap(c, (size_t)m.cs_head, batch->n_tok);
+    m.calib.after_step(c, batch->n_tok);
 
     if (batch->n_out > 0) {
         if (m.op_logits_fill && plugin_words_cover_rows(batch)) {

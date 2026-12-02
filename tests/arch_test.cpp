@@ -8510,6 +8510,34 @@ TEST(qwen35_fp8_declares_fp8_linears_and_the_fused_output_gate) {
     CHECK(find_b(b, "mtp_x") == nullptr);
 }
 
+/* --calib-dir over a block-fp8 trunk (rad_calib_full.h, site_fp8): each layer's four inputs are
+ * taken from the E4M3 pair its GEMMs read, gram_accum at fp8a8 over 128-column groups, and the run
+ * that reaches the last layer also takes the lm_head's input from the final norm's bf16 output. A
+ * range short of the last layer records no head. */
+TEST(qwen35_fp8_calibration_taps_an_fp8_trunk) {
+    for (int whole = 0; whole < 2; ++whole) {
+        MetaKV mk = q35fp8_meta();
+        RadBuilder b;
+        RadBuildCtx ctx = build_ctx();
+        ctx.calib_dir = "/nonexistent-calib-dir";
+        ctx.calib_tokens = 1024;
+        if (!whole) { ctx.calib_layer_lo = 2; ctx.calib_layer_hi = 5; }
+        REQUIRE_EQ(qwen35_fp8::declare(&b, mk.meta(), &ctx), RAD_OK);
+        int f8 = 0, bf = 0;
+        for (const auto& o : b.ops) {
+            if (o.op != "gram_accum") continue;
+            if (pstr(&o, "dtype") == std::string("fp8a8")) {
+                ++f8;
+                CHECK_EQ(pint(&o, "group"), 128);
+            } else if (pstr(&o, "dtype") == std::string("bf16")) {
+                ++bf;
+            }
+        }
+        CHECK_EQ(f8, 4 * (whole ? 8 : 3));
+        CHECK_EQ(bf, whole ? 1 : 0);
+    }
+}
+
 /* On an MXFP4 trunk the feed-forward's gated fold (gate_up, silu_mul and down's quantiser in one
  * launch) is declared over 1..16 rows, libr4d's gated_gemv (1..8) and part of gated_gemv_wide's
  * (9..64) band: a verify step of one or two sequences at speculation 7 (8 or 16 rows) issues it

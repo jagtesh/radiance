@@ -23,6 +23,8 @@ STEM = {  # checkpoint linear suffix -> converter weight stem suffix
     "self_attn.o_proj": "attn_output",
     "mlp.gate_proj": "ffn_gate_up", "mlp.up_proj": "ffn_gate_up", "mlp.down_proj": "ffn_down",
 }
+# qwen35_fp8's int8 sites name the mixer for its input: every linear that reads it.
+MIXER = {"self_attn": ["attn_qg", "attn_k", "attn_v"], "linear_attn": ["ssm_inz", "ssm_ab"]}
 
 
 def stems_of(linears):
@@ -32,7 +34,13 @@ def stems_of(linears):
             s = "output"
         else:
             m = re.match(r".*layers\.(\d+)\.(.+)$", lin)
-            s = f"blk.{m.group(1)}.{STEM[m.group(2)]}"
+            for t in MIXER.get(m.group(2), [STEM[m.group(2)]] if m.group(2) in STEM else []):
+                s = f"blk.{m.group(1)}.{t}"
+                if s not in out:
+                    out.append(s)
+            if m.group(2) not in MIXER and m.group(2) not in STEM:
+                sys.exit(f"calib_pack: no converter stem for '{lin}'")
+            continue
         if s not in out:
             out.append(s)
     return out

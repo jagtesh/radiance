@@ -1,0 +1,21 @@
+# q38-27b-fp8block-calib.recipe -- a bf16 Qwen3.8-27B checkpoint (or a finetune) as block fp8 with no
+# drafter: the calibration and quality-reference form for a model too large for one 32 GB card at
+# bf16. The trunk and lm_head lines are q38-27b-fp8block-df2.recipe's (E4M3, one bf16 scale a
+# 128x128 block, rounded to nearest; no search), served by qwen35_fp8, whose calibration taps record
+# each linear's input from the E4M3 pair its GEMM reads (docs/TOOLS.md, "The calibration mode").
+#
+#   rad-convert <bf16 checkpoint> --recipe data/recipes/q38-27b-fp8block-calib.recipe --max-spec 0 \
+#       --set quantization_config.quant_method=fp8 --set quantization_config.fmt=e4m3 \
+#       --set "quantization_config.weight_block_size=128 128" \
+#       --set quantization_config.activation_scheme=dynamic -o model-fp8.rad
+
+blk.*.attn_qg.weight                 rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.attn_k.weight                  rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.attn_v.weight                  rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.attn_output.weight             rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.ssm_inz.weight                 rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.ssm_out.weight                 rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.ffn_gate_up.weight             rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+blk.*.ffn_down.weight                rtn  codes=fp8_e4m3 block=128x128 scale=bf16
+
+output.weight                        rtn  codes=fp8_e4m3 block=128x128 scale=bf16

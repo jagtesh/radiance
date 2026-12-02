@@ -862,7 +862,10 @@ radiance --model BF16.rad ... --calib-corpus CORPUS.jsonl --calib-dir DIR [--cal
 ```
 
 Records GPTQ's Hessian, `H = sum over tokens of x x^T`, of the whole input of every linear in a
-dense bf16 trunk (`qwen35_bf16`), over a corpus. Like the KL mode it replaces the server: every
+dense bf16 trunk (`qwen35_bf16`), or in a dense Qwen3.5/3.8 trunk served by `qwen35_fp8` from the
+codes its GEMMs read: an int8 trunk's (in its storage domain) or an E4M3 trunk's (block fp8 or
+MXFP4, in the model's own domain), over a corpus. A model too large for the card at bf16 is
+calibrated from its block-fp8 form, which fits; the Grams then include what fp8 did to each input. Like the KL mode it replaces the server: every
 document goes through prefill once, with the prefix cache and speculation off so that each corpus
 token is counted exactly once. A document is submitted only while the whole lengths of those in
 flight, its own included, fit the KV pool at once, so none is preempted (a re-prefill would count
