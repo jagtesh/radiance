@@ -1681,6 +1681,28 @@ int Engine::declare() {
                                                },
                                                nullptr, sources(), true,
                                                cfg_.lora.enabled() ? &ld : nullptr);
+            /* An adapter on a ParoQuant-rotated weight packs A in the weight's basis, from its
+             * rotation tables (lora::attach_givens), read from the container. */
+            if (st[(size_t)ri] >= 0 && cfg_.lora.enabled()) {
+                std::string e;
+                const int a = lora::attach_givens(
+                    r->lora_sites,
+                    [this](const std::string& source, const char* role, int64_t* bytes) -> const void* {
+                        if (!file_) return nullptr;
+                        const RadFileEntry* fe = file_->find(source);
+                        if (!fe) return nullptr;
+                        const int k = rad_enc_find(&file_->encoding(*fe), role);
+                        if (k < 0) return nullptr;
+                        const RadFilePlane& pl = file_->plane(*fe, k);
+                        *bytes = (int64_t)pl.bytes;
+                        return file_->data(pl);
+                    },
+                    &e);
+                if (a < 0) {
+                    RAD_ERR("lora: %s", e.c_str());
+                    st[(size_t)ri] = a;
+                }
+            }
         });
     }
     /* A message is a step's bf16 residual rows, so the floor is a row count: a decode step has

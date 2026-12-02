@@ -278,6 +278,9 @@ int declare_full_lokr(Builder& b, const LoraConfig& cfg, const std::vector<Site>
                     if (part.module != target.module || !pools.insert(s.pool).second) continue;
                     if (p.ctx.world_size != 1 || part.src_lo != 0 || part.src_hi != A*C || s.K_r != B*E)
                         return fail(err, path + ": full LoKr requires an unsharded complete module site");
+                    if (s.g_parts > 0)
+                        return fail(err, path + ": full LoKr at a weight under a givens (ParoQuant) "
+                                    "transform is not supported; its W2 is not re-expressed in that basis");
                     /* U's activation columns [j*E, (j+1)*E) are rotated in blocks of fwht: W2
                      * meets them rotated the same way when E is whole blocks. Otherwise G
                      * adjacent column blocks, lcm(E, fwht) wide, run as one (LokrPool::G). */

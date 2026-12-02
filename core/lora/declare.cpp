@@ -187,7 +187,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
             }
         LoraPool& lp = P.lora_pools[p];
         lp.weight = pool_weights[p];
-        lp.R = first->R; lp.K = first->K_r; lp.N = first->N_r; lp.S = S;
+        lp.R = first->R; lp.K = first->k_shrink(); lp.N = first->N_r; lp.S = S;
         if (gen) {
             std::string why;
             if (lora::krea2_lora_gemm_fits(b, *d.cfg, sites, (int32_t)p, &why) &&
@@ -347,7 +347,9 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
             RadParam sp[6];
             int n_sp = 0;
             sp[n_sp++] = RAD_RANGE("M", lo, hi);
-            sp[n_sp++] = RAD_INT("K", x.K_r);
+            /* A givens weight of several rotated parts: the shrink reads all P copies of the
+             * activation, its A zero outside each module's own (lora::Site::k_shrink). */
+            sp[n_sp++] = RAD_INT("K", x.k_shrink());
             sp[n_sp++] = RAD_INT("R", x.R);
             sp[n_sp++] = RAD_INT("S", S);
             if (coded) sp[n_sp++] = RAD_INT("group", a_grid);
@@ -402,7 +404,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         is.a_dtype = a_dt; is.y_dtype = y_dt;
         is.pool = x.pool;
         is.t = gpool ? -1 : t_by_r[x.R];
-        is.R = x.R; is.K = x.K_r; is.N = x.N_r;
+        is.R = x.R; is.K = x.k_shrink(); is.N = x.N_r;
         if (hs) P.ops[hs].anchor = (int32_t)gh;
         if (he) P.ops[he].anchor = (int32_t)gh;
         P.ops[gh].lora_site = (int32_t)P.lora_sites.size();
