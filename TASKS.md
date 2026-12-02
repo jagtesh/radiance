@@ -479,8 +479,10 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
 - 2026-12-02 Swift formats (results/swift-iq4r-l/README.md, results/paroquant-vs-iq4r-l/README.md):
   IQ4R-L and ParoQuant int4 containers of the abliterated Swift built on the card (fp8 calibration
   and fp8 KL reference). KL vs fp8: MXFP4 0.0686, ParoQuant 0.0344, IQ4R-L 0.0101. With the Pi
-  adapter, temp 1: 106.0 / 39.8 / 97.2 tok/s. Production still serves MXFP4: owner's decision
-  pending. Open: ParoQuant's adapter path costs +62 ms a step; drafter acceptance is lower on both
+  adapter, temp 1: 106.0 / 39.8 / 97.2 tok/s. Production serves IQ4R-L since 2026-12-02
+  (d3a06447; `chain-launches`, `draft-tree-temp` are conf options); the MXFP4 and ParoQuant
+  containers and the source are deleted. Method: docs/QUANT_PLAYBOOK.md. Not yet seen in
+  production: a park and restore of the IQ4R-L weights under the manager. Open: ParoQuant's adapter path costs +62 ms a step; drafter acceptance is lower on both
   calibrated trunks (25.1% -> ~22.7%), cause unknown; the dense file-tier reader (207774e7) was
   never run on the card with a real model; fp8 calibration conversion still runs on the host.
 - 2026-12-02 ParoQuant, AutoRound and `rtn rule=search` have card paths (`--gpus`); text LoRA
