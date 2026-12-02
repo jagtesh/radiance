@@ -410,6 +410,61 @@ TEST(paroquant_learns_a_rotation_the_reader_undoes) {
     CHECK_EQ(bad, 0);
 }
 
+/* A fused projection's parts (parts=) are rotated independently, as the reader expects of a fused
+ * gate|up: each its own tables, stacked, with t.part its end rows. Still below rtn, and decoded
+ * through each part's own rotation. */
+TEST(paroquant_rotates_each_part_of_a_fused_weight_alone) {
+    NEED_LIBQUANT();
+    Opts g, x;
+    g.s("codes", "u4").s("zero", "u8").i("group", 128).s("scale", "f16");
+    x.i("steps", 40).i("iters", 20).i("sample_rows", 32).s("parts", "128,128");
+    /* kR rows is too few for two parts of 128, so this weight is its own */
+    const int64_t R = 256;
+    const std::vector<float> w = draw(R * kC, 77, 6.0f);
+    Opts o = g;
+    for (size_t i = 0; i < x.p.size(); ++i) {
+        if (x.p[i].kind == RAD_P_STR) o.s(x.keys[i].c_str(), x.vals[i].c_str());
+        else o.i(x.keys[i].c_str(), x.p[i].ival);
+    }
+    o.s("calib", calib_dir().c_str());
+    Quantised q = quantise(quantizer("paroquant"), o, kName, R, kC, w);
+    Quantised r = quantise(quantizer("rtn"), g, kName, R, kC, w);
+    REQUIRE_EQ(q.status, RAD_OK);
+    REQUIRE_EQ(r.status, RAD_OK);
+    CHECK_EQ(rad_enc_givens_parts(&q.enc), (int64_t)2);
+    const int ti = rad_enc_find(&q.enc, "t.part");
+    REQUIRE(ti >= 0);
+    const int32_t* ends = (const int32_t*)q.planes[(size_t)ti].data();
+    CHECK_EQ(ends[0], 128);
+    CHECK_EQ(ends[1], 256);
+    /* the two parts' angles differ: each part was fitted to its own rows */
+    const int ai = rad_enc_find(&q.enc, "t.angle");
+    const float* ang = (const float*)q.planes[(size_t)ai].data();
+    const int64_t per = 8 * (kC / 2);
+    int same = 0;
+    for (int64_t i = 0; i < per; ++i) same += ang[i] == ang[per + i];
+    CHECK(same < per / 2);
+    const std::vector<float> dq = decode(q, R, kC), dr = decode(r, R, kC);
+    REQUIRE(!dq.empty());
+    double eq = 0, er = 0;
+    for (int64_t rr = 0; rr < R; ++rr) {
+        std::vector<float> a(w.begin() + rr * kC, w.begin() + (rr + 1) * kC);
+        std::vector<float> b(dq.begin() + rr * kC, dq.begin() + (rr + 1) * kC);
+        std::vector<float> c(dr.begin() + rr * kC, dr.begin() + (rr + 1) * kC);
+        const std::vector<float>& h = H();
+        for (int64_t i = 0; i < kC; ++i)
+            for (int64_t j = 0; j < kC; ++j) {
+                eq += ((double)b[i] - a[i]) * h[(size_t)(i * kC + j)] * ((double)b[j] - a[j]);
+                er += ((double)c[i] - a[i]) * h[(size_t)(i * kC + j)] * ((double)c[j] - a[j]);
+            }
+    }
+    std::fprintf(stderr, "    paroquant in two parts: output error %.4f of rtn's\n", eq / er);
+    CHECK(eq < er * 0.9);
+    Opts bad = g;
+    bad.s("parts", "100,156");
+    CHECK(quantise(quantizer("paroquant"), bad, kName, R, kC, w).status != RAD_OK);
+}
+
 /* A calibration file GPTQ cannot use is reported on stderr, by path and reason, and skipped; with
  * nothing usable the weight is rounded to nearest, byte for byte, and that is said too. The report
  * is the only sign of it in an hours-long conversion, so each reason is pinned: a file that is not
