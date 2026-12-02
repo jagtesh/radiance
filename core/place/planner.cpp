@@ -403,7 +403,12 @@ void Planner::build_units(const Program& prog, Plan* p) {
         mu.weights.push_back(w);
         mu.offset.push_back(at);
         mu.bytes = at + weight_bytes(wi);
-        if (!in_.container || !weight_file_direct(wi, prog.ctx.world_size)) mu.file_direct = false;
+        /* A checkpoint served directly reads a weight from its shards where file_segs says; the
+         * routed stager's coalesced windows read one file, so a routed weight still needs a
+         * container. */
+        const bool in_file = in_.container ||
+                             (!wi.file_segs.empty() && wi.decl.access != RAD_ACCESS_CONDITIONAL);
+        if (!in_file || !weight_file_direct(wi, prog.ctx.world_size)) mu.file_direct = false;
         /* The drafter's own weights (the "mtp." namespace) run on every draft pass of every
          * decode step; the expert fill pins them in the host pool ahead of everything ranked. */
         if (wi.name.rfind("mtp.", 0) == 0) mu.draft_head = true;

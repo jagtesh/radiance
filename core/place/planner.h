@@ -288,8 +288,9 @@ struct PlannerInput {
     const RadFileProfile* profile = nullptr;
     int64_t               n_profile = 0;
     /* The weights are in a container, which the file and mapped tiers read in place. A checkpoint
-     * served directly is neither grouped by movement unit nor aligned for O_DIRECT, so with this
-     * false both tiers are closed (spec §4.3). */
+     * served directly has no mapping to publish (the mapped tier is closed with this false, spec
+     * §4.3); its file tier reads a weight's tensors from the shards where WeightInfo::file_segs
+     * says, one read a tensor, and only for a weight that has them. */
     bool                  container = true;
     /* No card is visible and the device backend is host memory (device_is_host()), so a host
      * kernel can read the weights pool as well as the mapping. See mapped_unit(). */

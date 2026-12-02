@@ -39,6 +39,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <functional>
 #include <string>
 #include <vector>
@@ -230,13 +231,21 @@ public:
     /* Opens the container `path` with O_DIRECT; refuses rather than fall back to buffered reads,
      * whose latency cannot be budgeted. */
     int  open(const std::string& path);
-    bool ok() const { return f_.is_open(); }
-    void close() { f_.close(); }
+    /* Or a checkpoint's safetensors shards, file i for Checkpoint::shard_path(i), the same way:
+     * WeightInfo::file_segs name them. */
+    int  open_sources(const std::vector<std::string>& paths);
+    bool ok() const { return f_.is_open() || !src_.empty(); }
+    void close() { f_.close(); src_.clear(); }
 
     /* One expert-sized read into a pinned buffer. Blocking and counted: a dispatch that meets a
      * file-tier unit stalls until the read returns. This is the cost the plan accepted by putting
      * the cold tail on disk; frequent reads call for a different plan, not a change here. */
     int  read(uint64_t offset, int64_t bytes, void* pinned_dst, int64_t dst_cap);
+    /* Exactly `bytes` at `offset` of source file `file` (open_sources), wherever they lie: a
+     * tensor in a shard sits at the header's offset, not on the alignment, so this goes through
+     * DirectFile's bounce unless all three happen to be aligned. Nothing past `bytes` is written,
+     * since the next tensor of the same weight lands right after it. Blocking and counted. */
+    int  read_source(int file, uint64_t offset, int64_t bytes, void* dst);
 
     /* RadFileEntry offsets are RAD_ALIGN_UNIT-aligned (rad_format.h), which is DirectFile's
      * alignment, so the mover's reads need no bounce buffer -- except the container's final unit,
@@ -245,8 +254,9 @@ public:
     static int64_t direct_align(int64_t v) { return align_up(v, DirectFile::alignment()); }
 
 private:
-    DirectFile f_;
+    DirectFile f_;              /* the container, or the first source */
     int64_t    size_ = -1;      /* container size, cached at open */
+    std::deque<DirectFile> src_;   /* open_sources' files; src_[0] stands in f_'s place */
 };
 
 /* ------------------------------------------------------------------ residency */
@@ -310,6 +320,9 @@ struct MoverConfig {
     /* The container, for the file tier. Empty means no file tier; a unit planned there is then
      * an error. */
     std::string container_path;
+    /* No container: a checkpoint's safetensors shards (Checkpoint::shard_path order), which the
+     * file tier reads through WeightInfo::file_segs. */
+    std::vector<std::string> source_paths;
     /* Pinned staging buffers for file-tier reads, one class stride each; the count the planner
      * charged to --host-pool-mib. */
     int stage_slots = RAD_PLACE_FILE_STAGE_SLOTS;

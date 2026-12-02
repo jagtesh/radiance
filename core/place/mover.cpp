@@ -31,6 +31,26 @@ int FileTier::open(const std::string& path) {
     return rc;
 }
 
+int FileTier::open_sources(const std::vector<std::string>& paths) {
+    src_.clear();
+    for (const std::string& p : paths) {
+        src_.emplace_back();
+        if (src_.back().open(p.c_str(), RAD_DIO_READ) < 0) {
+            RAD_ERR("file tier: cannot open %s with O_DIRECT. The tier needs a filesystem that "
+                    "supports it -- tmpfs and some overlay mounts do not.", p.c_str());
+            src_.clear();
+            return RAD_E_IO;
+        }
+    }
+    return RAD_OK;
+}
+
+int FileTier::read_source(int file, uint64_t offset, int64_t bytes, void* dst) {
+    if (file < 0 || (size_t)file >= src_.size()) return RAD_E_STATE;
+    if (!dst || bytes <= 0) return RAD_E_INVAL;
+    return src_[(size_t)file].read_at(dst, (int64_t)offset, bytes);
+}
+
 int FileTier::read(uint64_t offset, int64_t bytes, void* dst, int64_t dst_cap) {
     if (!f_.is_open()) return RAD_E_STATE;
     if (!dst || bytes <= 0) return RAD_E_INVAL;
@@ -281,12 +301,13 @@ int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, P
     bool want_file = false;
     for (const MoveUnit& mu : plan.units) if (mu.tier == Tier::SSD) want_file = true;
     if (want_file) {
-        if (cfg_.container_path.empty()) {
+        if (cfg_.container_path.empty() && cfg_.source_paths.empty()) {
             RAD_ERR("mover: the plan puts weights on the file tier but no container path was "
                     "given");
             return RAD_E_INVAL;
         }
-        RAD_TRY(file_.open(cfg_.container_path));
+        if (!cfg_.container_path.empty()) RAD_TRY(file_.open(cfg_.container_path));
+        else RAD_TRY(file_.open_sources(cfg_.source_paths));
         /* Staging slots are sized by the widest unit actually on the file tier, not the widest
          * class. The widest class is usually the embedding table (gigabytes, and never on the
          * file tier), and sizing on it would reserve pinned memory for a weight that never
@@ -575,8 +596,23 @@ int Mover::start_stage(int32_t unit, int64_t slab_slot) {
         const MoveUnit& mu = plan_->units[(size_t)unit];
         for (size_t k = 0; k < mu.weights.size(); ++k) {
             const WeightInfo& w = prog_->weights[mu.weights[k]];
-            RAD_TRY(file_.read(w.file_offset, w.stored_bytes, stage + mu.offset[k],
-                               stage_stride_ - mu.offset[k]));
+            if (w.file_segs.empty()) {
+                RAD_TRY(file_.read(w.file_offset, w.stored_bytes, stage + mu.offset[k],
+                                   stage_stride_ - mu.offset[k]));
+                continue;
+            }
+            /* From a checkpoint: the weight's tensors back to back, each where its shard holds
+             * it (WeightInfo::file_segs). */
+            int64_t at = mu.offset[k];
+            for (const WeightInfo::FileSeg& sg : w.file_segs) {
+                if (at + sg.bytes > stage_stride_) {
+                    RAD_ERR("file tier: '%s' does not fit its %s staging slot", w.name.c_str(),
+                            humanb(stage_stride_).c_str());
+                    return RAD_E_SCRATCH;
+                }
+                RAD_TRY(file_.read_source(sg.file, sg.off, sg.bytes, stage + at));
+                at += sg.bytes;
+            }
         }
         ++stats_.ssd_reads;
         stats_.ssd_bytes += (uint64_t)us.bytes;
