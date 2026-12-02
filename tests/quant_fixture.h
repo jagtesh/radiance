@@ -197,10 +197,12 @@ inline double rel_err(const std::vector<float>& a, const std::vector<float>& b) 
  * then k*k f32 row-major. `domain` 0 is the model's own input, N the input rotated by the width-N
  * Hadamard. False if it could not be written. */
 inline bool write_gram(const std::string& path, int64_t k, int64_t rows,
-                       const std::vector<float>& h, uint32_t domain = 0) {
+                       const std::vector<float>& h, uint32_t domain = 0,
+                       const char* magic = "RADGRAM2") {
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
-    char hdr[32] = { 'R', 'A', 'D', 'G', 'R', 'A', 'M', '2' };
+    char hdr[32] = {};
+    std::memcpy(hdr, magic, 8);
     const uint32_t kk = (uint32_t)k, rank = 0;
     const uint64_t rr = (uint64_t)rows;
     std::memcpy(hdr + 8, &kk, 4);
