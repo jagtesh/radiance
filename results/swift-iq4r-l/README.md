@@ -132,3 +132,26 @@ slower (6,805 against 7,009).
 ParoQuant int4 halves MXFP4's KL but is behind IQ4R-L on quality and speed, and with the Pi adapter
 it runs at 40% of production's speed; it is not a candidate until the adapter path on rotated
 linears is fast.
+
+## The two switches as radiance.conf options (2026-12-02)
+
+The table above ran with `RADIANCE_Q35_CHAIN=1 RADIANCE_DFLASH_TREE_TEMP=1.5` in the environment.
+These are now options a `[model:NAME]` section sets: `chain-launches = auto|on|off` (auto is on for
+`qwen35_w8a8` with a DFlash2 drafter) and `draft-tree-temp = 1.5`. The same measurement
+(`experiments/swift-iq4r/meas.sh`, which no longer sets either variable), hand-started from the
+qbench build at main c620984e, production's section with the IQ4R-L container and the two
+options, card otherwise idle:
+
+| | greedy: tokens a step, ms, tok/s, hash | temperature 1: tokens a step, ms, tok/s, hash | usecase-bench, long-document prompt tok/s |
+|---|---|---|---|
+| IQ4R-L | 4.367, 34.72, 125.8, 63688e59be93 | 3.979, 35.06, 113.5, a340c2a11911 | 78/78, 7,735 |
+| IQ4R-L with Pi | 4.223, 41.06, 102.8, 106d1e07065b | 4.018, 41.23, 97.5, 66e308800ff4 | 78/78, 6,774 |
+
+The four text hashes are the environment run's, byte for byte, so the options reproduce it
+exactly; the step times are within 0.3 ms of the table's. Startup reports `chained launches: on`,
+`--draft-tree-temp 1.5` from the section, `attn-prefill-fp8 both` taken by
+`attn_prefill_h256_gqa6_fp8kv_qk8pv8` (the same kernel as on MXFP4: the attention is fp8 KV either
+way), and `97 park groups, 97 parkable (16.87 GiB: 1.27 GiB from the container)`: with
+`layout-cache = off` the other 15.6 GiB of prepared int8 planes park only to the manager's RAM pool
+(`mem-weights-ram`) or the disk spill, as MXFP4's prepared weights do. Parking itself cannot be
+ordered on a hand-started engine (`no_manager`), so it and `mem-vram-blocks` are unverified here.
