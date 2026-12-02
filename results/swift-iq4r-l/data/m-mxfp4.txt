@@ -1,0 +1,16 @@
+busy before: 
+mxfp4 greedy: tok/step 4.741  accept 25.1% (1628/6480)  ms/step 33.41  tok/s 141.9  steps 432 toks 2048  hash 655843a59095
+mxfp4 temp1 : tok/step 4.200  accept 21.4% (4705/21945)  ms/step 33.57  tok/s 125.1  steps 1463 toks 6144  hash c925953f0026
+I declare: 1610 ops, 1740 weights, 84 buffers, 5 KV groups
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I mem: agent: a single engine, started by hand (no radiance manager): it claims from nobody and parks for nobody; extents refreshed every 1000 ms, GET /admin/mem; idle KV is parked to the host store and restored on a hit; calibration from runtime/mem/calib.json
+                                  KV tiers' copy staging
+I kv tiers: a finished conversation's KV is kept in the elastic host store when VRAM wants it back (31.06 GiB now, 63616 entries, 1017856 tokens of context; segments of 64.00 MiB pinned as copies need them) and restored on its next turn; a full store drops its least recently used entries, the end of a conversation before its start. One entry is 512.00 KiB
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+I kv: the cache can grow to 14.71 GiB a card -- 356352 tokens of context, 1.4 sessions at 262144 -- with every block it lends the experts taken back; 3.57 GiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I step batch: 38.72 MiB pinned staging ring + 12.89 MiB device slab a rank (12.76 MiB of it block tables), 5 KV group(s), 0 derived buffer(s)
+I                                        the table is 2.37 GiB a rank: pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I   vram split                         weights 15.80 GiB (experts 0 B of it), KV cache 14.73 GiB, a card
+I                                                                          KV tiers' copy staging
+I   weights by tier                    VRAM 15.70 GiB, host pool 2.37 GiB, container on disk 0 B, mapped 0 B (rank 0)
+busy after: 92

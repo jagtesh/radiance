@@ -1,0 +1,16 @@
+busy before: 74
+iqr-pi greedy: tok/step 4.223  accept 21.7% (1576/7275)  ms/step 41.01  tok/s 103.0  steps 485 toks 2048  hash 106d1e07065b
+iqr-pi temp1 : tok/step 4.018  accept 20.2% (4634/22935)  ms/step 41.34  tok/s 97.2  steps 1529 toks 6144  hash 66e308800ff4
+I lora: 192 weights carry adapters: 1 slots of rank 32, 450.94 MiB a slot on this rank, 450.94 MiB in all (--max-loras, --max-lora-rank)
+I declare: 1993 ops, 1464 weights, 672 buffers, 5 KV groups
+I placement: token embedding (615.73 MiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I mem: agent: a single engine, started by hand (no radiance manager): it claims from nobody and parks for nobody; extents refreshed every 1000 ms, GET /admin/mem; idle KV is parked to the host store and restored on a hit; calibration from runtime/mem/calib.json
+                                  KV tiers' copy staging
+I kv tiers: a finished conversation's KV is kept in the elastic host store when VRAM wants it back (32.81 GiB now, 67200 entries, 1075200 tokens of context; segments of 64.00 MiB pinned as copies need them) and restored on its next turn; a full store drops its least recently used entries, the end of a conversation before its start. One entry is 512.00 KiB
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+I lora: 192 GEMMs over 192 weights carry adapters on rank 0 (down_proj,gate_proj,k_proj,o_proj,q_proj,up_proj,v_proj); 1 slots of rank 32, 450.94 MiB a slot, 450.94 MiB on the card
+I lora: 'radiance-swift-pi' in slot 0 -- 256 modules, rank 32, alpha 64, base Qwen/Qwen3.8-27B
+I kv: the cache can grow to 13.08 GiB a card -- 303104 tokens of context, 1.2 sessions at 262144 -- with every block it lends the experts taken back; 3.57 GiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I step batch: 38.75 MiB pinned staging ring + 12.90 MiB device slab a rank (12.76 MiB of it block tables), 5 KV group(s), 0 derived buffer(s)
+I                                        the table is 615.73 MiB a rank: pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+busy after: 93

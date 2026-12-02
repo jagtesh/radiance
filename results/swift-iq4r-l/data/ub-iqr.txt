@@ -1,0 +1,12 @@
+usecase_bench : radiance-swift at http://127.0.0.1:18997/v1, 26 tasks, seeds 1,2,3
+
+  temperature 1: 78/78 passed, 23609 output tokens in 142 s (167 tok/s aggregate)
+    category   passed   out tok   tok/s   first token   prompt tok/s   failed
+    qa         24/24      1473   177.4       0.04 s          595     
+    code       12/12      3835   225.7       0.05 s         1020     
+    tools      15/15      1342   203.7       0.11 s         5046     
+    agent       3/3        751   169.5       1.05 s         1936     
+    copy        9/9       7814   340.1       0.21 s         2883     
+    prefill     9/9        696   234.5       1.84 s         6805     
+    prose       6/6       7698   143.0       0.04 s          824     
+    same long prompt again: first token 3.14 s cold, 0.15 s warm
