@@ -18,13 +18,14 @@ endif()
 
 file(GLOB LQ_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 
-# Trellis GPTQ and the m2xfp4 search on the card (lq_gpu.h) where radiance has a device build; the host-only build answers
+# Trellis GPTQ, the m2xfp4 search, ParoQuant and AutoRound on the card (lq_gpu.h) where radiance has a device build; the host-only build answers
 # --gpus with RAD_E_UNSUPPORTED (lq_gpu.cpp).
 set(LQ_HIP_SRC "")
 if(RAD_HIP_FOUND)
   set(LQ_HIP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/lq_tcq_gpu.hip
                  ${CMAKE_CURRENT_SOURCE_DIR}/lq_m2xfp_gpu.hip
-                 ${CMAKE_CURRENT_SOURCE_DIR}/lq_chol_gpu.hip)
+                 ${CMAKE_CURRENT_SOURCE_DIR}/lq_chol_gpu.hip
+                 ${CMAKE_CURRENT_SOURCE_DIR}/lq_paro_gpu.hip)
 endif()
 
 rad_add_plugin(libquant quantizers SOURCES ${LQ_SRC} HIP_SOURCES ${LQ_HIP_SRC}

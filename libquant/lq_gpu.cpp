@@ -25,6 +25,17 @@ int gpu_inv_upper(std::vector<double>&, int64_t, float*, std::string* why) {
     return RAD_E_UNSUPPORTED;
 }
 
+int autoround_gpu(const Grid&, const float*, int64_t, int64_t, const float*, const float*, int,
+                  double, const char*, float*, float*, float*, std::string* why) {
+    *why = "this libquant was built without a device path";
+    return RAD_E_UNSUPPORTED;
+}
+
+int paro_gpu(const ParoGpuJob&, std::string* why) {
+    *why = "this libquant was built without a device path";
+    return RAD_E_UNSUPPORTED;
+}
+
 int gptq_tcq_gpu(const Grid&, float*, int32_t*, Scales&, int64_t, int64_t, const float*, bool,
                  std::string* why) {
     *why = "this libquant was built without a device path";

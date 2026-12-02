@@ -1,5 +1,6 @@
-/* lq_gpu.h -- the quantisers' card paths: GPTQ over a trellis grid, and the m2xfp4 scale search
- * (lq_m2xfp_gpu.hip, described at m2xfp_gpu below).
+/* lq_gpu.h -- the quantisers' card paths: GPTQ over a trellis grid, the m2xfp4 scale search
+ * (lq_m2xfp_gpu.hip, described at m2xfp_gpu below), and ParoQuant and AutoRound
+ * (lq_paro_gpu.hip, at paro_gpu and autoround_gpu).
  *
  * The trellis's Viterbi search is nearly all of a trellis recipe's conversion time: every value
  * of every column takes a pass over the 2^L states. Each run of tcq_rows rows is independent of
@@ -51,5 +52,44 @@ const std::vector<int>& gpu_devices();
  * planes hold nothing it does not overwrite. */
 int m2xfp_gpu(const float* src, int64_t rows, int64_t C, int adaptive, int wide, uint8_t* codes,
               uint8_t* scale, uint8_t* meta, std::string* why);
+
+/* AutoRound's descent (lq_autoround.cpp's autoround_rows) on the first card (lq_paro_gpu.hip):
+ * rows [0, N) of `w`, already in the grid's domain, against H or, when H is null, the diagonal
+ * `diag` (or ones). The best offsets [N x K] and range factors [N x nc] go to bestV, bestA and
+ * bestB, from which the host writes the planes. `gemm` is the card_gemm option: the products'
+ * precision (f16, f16x3 or f32; null is f16). Not the host's bits: the products are rocBLAS's
+ * (lq_paro_gpu.hip says what follows). RAD_E_UNSUPPORTED for a grid AutoRound
+ * refuses; otherwise RAD_OK or a failure with the reason in *why. */
+int autoround_gpu(const Grid& g, const float* w, int64_t N, int64_t K, const float* H,
+                  const float* diag, int iters, double lr, const char* gemm, float* bestV,
+                  float* bestA, float* bestB, std::string* why);
+
+/* ParoQuant (lq_paro.cpp) on the first card: stage one's fit of `angle` and `scale` (in: the
+ * start, out: the fit) over `pairs`, then `w` through the transform (in place, back on the host),
+ * then with iters > 0 AutoRound on it against T^-1 H T^-T into bestV, bestA, bestB as for
+ * autoround_gpu. RAD_E_UNSUPPORTED (the reason in *why) for a grid stage one does not take on the
+ * card, before anything is changed. */
+struct ParoGpuJob {
+    const char* name = "";
+    const Grid* g = nullptr;
+    int64_t N = 0, K = 0, gr = 0;
+    int stages = 0;
+    float* w = nullptr;
+    const float* H = nullptr;
+    const float* diag = nullptr;
+    int steps = 0;
+    double lr = 0.0;
+    int64_t want = 0;           /* sample_rows */
+    int iters = 0;
+    double ar_lr = 0.0;
+    const char* gemm = nullptr; /* card_gemm */
+    const int32_t* pairs = nullptr;
+    float* angle = nullptr;
+    float* scale = nullptr;
+    float* bestV = nullptr;
+    float* bestA = nullptr;
+    float* bestB = nullptr;
+};
+int paro_gpu(const ParoGpuJob& job, std::string* why);
 
 }  /* namespace lq */
