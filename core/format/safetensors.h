@@ -44,6 +44,14 @@ public:
     const std::vector<StTensor>& tensors()  const { return tensors_; }
     const std::string&           metadata() const { return metadata_; }
     const std::string&           path()     const { return path_; }
+    /* Where `n` bytes at `p` lie in the file, when they are inside its mapping: the file tier
+     * reads a weight served from a checkpoint there with O_DIRECT, as it reads a container. */
+    bool offset_of(const void* p, int64_t n, uint64_t* off) const {
+        const uint8_t* q = (const uint8_t*)p;
+        if (!map_ || !q || n < 0 || q < map_ || q + n > map_ + map_bytes_) return false;
+        *off = (uint64_t)(q - map_);
+        return true;
+    }
 
 private:
     int         fd_ = -1;

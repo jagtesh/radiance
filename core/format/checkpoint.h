@@ -149,6 +149,12 @@ public:
 
     const SrcTensor* find(const std::string& n) const;
     const std::vector<SrcTensor>& tensors() const { return tensors_; }
+    /* The safetensors shard (shard_path's index) and byte offset holding `n` bytes at `p`, when
+     * they are a mapped shard's bytes unchanged; false for anything else (a GGUF, a merged
+     * adapter's or a derived tensor's bytes, a torch archive). The file tier reads them there. */
+    bool locate(const void* p, int64_t n, int* shard, uint64_t* off) const;
+    size_t             n_shards() const { return shards_.size(); }
+    const std::string& shard_path(size_t i) const { return shards_[i]->path(); }
     bool               is_gguf() const { return kind_ == Gguf; }
     GgufFile&          gguf() { return gguf_; }
     const std::string& path() const { return path_; }

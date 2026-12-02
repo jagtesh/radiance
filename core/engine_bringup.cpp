@@ -897,6 +897,41 @@ namespace {
 /* A container is a file starting with the magic; anything else (a checkpoint directory, a
  * .safetensors, an index, a .gguf) is a checkpoint. A .rad path is always opened as a container,
  * so its reader reports what is wrong with it. */
+/* For a checkpoint served directly (no container), where each weight's bytes lie in the shards,
+ * so the file tier (--weights-disk-tier) can read it as it reads a container's plane
+ * (WeightInfo::file_segs). Only a weight stored as its tensors hold it: one plain plane of bf16,
+ * f16 or f32, read unchanged (weight_file_direct: no relayout, widening or column shard), from
+ * pieces joined by rows whose bytes are a mapped shard's as they lie. Anything else (a cast, an
+ * import, a merged adapter, a derived or column-joined weight) gets no extents, and a placement
+ * that needs the file tier for it is refused as before. */
+void checkpoint_file_segs(const Checkpoint& ck, const CheckpointSources& src, Program& prog,
+                          int world) {
+    for (size_t i = 1; i < prog.weights.size(); ++i) {
+        WeightInfo& w = prog.weights[i];
+        w.file_segs.clear();
+        if (!weight_file_direct(w, world) || w.n_sel != 1 || w.sel[0] != 0) continue;
+        const CkptWeight* cw = src.find(w.source);
+        if (!cw || !cw->trivial || cw->imported || cw->paro || cw->ggml_blocks || cw->wnorm ||
+            !cw->derived.empty() || cw->inkling_expert >= 0 || cw->enc.n_planes != 1 ||
+            cw->pieces.empty() || (cw->pieces.size() > 1 && cw->concat_dim != 0))
+            continue;
+        const uint32_t dt = cw->enc.plane[0].dtype;
+        if (dt != RAD_BF16 && dt != RAD_F16 && dt != RAD_F32) continue;
+        int64_t sum = 0;
+        for (const SrcTensor* p : cw->pieces) {
+            int file = -1;
+            uint64_t off = 0;
+            if (!p || p->rad_dtype != dt || !ck.locate(p->data, p->bytes, &file, &off)) {
+                sum = -1;
+                break;
+            }
+            w.file_segs.push_back(WeightInfo::FileSeg{ (int32_t)file, off, p->bytes });
+            sum += p->bytes;
+        }
+        if (sum != w.stored_bytes) w.file_segs.clear();
+    }
+}
+
 bool is_container(const std::string& path) {
     if (path.size() > 4 && path.compare(path.size() - 4, 4, ".rad") == 0) return true;
     FILE* f = std::fopen(path.c_str(), "rb");
@@ -2421,6 +2456,8 @@ int Engine::plan() {
             }
         }
         in.container = file_ != nullptr;
+        if (!file_ && ckpt_ && ckpt_src_)
+            checkpoint_file_segs(*ckpt_, *ckpt_src_, r->program, cfg_.tp);
         in.host_backend = device_is_host();
         Planner planner(in);
         s = planner.plan(&r->plan);
@@ -3302,9 +3339,13 @@ int Engine::load_weights() {
 
         /* The container is the file tier (--weights-disk-tier places units on Tier::SSD), so the
          * mover needs its path. It reads the container with O_DIRECT: weights are RAD_ALIGN_UNIT-
-         * aligned (rad_format.h), DirectFile's alignment, so stages take the no-bounce path. */
+         * aligned (rad_format.h), DirectFile's alignment, so stages take the no-bounce path.
+         * Without a container the shards of the checkpoint are the file tier, read tensor by
+         * tensor through WeightInfo::file_segs (unaligned, so through DirectFile's bounce). */
         MoverConfig mc{};
         mc.container_path = file_ ? cfg_.model : std::string();
+        if (!file_ && ckpt_)
+            for (size_t k = 0; k < ckpt_->n_shards(); ++k) mc.source_paths.push_back(ckpt_->shard_path(k));
         /* An elastic weights pool (plan()) gets its static region in park groups. A dynamic plan
          * (moving units) or a slab keeps the packed layout and parks nothing. */
         /* Units the heat engine may relocate, or a slab, keep the packed layout (`dynamic` alone is
@@ -3458,7 +3499,9 @@ int Engine::load_weights() {
             w.slab_slot   = r->plan.weight[i].slab_slot;
             w.file_offset = e ? file_->plane(*e, w.sel[0]).offset : 0;
             const bool direct = weight_file_direct(w, cfg_.tp);
-            if ((w.tier == Tier::Mapped || w.tier == Tier::SSD) && (!direct || !e)) {
+            /* The file tier also reads a checkpoint's weight where its shards hold it. */
+            const bool in_file = e || (w.tier == Tier::SSD && !w.file_segs.empty());
+            if ((w.tier == Tier::Mapped || w.tier == Tier::SSD) && (!direct || !in_file)) {
                 RAD_ERR("rank %d: '%s' was placed on the %s tier, which reads the container where "
                         "it lies, and its stored form is not the container's (%s)", r->index,
                         w.name.c_str(), tier_name(w.tier),
@@ -3557,8 +3600,19 @@ int Engine::load_weights() {
 
             const WeightSlot* slot = r->mover.residency()->lookup((rad_weight)i);
             if (!slot || !slot->ptr) {
-                /* A file-tier unit has no address until the mover stages it (spec §5.4). */
-                if (w.tier == Tier::SSD) continue;
+                /* A file-tier unit has no address until the mover stages it (spec §5.4). Only a
+                 * routed one is staged in a served step (FileStager, a layer at a time); the
+                 * exact schedule that would stage a dense one (Mover::prefetch_to_op) runs in
+                 * tests only, so a dense weight here would reach its kernel as a null pointer. */
+                if (w.tier == Tier::SSD && w.decl.access == RAD_ACCESS_CONDITIONAL) continue;
+                if (w.tier == Tier::SSD) {
+                    RAD_ERR("rank %d: '%s' was placed on the file tier, and only routed experts "
+                            "are read from the drive in a served step: nothing stages a dense "
+                            "layer from it. Give it room in VRAM or the host pool "
+                            "(--host-pool-mib), or drop --weights-disk-tier", r->index,
+                            w.name.c_str());
+                    return RAD_E_UNSUPPORTED;
+                }
                 RAD_ERR("rank %d: '%s' has no address after mover init", r->index, w.name.c_str());
                 return RAD_E_STATE;
             }

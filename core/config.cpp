@@ -152,10 +152,11 @@ static const Flag g_flags[] = {
     "                                    directory under N GiB; a model over N is not cached. 0: no\n"
     "                                    cap. Default: none for disk, a quarter of host memory for\n"
     "                                    ram" },
-    { "--weights-disk-tier",  nullptr,  "read weights that fit neither VRAM nor the host pool from the\n"
-    "                                    container on disk (O_DIRECT) -- the file tier, units on\n"
-    "                                    Tier::SSD; a routed expert is read a layer at\n"
-    "                                    a time, so a step is paced by the drive" },
+    { "--weights-disk-tier",  nullptr,  "read routed experts that fit neither VRAM nor the host pool\n"
+    "                                    from the container, or a checkpoint's safetensors shards, on\n"
+    "                                    disk (O_DIRECT) -- the file tier, units on Tier::SSD; read a\n"
+    "                                    layer at a time, so a step is paced by the drive. A dense\n"
+    "                                    layer placed there is refused at load" },
     { "--prefix-cache-ttl",   "S",      "seconds a cached conversation no request uses is kept, in VRAM\n"
     "                                    or host memory (default 3600). 0 keeps it until the memory\n"
     "                                    is wanted" },
