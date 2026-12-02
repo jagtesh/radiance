@@ -3,14 +3,15 @@
 #
 # The trunk, embedding and vocabulary-weighted head are data/recipes/q38-27b-iq4r-l-v4.recipe's rules,
 # line for line (IQR-V4, docs/IQR.md): GPTQ in act order over fwht128-rotated weights against Grams
-# recorded from this model's bf16 checkpoint. The drafter lines are production's
+# recorded from this model's block-fp8 form (data/recipes/q38-27b-fp8block-calib.recipe; the bf16
+# model does not fit the 32 GB card), packed by tools/calib_pack.py. The drafter lines are production's
 # (models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.recipe) verbatim, so that with
 # --reuse of the production container rad-convert copies the drafter's planes bit for bit instead
-# of re-running the draft head's least-squares search (rule=search has no GPU path).
-# How it was made, staged over four calibration runs: results/swift-iq4r-l/README.md.
+# of re-running the draft head's least-squares search.
+# How it was made: results/swift-iq4r-l/README.md.
 #
 #   python3 tools/vhead.py <Swift bf16> VHEAD data/vhead/q38-27b-vhead-4.5.cls
-#   CALIB=<packed Grams, tools/calib_pack.py> rad-convert VHEAD --draft-model <Qwen3.8-27B-DFlash2> \
+#   CALIB=<packed fp8 Grams, tools/calib_pack.py> rad-convert VHEAD --draft-model <Qwen3.8-27B-DFlash2> \
 #       --recipe data/recipes/swift-1.5-abliterated-iq4r-l-df2.recipe --reuse <production MXFP4 df2 .rad> \
 #       --set quantization_config.quant_method=w8a8 --set quantization_config.fmt=fwht128 --gpus 0 -o OUT.rad
 
