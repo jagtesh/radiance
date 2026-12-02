@@ -29,7 +29,8 @@
  * for the mean second moment.
  *
  * An int8 trunk (site_i8, one rank only) is recorded from the codes and scales its GEMMs actually
- * read, so H includes what the model's own quantisation did to the input -- the input a quantised
+ * read (an E4M3 trunk the same way, site_fp8: block fp8 or MXFP4, the E4M3 pair its GEMMs read),
+ * so H includes what the model's own quantisation did to the input -- the input a quantised
  * model feeds each layer, for GPTQ against the error it inherits. Codes a rotating producer wrote
  * are in the rotated domain; the file's metadata then names it (`domain`: the Hadamard width), as
  * RADGRAM2's header does, and the reader converts. */
@@ -170,6 +171,20 @@ struct CalibFull {
      * (0 for none). */
     int site_i8(RadBuilder* b, const Geom& g, int64_t layer, std::string stem, std::string linears,
                 rad_buf q8, rad_buf s8, int64_t K, uint32_t domain) {
+        return site_codes(b, g, layer, std::move(stem), std::move(linears), q8, s8, K, domain,
+                          "i8a8");
+    }
+
+    /* The same from an E4M3 trunk's activation pair (ActFP8::q / ::s, an f32 scale per (row,
+     * 128)): the input a block-fp8 or MXFP4 trunk's GEMMs read, in the model's own domain. */
+    int site_fp8(RadBuilder* b, const Geom& g, int64_t layer, std::string stem, std::string linears,
+                 rad_buf q, rad_buf s, int64_t K) {
+        return site_codes(b, g, layer, std::move(stem), std::move(linears), q, s, K, 0, "fp8a8");
+    }
+
+    int site_codes(RadBuilder* b, const Geom& g, int64_t layer, std::string stem,
+                   std::string linears, rad_buf q8, rad_buf s8, int64_t K, uint32_t domain,
+                   const char* dtype) {
         if (world > 1 || !q8 || !s8 || K > kmax) return RAD_E_INVAL;
         Site s;
         s.stem    = std::move(stem);
@@ -182,7 +197,7 @@ struct CalibFull {
         (void)layer;
         s.op_gram = rw(b, RAD_OP(b, "gram_accum",
                            RAD_PARAMS(RAD_RANGE("M", 1, g.max_tok), RAD_INT("n", K),
-                                      RAD_INT("group", 128), RAD_STR("dtype", "i8a8"),
+                                      RAD_INT("group", 128), RAD_STR("dtype", dtype),
                                       RAD_INT("upper", 1)),
                            RAD_NOWEIGHTS),
                        { q8, s8, scratch }, { scratch });
