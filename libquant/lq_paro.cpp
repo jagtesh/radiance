@@ -20,6 +20,18 @@
  * Pairs are drawn at random within each rotation group: a channel is paired at most once per stage
  * and, where the group allows, a pair is used at most once over all stages (the paper's diverse
  * independent rotations). The generator is seeded by the weight's name, so converts are repeatable.
+ * This is the paper's method (its Sec. 4.1.3, and z-lab's get_random_rotation_pairs): its figure of
+ * the top 10% of pairs by magnitude difference doing nearly as well as all pairs (Sec. 3) motivates
+ * sparse rotations and is not how pairs are chosen. Where a stage runs out of unused pairs this
+ * reuses one, where z-lab's code pads with an identity pair; the paper calls the case negligible.
+ * Other differences from the paper: the loss is the layer's Hessian form, not the decoder block's
+ * output over calibration batches; Adam without weight decay (betas 0.9, 0.999) where z-lab uses
+ * AdamW; and stage two is AutoRound on the transformed weight, not fine-tuning of the weight and
+ * the quantiser's scales and zeros.
+ *
+ * On a card (rad-convert --gpus; lq_paro_gpu.hip) both stages run there and this file writes the
+ * planes from what comes back. card_gemm= sets the precision of the products; the fit is the same
+ * method at the same quality, not the same bits (quant_paro_gpu_test).
  *
  * Output error: the Hessian's quadratic form (lq_hess.h) in the weight's own domain, the
  * layer-local form of the paper's loss; with no Hessian but an imatrix, its diagonal. With neither,
@@ -29,6 +41,7 @@
  * stored file depends only on the weight and the calibration.
  */
 #include "lq_autoround.h"
+#include "lq_gpu.h"
 #include "lq_hess.h"
 #include "lq_quant.h"
 #include "lq_common.h"
@@ -37,7 +50,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace lq {
@@ -57,12 +72,18 @@ const RadQuantOption kParoOptions[] = {
     { "iters", RAD_P_INT, "100",
       "stage two's AutoRound steps on the transformed weight (an integer grid with row blocks); "
       "0 rounds it to nearest" },
+    { "parts", RAD_P_STR, nullptr,
+      "rows of each independently rotated part, comma separated (a fused projection: "
+      "ffn_gate_up's gate and up, ssm_inz's q|k|v and z), each fitted with its own rotation and "
+      "stored as the encoding's t.part; absent, the weight is one part" },
+    LQ_CARD_GEMM_OPTION,
 };
 
 struct Paro {
     Grid g;
     int stages = 8;
     int64_t gr = 128;
+    std::vector<int64_t> parts;   /* each part's rows; one part of every row without parts= */
 };
 
 int paro_setup(const RadParam* o, int n_o, const RadQuantWeight* w, Paro* p) {
@@ -81,6 +102,29 @@ int paro_setup(const RadParam* o, int n_o, const RadQuantWeight* w, Paro* p) {
                       "rotation groups", (long long)w->cols, (long long)p->gr);
         return refuse(w, m);
     }
+    p->parts.clear();
+    if (const char* ps = rad_param_gets(o, n_o, "parts", nullptr)) {
+        int64_t sum = 0;
+        for (const char* c = ps; *c;) {
+            char* end = nullptr;
+            const long long v = std::strtoll(c, &end, 10);
+            if (end == c || v <= 0) return refuse(w, "parts= is row counts, comma separated");
+            p->parts.push_back(v);
+            sum += v;
+            c = *end == ',' ? end + 1 : end;
+            if (*end && *end != ',') return refuse(w, "parts= is row counts, comma separated");
+        }
+        if (sum != w->rows) {
+            char m[160];
+            std::snprintf(m, sizeof m, "paroquant: parts= adds to %lld rows, the weight has %lld",
+                          (long long)sum, (long long)w->rows);
+            return refuse(w, m);
+        }
+        if (p->parts.size() > 3) return refuse(w, "parts= names more than three parts");
+        for (size_t i = 0; i + 1 < p->parts.size(); ++i)
+            if (p->parts[i] % 128) return refuse(w, "parts= : every part but the last is whole 128s of rows");
+    }
+    if (p->parts.empty()) p->parts.push_back(w->rows);
     return RAD_OK;
 }
 
@@ -91,9 +135,13 @@ int paro_encoding(const RadParam* o, int n_o, const RadQuantWeight* w, RadEncodi
     if (st != RAD_OK) return st;
     *out = grid_encoding(p.g);
     rad_enc_copy_str(out->transform, "givens");
-    if (rad_enc_add_table(out, "t.scale", RAD_F32, 1, w->cols) < 0 ||
-        rad_enc_add_table(out, "t.pairs", RAD_I32, p.stages, w->cols) < 0 ||
-        rad_enc_add_table(out, "t.angle", RAD_F32, p.stages, w->cols / 2) < 0)
+    const int64_t P = (int64_t)p.parts.size();
+    if (rad_enc_add_table(out, "t.scale", RAD_F32, P, w->cols) < 0 ||
+        rad_enc_add_table(out, "t.pairs", RAD_I32, P * p.stages, w->cols) < 0 ||
+        rad_enc_add_table(out, "t.angle", RAD_F32, P * p.stages, w->cols / 2) < 0 ||
+        (P > 1 && rad_enc_add_table(out, "t.part", RAD_I32, 1, P) < 0) ||
+        (p.gr == 128 &&
+         rad_enc_add_table(out, "t.dense", RAD_F16, P * (w->cols / 128), 128 * 128) < 0))
         return refuse(w, "the encoding has no room for the rotation's tables");
     return RAD_OK;
 }
@@ -140,6 +188,37 @@ std::vector<int32_t> draw_pairs(const char* name, int stages, int64_t K, int64_t
         }
     }
     return pairs;
+}
+
+/* t.dense's row for one rotation group of 128: the group's stages (pairs group-local, in table
+ * order) composed as one matrix, element j * 128 + i the output j for the unit input e_i, in f64
+ * and rounded to f16 via f32 -- core/format/checkpoint.cpp's paro_compose_dense, which an imported
+ * release's table is made by, so both read the same. The prefill quantiser (givens_dense_quant)
+ * applies it as a matrix, and a kernel library may not compose it at load. */
+void compose_dense(int S, int64_t K, int64_t g0, const int32_t* pairs, const float* angle,
+                   uint16_t* out) {
+    constexpr int64_t G = 128, H = 64;
+    std::vector<double> cs((size_t)(S * H)), sn((size_t)(S * H)), v((size_t)G);
+    std::vector<int32_t> ia((size_t)(S * H)), ib((size_t)(S * H));
+    for (int s = 0; s < S; ++s)
+        for (int64_t j = 0; j < H; ++j) {
+            const int64_t o = s * H + j;
+            ia[(size_t)o] = pairs[s * K + g0 + 2 * j] - (int32_t)g0;
+            ib[(size_t)o] = pairs[s * K + g0 + 2 * j + 1] - (int32_t)g0;
+            const double t = (double)angle[s * (K / 2) + g0 / 2 + j];
+            cs[(size_t)o] = std::cos(t);
+            sn[(size_t)o] = std::sin(t);
+        }
+    for (int64_t i = 0; i < G; ++i) {
+        std::fill(v.begin(), v.end(), 0.0);
+        v[(size_t)i] = 1.0;
+        for (int64_t o = 0; o < S * H; ++o) {
+            const double va = v[(size_t)ia[(size_t)o]], vb = v[(size_t)ib[(size_t)o]];
+            v[(size_t)ia[(size_t)o]] = va * cs[(size_t)o] + vb * sn[(size_t)o];
+            v[(size_t)ib[(size_t)o]] = vb * cs[(size_t)o] - va * sn[(size_t)o];
+        }
+        for (int64_t j = 0; j < G; ++j) out[j * G + i] = rad_f32_to_f16((float)v[(size_t)j]);
+    }
 }
 
 /* The transform's tables, and its forward and inverse over one row. */
@@ -371,35 +450,117 @@ int paro_quantize(const RadParam* o, int n_o, const RadQuantWeight* w, float* sr
         std::fprintf(stderr, "libquant: paroquant: '%s' has neither a Hessian nor an imatrix; its "
                              "transform is the identity\n", w->name);
 
-    Rot rot;
-    rot.S = p.stages;
-    rot.K = K;
-    rot.pairs = draw_pairs(w->name, p.stages, K, p.gr);
-    rot.angle.assign((size_t)(p.stages * (K / 2)), 0.0f);
-    rot.scale.assign((size_t)K, 1.0f);
-    if ((H || diag) && steps > 0) fit(p, src, N, K, H, diag, steps, lr, want, &rot);
-
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static)
-#endif
-    for (int64_t r = 0; r < N; ++r) rot.forward(src + r * K);
-
-    const Planes pl = grid_planes(p.g, K, planes);
+    const Planes pl_all = grid_planes(p.g, K, planes);
     const std::string no = autoround_refusal(p.g);
     if ((H || diag) && iters > 0 && !no.empty())
         std::fprintf(stderr, "libquant: paroquant: '%s': stage two is AutoRound, and %s; the "
                              "transformed weight is rounded to nearest\n", w->name, no.c_str());
-    if ((H || diag) && iters > 0 && no.empty()) {
-        const std::vector<float> Hv = transformed_hessian(rot, H, diag, K, p.gr);
-        autoround_rows(p.g, src, N, K, Hv.data(), nullptr, iters, 1.0 / iters, pl);
-    } else {
-        st = grid_rtn(p.g, src, 0, N, K, pl, nullptr);
-        if (st != RAD_OK) return st;
-    }
+    const bool stage2 = (H || diag) && iters > 0 && no.empty();
+    const int64_t P = (int64_t)p.parts.size();
     const int base = grid_encoding(p.g).n_planes;
-    std::memcpy(planes[base], rot.scale.data(), rot.scale.size() * sizeof(float));
-    std::memcpy(planes[base + 1], rot.pairs.data(), rot.pairs.size() * sizeof(int32_t));
-    std::memcpy(planes[base + 2], rot.angle.data(), rot.angle.size() * sizeof(float));
+    const int64_t nang = (int64_t)p.stages * (K / 2);
+
+    /* Each part alone: its own pairs (the first part's seeded by the weight's name, as for a
+     * weight of one part, the others by the name and the part), its own fit against the layer's
+     * Hessian, and its rows' planes. */
+    int64_t r0 = 0;
+    for (int64_t part = 0; part < P; ++part) {
+        const int64_t Np = p.parts[(size_t)part];
+        float* sp = src + r0 * K;
+        Planes pl = pl_all;
+        pl.codes += r0 * pl.codes_row;
+        pl.scale += r0 * pl.scale_row;
+        if (pl.zero) pl.zero += r0 * pl.zero_row;
+        const std::string seed = part == 0 ? std::string(w->name)
+                                           : std::string(w->name) + "#part" + std::to_string(part);
+        Rot rot;
+        rot.S = p.stages;
+        rot.K = K;
+        rot.pairs = draw_pairs(seed.c_str(), p.stages, K, p.gr);
+        rot.angle.assign((size_t)nang, 0.0f);
+        rot.scale.assign((size_t)K, 1.0f);
+
+        /* On the card when rad-convert --gpus named one (lq_paro_gpu.hip): both stages, the
+         * planes written here from what it hands back. A grid whose stage one the card does not
+         * take is fitted on the host, said on stderr; a card's failure fails the weight. */
+        bool card = false;
+        if (gpu_enabled() && (H || diag) && (steps > 0 || stage2)) {
+            const int64_t nc = p.g.bc > 0 ? (K + p.g.bc - 1) / p.g.bc : 1;
+            std::vector<float> bV(stage2 ? (size_t)(Np * K) : 0),
+                bA(stage2 ? (size_t)(Np * nc) : 0), bB(bA.size());
+            ParoGpuJob j;
+            j.name = w->name;
+            j.g = &p.g;
+            j.N = Np;
+            j.K = K;
+            j.gr = p.gr;
+            j.stages = p.stages;
+            j.w = sp;
+            j.H = H;
+            j.diag = diag;
+            j.steps = steps;
+            j.lr = lr;
+            j.want = want;
+            j.iters = stage2 ? iters : 0;
+            j.ar_lr = stage2 ? 1.0 / iters : 0.0;
+            j.gemm = rad_param_gets(o, n_o, "card_gemm", nullptr);
+            j.pairs = rot.pairs.data();
+            j.angle = rot.angle.data();
+            j.scale = rot.scale.data();
+            j.bestV = bV.data();
+            j.bestA = bA.data();
+            j.bestB = bB.data();
+            std::string why;
+            st = paro_gpu(j, &why);
+            if (st == RAD_OK) {
+                card = true;
+                if (stage2) autoround_store(p.g, sp, Np, K, bV.data(), bA.data(), bB.data(), pl);
+            } else if (st == RAD_E_UNSUPPORTED) {
+                std::fprintf(stderr, "libquant: paroquant: '%s': %s; the host fits it\n", w->name,
+                             why.c_str());
+            } else {
+                std::fprintf(stderr, "libquant: paroquant: '%s' on the card failed: %s\n", w->name,
+                             why.c_str());
+                return st;
+            }
+        }
+        if (!card) {
+            if ((H || diag) && steps > 0) fit(p, sp, Np, K, H, diag, steps, lr, want, &rot);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+            for (int64_t r = 0; r < Np; ++r) rot.forward(sp + r * K);
+        }
+
+        if (card && stage2) {
+            /* written above */
+        } else if (stage2) {
+            const std::vector<float> Hv = transformed_hessian(rot, H, diag, K, p.gr);
+            st = autoround_rows(p.g, sp, Np, K, Hv.data(), nullptr, iters, 1.0 / iters, pl,
+                                rad_param_gets(o, n_o, "card_gemm", nullptr));
+            if (st != RAD_OK) return st;
+        } else {
+            st = grid_rtn(p.g, sp, 0, Np, K, pl, nullptr);
+            if (st != RAD_OK) return st;
+        }
+        std::memcpy((float*)planes[base] + part * K, rot.scale.data(), (size_t)K * sizeof(float));
+        std::memcpy((int32_t*)planes[base + 1] + part * p.stages * K, rot.pairs.data(),
+                    rot.pairs.size() * sizeof(int32_t));
+        std::memcpy((float*)planes[base + 2] + part * nang, rot.angle.data(),
+                    rot.angle.size() * sizeof(float));
+        r0 += Np;
+        if (P > 1) ((int32_t*)planes[base + 3])[part] = (int32_t)r0;
+        if (p.gr == 128) {
+            uint16_t* dense = (uint16_t*)planes[base + (P > 1 ? 4 : 3)];
+            const int64_t nkb = K / 128;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+            for (int64_t g = 0; g < nkb; ++g)
+                compose_dense(p.stages, K, g * 128, rot.pairs.data(), rot.angle.data(),
+                              dense + (part * nkb + g) * 128 * 128);
+        }
+    }
     return RAD_OK;
 }
 

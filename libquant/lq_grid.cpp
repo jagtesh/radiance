@@ -763,7 +763,8 @@ int64_t grid_row_block(const Grid& g) {
 }
 
 BlockScale grid_block_scale(const Grid& g, const float* w, int64_t cols, int64_t r0, int64_t r1,
-                            int64_t c0, int64_t c1, const float* imp) {
+                            int64_t c0, int64_t c1, const float* imp, const Searched* pre,
+                            int64_t k) {
     BlockScale b;
     const float resid = g.fwht ? 1.0f / (float)g.fwht : 1.0f;
 
@@ -820,8 +821,10 @@ BlockScale grid_block_scale(const Grid& g, const float* w, int64_t cols, int64_t
                     lo = std::min(lo, v);
                     hi = std::max(hi, v);
                 }
-            if (g.rule == Grid::SEARCH && hi > lo)
-                search_asym(g, w, cols, r0, r1, c0, c1, imp, &lo, &hi);
+            if (g.rule == Grid::SEARCH && hi > lo) {
+                if (pre) { lo = pre->lo[(size_t)k]; hi = pre->hi[(size_t)k]; }
+                else search_asym(g, w, cols, r0, r1, c0, c1, imp, &lo, &hi);
+            }
             float s = (hi - lo) / (float)g.qmax;
             if (!(s > 0.0f)) s = 1e-12f;
             b.lo = lo;
@@ -844,7 +847,8 @@ BlockScale grid_block_scale(const Grid& g, const float* w, int64_t cols, int64_t
         if (!g.table.empty()) s0 = g.tsigned ? (double)peak / g.tpeak : (double)amax / std::fabs(g.tpeak);
         else if (g.is_float) s0 = (double)amax / g.fmax;
         else s0 = (double)amax / (double)g.qmax;
-        if (g.rule == Grid::SEARCH) s0 = search_sym(g, w, cols, r0, r1, c0, c1, imp, s0);
+        if (g.rule == Grid::SEARCH)
+            s0 = pre ? pre->s[(size_t)k] : search_sym(g, w, cols, r0, r1, c0, c1, imp, s0);
         if (s0 == 0.0) s0 = g.lv2 ? 0.0 : 1e-12;
         b.s = g.lv2 ? (float)s0 : round_nz(g.scale_dt, (float)s0);
         b.inv = b.s != 0.0f ? 1.0f / b.s : 0.0f;
@@ -1330,7 +1334,8 @@ BlockScale grid_tcq_block_lv2(const Grid& g, double ideal, float s2) {
     return b;
 }
 
-Scales grid_scales(const Grid& g, const float* w, int64_t rows, int64_t cols, const float* imp) {
+Scales grid_scales(const Grid& g, const float* w, int64_t rows, int64_t cols, const float* imp,
+                   const Searched* pre) {
     Scales s;
     s.br = g.br > 0 ? g.br : rows;
     s.bc = g.bc > 0 ? g.bc : cols;
@@ -1345,7 +1350,7 @@ Scales grid_scales(const Grid& g, const float* w, int64_t rows, int64_t cols, co
         const int64_t i = k / s.nc, j = k % s.nc;
         const int64_t r0 = i * s.br, c0 = j * s.bc;
         s.b[(size_t)k] = grid_block_scale(g, w, cols, r0, std::min(r0 + s.br, rows), c0,
-                                          std::min(c0 + s.bc, cols), im);
+                                          std::min(c0 + s.bc, cols), im, pre, k);
     }
     if (!g.lv2) return s;
 
@@ -1400,7 +1405,26 @@ Scales grid_scales(const Grid& g, const float* w, int64_t rows, int64_t cols, co
     /* A searched float first level is searched again against the now-known second level, over
      * candidates as stored: rounding moves an E4M3 sub-scale by up to 1/16, most of what the first
      * search gained. The second level stays where the first search's peaks put it. */
-    if (g.rule == Grid::SEARCH && !g.l1_int && !g.asym) {
+    bool searched_again = false;
+    if (g.rule == Grid::SEARCH && !g.l1_int && !g.asym && pre && pre->again) {
+        /* The same search where the first one ran (a card), from the same starting scales. */
+        std::vector<double> s_in((size_t)(s.nr * s.nc)), t2(s_in.size()), out;
+        for (int64_t k = 0; k < s.nr * s.nc; ++k) {
+            const int64_t i = k / s.nc, j = k % s.nc;
+            s_in[(size_t)k] = (double)s.b[(size_t)k].s;
+            t2[(size_t)k] = s2r[(size_t)(((i * s.br) / br2) * s.nc2 + (j * s.bc) / bc2)];
+        }
+        std::string why;
+        if (pre->again(s_in, t2, &out, &why) == RAD_OK) {
+            for (int64_t k = 0; k < s.nr * s.nc; ++k)
+                if (s.b[(size_t)k].s != 0.0f) s.b[(size_t)k].s = (float)out[(size_t)k];
+            searched_again = true;
+        } else {
+            std::fprintf(stderr, "libquant: the second level's search on the card failed (%s); "
+                                 "the host searches it\n", why.c_str());
+        }
+    }
+    if (g.rule == Grid::SEARCH && !g.l1_int && !g.asym && !searched_again) {
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic, 1) if (s.nr * s.nc > 64)
 #endif
@@ -1517,19 +1541,62 @@ BlockScale grid_finish(const Grid& g, double s, float lo) {
 }
 
 int grid_rtn(const Grid& g, const float* w, int64_t row0, int64_t rows, int64_t cols,
-             const Planes& p, const float* imp) {
+             const Planes& p, const float* imp, const Searched* pre) {
     if (g.general()) {
         const int64_t rb = grid_row_block(g);
         if (rb > 0 && row0 % rb) return RAD_E_SHAPE;
-        const Scales sc = grid_scales(g, w, rows, cols, imp);
+        const Scales sc = grid_scales(g, w, rows, cols, imp, pre);
         grid_store_scales(g, sc, p);
+        /* An integer code of up to 8 bits: grid_code's arithmetic (v * inv, half away from zero,
+         * plus the zero, clamped) a block at a time into a byte buffer the compiler vectorises, then
+         * packed. Every other code goes value by value through grid_code. */
+        const int bits = rad_dtype_bits(g.codes);
+        const bool fast = g.table.empty() && !g.is_float && !g.wide && g.rule != Grid::FIXED &&
+                          bits <= 8;
 #ifdef _OPENMP
-#pragma omp parallel for schedule(static)
+#pragma omp parallel
 #endif
-        for (int64_t r = 0; r < rows; ++r) {
-            uint8_t* cr = p.codes + r * p.codes_row;
-            for (int64_t c = 0; c < cols; ++c)
-                grid_store_code(g, cr, c, grid_code(g, sc.at(r, c), w[r * cols + c]));
+        {
+            std::vector<uint8_t> q(fast ? (size_t)cols + 1 : 0, 0);
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+            for (int64_t r = 0; r < rows; ++r) {
+                uint8_t* cr = p.codes + r * p.codes_row;
+                const float* wr = w + r * cols;
+                if (!fast) {
+                    for (int64_t c = 0; c < cols; ++c)
+                        grid_store_code(g, cr, c, grid_code(g, sc.at(r, c), wr[c]));
+                    continue;
+                }
+                const int qmin = g.qmin, qmax = g.qmax;
+                for (int64_t c0 = 0; c0 < cols; c0 += sc.bc) {
+                    const BlockScale& b = sc.at(r, c0);
+                    const float inv = b.inv;
+                    const int z = g.asym ? b.zero : 0;
+                    const int64_t c1 = std::min(c0 + sc.bc, cols);
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+                    for (int64_t c = c0; c < c1; ++c) {
+                        const float x = wr[c] * inv;
+                        const int t = (int)(x < 0.0f ? x - 0.5f : x + 0.5f) + z;    /* round_away */
+                        q[(size_t)c] = (uint8_t)(t < qmin ? qmin : (t > qmax ? qmax : t));
+                    }
+                }
+                if (bits == 8) {
+                    std::memcpy(cr, q.data(), (size_t)cols);
+                } else if (bits == 4) {
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+                    for (int64_t c = 0; c < cols / 2; ++c)
+                        cr[c] = (uint8_t)((q[(size_t)(2 * c)] & 15) | ((q[(size_t)(2 * c + 1)] & 15) << 4));
+                    if (cols & 1) cr[cols / 2] = (uint8_t)(q[(size_t)(cols - 1)] & 15);
+                } else {
+                    for (int64_t c = 0; c < cols; ++c) grid_store_code(g, cr, c, q[(size_t)c]);
+                }
+            }
         }
         return RAD_OK;
     }

@@ -18,6 +18,7 @@
  * no rounding to learn, and a second level or a multi-row block would tie rows together.
  */
 #include "lq_autoround.h"
+#include "lq_gpu.h"
 #include "lq_hess.h"
 #include "lq_quant.h"
 #include "lq_common.h"
@@ -85,13 +86,10 @@ inline int code_v(const Grid& g, const BlockScale& b, float x, float v, bool* cl
 
 }  /* namespace */
 
-void autoround_rows(const Grid& g, const float* w, int64_t N, int64_t K, const float* H,
-                    const float* diag, int iters, double lr, const Planes& planes) {
+namespace {
+
+std::vector<RowState> row_states(const Grid& g, const float* w, int64_t N, int64_t K) {
     const int64_t bc = g.bc > 0 ? g.bc : K, nc = (K + bc - 1) / bc;
-    const size_t NK = (size_t)(N * K), NB = (size_t)(N * nc);
-    std::vector<float> V(NK, 0.0f), bestV(NK, 0.0f), D(NK), G(NK);
-    std::vector<float> A(NB, 1.0f), B(NB, 1.0f), bestA(NB, 1.0f), bestB(NB, 1.0f);
-    std::vector<double> loss((size_t)N), best((size_t)N, -1.0);
     std::vector<RowState> rs((size_t)N);
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
@@ -103,6 +101,91 @@ void autoround_rows(const Grid& g, const float* w, int64_t N, int64_t K, const f
         rs[(size_t)r].bc = bc;
         rs[(size_t)r].ends(w + r * K);
     }
+    return rs;
+}
+
+/* Write the best parameters: each block's scale and zero, then the codes. A row's codes are formed
+ * in a byte buffer by a loop the compiler vectorises (code_v's arithmetic, branch-free), then
+ * packed: 4- and 8-bit codes directly, other widths through grid_store_code. */
+void store_best(const Grid& g, const float* w, int64_t N, int64_t K, const std::vector<RowState>& rs,
+                const float* bestV, const float* bestA, const float* bestB, const Planes& planes) {
+    const int64_t bc = g.bc > 0 ? g.bc : K, nc = (K + bc - 1) / bc;
+    const int bits = rad_dtype_bits(g.codes);
+    const int qmin = g.qmin, qmax = g.qmax;
+#ifdef _OPENMP
+#pragma omp parallel
+#endif
+    {
+        std::vector<uint8_t> q((size_t)K + 1, 0);   /* the low byte; packing masks it */
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+        for (int64_t r = 0; r < N; ++r) {
+            uint8_t* cr = planes.codes + r * planes.codes_row;
+            uint8_t* sr = planes.scale + r * planes.scale_row;
+            uint8_t* zr = planes.zero ? planes.zero + r * planes.zero_row : nullptr;
+            const float* wr = w + r * K;
+            const float* vr = bestV + r * K;
+            for (int64_t j = 0; j < nc; ++j) {
+                const size_t k = (size_t)(r * nc + j);
+                const BlockScale bs = rs[(size_t)r].block(j, bestA[k], bestB[k]);
+                grid_store_scale(g, bs, sr, zr, j);
+                const float inv = bs.inv;
+                const int z = g.asym ? bs.zero : 0;
+                const int64_t c0 = j * bc, c1 = std::min(c0 + bc, K);
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+                for (int64_t c = c0; c < c1; ++c) {
+                    const float x = wr[c] * inv + vr[c];
+                    const int t = (int)(x < 0.0f ? x - 0.5f : x + 0.5f) + z;   /* round_away */
+                    q[(size_t)c] = (uint8_t)(t < qmin ? qmin : (t > qmax ? qmax : t));
+                }
+            }
+            if (bits == 8) {
+                std::memcpy(cr, q.data(), (size_t)K);
+            } else if (bits == 4) {
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+                for (int64_t c = 0; c < K / 2; ++c)
+                    cr[c] = (uint8_t)((q[(size_t)(2 * c)] & 15) | ((q[(size_t)(2 * c + 1)] & 15) << 4));
+                if (K & 1) cr[K / 2] = (uint8_t)(q[(size_t)(K - 1)] & 15);
+            } else {
+                for (int64_t c = 0; c < K; ++c) grid_store_code(g, cr, c, q[(size_t)c]);
+            }
+        }
+    }
+}
+
+}  /* namespace */
+
+void autoround_store(const Grid& g, const float* w, int64_t N, int64_t K, const float* bestV,
+                     const float* bestA, const float* bestB, const Planes& planes) {
+    store_best(g, w, N, K, row_states(g, w, N, K), bestV, bestA, bestB, planes);
+}
+
+int autoround_rows(const Grid& g, const float* w, int64_t N, int64_t K, const float* H,
+                   const float* diag, int iters, double lr, const Planes& planes, const char* gemm) {
+    const int64_t bc = g.bc > 0 ? g.bc : K, nc = (K + bc - 1) / bc;
+    const size_t NK = (size_t)(N * K), NB = (size_t)(N * nc);
+    if (gpu_enabled()) {
+        /* On the card (lq_paro_gpu.hip): the host only writes the planes. */
+        std::vector<float> bV(NK), bA(NB), bB(NB);
+        std::string why;
+        const int st = autoround_gpu(g, w, N, K, H, diag, iters, lr, gemm, bV.data(), bA.data(),
+                                     bB.data(), &why);
+        if (st != RAD_OK) {
+            std::fprintf(stderr, "libquant: autoround on the card failed: %s\n", why.c_str());
+            return st;
+        }
+        autoround_store(g, w, N, K, bV.data(), bA.data(), bB.data(), planes);
+        return RAD_OK;
+    }
+    std::vector<float> V(NK, 0.0f), bestV(NK, 0.0f), D(NK), G(NK);
+    std::vector<float> A(NB, 1.0f), B(NB, 1.0f), bestA(NB, 1.0f), bestB(NB, 1.0f);
+    std::vector<double> loss((size_t)N), best((size_t)N, -1.0);
+    const std::vector<RowState> rs = row_states(g, w, N, K);
 
     /* the residual D = w_hat - w of the current parameters, every row */
     auto forward = [&](const std::vector<float>& v, const std::vector<float>& a,
@@ -196,26 +279,8 @@ void autoround_rows(const Grid& g, const float* w, int64_t N, int64_t K, const f
     errors();
     keep();
 
-    /* Write the best parameters: each block's scale and zero, then the codes. */
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static)
-#endif
-    for (int64_t r = 0; r < N; ++r) {
-        uint8_t* cr = planes.codes + r * planes.codes_row;
-        uint8_t* sr = planes.scale + r * planes.scale_row;
-        uint8_t* zr = planes.zero ? planes.zero + r * planes.zero_row : nullptr;
-        for (int64_t j = 0; j < nc; ++j) {
-            const size_t k = (size_t)(r * nc + j);
-            const BlockScale bs = rs[(size_t)r].block(j, bestA[k], bestB[k]);
-            grid_store_scale(g, bs, sr, zr, j);
-            const int64_t c1 = std::min((j + 1) * bc, K);
-            for (int64_t c = j * bc; c < c1; ++c) {
-                bool cl = false;
-                const size_t i = (size_t)(r * K + c);
-                grid_store_code(g, cr, c, code_v(g, bs, w[i], bestV[i], &cl));
-            }
-        }
-    }
+    store_best(g, w, N, K, rs, bestV.data(), bestA.data(), bestB.data(), planes);
+    return RAD_OK;
 }
 
 namespace {
@@ -226,6 +291,7 @@ const RadQuantOption kAutoRoundOptions[] = {
                     "nearest"),
     { "iters", RAD_P_INT, "200", "descent steps; each costs N K^2 multiply-adds" },
     { "lr", RAD_P_F64, "0", "the step, decaying linearly to zero; 0 is 1 / iters" },
+    LQ_CARD_GEMM_OPTION,
 };
 
 int ar_grid(const RadParam* o, int n_o, const RadQuantWeight* w, Grid* g) {
@@ -248,7 +314,10 @@ int ar_encoding(const RadParam* o, int n_o, const RadQuantWeight* w, RadEncoding
 
 /* Rows descend independently, so any block size works; 512 keeps the state to a few hundred MB at
  * the widest K while still filling the threads. */
-int64_t ar_row_block(const RadParam*, int, const RadQuantWeight*) { return 512; }
+int64_t ar_row_block(const RadParam*, int, const RadQuantWeight*) {
+    /* On a card a call uploads its Hessian, so it takes rows in larger blocks. */
+    return gpu_enabled() ? 16384 : 512;
+}
 
 int ar_quantize(const RadParam* o, int n_o, const RadQuantWeight* w, float* src, int64_t row0,
                 int64_t rows, void* const* planes) {
@@ -272,8 +341,8 @@ int ar_quantize(const RadParam* o, int n_o, const RadQuantWeight* w, float* src,
     if (!H)
         std::fprintf(stderr, "libquant: autoround: '%s' has no Hessian; the imatrix's diagonal "
                              "stands in for it\n", w->name);
-    autoround_rows(g, src, rows, K, H, diag, iters, lr, p);
-    return RAD_OK;
+    return autoround_rows(g, src, rows, K, H, diag, iters, lr, p,
+                          rad_param_gets(o, n_o, "card_gemm", nullptr));
 }
 
 }  /* namespace */
