@@ -257,6 +257,19 @@ inline bool weight_file_direct(const WeightInfo& w, int world_size) {
            (w.decl.shard == RAD_SHARD_NONE || world_size <= 1);
 }
 
+/* Whether the file tier can read the weight: as weight_file_direct, or a bf16/f16 plane the loader
+ * widens to f32 (a norm, a bias), which the tier widens on the host as it reads it
+ * (Mover::read_weight_host). The mapped tier still needs weight_file_direct. */
+inline bool weight_file_readable(const WeightInfo& w, int world_size) {
+    return w.identity && !w.narrow && (w.decl.shard == RAD_SHARD_NONE || world_size <= 1);
+}
+
+/* The bytes of the weight's selected plane as its source holds them: stored_bytes, or half of it
+ * for a widened bf16/f16 plane. */
+inline int64_t weight_source_bytes(const WeightInfo& w) {
+    return w.widen ? w.stored_bytes / 2 : w.stored_bytes;
+}
+
 struct BufferInfo {
     std::string name;
     RadBufDecl  decl{};
