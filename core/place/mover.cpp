@@ -7,6 +7,7 @@
 #include "mover.h"
 #include "mempress/hostbudget.h"
 #include "../device/device.h"
+#include "../util/simd.h"
 
 #include <algorithm>
 #include <chrono>
@@ -33,26 +34,38 @@ int FileTier::open(const std::string& path) {
 
 int FileTier::open_sources(const std::vector<std::string>& paths) {
     src_.clear();
+    src_size_.clear();
     for (const std::string& p : paths) {
         src_.emplace_back();
         if (src_.back().open(p.c_str(), RAD_DIO_READ) < 0) {
             RAD_ERR("file tier: cannot open %s with O_DIRECT. The tier needs a filesystem that "
                     "supports it -- tmpfs and some overlay mounts do not.", p.c_str());
             src_.clear();
+            src_size_.clear();
             return RAD_E_IO;
         }
+        src_size_.push_back(src_.back().size());
     }
     return RAD_OK;
 }
 
-int FileTier::read_source(int file, uint64_t offset, int64_t bytes, void* dst) {
-    if (file < 0 || (size_t)file >= src_.size()) return RAD_E_STATE;
+int FileTier::read_exact(int file, uint64_t offset, int64_t bytes, void* dst) {
+    if (file >= 0 && (size_t)file >= src_.size()) return RAD_E_STATE;
+    DirectFile& f = file < 0 ? f_ : src_[(size_t)file];
+    if (!f.is_open()) return RAD_E_STATE;
     if (!dst || bytes <= 0) return RAD_E_INVAL;
-    return src_[(size_t)file].read_at(dst, (int64_t)offset, bytes);
+    return f.read_at(dst, (int64_t)offset, bytes);
 }
 
 int FileTier::read(uint64_t offset, int64_t bytes, void* dst, int64_t dst_cap) {
-    if (!f_.is_open()) return RAD_E_STATE;
+    return read_in(-1, offset, bytes, dst, dst_cap);
+}
+
+int FileTier::read_in(int file, uint64_t offset, int64_t bytes, void* dst, int64_t dst_cap) {
+    if (file >= 0 && (size_t)file >= src_.size()) return RAD_E_STATE;
+    DirectFile& f = file < 0 ? f_ : src_[(size_t)file];
+    const int64_t size = file < 0 ? size_ : src_size_[(size_t)file];
+    if (!f.is_open()) return RAD_E_STATE;
     if (!dst || bytes <= 0) return RAD_E_INVAL;
     /* The extent rounded up to the alignment: the unit stride already covers it, and reading
      * one extra block is cheaper than a branch on the step path -- unless the rounding crosses
@@ -60,13 +73,13 @@ int FileTier::read(uint64_t offset, int64_t bytes, void* dst, int64_t dst_cap) {
      * calls that short read an error. Clamp to the file, which sends the tail through read_at's
      * bounce path (it tolerates an EOF short read) instead of the exact fast path. */
     int64_t want = direct_align(bytes);
-    if (size_ >= 0 && (int64_t)offset + want > size_) want = size_ - (int64_t)offset;
+    if (size >= 0 && (int64_t)offset + want > size) want = size - (int64_t)offset;
     if (want > dst_cap) {
         RAD_ERR("file tier: a %s read needs a %s aligned buffer, the staging slot is %s",
                 humanb(bytes).c_str(), humanb(want).c_str(), humanb(dst_cap).c_str());
         return RAD_E_SCRATCH;
     }
-    RAD_TRY(f_.read_at(dst, (int64_t)offset, want));
+    RAD_TRY(f.read_at(dst, (int64_t)offset, want));
     return RAD_OK;
 }
 
@@ -104,6 +117,8 @@ Mover::~Mover() {
     for (RadEvent e : lead_) if (e) rad_event_destroy(e);
     for (RadEvent e : win_ev_) if (e) rad_event_destroy(e);
     if (gate_) rad_event_destroy(gate_);
+    if (wscr_ev_) rad_event_destroy(wscr_ev_);
+    if (wscr_) mp::unpin(wscr_, RAD_MEM_HOST_PINNED);
     /* Only what this object allocated; a Pool reservation belongs to the Pool. */
     if (owns_memory_) {
         for (ClassPools& c : pools_) {
@@ -335,8 +350,8 @@ int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, P
      * on the file tier. */
     if (plan.file_stage_vram > 0) {
         if (!file_.ok()) {
-            RAD_ERR("mover: the plan reads routed experts from the container and the file tier "
-                    "did not open");
+            RAD_ERR("mover: the plan reads layers from the drive and the file tier did not "
+                    "open");
             return RAD_E_STATE;
         }
         file_vram_ = (char*)reserve("file-tier layer buffers", plan.file_stage_vram, RAD_MEM_DEVICE);
@@ -596,23 +611,18 @@ int Mover::start_stage(int32_t unit, int64_t slab_slot) {
         const MoveUnit& mu = plan_->units[(size_t)unit];
         for (size_t k = 0; k < mu.weights.size(); ++k) {
             const WeightInfo& w = prog_->weights[mu.weights[k]];
-            if (w.file_segs.empty()) {
+            if (w.file_segs.empty() && !w.widen) {
                 RAD_TRY(file_.read(w.file_offset, w.stored_bytes, stage + mu.offset[k],
                                    stage_stride_ - mu.offset[k]));
                 continue;
             }
-            /* From a checkpoint: the weight's tensors back to back, each where its shard holds
-             * it (WeightInfo::file_segs). */
-            int64_t at = mu.offset[k];
-            for (const WeightInfo::FileSeg& sg : w.file_segs) {
-                if (at + sg.bytes > stage_stride_) {
-                    RAD_ERR("file tier: '%s' does not fit its %s staging slot", w.name.c_str(),
-                            humanb(stage_stride_).c_str());
-                    return RAD_E_SCRATCH;
-                }
-                RAD_TRY(file_.read_source(sg.file, sg.off, sg.bytes, stage + at));
-                at += sg.bytes;
+            /* A checkpoint's tensors, or a plane the loader widens. */
+            if (mu.offset[k] + w.stored_bytes > stage_stride_) {
+                RAD_ERR("file tier: '%s' does not fit its %s staging slot", w.name.c_str(),
+                        humanb(stage_stride_).c_str());
+                return RAD_E_SCRATCH;
             }
+            RAD_TRY(read_weight_host(w, stage + mu.offset[k]));
         }
         ++stats_.ssd_reads;
         stats_.ssd_bytes += (uint64_t)us.bytes;
@@ -850,6 +860,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
     /* The layout in `dst`, unit by unit in the order given after what earlier calls for the
      * layer packed, and every weight's extent. */
     fext_.clear();
+    fwiden_.clear();
     fat_.clear();
     fbase_.clear();
     frec_.clear();
@@ -876,7 +887,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
          * bookkeeping (the container is ground truth), so a mistake costs one future
          * re-read. No free slot, no heat, or no move record: the buffer path below, as
          * before. */
-        if (plan_->dynamic && heat_ && heat_->admit_hot(u) && !unit_in_flight(u)) {
+        if (mu.expert >= 0 && plan_->dynamic && heat_ && heat_->admit_hot(u) && !unit_in_flight(u)) {
             ClassPools& cp = pools_[(size_t)us.klass];
             const int rec = free_move_record();
             int64_t slot = -1;
@@ -899,8 +910,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
                 for (size_t k = 0; k < mu.weights.size(); ++k) {
                     const WeightInfo& w = prog_->weights[mu.weights[k]];
                     if (w.stored_bytes <= 0) continue;  /* nothing to read, nothing to place */
-                    fext_.push_back(FileExt{ (int64_t)w.file_offset, w.stored_bytes,
-                                             base + mu.offset[k], true, false });
+                    push_ext(w, base + mu.offset[k], true, false);
                 }
                 rd->promoted.push_back(u);
                 fbase_.push_back(base);
@@ -916,7 +926,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
          * relabelled back to the file tier, copyless (the container holds every unit's bytes),
          * provided it is colder than this one (pick_victim). The slot it gives up feeds a later
          * deposit after the quarantine; this read takes the buffer path. */
-        if (plan_->dynamic && heat_ && !unit_in_flight(u)) {
+        if (mu.expert >= 0 && plan_->dynamic && heat_ && !unit_in_flight(u)) {
             ClassPools& cp = pools_[(size_t)us.klass];
             const int rec = free_move_record();
             int64_t g = -1;
@@ -971,8 +981,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
                 for (size_t k = 0; k < mu.weights.size(); ++k) {
                     const WeightInfo& w = prog_->weights[mu.weights[k]];
                     if (w.stored_bytes <= 0) continue;   /* nothing to read, nothing to place */
-                    fext_.push_back(FileExt{ (int64_t)w.file_offset, w.stored_bytes,
-                                             slot + mu.offset[k], false, true });
+                    push_ext(w, slot + mu.offset[k], false, true);
                 }
                 for (size_t k = 0; k < mu.weights.size(); ++k)
                     res_.publish(mu.weights[k],
@@ -990,8 +999,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
         for (size_t k = 0; k < mu.weights.size(); ++k) {
             const WeightInfo& w = prog_->weights[mu.weights[k]];
             if (w.stored_bytes <= 0) continue;          /* nothing to read, and nothing to place */
-            fext_.push_back(FileExt{ (int64_t)w.file_offset, w.stored_bytes,
-                                     dst + off + mu.offset[k], false, false });
+            push_ext(w, dst + off + mu.offset[k], false, false);
         }
         rd->staged.push_back(u);
         fat_.push_back(off);
@@ -1028,10 +1036,19 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
             res_.publish(mu.weights[j], fbase_[k - promoted0] + mu.offset[j]);
         stats_.ssd_read_bytes += (uint64_t)unit_[(size_t)u].bytes;
     }
-    if (fext_.empty()) return RAD_OK;
-    /* Container order, so a window is one long run of the drive rather than a seek per weight. */
-    std::stable_sort(fext_.begin(), fext_.end(),
-                     [](const FileExt& a, const FileExt& b) { return a.foff < b.foff; });
+    if (fext_.empty()) {
+        if (fwiden_.empty()) return RAD_OK;
+        if (after) RAD_TRY(rad_event_wait(mover_, after));
+        RAD_TRY(copy_widened());
+        RAD_TRY(rad_event_record(done, mover_));
+        rd->copied = true;
+        return RAD_OK;
+    }
+    /* File order, so a window is one long run of the drive rather than a seek per weight. A
+     * checkpoint's tensors sort by shard first: a run never crosses a file. */
+    std::stable_sort(fext_.begin(), fext_.end(), [](const FileExt& a, const FileExt& b) {
+        return a.file != b.file ? a.file < b.file : a.foff < b.foff;
+    });
 
     /* The dashboard's SSD panel and /stats ssd_reads read these: the file tier's container
      * reads are the expert SSD traffic the metric names. The scheduled prefetch path counted
@@ -1053,7 +1070,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
 
     const int64_t A = DirectFile::alignment();
     const int64_t W = RAD_PLACE_FILE_WINDOW_BYTES;
-    struct Seg { int64_t fs = 0, fe = 0, ws = 0; };     /* file [fs, fe) read to window offset ws */
+    struct Seg { int64_t fs = 0, fe = 0, ws = 0; int32_t file = -1; };   /* file's [fs, fe) to window offset ws */
     struct Cp  { int64_t wo = 0, bytes = 0; char* dst = nullptr; };
     std::vector<Seg> segs;
     std::vector<Cp>  cps;
@@ -1081,7 +1098,8 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
             const FileExt& e = fext_[i];
             const int64_t fo = e.foff + piece, left = e.bytes - piece;
             int64_t wo;
-            if (!segs.empty() && fo >= segs.back().fs && fo <= segs.back().fe + kReadThrough) {
+            if (!segs.empty() && segs.back().file == e.file && fo >= segs.back().fs &&
+                fo <= segs.back().fe + kReadThrough) {
                 wo = segs.back().ws + (fo - segs.back().fs);
             } else {
                 const int64_t ws = segs.empty()
@@ -1089,7 +1107,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
                 const int64_t fs = fo / A * A;
                 wo = ws + (fo - fs);
                 if (wo >= W) break;
-                segs.push_back(Seg{ fs, fs, ws });
+                segs.push_back(Seg{ fs, fs, ws, e.file });
             }
             const int64_t take = std::min(left, W - wo);
             if (take <= 0) break;
@@ -1104,7 +1122,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
 
         const auto t0 = std::chrono::steady_clock::now();
         for (const Seg& s : segs) {
-            RAD_TRY(file_.read((uint64_t)s.fs, s.fe - s.fs, win + s.ws, W - s.ws));
+            RAD_TRY(file_.read_in(s.file, (uint64_t)s.fs, s.fe - s.fs, win + s.ws, W - s.ws));
             ++stats_.ssd_preads;
         }
         stats_.ssd_read_ns += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1113,6 +1131,7 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
         RAD_TRY(rad_event_record(win_ev_[(size_t)w], mover_));
         win_rec_[(size_t)w] = 1;
     }
+    RAD_TRY(copy_widened());
     RAD_TRY(rad_event_record(done, mover_));
     /* The hot-cache admissions and deposits are copies like the staged units': their records
      * land behind them, so retire() finishes a move when its bytes are in its slot. */
@@ -1123,6 +1142,82 @@ int Mover::stage_file_units(const std::vector<int32_t>& units, char* dst, int64_
     stats_.ssd_units += (uint64_t)((rd->staged.size() - staged0) + (rd->promoted.size() - promoted0));
     stats_.h2d_bytes += (uint64_t)(off - used0 + hot_bytes);
     return RAD_OK;
+}
+
+int Mover::read_weight_host(const WeightInfo& w, void* dst) {
+    const int64_t src = weight_source_bytes(w);
+    std::vector<uint8_t> tmp;
+    uint8_t* to = (uint8_t*)dst;
+    if (w.widen) {
+        tmp.resize((size_t)src);
+        to = tmp.data();
+    }
+    if (w.file_segs.empty()) {
+        RAD_TRY(file_.read_exact(-1, w.file_offset, src, to));
+    } else {
+        int64_t at = 0;
+        for (const WeightInfo::FileSeg& sg : w.file_segs) {
+            if (at + sg.bytes > src) return RAD_E_SHAPE;
+            RAD_TRY(file_.read_exact(sg.file, sg.off, sg.bytes, to + at));
+            at += sg.bytes;
+        }
+        if (at != src) return RAD_E_SHAPE;
+    }
+    /* Exact, as the loader's widening: every bf16 and f16 value is an f32. */
+    if (w.widen && !simd::to_f32(w.enc.plane[w.sel[0]].dtype, tmp.data(), (float*)dst,
+                                 w.stored_bytes / 4))
+        return RAD_E_DTYPE;
+    ++stats_.ssd_reads;
+    return RAD_OK;
+}
+
+int Mover::copy_widened() {
+    if (fwiden_.empty()) return RAD_OK;
+    int64_t need = 0;
+    for (const WidenExt& x : fwiden_) need += align_up(x.w->stored_bytes, 64);
+    /* The scratch's copies from the last call must have left it. */
+    if (wscr_rec_) {
+        RAD_TRY(rad_event_sync(wscr_ev_));
+        wscr_rec_ = false;
+    }
+    if (need > wscr_cap_) {
+        if (wscr_) mp::unpin(wscr_, RAD_MEM_HOST_PINNED);
+        wscr_ = (char*)mp::pin("file tier: widening scratch", (size_t)need, RAD_MEM_HOST_PINNED);
+        wscr_cap_ = wscr_ ? need : 0;
+        if (!wscr_) {
+            RAD_ERR("file tier: no pinned memory for %s of widened weights", humanb(need).c_str());
+            return RAD_E_NOMEM;
+        }
+    }
+    if (!wscr_ev_) RAD_TRY(rad_event_create_as(&wscr_ev_, RAD_EVENT_LOCAL | RAD_EVENT_HOST_WAIT));
+    int64_t at = 0;
+    for (const WidenExt& x : fwiden_) {
+        RAD_TRY(read_weight_host(*x.w, wscr_ + at));
+        RAD_TRY(rad_memcpy_async(x.dst, wscr_ + at, x.w->stored_bytes, mover_));
+        stats_.ssd_bytes += (uint64_t)weight_source_bytes(*x.w);
+        at += align_up(x.w->stored_bytes, 64);
+    }
+    RAD_TRY(rad_event_record(wscr_ev_, mover_));
+    wscr_rec_ = true;
+    fwiden_.clear();
+    return RAD_OK;
+}
+
+void Mover::push_ext(const WeightInfo& w, char* dst, bool hot, bool deposit) {
+    /* A widened plane is read and widened on the host, not through the windows. */
+    if (w.widen) {
+        fwiden_.push_back(WidenExt{ &w, dst });
+        return;
+    }
+    if (w.file_segs.empty()) {
+        fext_.push_back(FileExt{ (int64_t)w.file_offset, w.stored_bytes, dst, hot, deposit, -1 });
+        return;
+    }
+    int64_t at = 0;
+    for (const WeightInfo::FileSeg& sg : w.file_segs) {
+        fext_.push_back(FileExt{ (int64_t)sg.off, sg.bytes, dst + at, hot, deposit, sg.file });
+        at += sg.bytes;
+    }
 }
 
 void Mover::release_slot(int32_t unit) {

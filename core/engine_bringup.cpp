@@ -894,22 +894,20 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
  * is the architecture plugin's answer at declare, not the container's. */
 namespace {
 
-/* A container is a file starting with the magic; anything else (a checkpoint directory, a
- * .safetensors, an index, a .gguf) is a checkpoint. A .rad path is always opened as a container,
- * so its reader reports what is wrong with it. */
 /* For a checkpoint served directly (no container), where each weight's bytes lie in the shards,
  * so the file tier (--weights-disk-tier) can read it as it reads a container's plane
  * (WeightInfo::file_segs). Only a weight stored as its tensors hold it: one plain plane of bf16,
- * f16 or f32, read unchanged (weight_file_direct: no relayout, widening or column shard), from
- * pieces joined by rows whose bytes are a mapped shard's as they lie. Anything else (a cast, an
- * import, a merged adapter, a derived or column-joined weight) gets no extents, and a placement
- * that needs the file tier for it is refused as before. */
+ * f16 or f32, read unchanged (no relayout or column shard), from
+ * pieces joined by rows whose bytes are a mapped shard's as they lie; a bf16/f16 plane the loader
+ * widens to f32 too (weight_file_readable: the tier widens it as it reads). Anything else (a
+ * narrowing, an import, a merged adapter, a derived or column-joined weight) gets no extents, and
+ * a placement that needs the file tier for it is refused as before. */
 void checkpoint_file_segs(const Checkpoint& ck, const CheckpointSources& src, Program& prog,
                           int world) {
     for (size_t i = 1; i < prog.weights.size(); ++i) {
         WeightInfo& w = prog.weights[i];
         w.file_segs.clear();
-        if (!weight_file_direct(w, world) || w.n_sel != 1 || w.sel[0] != 0) continue;
+        if (!weight_file_readable(w, world) || w.n_sel != 1 || w.sel[0] != 0) continue;
         const CkptWeight* cw = src.find(w.source);
         if (!cw || !cw->trivial || cw->imported || cw->paro || cw->ggml_blocks || cw->wnorm ||
             !cw->derived.empty() || cw->inkling_expert >= 0 || cw->enc.n_planes != 1 ||
@@ -928,10 +926,13 @@ void checkpoint_file_segs(const Checkpoint& ck, const CheckpointSources& src, Pr
             w.file_segs.push_back(WeightInfo::FileSeg{ (int32_t)file, off, p->bytes });
             sum += p->bytes;
         }
-        if (sum != w.stored_bytes) w.file_segs.clear();
+        if (sum != weight_source_bytes(w)) w.file_segs.clear();
     }
 }
 
+/* A container is a file starting with the magic; anything else (a checkpoint directory, a
+ * .safetensors, an index, a .gguf) is a checkpoint. A .rad path is always opened as a container,
+ * so its reader reports what is wrong with it. */
 bool is_container(const std::string& path) {
     if (path.size() > 4 && path.compare(path.size() - 4, 4, ".rad") == 0) return true;
     FILE* f = std::fopen(path.c_str(), "rb");
@@ -3498,8 +3499,10 @@ int Engine::load_weights() {
             w.site        = r->plan.weight[i].site;
             w.slab_slot   = r->plan.weight[i].slab_slot;
             w.file_offset = e ? file_->plane(*e, w.sel[0]).offset : 0;
-            const bool direct = weight_file_direct(w, cfg_.tp);
-            /* The file tier also reads a checkpoint's weight where its shards hold it. */
+            /* The mapped tier needs the bytes as they lie; the file tier also widens a bf16/f16
+             * plane as it reads it, and reads a checkpoint's weight where its shards hold it. */
+            const bool direct = w.tier == Tier::SSD ? weight_file_readable(w, cfg_.tp)
+                                                    : weight_file_direct(w, cfg_.tp);
             const bool in_file = e || (w.tier == Tier::SSD && !w.file_segs.empty());
             if ((w.tier == Tier::Mapped || w.tier == Tier::SSD) && (!direct || !in_file)) {
                 RAD_ERR("rank %d: '%s' was placed on the %s tier, which reads the container where "
@@ -3600,19 +3603,9 @@ int Engine::load_weights() {
 
             const WeightSlot* slot = r->mover.residency()->lookup((rad_weight)i);
             if (!slot || !slot->ptr) {
-                /* A file-tier unit has no address until the mover stages it (spec §5.4). Only a
-                 * routed one is staged in a served step (FileStager, a layer at a time); the
-                 * exact schedule that would stage a dense one (Mover::prefetch_to_op) runs in
-                 * tests only, so a dense weight here would reach its kernel as a null pointer. */
-                if (w.tier == Tier::SSD && w.decl.access == RAD_ACCESS_CONDITIONAL) continue;
-                if (w.tier == Tier::SSD) {
-                    RAD_ERR("rank %d: '%s' was placed on the file tier, and only routed experts "
-                            "are read from the drive in a served step: nothing stages a dense "
-                            "layer from it. Give it room in VRAM or the host pool "
-                            "(--host-pool-mib), or drop --weights-disk-tier", r->index,
-                            w.name.c_str());
-                    return RAD_E_UNSUPPORTED;
-                }
+                /* A file-tier unit has no address until the file stager reads its layer (spec
+                 * §5.4, place/stager.h FileStager): routed and dense layers alike. */
+                if (w.tier == Tier::SSD) continue;
                 RAD_ERR("rank %d: '%s' has no address after mover init", r->index, w.name.c_str());
                 return RAD_E_STATE;
             }
@@ -4730,7 +4723,7 @@ int Engine::start() {
                          humanb(r->stager.ring_bytes()).c_str(), (long long)top_level,
                          r->stager.n_layers(), (int)PrefillStager::lead());
         }
-        /* The file stager, wherever a routed expert is on the file tier (static or dynamic plan;
+        /* The file stager, wherever a layer's unit is on the file tier (static or dynamic plan;
          * such a unit has no other address). Routing-aware reads take this
          * rank's routing reports: the trigger runs after the layer's router on the same stream. */
         RAD_TRY(r->fstager.init(r->program, r->plan, &r->mover,
@@ -4739,9 +4732,9 @@ int Engine::start() {
                                 },
                                 &r->ctx));
         if (r->fstager.enabled() && r->index == 0)
-            RAD_INFO("file stager: it covers %zu routed layers (a pool-cached unit of one may "
-                     "be read from the container); each pass reads a layer's (up to %s) into one "
-                     "of two VRAM buffers before its first expert op, so every step is paced by the drive%s",
+            RAD_INFO("file stager: it covers %zu layers (a pool-cached unit of one may be read "
+                     "from the drive); each pass reads a layer's (up to %s) into one of two VRAM "
+                     "buffers before its first op that reads them, so every step is paced by the drive%s",
                      r->fstager.n_layers(), humanb(r->plan.file_layer_max).c_str(),
                      r->fstager.whole_rows() > 0
                          ? fmt("; a pass of %lld tokens or more reads its layers whole, each "

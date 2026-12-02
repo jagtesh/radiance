@@ -235,17 +235,21 @@ public:
      * WeightInfo::file_segs name them. */
     int  open_sources(const std::vector<std::string>& paths);
     bool ok() const { return f_.is_open() || !src_.empty(); }
-    void close() { f_.close(); src_.clear(); }
+    void close() { f_.close(); src_.clear(); src_size_.clear(); }
 
     /* One expert-sized read into a pinned buffer. Blocking and counted: a dispatch that meets a
      * file-tier unit stalls until the read returns. This is the cost the plan accepted by putting
      * the cold tail on disk; frequent reads call for a different plan, not a change here. */
     int  read(uint64_t offset, int64_t bytes, void* pinned_dst, int64_t dst_cap);
-    /* Exactly `bytes` at `offset` of source file `file` (open_sources), wherever they lie: a
-     * tensor in a shard sits at the header's offset, not on the alignment, so this goes through
-     * DirectFile's bounce unless all three happen to be aligned. Nothing past `bytes` is written,
-     * since the next tensor of the same weight lands right after it. Blocking and counted. */
-    int  read_source(int file, uint64_t offset, int64_t bytes, void* dst);
+    /* Exactly `bytes` at `offset` of file `file` (-1 the container, else a source of
+     * open_sources), wherever they lie: a tensor in a shard sits at the header's offset, not on
+     * the alignment, so this goes through DirectFile's bounce unless all three happen to be
+     * aligned. Nothing past `bytes` is written, since the next tensor of the same weight lands
+     * right after it. Blocking. */
+    int  read_exact(int file, uint64_t offset, int64_t bytes, void* dst);
+    /* read() on file `file`: -1 the container, else a source (open_sources). The window
+     * reader's form: `offset` aligned, the length rounded up and clamped to that file's end. */
+    int  read_in(int file, uint64_t offset, int64_t bytes, void* pinned_dst, int64_t dst_cap);
 
     /* RadFileEntry offsets are RAD_ALIGN_UNIT-aligned (rad_format.h), which is DirectFile's
      * alignment, so the mover's reads need no bounce buffer -- except the container's final unit,
@@ -256,7 +260,8 @@ public:
 private:
     DirectFile f_;              /* the container, or the first source */
     int64_t    size_ = -1;      /* container size, cached at open */
-    std::deque<DirectFile> src_;   /* open_sources' files; src_[0] stands in f_'s place */
+    std::deque<DirectFile> src_;   /* open_sources' files */
+    std::vector<int64_t>   src_size_;
 };
 
 /* ------------------------------------------------------------------ residency */
@@ -850,7 +855,24 @@ private:
         char*   dst = nullptr;
         bool    hot = false;
         bool    deposit = false;
+        int32_t file = -1;     /* -1: the container; else a checkpoint shard (FileTier::open_sources) */
     };
+    /* Weight `w`'s extents into fext_, its bytes landing at `dst`: the container plane, or each of
+     * its checkpoint tensors (WeightInfo::file_segs) back to back. */
+    void push_ext(const WeightInfo& w, char* dst, bool hot, bool deposit);
+    /* Weight `w`'s stored bytes into host memory at `dst`, read from the drive: its container plane
+     * or checkpoint tensors, widened to f32 on the host when the loader widens it
+     * (weight_file_readable). Blocking. */
+    int  read_weight_host(const WeightInfo& w, void* dst);
+    /* stage_file_units' widened weights: read and widened through a pinned scratch, then copied
+     * to their destinations behind the window copies. */
+    struct WidenExt { const WeightInfo* w; char* dst; };
+    std::vector<WidenExt> fwiden_;
+    char*    wscr_ = nullptr;          /* the pinned scratch, grown to the largest call's need */
+    int64_t  wscr_cap_ = 0;
+    RadEvent wscr_ev_ = nullptr;       /* behind the last call's copies out of it */
+    bool     wscr_rec_ = false;
+    int  copy_widened();
     std::vector<FileExt>    fext_;
     std::vector<int64_t>    fat_;          /* the staged units' buffer offsets */
     std::vector<char*>      fbase_;        /* the hot-cache units' slot bases */
