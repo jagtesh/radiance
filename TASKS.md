@@ -476,6 +476,17 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
 
 ### Memory manager and radiance manager (tracked from 2026-11-16)
 
+- 2026-12-02 Swift formats (results/swift-iq4r-l/README.md, results/paroquant-vs-iq4r-l/README.md):
+  IQ4R-L and ParoQuant int4 containers of the abliterated Swift built on the card (fp8 calibration
+  and fp8 KL reference). KL vs fp8: MXFP4 0.0686, ParoQuant 0.0344, IQ4R-L 0.0101. With the Pi
+  adapter, temp 1: 106.0 / 39.8 / 97.2 tok/s. Production still serves MXFP4: owner's decision
+  pending. Open: ParoQuant's adapter path costs +62 ms a step; drafter acceptance is lower on both
+  calibrated trunks (25.1% -> ~22.7%), cause unknown; the dense file-tier reader (207774e7) was
+  never run on the card with a real model; fp8 calibration conversion still runs on the host.
+- 2026-12-02 ParoQuant, AutoRound and `rtn rule=search` have card paths (`--gpus`); text LoRA
+  attaches to ParoQuant-rotated linears. Krea 2 serves MXFP4 with IQ8R as the MCP high-quality
+  variant; its IQ4R-L container was deleted (pixel-scale speckle, cause not chased).
+
 - **2026-12-01 production rollout of main (3da0aecf).** build/ rebuilt whole and rolled out with
   /manager/restart: the fused GDN tree kernel and vector-cache waits (Swift 34.0 -> 33.4 ms a
   step), the rotated-int8 paths of krea2 and mossimage, LoRA/LoKr on rotated weights with the int8
