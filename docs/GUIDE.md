@@ -2033,8 +2033,17 @@ below.
 
 Refused at startup or load, by name: DoRA, embedding or `lm_head` LoRA, `modules_to_save`, trained
 biases, PEFT's `layer_replication`, QA-LoRA and activated LoRA, a module the base does not have, and
-a module some op cannot carry -- a routed MoE expert, a rotated (ParoQuant) or otherwise transformed
-weight, a GEMM fed int8 codes in the WMMA's step order (`w4a8`, `w8a8`, `w2a8`). A weight stored in
+a module some op cannot carry -- a routed MoE expert, a weight under any other transform, a GEMM fed
+int8 codes in the WMMA's step order (`w4a8`, `w8a8`, `w2a8`), and a full LoKr at a ParoQuant
+weight. A ParoQuant weight (the `givens` transform: z-lab's int4 and int5, ParoQuant MXFP4 and
+M2XFP4, libquant's `paroquant`) does carry LoRA adapters: its rows are stored as w T, T = D G_1 ... G_S
+(a channel scale, then the stages of pair rotations), and its GEMM is fed x T^-T (`givens_rotate`'s
+f16, `givens_dense_quant`'s int8 or fp8), so `lora_A` is loaded as A T for the module's part (each
+row through the weight's own transform, in f64, then bf16) and the shrink reads that same rotated
+activation. A fused weight rotated per checkpoint tensor (gate|up, the delta net's q|k|v|z) feeds
+one copy a part side by side; its shrink reads all of them, each module's A in its own part's
+columns and zero elsewhere, which doubles that shrink's reads at two parts. The tables come from
+the container. A weight stored in
 the 128-wide Hadamard basis (`transform=fwht128`, the rotated int8 grids: IQ8R, IQ4R and relatives,
 read at `i8a8h`, `w4a8i8_asym` or `w5a8i8`) does carry adapters: its GEMM reads the activation
 rotated by H, so the adapter's `lora_A` (and a full LoKr's W2) is rotated once when it is loaded, to

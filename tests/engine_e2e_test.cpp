@@ -1071,6 +1071,126 @@ TEST(runtime_lora_reads_an_mxfp4_trunks_activation_at_its_own_grid) {
     }
 }
 
+/* A ParoQuant trunk (libquant's paroquant: u4 codes, an f16 scale and u8 zero a 128, the "givens"
+ * rotation), served by qwen35_fp8 at w4a16_asym behind givens_rotate (w4a8i8_asym behind
+ * givens_dense_quant for larger batches), with a fused gate|up and the delta net's q|k|v|z as two
+ * independently rotated parts each. The adapter's A is packed in each weight's basis, A T for the
+ * module's part (lora::to_givens_basis), and the shrink reads the rotated activation, all parts'
+ * copies for a fused weight. The rotations are fitted against synthetic Grams, so they are not the
+ * identity. Against the merged checkpoint, the adapter takes the container from the adapter's
+ * whole effect down to the 4-bit rounding; A packed in the wrong basis would not. */
+TEST(runtime_lora_on_a_paroquant_trunk_meets_the_rotated_activation) {
+    World& w = world();
+    REQUIRE(w.ok);
+    tiny::TempDir d("e2e_lora_paro");
+    const std::string ckpt = d / "q", adapter = d / "adapter", merged = d / "merged",
+                      ref = d / "ref", calib = d / "calib", rad = d / "paro.rad";
+    tiny::Qwen35 s;
+    s.hidden = 128; s.ffn = 256; s.heads = 2; s.kv_heads = 2; s.head_dim = 128;   /* the fp8 arch gates per 128 */
+    s.lin_k_heads = 2; s.lin_k_dim = 32; s.lin_v_heads = 4; s.lin_v_dim = 32;
+    REQUIRE(::mkdir(ckpt.c_str(), 0755) == 0);
+    REQUIRE(tiny::write_qwen35(ckpt, s));
+    REQUIRE(tiny::write_lora(adapter, ckpt, kLoraTargets, 8, 16.0, 29, 0.25f, merged));
+    /* A Gram a linear input: channel energy over two decades and correlated neighbours. */
+    REQUIRE(::mkdir(calib.c_str(), 0755) == 0);
+    auto gram = [&](const std::string& stem, int64_t K, uint64_t seed) {
+        tiny::Rng r(seed);
+        const int64_t T = 512;
+        std::vector<double> x((size_t)(T * K));
+        for (int64_t t = 0; t < T; ++t)
+            for (int64_t c = 0; c < K; ++c)
+                x[(size_t)(t * K + c)] = r.uniform() * std::pow(10.0, (double)((c * 37) % K) / K * 2.0);
+        std::vector<float> h((size_t)(K * K));
+        for (int64_t i = 0; i < K; ++i)
+            for (int64_t j = 0; j < K; ++j) {
+                double a = 0;
+                for (int64_t t = 0; t < T; ++t) a += x[(size_t)(t * K + i)] * (x[(size_t)(t * K + j)] + 0.5 * x[(size_t)(t * K + (j + 1) % K)]);
+                h[(size_t)(i * K + j)] = (float)a;
+            }
+        for (int64_t i = 0; i < K; ++i)       /* symmetric */
+            for (int64_t j = 0; j < i; ++j)
+                h[(size_t)(i * K + j)] = h[(size_t)(j * K + i)] = 0.5f * (h[(size_t)(i * K + j)] + h[(size_t)(j * K + i)]);
+        std::string b(32, '\0');
+        std::memcpy(&b[0], "RADGRAM2", 8);
+        const uint32_t k = (uint32_t)K, rank = 0, domain = 0;
+        const uint64_t rows = T;
+        std::memcpy(&b[8], &k, 4); std::memcpy(&b[12], &rank, 4);
+        std::memcpy(&b[16], &rows, 8); std::memcpy(&b[24], &domain, 4);
+        b.append((const char*)h.data(), h.size() * 4);
+        return tiny::write_text(calib + "/gram.r0." + stem + ".bin", b);
+    };
+    for (int64_t l = 0; l < s.layers; ++l) {
+        const std::string p = "blk." + std::to_string(l) + ".";
+        const bool full = (l + 1) % s.interval == 0;
+        for (const char* st : full ? std::vector<const char*>{ "attn_qg", "attn_k", "attn_v" }
+                                   : std::vector<const char*>{ "ssm_inz" })
+            REQUIRE(gram(p + st, s.hidden, 100 + l));
+        REQUIRE(gram(p + (full ? "attn_output" : "ssm_out"), full ? s.heads * s.head_dim : 128, 200 + l));
+        REQUIRE(gram(p + "ffn_gate_up", s.hidden, 300 + l));
+        REQUIRE(gram(p + "ffn_down", s.ffn, 400 + l));
+    }
+    const std::string paro = "paroquant codes=u4 zero=u8 group=128 scale=f16 steps=40 iters=10 "
+                             "sample_rows=64 calib=" + calib;
+    const std::string recipe =
+        "blk.*.attn_qg.weight " + paro + "\n" + "blk.*.attn_k.weight " + paro + "\n" +
+        "blk.*.attn_v.weight " + paro + "\n" + "blk.*.attn_output.weight " + paro + "\n" +
+        "blk.*.ssm_inz.weight " + paro + " parts=256,128\n" + "blk.*.ssm_out.weight " + paro + "\n" +
+        "blk.*.ffn_gate_up.weight " + paro + " parts=256,256\n" + "blk.*.ffn_down.weight " + paro + "\n";
+    REQUIRE(tiny::write_text(d / "paro.recipe", recipe));
+    /* The base, and the merged checkpoint through the same recipe: the 4-bit floor. */
+    const std::string floor_rad = d / "merged_paro.rad";
+    for (const auto& [src, out] : { std::pair<std::string, std::string>{ ckpt, rad },
+                                    std::pair<std::string, std::string>{ merged, floor_rad } }) {
+        std::string log;
+        const int cst = tiny::run({ RAD_E2E_CONVERT, src, "-o", out, "--recipe", d / "paro.recipe",
+                                    "--set", "quantization_config.quant_method=fp8",
+                                    "--set", "quantization_config.fmt=e4m3",
+                                    "--set", "quantization_config.weight_block_size=128 128",
+                                    "--set", "quantization_config.activation_scheme=dynamic" },
+                                  engine_env(), &log);
+        if (cst != 0) fprintf(stderr, "    rad-convert exited %d:\n%s\n", cst, tail(log, 30).c_str());
+        REQUIRE_EQ(cst, 0);
+    }
+
+    const std::vector<std::string> one = { "--max-num-batched-tokens", "512", "--max-num-seqs", "1" };
+    std::vector<std::string> rec = { "--kld-record", ref, "--kld-corpus", w.corpus_short };
+    rec.insert(rec.end(), one.begin(), one.end());
+    const Ran recorded = radiance(merged, rec);
+    if (recorded.status != 0) fprintf(stderr, "    child exited %d:\n%s\n", recorded.status, tail(recorded.log, 20).c_str());
+    REQUIRE_RAN(recorded);
+    auto score = [&](const std::vector<std::string>& args, const std::string& model = "",
+                     const char* step = "512") {
+        tiny::TempDir o("e2e_lora_paro_kld");
+        std::vector<std::string> a = { "--kld-ref", ref, "--kld-out", o / "kld.json",
+                                       "--max-num-batched-tokens", step, "--max-num-seqs", "1" };
+        a.insert(a.end(), args.begin(), args.end());
+        const Ran r = radiance(model.empty() ? rad : model, a);
+        if (r.status != 0) {
+            fprintf(stderr, "    child exited %d:\n%s\n", r.status, tail(r.log, 20).c_str());
+            return -1.0;
+        }
+        const json j = json::parse(tiny::read_text(o / "kld.json"), nullptr, false);
+        return j.is_object() && j.contains("all") ? j["all"]["kld"]["mean"].get<double>() : -1.0;
+    };
+    const double base = score({});
+    fprintf(stderr, "    the ParoQuant base against the merged checkpoint: mean KL %.3g\n", base);
+    REQUIRE(base > 0.05);
+    const double floor = score({}, floor_rad);
+    fprintf(stderr, "    the merged checkpoint as ParoQuant (the 4-bit floor): mean KL %.3g\n", floor);
+    REQUIRE(floor > 0);
+    const double kl = score({ "--lora", "ad=" + adapter, "--kld-lora", "ad" });
+    fprintf(stderr, "    the ParoQuant container with the adapter: mean KL %.3g\n", kl);
+    CHECK(kl >= 0);
+    CHECK(kl < base / 4);
+    CHECK(kl < floor * 1.25);   /* measured: 0.188 against a floor of 0.223 and a base of 1.03 */
+    /* Steps of up to 64 rows take the f16 path (givens_rotate, w4a16_asym); 512 the int8 one
+     * (givens_dense_quant, w4a8i8_asym). */
+    const double kl16 = score({ "--lora", "ad=" + adapter, "--kld-lora", "ad" }, "", "64");
+    fprintf(stderr, "    the same in 64-row steps (the f16 activation): mean KL %.3g\n", kl16);
+    CHECK(kl16 >= 0);
+    CHECK(kl16 < floor * 1.25);
+}
+
 /* Off is off: without --lora or --max-loras the declared graph names no adapter op, buffer or
  * declined GEMM, and with an adapter it is the same graph plus the adapter ops and their buffers
  * over the same weights. */

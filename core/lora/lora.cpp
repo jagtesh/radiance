@@ -331,6 +331,23 @@ void compositions(int P, int n, std::vector<std::vector<std::pair<int, int>>>* o
  * this rank's columns must not cut (a COL slice starting or ending inside a block would rotate
  * columns the rank does not hold). */
 int set_fwht(const WeightInfo& w, Site* s, std::string* err) {
+    if (w.enc_known && std::strncmp(w.enc.transform, "givens", RAD_ENC_STR) == 0) {
+        /* The rotation's groups of 128 columns must not be cut by this rank's columns, and a
+         * weight of several rotated parts is read whole along K (its parts are row parts). */
+        const int64_t P = rad_enc_givens_parts(&w.enc);
+        const RadEncPlane* tp = rad_enc_plane(&w.enc, "t.pairs");
+        if (P < 1 || !tp || tp->extent[0] % P)
+            return fail(err, RAD_E_SHAPE, fmt("weight '%s' has malformed rotation tables", w.name.c_str()));
+        if (s->k_lo % 128 || s->K_r % 128 || (P > 1 && (s->k_lo != 0 || (s->K_full && s->K_full != s->K_r))))
+            return fail(err, RAD_E_SHAPE,
+                        fmt("weight '%s' is rotated in groups of 128 columns (%lld part(s)) and this "
+                            "rank reads columns [%lld, %lld) of it", w.name.c_str(), (long long)P,
+                            (long long)s->k_lo, (long long)(s->k_lo + s->K_r)));
+        s->g_parts = (int32_t)P;
+        s->g_stages = (int32_t)(tp->extent[0] / P);
+        s->g_source = w.source;
+        return RAD_OK;
+    }
     s->fwht = w.enc_known ? std::max<int64_t>(0, rad_enc_fwht(&w.enc)) : 0;
     if (s->fwht > 0 && (s->k_lo % s->fwht || s->K_r % s->fwht))
         return fail(err, RAD_E_SHAPE,
@@ -341,7 +358,8 @@ int set_fwht(const WeightInfo& w, Site* s, std::string* err) {
 }
 
 bool same_layout(const Site& a, const Site& b) {
-    if (a.weight != b.weight || a.fwht != b.fwht || a.shard != b.shard || a.K_r != b.K_r || a.k_lo != b.k_lo ||
+    if (a.weight != b.weight || a.fwht != b.fwht || a.g_parts != b.g_parts ||
+        a.g_stages != b.g_stages || a.shard != b.shard || a.K_r != b.K_r || a.k_lo != b.k_lo ||
         a.K_full != b.K_full || a.N_r != b.N_r || a.R != b.R || a.n_modules != b.n_modules ||
         a.parts_resolved != b.parts_resolved || a.part_total != b.part_total ||
         a.part_lo != b.part_lo || a.part_hi != b.part_hi || a.part_y != b.part_y ||
@@ -608,13 +626,15 @@ bool op_is_site(const Program& prog, const OpInfo& op, rad_weight* b_out, std::s
         if (act && *act && std::strcmp(act, "none") != 0)
             return no(fmt("gemm_nt_bias applies act=%s after the product", act));
     }
-    if (gq) {
+    const bool givens = b < prog.weights.size() && prog.weights[b].enc_known &&
+                        std::strncmp(prog.weights[b].enc.transform, "givens", RAD_ENC_STR) == 0;
+    if (gq && !givens) {
         long long p1 = 0, p2 = 0;
         op.base.get_i("pb1", &p1);
         op.base.get_i("pb2", &p2);
         if (p1 > 0 || p2 > 0)
-            return no(fmt("gemm_nt_q over rotated parts (pb1=%lld pb2=%lld): its input is the "
-                          "rotated activation", p1, p2));
+            return no(fmt("gemm_nt_q over rotated parts (pb1=%lld pb2=%lld) of a weight not "
+                          "under a givens transform", p1, p2));
     }
     if (gq || gqb) {
         /* At w4a8, w8a8 and w2a8 `a` is quant_act_i8's codes in the int8 WMMA's step order (the
@@ -641,10 +661,29 @@ bool op_is_site(const Program& prog, const OpInfo& op, rad_weight* b_out, std::s
         const bool rot_i8 = (gq || gqb) && dt &&
                             (!std::strcmp(dt, "i8a8h") || !std::strcmp(dt, "i8a8") ||
                              !std::strcmp(dt, "w4a8i8_asym") || !std::strcmp(dt, "w5a8i8"));
-        if (rad_enc_fwht(&w.enc) <= 0 || !rot_i8)
+        /* A "givens" weight (ParoQuant) is fed x T^-T by givens_rotate (w4a16_asym, w5a16: f16)
+         * or givens_dense_quant (w4a8i8_asym, w5a8i8: int8 a scale per (row, 128); mxfp4a8,
+         * m2xfp4: fp8), each in column order, a part's copy at a time beside the others; A is
+         * packed as A T for its part (Site::g_parts). */
+        const bool rot_g = givens && (gq || gqb) && dt &&
+                           (!std::strcmp(dt, "w4a16_asym") || !std::strcmp(dt, "w5a16") ||
+                            !std::strcmp(dt, "w4a8i8_asym") || !std::strcmp(dt, "w5a8i8") ||
+                            !std::strcmp(dt, "mxfp4a8") || !std::strcmp(dt, "m2xfp4"));
+        if (!rot_g && (rad_enc_fwht(&w.enc) <= 0 || !rot_i8))
             return no(fmt("weight '%s' is stored in the '%.*s' transform basis and %s %s reads "
                           "an activation the adapter cannot be rotated to meet", w.name.c_str(),
                           (int)RAD_ENC_STR, w.enc.transform, op.op.c_str(), dt ? dt : "(no dtype)"));
+    }
+    return true;
+}
+
+/* Whether a weight view selects only its encoding's transform tables ("t." planes). */
+bool transform_tables_only(const WeightInfo& w) {
+    if (!w.enc_known || w.n_sel <= 0) return false;
+    for (int i = 0; i < w.n_sel; ++i) {
+        const int k = w.sel[i];
+        if (k < 0 || k >= w.enc.n_planes || std::strncmp(w.enc.plane[k].role, "t.", 2) != 0)
+            return false;
     }
     return true;
 }
@@ -666,6 +705,10 @@ int find_unsupported_uses(const Program& prog, const TargetSet& targets,
             /* Every view of a targeted weight read by a site over the same logical weight is the
              * site's own (codes, scale, ref). Anything else reading it is not a site. */
             if (site && b && prog.weights[b].source == prog.weights[h].source) continue;
+            /* A view of nothing but its transform's tables (a "givens" weight's t.pairs, t.angle,
+             * t.scale, t.dense, read by the activation rotation): an adapter adds to the weight's
+             * output and leaves its basis alone, and the site packs A in that basis. */
+            if (transform_tables_only(prog.weights[h])) continue;
             UnsupportedUse u;
             u.weight = prog.weights[h].name;
             u.op = op.op;
@@ -1094,7 +1137,16 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
         out.pool = p;
         if (!rep[(size_t)p]) return RAD_OK;
         const Site& s = *rep[(size_t)p];
-        out.a.assign((size_t)(s.R * s.K_r), 0);
+        const int64_t KS = s.k_shrink();
+        out.a.assign((size_t)(s.R * KS), 0);
+        if (s.g_parts > 0 && !s.g_tab)
+            return fail(err, RAD_E_STATE, fmt("weight '%s' is under a givens transform and its "
+                                              "rotation tables were not attached", s.weight.c_str()));
+        if (s.g_parts > 1 && (int64_t)s.sources.size() != s.g_parts)
+            return fail(err, RAD_E_SHAPE,
+                        fmt("weight '%s' was rotated as %d parts and the name map joins %zu "
+                            "checkpoint tensors; a module's rotated part cannot be told",
+                            s.weight.c_str(), s.g_parts, s.sources.size()));
         out.b.assign((size_t)(s.N_r * s.R), 0);
         out.scale.assign((size_t)s.N_r, 0.0f);
         const size_t n = s.sources.size();
@@ -1233,16 +1285,32 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
             if (am[i]) used += am[i]->rank;
         }
         out.r_used = compact ? used : s.R;
-        std::vector<float> rot(s.fwht > 0 ? (size_t)s.K_r : 0);
+        std::vector<float> rot(s.fwht > 0 || s.g_parts > 0 ? (size_t)s.K_r : 0);
+        std::vector<double> grow(s.g_parts > 0 ? (size_t)s.g_tab->K : 0);
         for (size_t i = 0; i < n; ++i) {
             if (!am[i]) continue;
             const StTensor& A = *am[i]->A;
             const int64_t r = am[i]->rank, kc = A.shape[1];
             const int64_t t0 = off[i];
+            /* A givens site: the module's checkpoint tensor is its rotated part (a fused weight is
+             * rotated per checkpoint tensor, rad_encoding.h). */
+            const int part = s.g_parts > 1 ? (int)i : 0;
+            if (s.g_parts > 0 && kc != s.g_tab->K)
+                return fail(err, RAD_E_SHAPE, fmt("module %s: lora_A has %lld columns and the "
+                                                  "rotation of '%s' %lld", am[i]->name.c_str(),
+                                                  (long long)kc, s.weight.c_str(),
+                                                  (long long)s.g_tab->K));
             for (int64_t j = 0; j < r; ++j) {
-                uint16_t* dst = &out.a[(size_t)((t0 + j) * s.K_r)];
+                uint16_t* dst = &out.a[(size_t)((t0 + j) * KS)];
                 const int64_t at = j * kc + s.k_lo;
-                if (s.fwht > 0) {
+                if (s.g_parts > 0) {
+                    /* The whole row through the part's transform (its groups lie inside K), then
+                     * this rank's columns, one rounding to bf16; other parts' columns stay 0. */
+                    for (int64_t k = 0; k < kc; ++k) grow[(size_t)k] = rad_load_f32(A.data, A.dtype, j * kc + k);
+                    to_givens_basis(*s.g_tab, part, grow.data());
+                    for (int64_t k = 0; k < s.K_r; ++k) rot[(size_t)k] = (float)grow[(size_t)(s.k_lo + k)];
+                    simd::f32_to_bf16(rot.data(), dst + (int64_t)part * s.K_r, s.K_r);
+                } else if (s.fwht > 0) {
                     /* Rotated from the file's own values, one rounding to bf16 after it. */
                     for (int64_t k = 0; k < s.K_r; ++k) rot[(size_t)k] = rad_load_f32(A.data, A.dtype, at + k);
                     to_fwht_basis(rot.data(), 1, s.K_r, s.fwht);
@@ -1285,6 +1353,68 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
         for (std::thread& t : th) t.join();
         for (int32_t p = 0; p < n_pools; ++p)
             if (rcs[(size_t)p] < 0) { *err = errs[(size_t)p]; return rcs[(size_t)p]; }
+    }
+    return RAD_OK;
+}
+
+void to_givens_basis(const GivensTables& t, int part, double* v) {
+    const int64_t K = t.K, H = K / 2;
+    const float* sc = t.scale.data() + (size_t)part * K;
+    for (int64_t k = 0; k < K; ++k) v[k] *= (double)sc[k];
+    for (int st = 0; st < t.S; ++st) {
+        const int64_t row = (int64_t)part * t.S + st;
+        const int32_t* pr = t.pairs.data() + (size_t)(row * K);
+        const float* an = t.angle.data() + (size_t)(row * H);
+        for (int64_t p = 0; p < H; ++p) {
+            const int32_t a = pr[2 * p], b = pr[2 * p + 1];
+            const double th = (double)an[p], c = std::cos(th), sn = std::sin(th);
+            const double va = v[a], vb = v[b];
+            v[a] = va * c + vb * sn;
+            v[b] = vb * c - va * sn;
+        }
+    }
+}
+
+int attach_givens(std::vector<Site>& sites, const GivensTableFn& table, std::string* err) {
+    std::map<std::string, std::shared_ptr<const GivensTables>> done;
+    for (Site& s : sites) {
+        if (s.g_parts <= 0) continue;
+        auto it = done.find(s.g_source);
+        if (it == done.end()) {
+            auto t = std::make_shared<GivensTables>();
+            t->P = s.g_parts;
+            t->S = s.g_stages;
+            int64_t bs = 0, bp = 0, ba = 0;
+            const void* ds = table ? table(s.g_source, "t.scale", &bs) : nullptr;
+            const void* dp = table ? table(s.g_source, "t.pairs", &bp) : nullptr;
+            const void* da = table ? table(s.g_source, "t.angle", &ba) : nullptr;
+            if (!ds || !dp || !da)
+                return fail(err, RAD_E_NOTFOUND,
+                            fmt("weight '%s' is under a givens transform and its rotation tables "
+                                "cannot be read here (an adapter on a rotated weight needs the "
+                                "container)", s.weight.c_str()));
+            const int64_t PS = (int64_t)t->P * t->S;
+            t->K = bs / 4 / t->P;
+            if (t->K <= 0 || t->K % 128 || bs != 4 * t->P * t->K || bp != 4 * PS * t->K ||
+                ba != 4 * PS * (t->K / 2))
+                return fail(err, RAD_E_SHAPE, fmt("weight '%s': rotation tables of %lld, %lld and "
+                                                  "%lld bytes do not fit %d part(s) of %d stages",
+                                                  s.weight.c_str(), (long long)bs, (long long)bp,
+                                                  (long long)ba, t->P, t->S));
+            t->scale.assign((const float*)ds, (const float*)ds + t->P * t->K);
+            t->pairs.assign((const int32_t*)dp, (const int32_t*)dp + PS * t->K);
+            t->angle.assign((const float*)da, (const float*)da + PS * (t->K / 2));
+            for (int32_t v : t->pairs)
+                if (v < 0 || v >= t->K)
+                    return fail(err, RAD_E_SHAPE, fmt("weight '%s': a rotation pair names column %d "
+                                                      "of %lld", s.weight.c_str(), v, (long long)t->K));
+            it = done.emplace(s.g_source, std::move(t)).first;
+        }
+        if (s.k_lo + s.K_r > it->second->K)
+            return fail(err, RAD_E_SHAPE, fmt("weight '%s': this rank reads columns past its "
+                                              "rotation's %lld", s.weight.c_str(),
+                                              (long long)it->second->K));
+        s.g_tab = it->second;
     }
     return RAD_OK;
 }

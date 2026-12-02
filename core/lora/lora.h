@@ -19,7 +19,9 @@
 #include "../rad_core.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -55,6 +57,16 @@ struct SiteSource {
     int32_t     part_lo = -1, part_hi = -1;
 };
 
+/* A "givens" weight's rotation (rad_encoding.h): P parts of S stages over K_full columns, as the
+ * container stores them. */
+struct GivensTables {
+    int32_t P = 0, S = 0;
+    int64_t K = 0;
+    std::vector<float>   scale;   /* [P, K] */
+    std::vector<int32_t> pairs;   /* [P S, K] */
+    std::vector<float>   angle;   /* [P S, K/2] */
+};
+
 struct Site {
     uint32_t gemm = 0;                          /* the gemm op handle */
     std::string weight;                         /* declared weight name */
@@ -71,6 +83,17 @@ struct Site {
     /* N of the weight's "fwhtN" transform, 0 for none: the GEMM is fed the activation rotated by
      * the unnormalised H_N, so A is packed as A H_N / N (to_fwht_basis), which meets it. */
     int64_t     fwht = 0;
+    /* A weight under a "givens" transform (ParoQuant): its row v = w T, T = D G_1 ... G_S per
+     * rotated part, and its GEMM fed x T^-T (the P parts' copies side by side, P x K_r wide, for
+     * P > 1). The shrink reads that same activation, so A is packed as A T (each row through the
+     * part's forward transform): <a T, x T^-T> = <a, x>. With P > 1 a module's A sits in its part's
+     * K_r columns of the P K_r and is zero in the others. g_parts 0: none. The tables come from the
+     * container (attach_givens) after declare. */
+    int32_t     g_parts = 0, g_stages = 0;
+    std::string g_source;
+    std::shared_ptr<const GivensTables> g_tab;
+    /* The width the shrink reads and A is packed at. */
+    int64_t     k_shrink() const { return g_parts > 1 ? (int64_t)g_parts * K_r : K_r; }
     int32_t     max_rank = 0;
     bool        parts_resolved = true;   /* false: the fused layout is decided by B rows at load */
     std::vector<SiteSource> sources;
@@ -82,7 +105,7 @@ struct Site {
 
 /* One adapter, one POOL (= one declared weight), one rank -- exactly the bytes of one slot. */
 struct PackedSite {
-    std::vector<uint16_t> a;       /* [R, K_r] bf16, zero rows past the module's rank in each block */
+    std::vector<uint16_t> a;       /* [R, k_shrink()] bf16, zero rows past the module's rank in each block */
     std::vector<uint16_t> b;       /* [N_r, R] bf16, zero outside the module's rows / rank block */
     std::vector<float>    scale;   /* [N_r]: the module's alpha/r (alpha/sqrt(r) rsLoRA) on its rows */
     int32_t pool = -1;
@@ -142,10 +165,12 @@ struct UnsupportedUse {
 bool weight_targeted(const Program& prog, rad_weight w, const TargetSet& targets);
 
 /* Is this op a LoRA-capable GEMM over weight handle `w` (as its `b` operand)? `why` says why not.
- * gemm_nt; gemm_nt_bias without `act`; gemm_nt_q without `pb1`/`pb2`, with K == the weight's K,
- * over a weight whose known encoding has no `transform`, or an "fwhtN" one read at an int8 grid
- * whose activation is the rotated one in column order (i8a8h, i8a8, w4a8i8_asym, w5a8i8);
- * gemm_nt_q_bias (same encoding rule). */
+ * gemm_nt; gemm_nt_bias without `act`; gemm_nt_q with K == the weight's K, over a weight whose
+ * known encoding has no `transform`, or an "fwhtN" one read at an int8 grid whose activation is
+ * the rotated one in column order (i8a8h, i8a8, w4a8i8_asym, w5a8i8), or a "givens" one at a grid
+ * fed its rotated activation in column order (w4a16_asym, w5a16, w4a8i8_asym, w5a8i8, mxfp4a8,
+ * m2xfp4) -- the only kind whose `pb1`/`pb2` (rotated parts) it takes; gemm_nt_q_bias (same
+ * encoding rule). */
 bool op_is_site(const Program& prog, const OpInfo& op, rad_weight* b_out, std::string* why);
 
 /* Every op that reads a targeted weight (any view of it) and is not a capable site over it. */
@@ -191,6 +216,19 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
  * unnormalised Sylvester Hadamard of libquant's and the kernels' butterfly. Since H_n H_n = n I,
  * <row H_n / n, x H_n> = <row, x>. `cols` is a multiple of `n`; n <= 0 leaves the rows as they are. */
 void to_fwht_basis(float* v, int64_t rows, int64_t cols, int64_t n);
+
+/* One row of a factor that multiplies the activation, in place, into a "givens" weight's basis:
+ * v T for part `part` (v times its channel scale, then the part's stages in table order, each pair
+ * (a, b) at angle t to (a cos t + b sin t, b cos t - a sin t)), over the tables' K columns, in f64.
+ * The weight's rows were stored as w T and its GEMM is fed x T^-T, so <v T, x T^-T> = <v, x>. */
+void to_givens_basis(const GivensTables& t, int part, double* v);
+
+/* After build_sites (declare), the rotation tables of every "givens" site, read by `table`:
+ * the bytes of the plane `role` ("t.scale", "t.pairs", "t.angle") of the container weight
+ * `source`, null when there is none. Sites of one weight share one copy. */
+using GivensTableFn = std::function<const void*(const std::string& source, const char* role,
+                                                int64_t* bytes)>;
+int attach_givens(std::vector<Site>& sites, const GivensTableFn& table, std::string* err);
 
 /* After load_adapter on every rank: refuse a module that no rank placed. With `prog`/`targets`
  * (any one rank's) the message says why it is not a site (base lacks it, scope, target list, op). */
