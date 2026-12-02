@@ -1227,6 +1227,14 @@ RadBuildCtx Engine::build_ctx(int rank, int64_t max_tok) const {
         setenv("RADIANCE_DRAFT_TREE_FLOOR", fmt("%.9g", cfg_.draft_tree_floor).c_str(), 1);
     else
         unsetenv("RADIANCE_DRAFT_TREE_FLOOR");
+    /* --draft-tree-temp likewise, but only when given: unset, the drafter's own temperature
+     * holds, or an experiment's RADIANCE_DFLASH_TREE_TEMP. */
+    if (cfg_.draft_tree_temp > 0)
+        setenv("RADIANCE_DFLASH_TREE_TEMP", fmt("%.9g", cfg_.draft_tree_temp).c_str(), 1);
+    /* Whether launches chain (decided in declare before any context is built): a plugin whose
+     * step orders work differently when chained reads it (qwen35's delta net runs its a|b
+     * projection in line, as a chained step does not wait for the second lane's join). */
+    setenv("RADIANCE_CHAINED_LAUNCHES", rad_dev_chain_enabled() ? "1" : "0", 1);
     bc.tp_wire_min_bytes = cfg_.tp_wire_min_kb * 1024;
     bc.expert_file_tier = cfg_.weights_disk_tier ? 1 : 0;
     bc.scope      = "";
@@ -1491,17 +1499,21 @@ int Engine::declare() {
      * with DFlash2 gained 13%, the 26B-A4B with DFlash 1%, Qwen3.8-27B with DFlash2 nothing, and
      * the 31B without a drafter lost 6.5%), so they are on only where the model's plugin measured a
      * gain with its speculative drafter (RadArchProbe::chain_pays) and that drafter decodes
-     * speculatively. */
+     * speculatively, unless --chain-launches says on or off. */
     {
         RadArchProbe pb{};
         (void)rad_tools_probe(plugins_, meta_, &pb, cfg_.image_gen_max_pixels, cfg_.image_gen_max_refs);
-        const bool pays = cfg_.n_spec > 0 && pb.chain_pays;
+        const bool pays = cfg_.chain_launches > 0 ||
+                          (cfg_.chain_launches < 0 && cfg_.n_spec > 0 && pb.chain_pays);
         rad_dev_chain_infer(pays);
         const bool on = rad_dev_chain_enabled() != 0;
-        const char* why = on     ? "the model's plugin measured a gain with its speculative drafter"
-                          : pays ? "the device backend does not chain"
-                                 : "no drafter whose plugin measured a gain with them decodes "
-                                   "speculatively";
+        const char* why = !pays && cfg_.chain_launches == 0 ? "--chain-launches off"
+                          : !pays ? "no drafter whose plugin measured a gain with them decodes "
+                                    "speculatively"
+                          : !on   ? "the device backend does not chain"
+                          : cfg_.chain_launches > 0
+                              ? "--chain-launches on"
+                              : "the model's plugin measured a gain with its speculative drafter";
         RAD_INFO("chained launches: %s -- %s", on ? "on" : "off", why);
         decide("chained launches", on ? "on" : "off", why);
     }

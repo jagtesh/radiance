@@ -168,6 +168,7 @@ struct InkDflash2 {
             // lookup, where --draft-tree-floor is refused.
             if (const char* e = std::getenv("RADIANCE_DFLASH_TREE_FLOOR")) dc.tree_floor = std::strtod(e, nullptr);
             if (!(dc.tree_floor >= 0 && dc.tree_floor < 1)) return RAD_E_INVAL;
+            // --draft-tree-temp, as RADIANCE_DFLASH_TREE_TEMP (the core sets it when given).
             if (const char* e = std::getenv("RADIANCE_DFLASH_TREE_TEMP")) dc.tree_temp = std::strtod(e, nullptr);
             if (!(dc.tree_temp > 0)) return RAD_E_INVAL;
             // The selector's softcap, after the correction: the tree's softmax is over the capped sum.

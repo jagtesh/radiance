@@ -816,6 +816,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--radiance-home", { "/h1:/h2" } }, { "--kernels", { "libref" } },
         { "--tp", { "2" } }, { "--tp-wire", { "wht6" } }, { "--tp-wire-min-kb", { "64" } },
         { "--tp-attn-split", { "rows" } }, { "--weight-prefetch", { "off" } },
+        { "--chain-launches", { "on" } },
         { "--p2p", { "off" } }, { "--max-num-batched-tokens", { "512" } },
         { "--busy-prefill-chunk", { "256" } }, { "--prefill-interleave", { "2" } },
         { "--preempt-wait-ms", { "5000" } },
@@ -844,6 +845,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--loop-guard", { "escape" } }, { "--draft-tree", { "on" } },
         { "--draft-q-temp", { "0.3", "--draft-coupling", "on" } },
         { "--draft-tree-floor", { "0.1", "--draft-ngram-first", "on" } },
+        { "--draft-tree-temp", { "1.5" } },
         { "--draft-ngram-first", { "on" } },
         { "--draft-ngram-max", { "0" } },
         { "--host", { "127.0.0.1" } }, { "--port", { "8001" } }, { "--api-key", { "k" } },
@@ -1134,6 +1136,37 @@ TEST(weight_prefetch_is_on_or_off) {
     CHECK(c.weight_prefetch);
     CHECK_EQ(parse({ "--weight-prefetch", "0" }, &c), RAD_E_INVAL);
     CHECK_EQ(parse({ "--weight-prefetch", "" }, &c), RAD_E_INVAL);
+}
+
+/* Chained launches follow the plugin's measurement unless a deployment says on or off; anything
+ * but the three names stops the server. */
+TEST(chain_launches_is_auto_on_or_off) {
+    Config c;
+    CHECK_EQ(c.chain_launches, -1);
+    CHECK_OK(parse({ "--chain-launches", "on" }, &c));
+    CHECK_EQ(c.chain_launches, 1);
+    CHECK_OK(parse({ "--chain-launches", "off" }, &c));
+    CHECK_EQ(c.chain_launches, 0);
+    CHECK_OK(parse({ "--chain-launches", "auto" }, &c));
+    CHECK_EQ(c.chain_launches, -1);
+    CHECK_EQ(parse_fresh({ "--chain-launches", "1" }), RAD_E_INVAL);
+    CHECK_EQ(parse_fresh({ "--chain-launches", "" }), RAD_E_INVAL);
+}
+
+/* A tree's edge temperature is the drafter's own (0) unless given, above 0 and at most 10, and
+ * only where a tree can grow. */
+TEST(draft_tree_temp_is_the_drafters_own_unless_given) {
+    Config c;
+    CHECK_EQ(c.draft_tree_temp, 0.0);
+    CHECK_OK(parse({ "--draft-tree-temp", "1.5" }, &c));
+    CHECK_EQ(c.draft_tree_temp, 1.5);
+    CHECK_OK(parse({ "--draft-tree-temp", "0" }, &c));
+    CHECK_EQ(c.draft_tree_temp, 0.0);
+    CHECK_EQ(parse_fresh({ "--draft-tree-temp", "-1" }), RAD_E_INVAL);
+    CHECK_EQ(parse_fresh({ "--draft-tree-temp", "10.5" }), RAD_E_INVAL);
+    CHECK_EQ(parse_fresh({ "--draft-tree-temp", "warm" }), RAD_E_INVAL);
+    CHECK_EQ(parse_fresh({ "--draft-tree-temp", "1.5", "--draft-tree", "off" }), RAD_E_INVAL);
+    CHECK_OK(parse_fresh({ "--draft-tree-temp", "1.5", "--draft-tree", "on" }));
 }
 
 /* The prefill attention's e4m3 legs are lossy, so the default is off and anything but the four

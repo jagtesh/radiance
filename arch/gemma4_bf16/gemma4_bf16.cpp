@@ -2197,6 +2197,9 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     if (m.tree) {
         dc.tree = true;
         dc.tree_temp = 1.25;
+        /* --draft-tree-temp, as RADIANCE_DFLASH_TREE_TEMP (the core sets it only when given). */
+        if (const char* e = std::getenv("RADIANCE_DFLASH_TREE_TEMP")) dc.tree_temp = std::strtod(e, nullptr);
+        if (!(dc.tree_temp > 0)) return RAD_E_INVAL;
         dw.parents = decl_b(b, nm.f("dflash_parents"), RAD_I32, {dg.max_seqs, nodes});
         /* A block of 16 (the DBloom drafter): its 15-node tree's verify rows pay at one sequence
          * and not at many, so the query pass is declared at half the block too, over which the

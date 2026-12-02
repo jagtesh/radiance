@@ -492,8 +492,10 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
         /* --draft-tree-floor reaches declare through the environment (the core sets it):
          * dflash_tree ends a proposal at the first node under that path probability, and a
          * verify staged after the proposal is read runs only the nodes before it.
-         * RADIANCE_DFLASH_TREE_TEMP is the temperature of the tree's edge softmax (an
-         * experiment's knob; 1 is the trained scale, lower grows a deeper, narrower tree). */
+         * --draft-tree-temp reaches it the same way, as RADIANCE_DFLASH_TREE_TEMP (set only when
+         * the option is given, so an experiment's own value acts otherwise): the temperature of
+         * the tree's edge softmax, 1 the trained scale, lower grows a deeper, narrower tree;
+         * 1.5 measured best on the 27B (experiments/swift-iq4r). */
         if (const char* e = std::getenv("RADIANCE_DRAFT_TREE_FLOOR")) dc.tree_floor = std::strtod(e, nullptr);
         if (!(dc.tree_floor >= 0.0 && dc.tree_floor < 1.0)) return RAD_E_INVAL;
         if (const char* e = std::getenv("RADIANCE_DFLASH_TREE_TEMP")) dc.tree_temp = std::strtod(e, nullptr);
@@ -1241,8 +1243,9 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
             lay.gdn.ab_lane = true;
             /* Under chained launches the a|b projection runs in line: a join from the second
              * lane orders the update behind it, which a chained step does not otherwise wait
-             * for (RADIANCE_Q35_CHAIN, the experiment's switch until chaining is the default). */
-            if (const char* ce = std::getenv("RADIANCE_Q35_CHAIN")) if (*ce == '1') lay.gdn.ab_lane = false;
+             * for. The engine states whether launches chain (RADIANCE_CHAINED_LAUNCHES, from
+             * --chain-launches and the probe's chain_pays). */
+            if (const char* ce = std::getenv("RADIANCE_CHAINED_LAUNCHES")) if (*ce == '1') lay.gdn.ab_lane = false;
             lay.gdn.tree = tree_want;
             RAD_ARCH_TRY(lay.gdn.declare(b, nm, g, gc, (int)l, m.kv_state, m.kv_conv, gw, gs,
                                          f.mix_fold, false, f.mix_ar_in, f.mix_ar_out));
@@ -1951,8 +1954,15 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
         const long long bs = rad_meta_geti(meta, "draft.dflash_config.block_size", 8);
         out->draft_depth = bs > 1 ? (int)(bs - 1) : 7;
         out->draft_depth_fixed = 1;   /* trained at exactly this block; any other is a refusal */
-        /* RADIANCE_Q35_CHAIN=1: chained launches on the speculative step (an experiment's knob
-         * until it is measured to pay here; upstream chains every decode). */
+        /* Chained launches on the speculative step. The int8 trunk measured them faster: Swift
+         * 1.5 at IQ4R-L with its 16-row DFlash2 drafter and a 15-node tree, and the stock
+         * IQ4R-L 27B with its 8-row one, 36.73 -> 35.88 ms a step greedy, 36.93 -> 36.15 at
+         * temperature 1, the same bytes (experiments/swift-iq4r). The fp8 / MXFP4 trunk
+         * measured level (34.00 against 34.02 ms on Swift, same bytes: its GEMMs have few
+         * chained forms), so it stays off there, and the MoE build was never measured.
+         * RADIANCE_Q35_CHAIN=1 or 0 overrides for an experiment (--chain-launches overrides
+         * both). */
+        out->chain_pays = QWEN35_W8A8 ? 1 : 0;
         if (const char* e = std::getenv("RADIANCE_Q35_CHAIN")) out->chain_pays = *e == '1';
 #if !QWEN35_MOE
         /* Its proposals verified as a tree of the same node count over the same block
