@@ -16,11 +16,22 @@
 # rotation as the encoding's givens tables; served by givens_rotate + gemm_nt_q at w4a16_asym (and
 # w4a8i8_asym for larger batches) under the fp8 mixed architecture the --set keys select.
 #
+# A fused projection is rotated per checkpoint tensor, as z-lab's releases are and as the
+# architecture declares it (arch/common/rad_fp8.h, declare_rotation): parts= gives each part's rows
+# and each is fitted with its own rotation -- ffn_gate_up's gate and up (17408 each), ssm_inz's
+# q|k|v (2 x 2048 + 6144) and z (6144); the numbers are Qwen3.8-27B's. attn_qg is one checkpoint
+# tensor and one part.
+#
 # --gpus 0 is required in practice: both stages' Hessian products run on the card (matrix cores,
 # card_gemm=f16), about 20 minutes for the trunk on an R9700; on the host the same fit takes days.
-# The Hessians are the model's own input (domain 0), as an engine run with RADIANCE_CALIB_DIR on the
-# bf16 (or any rotated) container writes them; a linear with no file is rounded to nearest, said on
-# stderr.
+# The Hessians are each linear's input Grams in the model's own domain (0), packed (RADGRAMP, from
+# tools/calib_pack.py) or square (RADGRAM2), named gram.r0.blk.N.<stem>.bin by the converter's
+# stems; an engine calibration run on any form of the model that fits the card (an FP8 container,
+# say) records them. A linear with no file is rounded to nearest, said on stderr.
+#
+# The vocabulary head is block fp8 (fp8_e4m3, bf16 scale a 128x128); the embedding, norms, the
+# delta net's conv and the vision tower stay as the checkpoint has them (bf16). --reuse of the Swift
+# MXFP4 container copies those and the drafter byte for byte.
 #
 # The rest is the Swift 1.5 MXFP4 container's (models/swift-abliterated/
 # swift-1.5-abliterated-mxfp4-df2.recipe): the delta net's a|b in bf16, the head block fp8, and the
@@ -30,9 +41,9 @@ blk.*.attn_qg.weight      paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$
 blk.*.attn_k.weight       paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB
 blk.*.attn_v.weight       paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB
 blk.*.attn_output.weight  paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB
-blk.*.ssm_inz.weight      paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB
+blk.*.ssm_inz.weight      paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB parts=10240,6144
 blk.*.ssm_out.weight      paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB
-blk.*.ffn_gate_up.weight  paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB
+blk.*.ffn_gate_up.weight  paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB parts=17408,17408
 blk.*.ffn_down.weight     paroquant codes=u4 zero=u8 group=128 scale=f16 calib=$CALIB
 blk.*.ssm_ab.weight cast dtype=bf16
 output.weight rtn codes=fp8_e4m3 block=128x128 scale=bf16

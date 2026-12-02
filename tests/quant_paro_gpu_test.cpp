@@ -127,6 +127,7 @@ struct Case {
     const char* name;
     int64_t N, K;
     int grid;                      /* 0 u4, 1 u5, 2 fp4 */
+    const char* parts = nullptr;   /* parts= */
 };
 
 Opts grid_opts(int grid) {
@@ -204,9 +205,9 @@ TEST(one_stage_one_step_moves_the_tables_as_the_host_does) {
         for (const char* gm : { "f32", "f16x3", "f16" }) {
             const Quantised d = run(true, o, c, w, nullptr, gm);
             REQUIRE_EQ(d.status, RAD_OK);
-            const int base = h.enc.n_planes - 3;
+            const int ip = rad_enc_find(&h.enc, "t.pairs");
             int64_t n = 0, same = 0, near = 0, far = 0;
-            for (int p : { base, base + 2 }) {               /* t.scale, t.angle */
+            for (int p : { rad_enc_find(&h.enc, "t.scale"), rad_enc_find(&h.enc, "t.angle") }) {
                 const float* a = (const float*)h.planes[(size_t)p].data();
                 const float* b = (const float*)d.planes[(size_t)p].data();
                 const int64_t m = (int64_t)(h.planes[(size_t)p].size() / 4);
@@ -216,7 +217,7 @@ TEST(one_stage_one_step_moves_the_tables_as_the_host_does) {
                     far += std::fabs(a[i] - b[i]) > 1e-2f;   /* a step the other way: 2 lr apart */
                 }
             }
-            CHECK(h.planes[(size_t)base + 1] == d.planes[(size_t)base + 1]);   /* the pairs */
+            CHECK(h.planes[(size_t)ip] == d.planes[(size_t)ip]);   /* the pairs */
             std::fprintf(stderr, "    %-16s %-6s of %lld table entries %lld the host's, %lld within "
                                  "1e-4, %lld stepped the other way\n", c.what, gm, (long long)n,
                          (long long)same, (long long)near, (long long)far);
@@ -240,6 +241,7 @@ TEST(the_cards_fit_is_as_good_as_the_hosts) {
         { "u5, 1024x5120", "blk.3.attn_k.weight", 1024, 5120, 1 },
         { "u4, 1024x6144", "blk.3.attn_output.weight", 1024, 6144, 0 },
         { "fp4, 2560x9216", "blk.0.ffn_down.weight", 2560, 9216, 2 },
+        { "u4, 2x1024x2560 parts", "blk.0.ffn_gate_up.weight", 2048, 2560, 0, "1024,1024" },
     };
     double logs = 0.0, logs3 = 0.0;
     for (const Case& c : cs) {
@@ -247,6 +249,7 @@ TEST(the_cards_fit_is_as_good_as_the_hosts) {
         const std::vector<float>& H = calib().add(c.name, c.K);
         Opts o = grid_opts(c.grid);
         o.i("steps", 12).i("iters", 6).i("sample_rows", 128).s("calib", calib().t.path.c_str());
+        if (c.parts) o.s("parts", c.parts);
         Opts r = grid_opts(c.grid);
         double th = 0, td = 0, t3 = 0;
         const Quantised h = run(false, o, c, w, &th);
@@ -257,6 +260,7 @@ TEST(the_cards_fit_is_as_good_as_the_hosts) {
         REQUIRE_EQ(d.status, RAD_OK);
         REQUIRE_EQ(d3.status, RAD_OK);
         REQUIRE_EQ(n.status, RAD_OK);
+        if (c.parts) CHECK_EQ(rad_enc_givens_parts(&d.enc), (int64_t)2);
         const int64_t step = std::max<int64_t>(1, c.N / 128);
         const double eh = out_err(w, decode(h, c.N, c.K), H, c.N, c.K, step);
         const double ed = out_err(w, decode(d, c.N, c.K), H, c.N, c.K, step);
