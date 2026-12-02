@@ -155,3 +155,10 @@ with the same edit on MXFP4 or IQ8R.
 - Only one card (no tensor parallel); a trellis run crossing a column split at two ranks was not
   considered beyond choosing runs that keep each fused part whole.
 - Edit stacks and generation at other sizes were not timed on IQ4R-L.
+
+## Decision (2026-12-02)
+
+Looking at the pictures, the owner judged IQ4R-L worse than MXFP4, against the PSNR ranking above.
+Krea 2 serves MXFP4 again; the 8-bit container is the high-quality variant (`krea2-hq`, MCP
+`quality: "high"`). PSNR against bf16 is not a quality measure for this model: it ranks how far a
+picture drifted from one reference sample, not how good it looks.
