@@ -8852,8 +8852,51 @@ TEST(qwen35_fp8_dflash2_drafter_takes_a_power_of_two_block) {
         CHECK_OK(qwen35_fp8::probe(mk.meta(), &p));
         CHECK_EQ(p.draft_depth, 7);
         CHECK_EQ(p.draft_depth_fixed, 1);
-        CHECK_EQ(p.chain_pays, 0);   /* chained launches measured even here */
+        CHECK_EQ(p.chain_pays, 0);   /* the fp8 / MXFP4 trunk measured level with them */
+        setenv("RADIANCE_Q35_CHAIN", "1", 1);   /* an experiment's override */
+        CHECK_OK(qwen35_fp8::probe(mk.meta(), &p));
+        CHECK_EQ(p.chain_pays, 1);
+        unsetenv("RADIANCE_Q35_CHAIN");
     }
+}
+
+/* --draft-tree-temp reaches the DFlash2 tree as its edge temperature (RADIANCE_DFLASH_TREE_TEMP,
+ * set by the core only when given): unset, the trained scale 1.0; a value above 0 as given; 0 is
+ * refused. And RADIANCE_CHAINED_LAUNCHES=1 (the engine's answer) runs the delta net's a|b
+ * projection in line: the same ops, nothing issued on the second lane at decode. */
+TEST(qwen35_fp8_dflash2_tree_takes_its_temperature_and_the_chain_answer) {
+    MetaKV mk = with_dflash2(q35fp8_meta());
+    for (const char* t : {(const char*)nullptr, "1.5", "0"}) {
+        if (t) setenv("RADIANCE_DFLASH_TREE_TEMP", t, 1);
+        else unsetenv("RADIANCE_DFLASH_TREE_TEMP");
+        RadBuilder b;
+        RadBuildCtx ctx = spec_ctx(0, 1, 15);
+        ctx.draft_tree = 1;
+        const int rc = qwen35_fp8::declare(&b, mk.meta(), &ctx);
+        if (t && !std::strcmp(t, "0")) { CHECK_EQ(rc, RAD_E_INVAL); continue; }
+        REQUIRE_EQ(rc, RAD_OK);
+        const RecOp* tree = find_op(b, "dflash_tree");
+        REQUIRE(tree != nullptr);
+        CHECK_EQ(pflt(tree, "temp"), t ? 1.5 : 1.0);
+    }
+    unsetenv("RADIANCE_DFLASH_TREE_TEMP");
+    size_t ops[2] = {0, 0};
+    int lane1[2] = {0, 0};
+    for (int chained = 0; chained < 2; ++chained) {
+        setenv("RADIANCE_CHAINED_LAUNCHES", chained ? "1" : "0", 1);
+        RadBuilder b;
+        RadBuildCtx ctx = spec_ctx(0, 1, 15);
+        REQUIRE_EQ(qwen35_fp8::declare(&b, mk.meta(), &ctx), RAD_OK);
+        ops[chained] = b.ops.size();
+        const auto dec = kit(b, {1}, {});
+        const auto v = run_passes(b, qwen35_fp8::step, { dec.get() });
+        REQUIRE(v[0]->step_fail.empty());
+        for (const RecIssue& i : v[0]->issues) lane1[chained] += i.lane == 1;
+    }
+    unsetenv("RADIANCE_CHAINED_LAUNCHES");
+    CHECK_EQ(ops[0], ops[1]);
+    CHECK(lane1[0] > 0);
+    CHECK_EQ(lane1[1], 0);
 }
 
 /* The block drafter's engine step (verify, context pass, query pass) lints clean at one and two
@@ -9905,6 +9948,11 @@ TEST(qwen35_w8a8_steps_lint_clean_with_its_mtp_head_and_a_dflash2_drafter) {
     RadArchProbe p{};
     CHECK_OK(qwen35_w8a8::probe(df.meta(), &p));
     CHECK_EQ(p.draft_depth, 7);
+    CHECK_EQ(p.chain_pays, 1);   /* the int8 trunk measured its speculative step faster chained */
+    setenv("RADIANCE_Q35_CHAIN", "0", 1);
+    CHECK_OK(qwen35_w8a8::probe(df.meta(), &p));
+    CHECK_EQ(p.chain_pays, 0);
+    unsetenv("RADIANCE_Q35_CHAIN");
 }
 
 /* ==================================================================== llama_fp8 and DSpark */

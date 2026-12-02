@@ -979,6 +979,13 @@ struct Config {
      * collectives (RadBuildCtx::weight_prefetch_off), for an engine that shares its cards with
      * another server, where the second lane's read costs a queue switch every decode step. */
     bool  weight_prefetch = true;
+    /* --chain-launches auto|on|off: chained launches on the AQL backend (rad_dev_chain_infer).
+     * -1 auto, where the model's plugin measured a gain with its speculative drafter
+     * (RadArchProbe::chain_pays) and that drafter decodes speculatively; 1 on for any model, as
+     * an experiment would force it (plain decode measured slower with them); 0 off. Only the AQL
+     * backend chains, whatever is asked. The answer reaches declare as RADIANCE_CHAINED_LAUNCHES
+     * (1 or 0), for a plugin whose step orders work differently when chained. */
+    int   chain_launches = -1;
     /* Smallest all-reduce message, in KiB, that the lossy wire compresses; smaller ones are sent
      * exact. Compression pays only when the transfer is bandwidth-bound: a decode step's handful
      * of residual rows costs more to rotate than it saves, while a prefill chunk is far larger.
@@ -1289,6 +1296,12 @@ struct Config {
      * ahead was sized before it. Reaches the plugin as RADIANCE_DRAFT_TREE_FLOOR; Inkling's
      * DSpark tree reads it, other drafters ignore it. */
     double      draft_tree_floor = 0.0;
+    /* --draft-tree-temp T (0 < T <= 10): the temperature of a DFlash2 tree's edge softmax, which
+     * orders the best-first growth (a higher one grows a wider, shallower tree). 0, the default,
+     * is the drafter's own: 1.0 for Qwen3.5/3.8 and Inkling, 1.25 for Gemma 4. Exact either way:
+     * only which nodes are verified moves. Reaches the plugin as RADIANCE_DFLASH_TREE_TEMP (set
+     * only when T is given, so an experiment's own value acts when the option is unset). */
+    double      draft_tree_temp = 0.0;
     /* --loop-guard: what to do when a reply falls into repeating itself (core/sample/loop_guard.h).
      * 0 off, 1 escape, 2 end_thinking. On unless turned off: a loop is never the reply a caller
      * wanted, and a reasoning model that falls into one otherwise spends its whole budget there. */
