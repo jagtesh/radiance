@@ -219,6 +219,13 @@ struct WeightInfo {
     void*          ptr = nullptr;
     void*          host_ptr = nullptr;
     uint64_t       file_offset = 0;
+    /* A weight served from a checkpoint (no container) whose stored form is its tensors' bytes
+     * unchanged, joined by rows: where those bytes lie, in order, as (shard of
+     * Checkpoint::shard_path, offset, bytes) summing to stored_bytes. Set before planning
+     * (Engine::checkpoint_file_segs); the file tier reads them with O_DIRECT as it reads a
+     * container's plane. Empty for a container's weights and for any other checkpoint weight. */
+    struct FileSeg { int32_t file; uint64_t off; int64_t bytes; };
+    std::vector<FileSeg> file_segs;
 
     /* First and last op index that read the weight. Prefetch runs off these, so layer offload is
      * scheduling rather than prediction (spec §5). */
@@ -243,7 +250,8 @@ inline void weight_planes(const WeightInfo& w, RadTensor* t) {
 
 /* Whether the bytes can be read where they lie in the container (the file tier's O_DIRECT stage,
  * the mapped tier's pointer): only when they are the selected plane unchanged and this rank holds
- * all of it. A relayout is not in the file, and a column shard is not one contiguous range. */
+ * all of it. A relayout is not in the file, and a column shard is not one contiguous range. A
+ * checkpoint served directly also needs WeightInfo::file_segs (the file tier only). */
 inline bool weight_file_direct(const WeightInfo& w, int world_size) {
     return w.identity && !w.widen && !w.narrow &&
            (w.decl.shard == RAD_SHARD_NONE || world_size <= 1);

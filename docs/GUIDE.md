@@ -687,7 +687,7 @@ What a container has that a checkpoint does not:
 
 | | |
 |---|---|
-| the file and mapped tiers | a checkpoint is neither grouped nor aligned for them, so every weight must fit VRAM or the host pool, and a weight only a host kernel reads (the n-gram table) cannot be served |
+| the mapped tier | a checkpoint has no mapping to publish, so a weight only a host kernel reads (the n-gram table) cannot be served. The file tier does read a checkpoint: a weight stored as its tensors hold it (bf16, f16 or f32, no cast, pieces joined by rows) is read from the shards where it lies; any other weight, and a routed expert, must fit VRAM or the host pool |
 | a merged drafter | `--draft-model` is `rad-convert`'s; a checkpoint serves the draft head it ships, if any |
 | a placement profile | worth about a point of expert hit rate |
 
@@ -845,7 +845,7 @@ Related flags:
 --embedding-placement vram    # keep the token embedding on the card (below)
 --ngram-placement ram         # an n-gram table in RAM instead of read from disk (below)
 --vision-tower-placement ram  # the encoder towers in host memory, their VRAM to the KV cache (below)
---weights-disk-tier           # stream what fits neither from the container; needs O_DIRECT
+--weights-disk-tier           # stream routed experts that fit neither from the drive; needs O_DIRECT
 ```
 
 **Lookup tables.** A step reads only M rows of a lookup table, so a tier below the card serves it
@@ -937,7 +937,10 @@ plan's `file buffers` line), and the reads go through four 32 MiB pinned windows
 is also a cache of the drive: an expert read from it is kept in a free pool slot, and a full pool
 gives its coldest expert back to the drive for a warmer one. It is meant for running a checkpoint
 as shipped, to calibrate or compare against. The bf16 Qwen3.8-Flash-Next (335 GiB) runs on two
-cards at about 28 s a 32K-token step, so use large prefill steps:
+cards at about 28 s a 32K-token step, so use large prefill steps. Only routed experts are read from
+the drive in a served step: a dense layer the plan puts on the file tier has no reader yet (the exact
+prefetch schedule that would stage it runs in the tests only), and the engine refuses such a plan
+at load. A dense model larger than the card therefore needs its overflow in the host pool:
 
 GLM-5.3-Flash lays its routed experts out by what the deployment needs. At four and eight cards each
 MXFP4 expert is split by width across every card, the shape its kernels are tuned for, and every expert
@@ -2222,7 +2225,7 @@ by 0.002-0.003 nats.
 | `--embedding-placement WHERE` | ram | `ram` or `vram`: the token embedding pinned in host memory beside `--host-pool-mib` and read in place, or on the card (§4.3) |
 | `--ngram-placement WHERE` | auto | `auto`, `vram`, `ram` or `disk`: an n-gram table on the card, as a copy in RAM made at load and read by the card, or read from the container (§4.3); `ram=DIR` shares the RAM copy between engines, `disk=DIR` reads the table from its own file in `DIR` |
 | `--vision-tower-placement WHERE` | vram | `vram` or `ram`: the encoder towers (vision, and audio where a model has one) on the card, or pinned in host memory beside `--host-pool-mib` and read in place once an image (§4.3) |
-| `--weights-disk-tier` | off | read weights that fit neither VRAM nor the host pool from the container (O_DIRECT); routed experts a layer at a time |
+| `--weights-disk-tier` | off | read routed experts that fit neither VRAM nor the host pool from the container, or a checkpoint's shards (O_DIRECT), a layer at a time; a dense layer there is refused at load |
 | `--layout-cache WHERE` | disk | `disk`, `disk=DIR`, `ram`, `ram=DIR` or `off`: keep the weights the loader rearranges for their kernels, in their stored form, so a later load of the same container by the same build uploads them instead of rearranging them. `disk` is `$RADIANCE_HOME/cache/layout`, outlives a reboot, and deletes its least recently used files rather than leave the filesystem under 4 GiB free; `ram` is a tmpfs (`/dev/shm/radiance-layout-cache`), faster to load from at the cost of host memory, and gone at a reboot |
 | `--layout-cache-max-gib N` | no cap for `disk`, a quarter of host memory for `ram` | least recently used cache files are deleted to keep the directory under N GiB, and a model over N is not cached; 0 is no cap |
 

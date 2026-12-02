@@ -15,8 +15,19 @@ namespace lq {
 namespace {
 
 /* "RADGRAM2", k, rank, rows, domain, a pad word, then k*k f32 row-major: the file the engine's
- * calibration tap writes (arch/common/rad_arch.h, calib_write). The header is 32 bytes. */
+ * calibration tap writes (arch/common/rad_arch.h, calib_write). The header is 32 bytes.
+ *
+ * "RADGRAMP" is the same header over the packed upper triangle instead, k(k+1)/2 f32, row i's
+ * entries k2 = i .. k-1 after row i-1's: the `hessian_upper` a dense bf16 trunk's --calib-dir run
+ * writes (arch/common/rad_calib_full.h), re-headed by tools/calib_pack.py. Half the bytes: a
+ * Qwen3.8-27B's Grams are 50 GB packed against 100 GB square. */
 constexpr int kHdr = 32;
+
+bool gram_magic(const char* hdr, bool* packed) {
+    if (std::memcmp(hdr, "RADGRAM2", 8) == 0) { *packed = false; return true; }
+    if (std::memcmp(hdr, "RADGRAMP", 8) == 0) { *packed = true; return true; }
+    return false;
+}
 
 /* One file per rank, ranks 0 .. kMaxRanks - 1. */
 constexpr int kMaxRanks = 16;
@@ -63,7 +74,8 @@ bool read_gram(const std::string& path, int64_t k, int64_t domain, std::vector<d
     FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) return false;
     char hdr[kHdr];
-    if (std::fread(hdr, 1, kHdr, f) != (size_t)kHdr || std::memcmp(hdr, "RADGRAM2", 8) != 0) {
+    bool packed = false;
+    if (std::fread(hdr, 1, kHdr, f) != (size_t)kHdr || !gram_magic(hdr, &packed)) {
         std::fprintf(stderr, "libquant: %s is not a RADGRAM2 file\n", path.c_str());
         std::fclose(f);
         return false;
@@ -88,14 +100,27 @@ bool read_gram(const std::string& path, int64_t k, int64_t domain, std::vector<d
         std::fclose(f);
         return false;
     }
-    std::vector<float> buf((size_t)(k * k));
+    std::vector<float> buf((size_t)(packed ? k * (k + 1) / 2 : k * k));
     const bool okr = std::fread(buf.data(), 4, buf.size(), f) == buf.size();
     std::fclose(f);
     if (!okr) {
         std::fprintf(stderr, "libquant: %s is short\n", path.c_str());
         return false;
     }
-    std::vector<double> h(buf.begin(), buf.end());
+    std::vector<double> h;
+    if (packed) {
+        /* Mirrored exactly: the square a RADGRAM2 file of the same sums would hold. */
+        h.assign((size_t)(k * k), 0.0);
+        size_t o = 0;
+        for (int64_t i = 0; i < k; ++i)
+            for (int64_t j = i; j < k; ++j, ++o) {
+                h[(size_t)(i * k + j)] = buf[o];
+                h[(size_t)(j * k + i)] = buf[o];
+            }
+        std::vector<float>().swap(buf);
+    } else {
+        h.assign(buf.begin(), buf.end());
+    }
     if (from != domain) {
         if (from != 0) {
             rotate_gram(h, k, from);
@@ -120,7 +145,8 @@ int64_t calib_rows(const char* dir, const std::string& stem) {
         FILE* f = std::fopen(gram_path(dir, r, stem).c_str(), "rb");
         if (!f) continue;
         char hdr[kHdr];
-        if (std::fread(hdr, 1, kHdr, f) == (size_t)kHdr && std::memcmp(hdr, "RADGRAM2", 8) == 0) {
+        bool packed = false;
+        if (std::fread(hdr, 1, kHdr, f) == (size_t)kHdr && gram_magic(hdr, &packed)) {
             uint64_t n = 0;
             std::memcpy(&n, hdr + 16, 8);
             total = (total < 0 ? 0 : total) + (int64_t)n;

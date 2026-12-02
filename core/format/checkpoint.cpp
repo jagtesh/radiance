@@ -2393,6 +2393,12 @@ int Checkpoint::add_file(const std::string& path) {
     return RAD_OK;
 }
 
+bool Checkpoint::locate(const void* p, int64_t n, int* shard, uint64_t* off) const {
+    for (size_t i = 0; i < shards_.size(); ++i)
+        if (shards_[i] && shards_[i]->offset_of(p, n, off)) { *shard = (int)i; return true; }
+    return false;
+}
+
 const SrcTensor* Checkpoint::find(const std::string& n) const {
     auto it = index_.find(n);
     return it == index_.end() ? nullptr : &tensors_[it->second];

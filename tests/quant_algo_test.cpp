@@ -319,6 +319,28 @@ TEST(gptq_through_lapack_matches_the_loops) {
     CHECK(std::fabs(ef - el) <= 1e-6 * el);
 }
 
+TEST(a_packed_hessian_quantises_as_its_square) {
+    /* RADGRAMP holds the upper triangle of the same H; GPTQ (with act order, which reads the
+     * diagonal too) must give the same bytes from it as from the square RADGRAM2 file. */
+    NEED_LIBQUANT();
+    const TempDir sq("rad_quant_square"), pk("rad_quant_packed");
+    REQUIRE(!sq.path.empty() && !pk.path.empty());
+    REQUIRE(write_gram(sq.path + "/gram.r0.blk.2.attn_q.bin", kC, kT, H()));
+    std::vector<float> up;
+    for (int64_t i = 0; i < kC; ++i)
+        for (int64_t j = i; j < kC; ++j) up.push_back(H()[(size_t)(i * kC + j)]);
+    REQUIRE(write_gram(pk.path + "/gram.r0.blk.2.attn_q.bin", kC, kT, up, 0, "RADGRAMP"));
+    auto run = [&](const std::string& dir) {
+        Opts o;
+        o.s("codes", "i4").i("group", 32).s("scale", "f16").i("act_order", 1).s("calib", dir.c_str());
+        return quantise(quantizer("gptq"), o, kName, kR, kC, weight());
+    };
+    const Quantised a = run(sq.path), b = run(pk.path);
+    REQUIRE_EQ(a.status, RAD_OK);
+    REQUIRE_EQ(b.status, RAD_OK);
+    CHECK(same_planes(a, b));
+}
+
 TEST(a_column_split_hessian_is_assembled_from_its_rank_parts) {
     /* Under tensor parallelism a down projection's tap sees one rank's K / 2 input columns, and each
      * rank writes the Gram of its own as `<stem>.part`. GPTQ against the two parts must quantise
