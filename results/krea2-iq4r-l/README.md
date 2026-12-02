@@ -164,9 +164,14 @@ Krea 2 serves MXFP4 again; the 8-bit container is the high-quality variant (`kre
 picture drifted from one reference sample, not how good it looks.
 
 The owner's objection is an artifact, not drift: IQ4R-L shows a grid-like pattern and less detail
-than MXFP4. It measures: the energy at a 16-pixel lattice (the DiT's patch pitch: 2x2 latent
-patches under the 8x VAE) relative to its surroundings is 20.8 for IQ4R-L (median of the five
-prompts, no adapters) against 12.5 bf16, 9.4 MXFP4 and 10.1 IQ8R; a magnified crop of the portrait
-shows a regular stipple on skin. Not explained yet. The one suspect on record is
-`dit.blk.27.ffn_down`, the last block's down projection, fitted with a relative weight error of
-0.72 where every other weight has 0.04 to 0.10: an error there repeats in every patch.
+than MXFP4. An earlier version of this note claimed extra energy at a 16-pixel lattice; that
+measure followed picture content (bf16 scored as high on some prompts) and is withdrawn. Averaging
+every 16-pixel tile finds no patch-locked pattern specific to any format (bf16 0.447, MXFP4 0.502,
+IQ4R-L 0.493, IQ8R 0.463 grey levels). What does measure is detail by scale (band energy, median of
+five prompts, no adapters; bf16 / MXFP4 / IQ4R-L / IQ8R): 8-16 px 8897 / 9400 / 8208 / 9038; 4-8 px
+6044 / 6743 / 5698 / 6057; 2-4 px 4274 / 4257 / 4630 / 4288. IQ4R-L has 6 to 15% less texture than
+MXFP4 at 4-16 px and about 8% more energy at the finest scale (11% with the adapter stack): a
+pixel-scale speckle that reads as a screen. IQ8R matches bf16 at every scale. Cause not found: the
+suspect on record is `dit.blk.27.ffn_down` (relative fit error 0.72 against 0.04 to 0.10
+elsewhere); the single-layer test was not run (owner's call, 2026-12-02), and the IQ4R-L container
+was deleted. Krea 2 serves MXFP4, with IQ8R as the high-quality variant.
