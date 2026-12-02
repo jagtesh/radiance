@@ -403,12 +403,9 @@ void Planner::build_units(const Program& prog, Plan* p) {
         mu.weights.push_back(w);
         mu.offset.push_back(at);
         mu.bytes = at + weight_bytes(wi);
-        /* A checkpoint served directly reads a weight from its shards where file_segs says; the
-         * routed stager's coalesced windows read one file, so a routed weight still needs a
-         * container. */
-        const bool in_file = in_.container ||
-                             (!wi.file_segs.empty() && wi.decl.access != RAD_ACCESS_CONDITIONAL);
-        if (!in_file || !weight_file_direct(wi, prog.ctx.world_size)) mu.file_direct = false;
+        /* A checkpoint served directly reads a weight from its shards where file_segs says. */
+        const bool in_file = in_.container || !wi.file_segs.empty();
+        if (!in_file || !weight_file_readable(wi, prog.ctx.world_size)) mu.file_direct = false;
         /* The drafter's own weights (the "mtp." namespace) run on every draft pass of every
          * decode step; the expert fill pins them in the host pool ahead of everything ranked. */
         if (wi.name.rfind("mtp.", 0) == 0) mu.draft_head = true;
@@ -587,6 +584,20 @@ int Planner::assign_all_vram(Plan* p) {
  * Plan::host_runs), and a suffix also gives the mover the longest lead: a staged prefix would have
  * to land before the step starts, a staged suffix has the whole step to arrive.
  */
+/* The file stager's two VRAM buffers (place/stager.h FileStager): each the largest layer's units
+ * on the file tier, each unit rounded to RAD_ALIGN_UNIT as the stager packs them, plus a tail pad.
+ * Sets file_layer_max and file_stage_vram; both 0 when nothing is on the file tier. */
+static int64_t size_file_buffers(Plan* p) {
+    std::map<int32_t, int64_t> layer_bytes;
+    for (const MoveUnit& mu : p->units)
+        if (mu.tier == Tier::SSD && mu.layer >= 0)
+            layer_bytes[mu.layer] += align_up(mu.bytes, RAD_ALIGN_UNIT);
+    p->file_layer_max = 0;
+    for (const auto& kv : layer_bytes) p->file_layer_max = std::max(p->file_layer_max, kv.second);
+    p->file_stage_vram = p->file_layer_max > 0 ? 2 * p->file_layer_max + RAD_ALIGN_UNIT : 0;
+    return p->file_stage_vram;
+}
+
 int Planner::assign_layer_offload(Plan* p) {
     for (MoveUnit& mu : p->units) {
         if (mu.preplaced()) continue;
@@ -632,6 +643,13 @@ int Planner::assign_layer_offload(Plan* p) {
         for (const auto& kv : stride_of)
             reserve += (int64_t)RAD_PLACE_STAGE_RING * kv.second + RAD_ALIGN_UNIT;
 
+    /* With the file tier, the file stager's two buffers too, for a layer as large as the largest:
+     * an upper bound, since the cut decides which layers reach the drive. */
+    if (ssd_) {
+        int64_t widest_layer = 0;
+        for (const auto& kv : bytes_of) widest_layer = std::max(widest_layer, align_up(kv.second, RAD_ALIGN_UNIT));
+        reserve += 2 * widest_layer + RAD_ALIGN_UNIT;
+    }
     int64_t need = total + reserve - p->vram_budget;
     /* `cut` is the first layer, in execution order, to leave VRAM; the spilled set is a suffix. */
     size_t cut = layers.size();
@@ -656,6 +674,7 @@ int Planner::assign_layer_offload(Plan* p) {
             }
         }
     }
+    size_file_buffers(p);
     return rc;
 }
 
@@ -790,16 +809,9 @@ int Planner::assign_expert_tiered(Plan* p) {
             k.spare += (p->classes[c].n_shadow + ring) * p->classes[c].stride + RAD_ALIGN_UNIT;
         }
 
-        /* The file stager's two buffers, each the largest routed layer's file-tier units at the
-         * stager's packing, plus a tail pad. */
-        std::map<int32_t, int64_t> layer_bytes;
-        for (const MoveUnit& mu : p->units)
-            if (mu.tier == Tier::SSD && mu.access == RAD_ACCESS_CONDITIONAL && mu.layer >= 0)
-                layer_bytes[mu.layer] += align_up(mu.bytes, RAD_ALIGN_UNIT);
-        p->file_layer_max = 0;
-        for (const auto& kv : layer_bytes) p->file_layer_max = std::max(p->file_layer_max, kv.second);
-        k.file = p->file_layer_max > 0 ? 2 * p->file_layer_max + RAD_ALIGN_UNIT : 0;
-        p->file_stage_vram = k.file;
+        /* The file stager's two buffers, each the largest layer's file-tier units (routed and
+         * dense: the stager reads a layer's together) at the stager's packing, plus a tail pad. */
+        k.file = size_file_buffers(p);
         return k;
     };
 
@@ -1219,14 +1231,15 @@ int Planner::plan(Plan* out) {
     /* Charge the file tier's staging pool (RAD_PLACE_FILE_STAGE_SLOTS) before anything is placed
      * in the host pool, or the fill could exhaust it and the mover refuse the plan. Sized from the
      * widest class carrying a layer unit, the only kind either offload strategy spills; this
-     * upper-bounds what the mover computes. A model with routed units also reserves the read
-     * windows, since which units reach the file tier is decided only by the fill below. */
+     * upper-bounds what the mover computes. The read windows are reserved too: the file stager
+     * reads every layer that reaches the file tier through them, routed or dense, and which
+     * units reach it is decided only by the fill below. */
     if (ssd_) {
         int64_t widest = 0;
         bool routed = false;
         for (const MoveUnit& mu : out->units) {
-            if (mu.access == RAD_ACCESS_CONDITIONAL && mu.layer >= 0) routed = true;
             if (mu.layer < 0 || mu.slab_class < 0) continue;
+            routed = true;   /* any layer unit: the stager's windows read dense layers too */
             widest = std::max(widest, out->classes[(size_t)mu.slab_class].stride);
         }
         const int64_t windows = routed ? (int64_t)RAD_PLACE_FILE_WINDOWS *
