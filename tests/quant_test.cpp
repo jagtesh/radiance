@@ -446,7 +446,19 @@ TEST(every_shipped_recipe_compiles_and_its_grids_are_accepted) {
             /* A weight the pattern names: every wildcard a layer or expert 0. */
             std::string name = rule.pattern;
             for (char& ch : name) if (ch == '*' || ch == '?') ch = '0';
-            const RadQuantWeight qw = weight_of(name.c_str(), 256, 4096);
+            /* A rule naming its row parts (paroquant parts=) is meant for a weight of that many
+             * rows; any other is refused, as a mismatched recipe should be. */
+            int64_t rows = 256;
+            for (const RadParam& prm : c.params)
+                if (prm.kind == RAD_P_STR && prm.key && std::strcmp(prm.key, "parts") == 0 && prm.sval) {
+                    rows = 0;
+                    for (const char* q = prm.sval; *q;) {
+                        char* end = nullptr;
+                        rows += std::strtoll(q, &end, 10);
+                        q = *end ? end + 1 : end;
+                    }
+                }
+            const RadQuantWeight qw = weight_of(name.c_str(), rows, 4096);
             RadEncoding e;
             const int es = c.q->encoding(c.params.data(), (int)c.params.size(), &qw, &e);
             if (es != RAD_OK && es != RAD_E_UNSUPPORTED)
