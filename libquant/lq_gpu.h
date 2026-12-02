@@ -1,6 +1,7 @@
 /* lq_gpu.h -- the quantisers' card paths: GPTQ over a trellis grid, the m2xfp4 scale search
  * (lq_m2xfp_gpu.hip, described at m2xfp_gpu below), and ParoQuant and AutoRound
- * (lq_paro_gpu.hip, at paro_gpu and autoround_gpu).
+ * (lq_paro_gpu.hip, at paro_gpu and autoround_gpu), and rule=search's scale search
+ * (lq_search_gpu.hip, at search_gpu).
  *
  * The trellis's Viterbi search is nearly all of a trellis recipe's conversion time: every value
  * of every column takes a pass over the 2^L states. Each run of tcq_rows rows is independent of
@@ -91,5 +92,14 @@ struct ParoGpuJob {
     float* bestB = nullptr;
 };
 int paro_gpu(const ParoGpuJob& job, std::string* why);
+
+/* rule=search on the first card (lq_search_gpu.hip): rows [0, rows) of `w` rotated in place when
+ * the grid carries transform= (the host's butterflies, bit for bit), then every first-level
+ * block's search, the host's arithmetic in the host's order, into `out` for grid_rtn. The planes
+ * grid_rtn then writes are the host's byte for byte. Empty when the card searches `g`, else why
+ * not. RAD_E_UNSUPPORTED (before `w` is touched) for a grid it does not search. */
+std::string search_gpu_refusal(const Grid& g);
+int search_gpu(const Grid& g, float* w, int64_t rows, int64_t cols, const float* imp,
+               Searched* out, std::string* why);
 
 }  /* namespace lq */

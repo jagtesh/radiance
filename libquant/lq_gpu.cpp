@@ -31,6 +31,13 @@ int autoround_gpu(const Grid&, const float*, int64_t, int64_t, const float*, con
     return RAD_E_UNSUPPORTED;
 }
 
+std::string search_gpu_refusal(const Grid&) { return "this libquant was built without a device path"; }
+
+int search_gpu(const Grid&, float*, int64_t, int64_t, const float*, Searched*, std::string* why) {
+    *why = "this libquant was built without a device path";
+    return RAD_E_UNSUPPORTED;
+}
+
 int paro_gpu(const ParoGpuJob&, std::string* why) {
     *why = "this libquant was built without a device path";
     return RAD_E_UNSUPPORTED;

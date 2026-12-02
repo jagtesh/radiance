@@ -50,6 +50,7 @@
 #pragma once
 #include "rad_quant.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -172,11 +173,26 @@ struct BlockScale {
     float   lo = 0.0f;       /* an asymmetric block's low end, which the zero is taken against */
 };
 
+/* rule=search's choice for every first-level block of a call, made elsewhere (on a card: lq_gpu.h,
+ * search_gpu), in grid_scales' block order: what search_sym returns (s) for a symmetric grid, or
+ * the range search_asym leaves (lo, hi) for an asymmetric one. `again` repeats the search against
+ * a known second level (grid_scales' second pass over a float first level): the starting scales
+ * and each block's second level in, the choices out; null to search that pass on the host. */
+struct Searched {
+    int64_t n = 0;
+    std::vector<double> s;
+    std::vector<float> lo, hi;
+    std::function<int(const std::vector<double>& s_in, const std::vector<double>& t2,
+                      std::vector<double>* s_out, std::string* why)> again;
+};
+
 /* The scale of the block covering logical rows [r0, r1) and columns [c0, c1) of `w`, f32 [*, cols],
- * already transformed. `imp` is a column's importance for rule=search, or null. Under a second
- * level this is the first level's ideal scale, unrounded; grid_scales finishes it. */
+ * already transformed. `imp` is a column's importance for rule=search, or null; `pre` and `k` the
+ * block's search made elsewhere, which replaces the host's. Under a second level this is the first
+ * level's ideal scale, unrounded; grid_scales finishes it. */
 BlockScale grid_block_scale(const Grid& g, const float* w, int64_t cols, int64_t r0, int64_t r1,
-                            int64_t c0, int64_t c1, const float* imp = nullptr);
+                            int64_t c0, int64_t c1, const float* imp = nullptr,
+                            const Searched* pre = nullptr, int64_t k = 0);
 
 /* One value onto the grid: its code, and the value the code decodes to (for error feedback). */
 int   grid_code(const Grid& g, const BlockScale& b, float v);
@@ -258,7 +274,7 @@ struct Scales {
  * the static-groups form of an error-feedback algorithm quantise against. `imp` is the columns'
  * importances for rule=search, or null. */
 Scales grid_scales(const Grid& g, const float* w, int64_t rows, int64_t cols,
-                   const float* imp = nullptr);
+                   const float* imp = nullptr, const Searched* pre = nullptr);
 
 /* Write every scale plane, the zeros and the codebook of a call. */
 void grid_store_scales(const Grid& g, const Scales& s, const Planes& p);
@@ -279,6 +295,6 @@ BlockScale grid_finish(const Grid& g, double s, float lo);
 /* Round-to-nearest over rows [0, rows) of `w` (logical rows [row0, row0+rows)). The block scales
  * are taken over each block's own rows, so `rows` must cover whole blocks. */
 int grid_rtn(const Grid& g, const float* w, int64_t row0, int64_t rows, int64_t cols,
-             const Planes& p, const float* imp = nullptr);
+             const Planes& p, const float* imp = nullptr, const Searched* pre = nullptr);
 
 }  /* namespace lq */
