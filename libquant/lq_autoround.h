@@ -12,8 +12,16 @@ std::string autoround_refusal(const Grid& g);
 
 /* Run `iters` descent steps at learning rate `lr` on rows [0, N) of `w` [N, K], already in the
  * grid's (transformed) domain, against H (K x K) or, when H is null, the diagonal `diag` (K).
- * Writes the resulting scales and codes into `planes` (the grid's). */
-void autoround_rows(const Grid& g, const float* w, int64_t N, int64_t K, const float* H,
-                    const float* diag, int iters, double lr, const Planes& planes);
+ * Writes the resulting scales and codes into `planes` (the grid's). On the card when rad-convert
+ * --gpus named one (lq_gpu.h, autoround_gpu); a card's failure is returned, not retried on the
+ * host, whose loop would take hours where the card takes minutes. `gemm` is the card_gemm
+ * option. */
+int autoround_rows(const Grid& g, const float* w, int64_t N, int64_t K, const float* H,
+                   const float* diag, int iters, double lr, const Planes& planes,
+                   const char* gemm = nullptr);
+
+/* The planes from the best offsets [N x K] and range factors [N x nc] a descent found. */
+void autoround_store(const Grid& g, const float* w, int64_t N, int64_t K, const float* bestV,
+                     const float* bestA, const float* bestB, const Planes& planes);
 
 }  /* namespace lq */

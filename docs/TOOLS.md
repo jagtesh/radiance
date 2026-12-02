@@ -130,7 +130,8 @@ rad-convert [options] <input> -o <model.rad>
                        the --reuse container's source; every weight that reads one is converted
       --in-place       with --reuse: extend that container instead of writing a new one
       --gpus LIST      the cards (HIP device numbers, comma separated) quantisers may run on;
-                       large weights then run two at a time. The bytes are the host's
+                       large weights then run two at a time. The bytes are the host's, but
+                       paroquant's and autoround's (the host's method at its quality, below)
       --plan-only      declare, plan every weight's encoding, print the plan, and stop
       --report N       the worst N quantisation errors to print (default 20)
   -v, --verbose
@@ -302,9 +303,30 @@ rad-convert $SRC -o new.rad --recipe new.recipe --reuse old.rad
   `gram.r<rank>.<stem>.part.bin`: with no whole file, libquant places the parts on the diagonal in
   rank order (the cross-rank products, never formed, left zero). They must cover K and be in the
   model's own domain. The three-step calibrated conversion is in [MOE-W4.md](MOE-W4.md).
-- `autoround` and `paroquant` are slow. AutoRound's 200 default steps each cost N·K² multiply-adds;
-  on a 16-core Zen 5 at about 2.5 TFLOP/s that is minutes for a 17408-wide down projection and
-  most of a working day for a 27B dense model. `iters=50` takes a quarter of the time.
+- `autoround` and `paroquant` are slow on the host: AutoRound's 200 default steps each cost N·K²
+  multiply-adds, and on a 16-core Zen 5 at about 2.5 TFLOP/s that is minutes for a 17408-wide down
+  projection and most of a working day for a 27B dense model. With `--gpus` both run on the card
+  (`libquant/lq_paro_gpu.hip`): the Hessian products on the matrix cores (`card_gemm=f16`, the
+  default: the Hessian equilibrated by its diagonal, f16 operands, f32 sums; `f16x3` splits each
+  operand in two for about 22 bits, `f32` is sgemm), every other step in kernels doing the host's
+  arithmetic, the planes written by the host. On an R9700 at the default schedule (paroquant
+  `steps=200`, `iters=100`) a Qwen3.8-27B layer takes about 0.3 s (attn_k/v), 1.2 s (attn_qg),
+  0.8 s (ssm_out, attn_output), 1.6 s (ssm_inz), 3.1 s (ffn_gate_up) and 4.4 s (ffn_down) of card
+  time: about 11 minutes for the trunk, about 20 with the host's share (reading Grams, writing
+  planes), which rad-convert overlaps two weights at a time. The card's fit is the host's method
+  at the host's quality, not its bits (the products sum in another order and the descents follow
+  gradient signs); `quant_paro_gpu_test` bounds its output error against the host's by the
+  method's own spread over pair seeds. A grid the card's first stage does not take (a codebook, a
+  second scale level, rule=search, 16-bit codes) is fitted on the host, said on stderr.
+- `paroquant parts=R1,R2[,R3]` fits a fused projection's row parts (gate and up, the delta net's
+  q|k|v and z) each with its own rotation, stored as the encoding's `t.part`, as z-lab's releases
+  and the architectures' rotated GEMMs expect; with a 128-column rotation group the encoding also
+  carries the composed `t.dense` table the prefill quantiser reads.
+- `rtn rule=search` judges every block's scale against 43 candidates in f64. With `--gpus` the
+  search and the rotation (`transform=`) run on the card (`libquant/lq_search_gpu.hip`), a thread
+  a block doing the host's loop, so the planes are the host's byte for byte
+  (`quant_search_gpu_test`): about 0.13 G weights a second on an R9700, under two minutes for
+  Krea 2's IQ8R recipe where the host took 4 to 9 minutes.
 - `--reuse` / `--in-place` match a weight on its encoding, quantiser, options and shape, not on its
   source bytes, and carry whatever calibration made the old planes. Use `--reuse` only when the
   source and the calibration are the same, or name the changed source tensors with `--changed`.

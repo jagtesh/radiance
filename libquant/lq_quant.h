@@ -65,6 +65,14 @@
       "the directory an engine calibration run wrote (RADIANCE_CALIB_DIR); without one, or for "  \
       "a weight it holds nothing for, " WITHOUT }
 
+/* The precision of the Hessian products when rad-convert --gpus puts AutoRound or ParoQuant on a
+ * card (libquant/lq_paro_gpu.hip). */
+#define LQ_CARD_GEMM_OPTION                                                                      \
+    { "card_gemm", RAD_P_STR, "f16",                                                             \
+      "on a card (--gpus), the precision of the D . H products: f16 (the matrix cores, each "     \
+      "operand scaled by a power of two and rounded to f16, f32 sums), f16x3 (each split into "   \
+      "two f16s, about 22 bits) or f32" }
+
 namespace lq {
 
 /* The grid a rule's options describe, checked against the weight; a message on stderr, with the

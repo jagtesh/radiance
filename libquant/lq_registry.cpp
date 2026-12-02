@@ -98,6 +98,22 @@ int rtn_quantize(const RadParam* o, int n_o, const RadQuantWeight* w, float* src
     Grid g;
     const int st = grid_of(o, n_o, w, &g);
     if (st != RAD_OK) return st;
+    /* rule=search on a card when rad-convert --gpus named one (lq_search_gpu.hip): the rotation
+     * and the search there, the same bytes. A grid the card does not search stays on the host;
+     * a card's failure fails the weight. */
+    if (g.rule == Grid::SEARCH && gpu_enabled() && search_gpu_refusal(g).empty()) {
+        Searched pre;
+        std::string why;
+        const int s = search_gpu(g, src, rows, w->cols, w->importance, &pre, &why);
+        if (s == RAD_OK)
+            return grid_rtn(g, src, row0, rows, w->cols, grid_planes(g, w->cols, planes),
+                            w->importance, &pre);
+        if (s != RAD_E_UNSUPPORTED) {
+            std::fprintf(stderr, "libquant: rtn: '%s': the search on the card failed: %s\n",
+                         w->name, why.c_str());
+            return s;
+        }
+    }
     grid_transform_rows(g, src, rows, w->cols);
     return grid_rtn(g, src, row0, rows, w->cols, grid_planes(g, w->cols, planes), w->importance);
 }
