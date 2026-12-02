@@ -162,3 +162,11 @@ Looking at the pictures, the owner judged IQ4R-L worse than MXFP4, against the P
 Krea 2 serves MXFP4 again; the 8-bit container is the high-quality variant (`krea2-hq`, MCP
 `quality: "high"`). PSNR against bf16 is not a quality measure for this model: it ranks how far a
 picture drifted from one reference sample, not how good it looks.
+
+The owner's objection is an artifact, not drift: IQ4R-L shows a grid-like pattern and less detail
+than MXFP4. It measures: the energy at a 16-pixel lattice (the DiT's patch pitch: 2x2 latent
+patches under the 8x VAE) relative to its surroundings is 20.8 for IQ4R-L (median of the five
+prompts, no adapters) against 12.5 bf16, 9.4 MXFP4 and 10.1 IQ8R; a magnified crop of the portrait
+shows a regular stipple on skin. Not explained yet. The one suspect on record is
+`dit.blk.27.ffn_down`, the last block's down projection, fitted with a relative weight error of
+0.72 where every other weight has 0.04 to 0.10: an error there repeats in every patch.
