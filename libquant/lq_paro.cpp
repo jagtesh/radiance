@@ -20,6 +20,18 @@
  * Pairs are drawn at random within each rotation group: a channel is paired at most once per stage
  * and, where the group allows, a pair is used at most once over all stages (the paper's diverse
  * independent rotations). The generator is seeded by the weight's name, so converts are repeatable.
+ * This is the paper's method (its Sec. 4.1.3, and z-lab's get_random_rotation_pairs): its figure of
+ * the top 10% of pairs by magnitude difference doing nearly as well as all pairs (Sec. 3) motivates
+ * sparse rotations and is not how pairs are chosen. Where a stage runs out of unused pairs this
+ * reuses one, where z-lab's code pads with an identity pair; the paper calls the case negligible.
+ * Other differences from the paper: the loss is the layer's Hessian form, not the decoder block's
+ * output over calibration batches; Adam without weight decay (betas 0.9, 0.999) where z-lab uses
+ * AdamW; and stage two is AutoRound on the transformed weight, not fine-tuning of the weight and
+ * the quantiser's scales and zeros.
+ *
+ * On a card (rad-convert --gpus; lq_paro_gpu.hip) both stages run there and this file writes the
+ * planes from what comes back. card_gemm= sets the precision of the products; the fit is the same
+ * method at the same quality, not the same bits (quant_paro_gpu_test).
  *
  * Output error: the Hessian's quadratic form (lq_hess.h) in the weight's own domain, the
  * layer-local form of the paper's loss; with no Hessian but an imatrix, its diagonal. With neither,
@@ -29,6 +41,7 @@
  * stored file depends only on the weight and the calibration.
  */
 #include "lq_autoround.h"
+#include "lq_gpu.h"
 #include "lq_hess.h"
 #include "lq_quant.h"
 #include "lq_common.h"
@@ -57,6 +70,7 @@ const RadQuantOption kParoOptions[] = {
     { "iters", RAD_P_INT, "100",
       "stage two's AutoRound steps on the transformed weight (an integer grid with row blocks); "
       "0 rounds it to nearest" },
+    LQ_CARD_GEMM_OPTION,
 };
 
 struct Paro {
@@ -377,21 +391,72 @@ int paro_quantize(const RadParam* o, int n_o, const RadQuantWeight* w, float* sr
     rot.pairs = draw_pairs(w->name, p.stages, K, p.gr);
     rot.angle.assign((size_t)(p.stages * (K / 2)), 0.0f);
     rot.scale.assign((size_t)K, 1.0f);
-    if ((H || diag) && steps > 0) fit(p, src, N, K, H, diag, steps, lr, want, &rot);
-
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static)
-#endif
-    for (int64_t r = 0; r < N; ++r) rot.forward(src + r * K);
-
     const Planes pl = grid_planes(p.g, K, planes);
     const std::string no = autoround_refusal(p.g);
     if ((H || diag) && iters > 0 && !no.empty())
         std::fprintf(stderr, "libquant: paroquant: '%s': stage two is AutoRound, and %s; the "
                              "transformed weight is rounded to nearest\n", w->name, no.c_str());
-    if ((H || diag) && iters > 0 && no.empty()) {
+    const bool stage2 = (H || diag) && iters > 0 && no.empty();
+
+    /* On the card when rad-convert --gpus named one (lq_paro_gpu.hip): both stages, the planes
+     * written here from what it hands back. A grid whose stage one the card does not take is
+     * fitted on the host, said on stderr; a card's failure fails the weight. */
+    bool card = false;
+    if (gpu_enabled() && (H || diag) && (steps > 0 || stage2)) {
+        const int64_t nc = p.g.bc > 0 ? (K + p.g.bc - 1) / p.g.bc : 1;
+        std::vector<float> bV(stage2 ? (size_t)(N * K) : 0), bA(stage2 ? (size_t)(N * nc) : 0),
+            bB(bA.size());
+        ParoGpuJob j;
+        j.name = w->name;
+        j.g = &p.g;
+        j.N = N;
+        j.K = K;
+        j.gr = p.gr;
+        j.stages = p.stages;
+        j.w = src;
+        j.H = H;
+        j.diag = diag;
+        j.steps = steps;
+        j.lr = lr;
+        j.want = want;
+        j.iters = stage2 ? iters : 0;
+        j.ar_lr = stage2 ? 1.0 / iters : 0.0;
+        j.gemm = rad_param_gets(o, n_o, "card_gemm", nullptr);
+        j.pairs = rot.pairs.data();
+        j.angle = rot.angle.data();
+        j.scale = rot.scale.data();
+        j.bestV = bV.data();
+        j.bestA = bA.data();
+        j.bestB = bB.data();
+        std::string why;
+        st = paro_gpu(j, &why);
+        if (st == RAD_OK) {
+            card = true;
+            if (stage2) autoround_store(p.g, src, N, K, bV.data(), bA.data(), bB.data(), pl);
+        } else if (st == RAD_E_UNSUPPORTED) {
+            std::fprintf(stderr, "libquant: paroquant: '%s': %s; the host fits it\n", w->name,
+                         why.c_str());
+        } else {
+            std::fprintf(stderr, "libquant: paroquant: '%s' on the card failed: %s\n", w->name,
+                         why.c_str());
+            return st;
+        }
+    }
+    if (!card) {
+        if ((H || diag) && steps > 0) fit(p, src, N, K, H, diag, steps, lr, want, &rot);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+        for (int64_t r = 0; r < N; ++r) rot.forward(src + r * K);
+    }
+
+    if (card && stage2) {
+        /* written above */
+    } else if (stage2) {
         const std::vector<float> Hv = transformed_hessian(rot, H, diag, K, p.gr);
-        autoround_rows(p.g, src, N, K, Hv.data(), nullptr, iters, 1.0 / iters, pl);
+        st = autoround_rows(p.g, src, N, K, Hv.data(), nullptr, iters, 1.0 / iters, pl,
+                            rad_param_gets(o, n_o, "card_gemm", nullptr));
+        if (st != RAD_OK) return st;
     } else {
         st = grid_rtn(p.g, src, 0, N, K, pl, nullptr);
         if (st != RAD_OK) return st;
