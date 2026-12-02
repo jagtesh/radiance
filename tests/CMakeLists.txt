@@ -322,7 +322,7 @@ set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
 # a server.
 if(RAD_HIP_FOUND)
   foreach(n device_test mem_test place_test runtime_test quant_tcq_gpu_test quant_m2xfp_gpu_test
-            quant_paro_gpu_test
+            quant_paro_gpu_test quant_search_gpu_test
             mempress_weights_test)
     add_test(NAME ${n}_card COMMAND ${n} -perf_)
     set_tests_properties(${n}_card PROPERTIES
