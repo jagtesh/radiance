@@ -855,13 +855,13 @@ In progress
 - (image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user
-- [ ] Reconciliation plan (2026-12-03, docs/RECONCILIATION_PLAN.md; roadmap graph map 0): radium as
-  a thin distribution of upstream (one upstream process, out-of-tree plugins, a gateway, a short
-  patch series). Decisions wanted: accept what is given up (crash isolation, hot cache, VRAM
-  blocks), retire radiance-qwen-amd, radiance.yaml or a generated one, which text behaviours to
-  carry, and whether to run the one-week spike on upstream 2.4.1 (stops production for timed runs).
+- (none)
 
 Open, high priority
+- [ ] Reconciliation accepted by the owner on 2026-12-03: the work moved to /opt/radman (upstream
+  2.4.1 as a submodule, patches, plugins, gateway; its docs/DECISIONS.md is the log). The
+  radiance-manager service is stopped on the owner's word; models/ is a symlink to /opt/models.
+  This tree is the rollback (`systemctl start radiance-manager`) and the source to port from.
 - [ ] Complete a matched-turn TTFT breakdown after RAM-first parking: recent weight restores
   cost 0.284–1.495 s and sometimes read 1.52–3.99 GiB from disk after RAM growth refusal; KV reuse
   still occurs, but several requests re-prefill thousands of tokens. Comparable payloads and
