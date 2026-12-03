@@ -6,9 +6,14 @@
   "title": "Radium roadmap",
   "description": "Facts established and decisions open after the radium against upstream Radiance comparison (27 to 29 November 2026).",
   "created": "2026-11-29",
-  "revision": 5
+  "revision": 6
  },
  "maps": [
+  {
+   "id": "reconcile",
+   "title": "0. Reconciliation plan (3 December)",
+   "description": "Radium as a thin distribution of upstream: unmodified engine in one process, out-of-tree plugins, a gateway, a short patch series. docs/RECONCILIATION_PLAN.md."
+  },
   {
    "id": "direction",
    "title": "1. Direction",
@@ -2046,6 +2051,355 @@
     "o-d-p1"
    ],
    "recommended": true
+  },
+  {
+   "id": "r-facts",
+   "kind": "group",
+   "title": "What reading upstream 2.4.1 showed",
+   "body": "Read in the code on 3 December; nothing was run.",
+   "map": "reconcile"
+  },
+  {
+   "id": "r-f1",
+   "kind": "fact",
+   "title": "Upstream still ships the dense MXFP4 kernels",
+   "body": "Six dense MXFP4 GEMM rows and the MoE one are in its libr4d, and its shared linear helper still declares MXFP4 from a container. The refusal is one helper function that each model plugin calls. Keeping MXFP4 for an image model is a change to that model's plugin, not to the core.",
+   "map": "reconcile",
+   "parents": [
+    "r-facts"
+   ],
+   "evidence": [
+    "docs/RECONCILIATION_PLAN.md"
+   ]
+  },
+  {
+   "id": "r-f2",
+   "kind": "fact",
+   "title": "Upstream has per-request image LoRA",
+   "body": "A loras field and <lora:name:w> prompt tags on the image routes, a LoRA directory, LoRA / LoHa / LoKr. krea2, qwen-image and MOSS declare their LoRA module names. Text LoRA is served as base:adapter. Not checked: exact LoKr with radium's wide factors, and speed.",
+   "map": "reconcile",
+   "parents": [
+    "r-facts"
+   ],
+   "evidence": [
+    "docs/RECONCILIATION_PLAN.md"
+   ]
+  },
+  {
+   "id": "r-f3",
+   "kind": "fact",
+   "title": "A kernel library listed first overrides upstream's kernels",
+   "body": "Upstream's rule: the first library in server.kernels with a matching kernel supplies it. Radium's faster kernels can sit in their own library in front of upstream's, with no patch to upstream's library.",
+   "map": "reconcile",
+   "parents": [
+    "r-facts"
+   ],
+   "evidence": [
+    "docs/RECONCILIATION_PLAN.md"
+   ]
+  },
+  {
+   "id": "r-f4",
+   "kind": "fact",
+   "title": "Upstream's single process uses threads, one engine per model",
+   "body": "The fleet's scheduler thread builds an engine per model in the one process. A fault it catches marks that model failed and unloads it; a crash or a card reset takes every model.",
+   "map": "reconcile",
+   "parents": [
+    "r-facts"
+   ],
+   "evidence": [
+    "docs/RECONCILIATION_PLAN.md"
+   ]
+  },
+  {
+   "id": "r-f5",
+   "kind": "fact",
+   "title": "Upstream parks layers to RAM and restores them, but drops that model's conversations",
+   "body": "Partial park by bytes per card, host copies, restore at radium's speed (6.88 GiB in 0.17 s). A park resets the model's KV, so its next turn re-prefills: 10.7 to 13.8 s at 32K tokens against about 1 s restored.",
+   "map": "reconcile",
+   "parents": [
+    "r-facts"
+   ],
+   "evidence": [
+    "docs/UPSTREAM_REBASE_STUDY.md",
+    "experiments/upstream-port/README.md"
+   ]
+  },
+  {
+   "id": "r-d-shape",
+   "kind": "decision",
+   "title": "Adopt the thin-distribution design?",
+   "body": "Upstream's engine as one process holding every model; radium's own work as out-of-tree plugins, a gateway that only speaks upstream's HTTP API, and a patch series under about 1k lines. Replaces the 1 December pick (manager in front of one upstream process per model), since threads are acceptable.",
+   "map": "reconcile",
+   "choose": "one",
+   "context": [
+    "r-f1",
+    "r-f2",
+    "r-f3",
+    "r-f4",
+    "r-f5"
+   ],
+   "lead": "Run upstream's engine as it is, in one process, and keep radium's own work in plugins, a gateway and a short patch series.",
+   "evidence": [
+    "docs/RECONCILIATION_PLAN.md"
+   ]
+  },
+  {
+   "id": "r-shape-a",
+   "kind": "option",
+   "title": "Yes: plugins, gateway, short patch series",
+   "body": "About 20 to 30 agent-days to cut-over (estimate from reading). The manager's arbitration, pool, VRAM and hot-cache code and the engine's memory executor retire.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-shape"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "r-shape-a-i1",
+   "kind": "implication",
+   "title": "Crash isolation and per-model restarts end",
+   "body": "One fault or driver reset takes every model; an upgrade restarts all of them.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ]
+  },
+  {
+   "id": "r-shape-a-i2",
+   "kind": "implication",
+   "title": "The hot cache and manager-owned VRAM blocks end",
+   "body": "After an upgrade every conversation re-prefills once; Swift is ready in about 11 s instead of 1.5 s.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ]
+  },
+  {
+   "id": "r-shape-a-i3",
+   "kind": "implication",
+   "title": "Upstream reserves a full context of KV per model",
+   "body": "Swift and an image model may stop fitting together; then each image request parks part of Swift. Measured in the spike.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ]
+  },
+  {
+   "id": "r-shape-a-i4",
+   "kind": "implication",
+   "title": "fp8 KV caches, attn-prefill-fp8, M2XFP4 and text MXFP4 end",
+   "body": "Glimmer and both Inkling entries are re-converted. Swift already serves IQ4R-L. The image models keep their MXFP4 files.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ]
+  },
+  {
+   "id": "r-shape-b",
+   "kind": "option",
+   "title": "No: keep the 1 December plan (one upstream process per model behind the manager)",
+   "body": "Keeps isolation and the hot cache; carries 1.7k to 3.9k lines in upstream's fastest-moving files.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-shape"
+   ],
+   "evidence": [
+    "docs/UPSTREAM_REBASE_STUDY.md"
+   ]
+  },
+  {
+   "id": "r-shape-c",
+   "kind": "option",
+   "title": "No: stay a hard fork and keep porting by hand",
+   "body": "No sync cost; every upstream feature wanted is a hand port.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-shape"
+   ]
+  },
+  {
+   "id": "r-d-spike",
+   "kind": "decision",
+   "title": "Run the one-week spike now?",
+   "body": "A hand-started upstream 2.4.1: krea2's MXFP4 file with the un-retire patch, the default LoRA stack, Swift IQ4R-L with its drafter and Pi adapter, then Swift and krea2 alternating in one fleet. Production is stopped for the timed runs.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ],
+   "choose": "one",
+   "lead": "The spike measures the plan's unverified points before any production change."
+  },
+  {
+   "id": "r-spike-a",
+   "kind": "option",
+   "title": "Yes, start it",
+   "body": ".",
+   "map": "reconcile",
+   "parents": [
+    "r-d-spike"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "r-spike-b",
+   "kind": "option",
+   "title": "Not yet",
+   "body": "The note says what should come first.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-spike"
+   ]
+  },
+  {
+   "id": "r-d-amd",
+   "kind": "decision",
+   "title": "radiance-qwen-amd (AMD's MXFP4 calibration, text)",
+   "body": "Its calibration cannot be reproduced in another format, and upstream refuses MXFP4 for text trunks.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ],
+   "choose": "one"
+  },
+  {
+   "id": "r-amd-a",
+   "kind": "option",
+   "title": "Retire it",
+   "body": "Swift covers the same model family.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-amd"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "r-amd-b",
+   "kind": "option",
+   "title": "Keep it: allow MXFP4 for this text model too",
+   "body": "A second plugin opted in to MXFP4, with radium's MXFP4 text kernels carried in the kernel library.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-amd"
+   ]
+  },
+  {
+   "id": "r-d-conf",
+   "kind": "decision",
+   "title": "Engine configuration on the new stack",
+   "body": "Upstream reads YAML only.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ],
+   "choose": "one"
+  },
+  {
+   "id": "r-conf-a",
+   "kind": "option",
+   "title": "Adopt radiance.yaml outright",
+   "body": "No translation layer to keep in step with upstream's options. routes.toml and the LoRA profiles stay with the gateway.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-conf"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "r-conf-b",
+   "kind": "option",
+   "title": "Keep radiance.conf and generate the YAML",
+   "body": "Familiar file; the generator must follow every upstream option change.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-conf"
+   ]
+  },
+  {
+   "id": "r-d-text",
+   "kind": "decision",
+   "title": "Which text behaviours must survive if upstream declines them?",
+   "body": "Each is a carried core patch of 100 to 300 lines if kept.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ],
+   "choose": "any"
+  },
+  {
+   "id": "r-text-loop",
+   "kind": "option",
+   "title": "Loop guard (end_thinking)",
+   "body": "On in production today.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-text"
+   ]
+  },
+  {
+   "id": "r-text-wrap",
+   "kind": "option",
+   "title": "Thinking wrap-up reminder",
+   "body": "On in production today.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-text"
+   ]
+  },
+  {
+   "id": "r-text-strict",
+   "kind": "option",
+   "title": "Strict tool grammar",
+   "body": "tool-strict-level.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-text"
+   ]
+  },
+  {
+   "id": "r-text-wait",
+   "kind": "option",
+   "title": "Admission wait room",
+   "body": "Requests past the queue wait instead of getting 429.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-text"
+   ]
+  },
+  {
+   "id": "r-d-kv",
+   "kind": "decision",
+   "title": "Carry 'conversations survive a park' as the first patch?",
+   "body": "150 to 400 lines in upstream's low-churn memory files; upstream lists it as not done, so it is also the first thing to offer them.",
+   "map": "reconcile",
+   "parents": [
+    "r-shape-a"
+   ],
+   "choose": "one",
+   "context": [
+    "r-f5"
+   ]
+  },
+  {
+   "id": "r-kv-a",
+   "kind": "option",
+   "title": "Yes",
+   "body": "Model switches keep their conversations.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-kv"
+   ],
+   "recommended": true
+  },
+  {
+   "id": "r-kv-b",
+   "kind": "option",
+   "title": "No: accept the re-prefill after a park",
+   "body": "Zero memory patches.",
+   "map": "reconcile",
+   "parents": [
+    "r-d-kv"
+   ]
   }
  ]
 }

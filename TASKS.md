@@ -855,7 +855,11 @@ In progress
 - (image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user
-- (none)
+- [ ] Reconciliation plan (2026-12-03, docs/RECONCILIATION_PLAN.md; roadmap graph map 0): radium as
+  a thin distribution of upstream (one upstream process, out-of-tree plugins, a gateway, a short
+  patch series). Decisions wanted: accept what is given up (crash isolation, hot cache, VRAM
+  blocks), retire radiance-qwen-amd, radiance.yaml or a generated one, which text behaviours to
+  carry, and whether to run the one-week spike on upstream 2.4.1 (stops production for timed runs).
 
 Open, high priority
 - [ ] Complete a matched-turn TTFT breakdown after RAM-first parking: recent weight restores
