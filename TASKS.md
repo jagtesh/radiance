@@ -862,12 +862,13 @@ Open, high priority
   2.4.1 as a submodule, patches, plugins, gateway; its docs/DECISIONS.md is the log). The
   radiance-manager service is stopped on the owner's word; models/ is a symlink to /opt/models.
   This tree is the rollback (`systemctl start radiance-manager`) and the source to port from.
-  State 2026-12-04: /opt/radman serves all nine models from one engine (upstream 2.4.1 + 20
-  patches + two plugins) through its gateway in a test run (its docs/SPIKE.md). Open there: install
-  and start `radman.service` on :8000 (needs the owner: the install was refused to the agent);
-  Glimmer (IQ4R-V4 conversion from /opt/models/glimmer/source) and Inkling's no-filter container;
-  krea2-hq; the hot cache (KV across a restart); kroma's 2x output, `variations`, `stages`, the
-  Krea 2 Lab and the dual sampler are not served; warm-up at start is off (a load failed under it).
+  State 2026-12-04: /opt/radman serves all twelve models (Swift with Pi, Inkling with no-filter,
+  Glimmer, krea2, kroma, kroma-031, moss, qwen-image, three upscalers) from one engine (upstream
+  2.4.1 + 20 patches + two plugins) through its gateway in test runs (its docs/SPIKE.md). Open
+  there: install and start `radman.service` on :8000 (needs the owner: the install was refused to
+  the agent); krea2-hq; the hot cache (KV across a restart); patch 0050 into the series; the
+  failed load under warm-up (warm-up is off); krea2 identity-edit speed. Not served: kroma's 2x
+  output, `variations`, `stages`, the Krea 2 Lab, the dual sampler.
 - [ ] Complete a matched-turn TTFT breakdown after RAM-first parking: recent weight restores
   cost 0.284–1.495 s and sometimes read 1.52–3.99 GiB from disk after RAM growth refusal; KV reuse
   still occurs, but several requests re-prefill thousands of tokens. Comparable payloads and
