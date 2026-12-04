@@ -862,8 +862,8 @@ Open, high priority
   2.4.1 as a submodule, patches, plugins, gateway; its docs/DECISIONS.md is the log). The
   radiance-manager service is stopped on the owner's word; models/ is a symlink to /opt/models.
   This tree is the rollback (`systemctl start radiance-manager`) and the source to port from.
-  State 2026-12-04: /opt/radman serves all twelve models (Swift with Pi, Inkling with no-filter,
-  Glimmer, krea2, kroma, kroma-031, moss, qwen-image, three upscalers) from one engine (upstream
+  State 2026-12-04: /opt/radman serves all eleven models (Swift with Pi, Inkling with no-filter;
+  Glimmer was dropped by the owner; krea2, kroma, kroma-031, moss, qwen-image, three upscalers) from one engine (upstream
   2.4.1 + 20 patches + two plugins) through its gateway in test runs (its docs/SPIKE.md). Open
   there: install and start `radman.service` on :8000 (needs the owner: the install was refused to
   the agent); krea2-hq; the hot cache (KV across a restart); patch 0050 into the series; the
