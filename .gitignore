@@ -9,9 +9,8 @@ __pycache__/
 .cache/
 /paper/
 
-# Local model download cache and generated rollback executable.
+# Local model download cache.
 /models/swift-abliterated/.hf-cache/
-/experiments/deepinfer/results/sampler-promotion-final/rollback-radiance
 /runtime/
 /work/
 /models/loras/
@@ -33,8 +32,6 @@ experiments/megacapybara/ptx-port/results/
 
 # Image experiment outputs (hundreds of MB of pictures and latents): the scripts, receipts and
 # write-ups are tracked.
-/results/eye-artifacts/*.png
-/results/staged-resolution/
 /experiments/image-inversion/pilot/**/*.png
 /experiments/image-inversion/pilot/**/*.jpg
 /experiments/image-inversion/pilot/**/*.safetensors

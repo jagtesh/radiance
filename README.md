@@ -207,6 +207,21 @@ prefix gets `bin/`, `include/radiance/`, `lib/cmake/radiance/`, `libexec/radianc
 The build targets the CPU it runs on (`-DRAD_HOST_ARCH=native` by default, for the engine and the
 manager alike); pass `-DRAD_HOST_ARCH=x86-64-v3` (or empty) for binaries that run elsewhere.
 
+### Optional benchmark results and audit evidence
+
+The private `results/` submodule contains benchmark reports, experiment outputs, and audit
+receipts. It is not needed to build Radiance or run the normal tests. To browse those records
+or run an experiment that reads historical receipts, initialize it separately:
+
+```sh
+git submodule update --init -- results
+```
+
+Use your GitHub SSH access to the companion repository. Previously tracked evidence paths
+under `docs/audits/`, `benchmarks/`, `experiments/`, and `logs/` link into `results/_archive/`
+once the submodule is initialized. Benchmark runners, experiment source, and test fixtures
+remain in Radiance.
+
 ### Install as a service
 
 A server runs everything from the checkout: systemd starts `build/bin/radiance-manager`, which
