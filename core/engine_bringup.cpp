@@ -724,6 +724,7 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
     cfg_.tower_host_mib = tw == TablePlacement::Ram ? align_up(tower_max, MiB) / MiB : 0;
 
     TablePlacement ng = cfg_.ngram_placement;
+    const bool ng_asked = cfg_.ngram_placement_given;
     std::string ng_why;
     /* The fastest tier with room: the card (every rank holds the whole table), then a RAM copy,
      * then the container. */
@@ -802,7 +803,7 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
         return false;
     };
     if (ngram_bytes == 0) {
-        if (ng != TablePlacement::Auto)
+        if (ng_asked && ng != TablePlacement::Auto)
             RAD_WARN("--ngram-placement %s: this model has no n-gram table, so there is nothing to "
                      "place", table_placement_name(ng));
         ng = TablePlacement::Disk;
@@ -821,16 +822,18 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
             return RAD_E_NOMEM;
         }
         ng_why = "as asked";
-    } else if (ng == TablePlacement::Disk) {
+    } else if (ng == TablePlacement::Disk && (ngram_host || ng_asked)) {
         if (!ngram_host) {
             RAD_ERR("--ngram-placement disk: no loaded kernel plugin gathers an n-gram table on "
                     "the host, which is what reads it from the container. Use vram, ram or auto.");
             return RAD_E_INVAL;
         }
-        ng_why = "as asked";
+        ng_why = ng_asked ? "as asked"
+                          : "read from the container on disk through the host row cache";
     } else {
         std::string card_why, ram_why;
-        const bool card = ng == TablePlacement::Auto && ngram_device && card_holds(&card_why);
+        const bool fallback = ng == TablePlacement::Auto || (!ng_asked && ng == TablePlacement::Disk);
+        const bool card = fallback && ngram_device && card_holds(&card_why);
         const bool room =
             !card && lockable_room(need, still, host_headroom_bytes(), !ngram_device, &ram_why);
         if (ng == TablePlacement::Ram) {
@@ -854,9 +857,10 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
             ng_why = fmt("%s%s does not fit: %s", ngram_device ? (card_why + "; ").c_str() : "",
                          copy, ram_why.c_str());
         } else {
-            RAD_ERR("--ngram-placement auto: the n-gram table (%s) has nowhere to go: %s; %s does "
+            RAD_ERR("--ngram-placement %s: the n-gram table (%s) has nowhere to go: %s; %s does "
                     "not fit (%s); and no loaded kernel plugin gathers it on the host, which is "
-                    "what reads it from the container", humanb(ngram_bytes).c_str(),
+                    "what reads it from the container",
+                    ng_asked ? "auto" : "disk", humanb(ngram_bytes).c_str(),
                     card_why.c_str(), copy, ram_why.c_str());
             return RAD_E_NOMEM;
         }
@@ -869,7 +873,9 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
     if (ngram_bytes > 0)
         RAD_INFO("placement: n-gram table (%s) %s%s: %s", humanb(ngram_bytes).c_str(),
                  table_placement_name(ng),
-                 cfg_.ngram_placement == TablePlacement::Auto ? " (auto)" : "", ng_why.c_str());
+                 !ng_asked ? " (default)"
+                           : (cfg_.ngram_placement == TablePlacement::Auto ? " (auto)" : ""),
+                 ng_why.c_str());
     decide("--embedding-placement", table_placement_name(emb),
            emb_max > 0 ? fmt("the table is %s a rank: %s", humanb(emb_max).c_str(), emb_why.c_str())
                        : emb_why);

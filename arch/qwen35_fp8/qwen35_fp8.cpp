@@ -325,10 +325,10 @@ static int check_format(const RadModelMeta* meta) {
  * acceptance (spec §17). */
 static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx,
                            Model& m, int base_layer) {
-    // The native GDN anchor replay stores at most sixteen tokens in one factor slot.
+    // The native GDN anchor replay stores at most 32 tokens in one factor slot (RU_TMAX = 32).
     // Wider verifies overlap its shift marker and can corrupt the following state.
-    if (ctx->max_spec > 15) {
-        fprintf(stderr,"radiance: DFlash2 target verification above 16 rows needs a wider GDN replay-factor layout; refusing unsafe history\n");
+    if (ctx->max_spec > 31) {
+        fprintf(stderr,"radiance: DFlash2 target verification above 32 rows needs a wider GDN replay-factor layout; refusing unsafe history\n");
         return RAD_E_UNSUPPORTED;
     }
     Names& nm = m.nm;
@@ -343,20 +343,23 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     dc.n_taps   = m.n_taps;
     const int64_t query_block = rad_meta_geti(meta, "radiance.dflash2.query_block",
         rad_meta_geti(meta, "radiance.draft.query_block", -1));
-    dc.block = query_block < 0 ? ctx->max_spec + 1 : query_block > 0 ? query_block
-        : rad_meta_geti(meta, "draft.dflash_config.block_size", 0);
-    /* A tree (m.tree, decided over the trunk's layers) is `max_spec` nodes grown best-first over
-     * the block's lattice. The block stays the deployment's (max_spec + 1 rows unless the container
-     * names one), not the 8 the drafter was trained at, which is what MegaCapybara runs: measured
-     * on Swift at 15 nodes, one stream, against the exact chain of 15 (8.2 tokens a step on code,
-     * 3.55 on reasoning at temperature 1), the trained block gives 6.85 and 3.83, the 16-row block
-     * 8.70 and 4.18. A tree over the long block is a chain where the drafter is sure and branches
-     * where it is not; over the short one it cannot go past seven. */
     const int64_t trained_block = rad_meta_geti(meta, "draft.dflash_config.block_size", 0);
+    dc.block = query_block < 0 ? ctx->max_spec + 1 : query_block > 0 ? query_block : trained_block;
+    /* A tree (m.tree, decided over the trunk's layers) is `max_spec` nodes grown best-first over
+     * the block's lattice. The block stays up to 16 rows (the drafter's h128/gqa4 decode kernel
+     * ceiling, which also beats the trained 8-row block on Swift: 8.70/4.18 vs 6.85/3.83 at 15
+     * nodes) so wider trees (e.g. 31 nodes / 32 verify rows) grow over the 15-step lattice without
+     * exceeding the drafter attention's 16-row decode bound. RADIANCE_DFLASH_BLOCK overrides for
+     * experiments. */
     if (m.tree && trained_block > 1) {
         dc.tree_nodes = ctx->max_spec;
+        if (query_block < 0 && dc.block > 16) dc.block = 16;
     } else {
         m.tree = false;
+    }
+    if (const char* e = std::getenv("RADIANCE_DFLASH_BLOCK")) {
+        const long long v = std::atoll(e);
+        if (v >= 2) dc.block = v;
     }
     if (dc.block < 2 || dc.block > ctx->max_spec + 1) {
         fprintf(stderr, "radiance: DFlash2 query block exceeds target capacity or is absent\n");

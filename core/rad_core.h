@@ -1082,12 +1082,13 @@ struct Config {
     std::string placement = "auto";    /* all_vram | layer_offload | expert_tiered | auto */
     /* --embedding-placement and --ngram-placement as given (see TablePlacement), and their
      * resolved values from Engine::plan before any rank plans (never Auto). The embedding defaults
-     * to Ram; `embedding_placement_given` records whether the operator named it, because a named
-     * tier that cannot be honoured stops the server, while the default falls back to the card with
-     * the reason. */
+     * to Ram and the n-gram table defaults to Disk; `*_given` records whether the operator named
+     * them, because a named tier that cannot be honoured stops the server, while the default falls
+     * back with the reason. */
     TablePlacement embedding_placement = TablePlacement::Ram;
     bool           embedding_placement_given = false;
-    TablePlacement ngram_placement     = TablePlacement::Auto;
+    TablePlacement ngram_placement     = TablePlacement::Disk;
+    bool           ngram_placement_given = false;
     /* --ngram-placement ram=DIR: the pinned n-gram copy is the file DIR/ngram-<id>.tab (a tmpfs),
      * mapped shared, so engines on separate cards hold one table. Empty: a private copy. */
     std::string    ngram_share_dir;

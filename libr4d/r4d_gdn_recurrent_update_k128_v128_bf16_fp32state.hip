@@ -132,18 +132,30 @@ __device__ __forceinline__ float ru_act(float z, int kind) {
 
 // One token's replay factors (anchor state), inside the head's block of a factor slot:
 //
-//     [0    .. 4*K) normalised k, FOUR copies -- one per fixed 32-row group
-//     [4*K  .. 4*K+V) the v row, one float per v row
-//     [4*K+V .. +8)   decay and beta, one pair per row group
+//     [0             .. FCOPIES*K)     normalised k (1 copy with RU_ANC_MARK where VS==1, else 4)
+//     [FCOPIES*K     .. FCOPIES*K+V)   the v row, one float per v row
+//     [FCOPIES*K+V   .. +8)            decay and beta (1 pair with RU_ANC_MARK, else 1 per 32-row group)
 //
-// Four k copies avoid a cross-workgroup barrier: a head's v rows may be split over up to four
-// workgroups, and fixed 32-row groups make every byte belong to exactly one workgroup at any split.
-// Read-before-write within a workgroup is ordered by a barrier.
-#define RU_FSTR (4 * RU_K + RU_V + 8)
+// Without RU_ANC_MARK, four k copies avoid a cross-workgroup barrier when a head's v rows split
+// over up to four workgroups. With RU_ANC_MARK (the default), anchor kernels always run with
+// VS == 1 (one workgroup per head), so one copy suffices, cutting factor traffic 2.45x and letting
+// up to 32 tokens fit cleanly inside a single head's state slot (32 * 264 = 8448 < 16384).
+#ifndef RU_ANC_MARK
+#define RU_ANC_MARK 1
+#endif
+#if RU_ANC_MARK
+#define RU_FCOPIES 1
+#else
+#define RU_FCOPIES 4
+#endif
+#define RU_FK_OFF(g)  ((RU_FCOPIES == 1 ? 0 : (g)) * RU_K)
+#define RU_FV_OFF     (RU_FCOPIES * RU_K)
+#define RU_FGB_OFF(g) (RU_FCOPIES * RU_K + RU_V + (RU_FCOPIES == 1 ? 0 : 2 * (g)))
+#define RU_FSTR       (RU_FCOPIES * RU_K + RU_V + 8)
 
-// RU_TMAX bounds the candidate block STG can stage (LDS for four partials and two scales per
-// token). The launcher checks the caller's width against it.
-#define RU_TMAX 16
+// RU_TMAX bounds the candidate block STG and tree kernels can stage. The launcher checks the
+// caller's width against it.
+#define RU_TMAX 32
 
 // RU_ANC_DUP=0 drops the two neighbouring-page copies of the replay factors (and, without the
 // marker, of the anchor). Incorrect without RU_ANC_MARK (a moved page index reads an unwritten
@@ -167,9 +179,6 @@ __device__ __forceinline__ float ru_act(float z, int kind) {
 // precopy_mamba_align_fused_kernel copies state[bt[src_col + num_accepted - 1]] into this window's
 // column 0 before the forward on a page crossing, so a read of column 0 (anchor at 1, read at
 // 2 - m, shift +1) would see migrated data and degenerate intermittently.
-#ifndef RU_ANC_MARK
-#define RU_ANC_MARK 1
-#endif
 #define RU_MARK_OFF (RU_TMAX * RU_FSTR)
 
 // RU_ANC_FRD=1 (diagnostic): use the displaced factor read (column 5 - m) while still writing all
@@ -416,10 +425,10 @@ __device__ __forceinline__ void r4d_gdn_recurrent_update_kernel_body(const unsig
       const ST* f = fr + (size_t)t * RU_FSTR;
       float kk[RU_HK];
 #pragma unroll
-      for (int j = 0; j < RU_HK; j += 8) ru_load8<0, SDT>(&kk[j], f + grp * RU_K + k0 + j);
-      const float vv = (float)f[4 * RU_K + row];
-      const float eg = __expf((float)f[4 * RU_K + RU_V + 2 * grp]);
-      const float bt = (float)f[4 * RU_K + RU_V + 2 * grp + 1];
+      for (int j = 0; j < RU_HK; j += 8) ru_load8<0, SDT>(&kk[j], f + RU_FK_OFF(grp) + k0 + j);
+      const float vv = (float)f[RU_FV_OFF + row];
+      const float eg = __expf((float)f[RU_FGB_OFF(grp)]);
+      const float bt = (float)f[RU_FGB_OFF(grp) + 1];
       float dot = 0.0f;
 #pragma unroll
       for (int j = 0; j < RU_HK; ++j) { h[j] *= eg; dot += h[j] * kk[j]; }
@@ -581,32 +590,32 @@ __device__ __forceinline__ void r4d_gdn_recurrent_update_kernel_body(const unsig
       ST* f  = fb  + (size_t)t * RU_FSTR;
       ST* f0 = fb0 + (size_t)t * RU_FSTR;
       ST* f2 = fb2 + (size_t)t * RU_FSTR;
-      if ((row & 31) == 0) {
+      if (RU_FCOPIES == 1 ? (row == 0) : ((row & 31) == 0)) {
 #pragma unroll
         for (int j = 0; j < RU_HK; j += 8) {
           float kn[8];
 #pragma unroll
           for (int e = 0; e < 8; ++e) kn[e] = kk[j + e];
-          ru_store8<0, SDT>(f + grp * RU_K + k0 + j, kn);
+          ru_store8<0, SDT>(f + RU_FK_OFF(grp) + k0 + j, kn);
           if (dup_f) {
-            ru_store8<0, SDT>(f0 + grp * RU_K + k0 + j, kn);
-            ru_store8<0, SDT>(f2 + grp * RU_K + k0 + j, kn);
+            ru_store8<0, SDT>(f0 + RU_FK_OFF(grp) + k0 + j, kn);
+            ru_store8<0, SDT>(f2 + RU_FK_OFF(grp) + k0 + j, kn);
           }
         }
         if (half == 0) {
-          f[4 * RU_K + RU_V + 2 * grp]      = (ST)g;
-          f[4 * RU_K + RU_V + 2 * grp + 1]  = (ST)bt;
+          f[RU_FGB_OFF(grp)]     = (ST)g;
+          f[RU_FGB_OFF(grp) + 1] = (ST)bt;
           if (dup_f) {
-            f0[4 * RU_K + RU_V + 2 * grp]     = (ST)g;
-            f0[4 * RU_K + RU_V + 2 * grp + 1] = (ST)bt;
-            f2[4 * RU_K + RU_V + 2 * grp]     = (ST)g;
-            f2[4 * RU_K + RU_V + 2 * grp + 1] = (ST)bt;
+            f0[RU_FGB_OFF(grp)]     = (ST)g;
+            f0[RU_FGB_OFF(grp) + 1] = (ST)bt;
+            f2[RU_FGB_OFF(grp)]     = (ST)g;
+            f2[RU_FGB_OFF(grp) + 1] = (ST)bt;
           }
         }
       }
       if (half == 0) {
-        f[4 * RU_K + row] = (ST)vraw;
-        if (dup_f) { f0[4 * RU_K + row] = (ST)vraw; f2[4 * RU_K + row] = (ST)vraw; }
+        f[RU_FV_OFF + row] = (ST)vraw;
+        if (dup_f) { f0[RU_FV_OFF + row] = (ST)vraw; f2[RU_FV_OFF + row] = (ST)vraw; }
       }
     }
 
@@ -1039,7 +1048,8 @@ static int ru_conv_recurrent_launch(const RuConv& cv, const void* a, const void*
 // continue a cache the other wrote. A chain is the tree whose every parent is the row before; on it
 // this kernel agrees with the sequential one to rounding (the corrections are summed in a
 // different order), and its factors and replayed anchor agree bit for bit.
-static_assert(RU_THR == RU_TMAX * RU_TMAX, "one thread per (row, ancestor) pair weight");
+static_assert(RU_TMAX <= 32 && (RU_TMAX & (RU_TMAX - 1)) == 0,
+              "anc mask is 32 bits and RU_TMAX is a power of two");
 
 // The tree convolution folded in (CV, as in the sequential kernel: 1 a bf16 conv weight, 2 f32):
 // gdn_conv_update_tree's arithmetic, a channel a thread, into LDS, so q, k and v never reach
@@ -1057,7 +1067,7 @@ struct RuConvT {
 // thread reads global memory another thread of the workgroup writes, and the reads a later store
 // must not overtake (the replay's factor rows, the marker, the convolution's history before the
 // arrival) have had their values used before the barrier is reached, so they are complete.
-template <int NT, int SDT, int CV = 0>
+template <int NT, int SDT, int CV = 0, int TM = 16>
 __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const unsigned short* __restrict__ q, const unsigned short* __restrict__ k,
     const unsigned short* __restrict__ v, const void* __restrict__ av,
@@ -1071,23 +1081,52 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     const float* __restrict__ nw, float neps, int nact, int H, int Hg, float scale, float sp_thr,
     const int* __restrict__ par, const int* __restrict__ path, long path_w, const RuConvT cv) {
   using ST = typename ru_state<SDT>::T;
-  constexpr int TM = RU_TMAX;
+  static_assert(TM <= RU_TMAX && (TM & (TM - 1)) == 0 && (TM * TM) % RU_THR == 0,
+                "TM must be a power of two up to RU_TMAX with TM^2 divisible by RU_THR");
+  constexpr bool COMPACT = (TM > 16);
   constexpr int CW = R4D_GDN_CONV_W, CST = R4D_GDN_CONV_W - 1, CVAL = R4D_GDN_CONV_W - 2;
   __shared__ unsigned short tq[CV ? TM * RU_K : 1], tk[CV ? TM * RU_K : 1], tv[CV ? TM * RU_V : 1];
-  __shared__ unsigned short tch[CV ? CST * RU_THR : 1];   // a key-head channel's history, for the rewrite
-  __shared__ unsigned short txa[CV ? TM * RU_THR : 1], txb[CV ? TM * RU_V : 1];   // the channels' inputs
-  __shared__ int twin[CV ? TM * 4 : 1];                    // a row's window sources
   __shared__ int tlast;
-  __shared__ float son[TM * RU_V];                         // each row's output, for the epilogue
   __shared__ float swn[TM * (RU_THR / 32)];                // each wave's share of a row's sum of squares
   unsigned int arrived = 0;
-  __shared__ float wsum[RU_THR / 32];
   __shared__ float spart[TM * 4], sscl[TM * 2];
   __shared__ float sg[TM], sbt[TM], sL[TM];
-  __shared__ int   spar[TM], sprow[TM];
+  __shared__ int   spar[TM], sprow[RU_TMAX];
   __shared__ unsigned int sanc[TM];
-  __shared__ float swk[TM * TM], swq[TM * TM];   // [row][ancestor]; zero where not an ancestor
-  __shared__ float su[TM * RU_V];                // each row's u, a float a v row
+  __shared__ float sab[2 * TM];                            // a of row t at t, b at TM + t
+  // At TM <= 16 (~50 KiB LDS, already at the 225-VGPR occupancy ceiling of 2 WG/WGP), keep the
+  // non-overlaid epilogue (szg, son, tch, no barrier inside the t loop, deferred cv_rewrite).
+  // At TM == 32, overlay Phase 1 (conv staging/window) and Phase 2 (su, swk, swq, bf16 sob) in a
+  // union so total LDS stays at 58.75 KiB (< 64 KiB) with 0 VGPR spills.
+  __shared__ unsigned short f_tch[(!COMPACT && CV) ? CST * RU_THR : 1];
+  __shared__ unsigned short f_txa[(!COMPACT && CV) ? TM * RU_THR : 1];
+  __shared__ unsigned short f_txb[(!COMPACT && CV) ? TM * RU_V : 1];
+  __shared__ int            f_twin[(!COMPACT && CV) ? TM * 4 : 1];
+  __shared__ unsigned short f_szg[!COMPACT ? TM * RU_V : 1];
+  __shared__ float          f_son[!COMPACT ? TM * RU_V : 1];
+  __shared__ float          f_su[!COMPACT ? TM * RU_V : 1];
+  __shared__ float          f_swk[!COMPACT ? TM * TM : 1];
+  __shared__ float          f_swq[!COMPACT ? TM * TM : 1];
+  __shared__ union {
+    struct {
+      unsigned short txa[(COMPACT && CV) ? TM * RU_THR : 1];
+      unsigned short txb[(COMPACT && CV) ? TM * RU_V : 1];
+      int twin[(COMPACT && CV) ? TM * 4 : 1];
+    } p1;
+    struct {
+      float su[COMPACT ? TM * RU_V : 1];
+      float swk[COMPACT ? TM * TM : 1];
+      float swq[COMPACT ? TM * TM : 1];
+      unsigned short sob[COMPACT ? TM * RU_V : 1];
+    } p2;
+  } u_lds;
+  unsigned short* const txa_p = COMPACT ? u_lds.p1.txa : f_txa;
+  unsigned short* const txb_p = COMPACT ? u_lds.p1.txb : f_txb;
+  int* const twin_p           = COMPACT ? u_lds.p1.twin : f_twin;
+  float* const su_p           = COMPACT ? u_lds.p2.su : f_su;
+  float* const swk_p          = COMPACT ? u_lds.p2.swk : f_swk;
+  float* const swq_p          = COMPACT ? u_lds.p2.swq : f_swq;
+
   const int n = blockIdx.x, hv = blockIdx.y;
   const int bos = cu[n];
   int T = cu[n + 1] - bos;
@@ -1100,12 +1139,8 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   const float a_log_h = A_log[hv], dtb = dt_bias[hv];
 
   // The step's own global reads are issued here, ahead of the anchor's replay, so their latency
-  // overlaps the anchor's own reads rather than adding to them: each row's parent, a and b, the
-  // gate rows the epilogue reads and, under CV, the convolution's inputs, taps and history. They
-  // are parked in LDS ahead of the replay (spar, sab, szg, txa, txb) and read from there.
-  constexpr int ZPT = TM * RU_V / RU_THR;        // gate values a thread stages
-  __shared__ float sab[2 * TM];                  // a of row t at t, b at TM + t
-  __shared__ unsigned short szg[TM * RU_V];      // the gate rows
+  // overlaps the anchor's own reads rather than adding to them.
+  constexpr int ZPT = COMPACT ? 1 : (TM * RU_V / RU_THR);
   int cpar = -1;
   float cab = 0.0f;
   unsigned short czg[ZPT];
@@ -1122,18 +1157,21 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       const void* const ab = tid < T ? av : bv;
       cab = abf16 ? bf2f(((const unsigned short*)ab)[ai]) : ((const float*)ab)[ai];
     }
+    if constexpr (!COMPACT) {
 #pragma unroll
-    for (int i = 0; i < ZPT; ++i) {
-      const int zi = tid + i * RU_THR;
-      if (zi < T * RU_V)
-        czg[i] = zg[(size_t)(bos + zi / RU_V) * zg_pitch + (size_t)hv * RU_V + (zi % RU_V)];
+      for (int i = 0; i < ZPT; ++i) {
+        const int zi = tid + i * RU_THR;
+        if (zi < T * RU_V)
+          czg[i] = zg[(size_t)(bos + zi / RU_V) * zg_pitch + (size_t)hv * RU_V + (zi % RU_V)];
+      }
     }
   }
   int cslot = -1, cv_eff = 0;
   const int cv_ca = tid < RU_K ? hk * RU_K + tid : (Hg + hk) * RU_K + (tid - RU_K);
   const int cv_cb = (2 * Hg + hv) * RU_V + tid;
   float cwa[CW], cba = 0.0f, cwb[CW], cbb = 0.0f;
-  unsigned short cha[CST], chb[CST], cxa[TM], cxb[TM];
+  unsigned short cha[CST], chb[CST];
+  unsigned short cxa[COMPACT ? 1 : TM], cxb[COMPACT ? 1 : TM];
   if constexpr (CV) {
     using CWT = std::conditional_t<CV == 2, float, unsigned short>;
     const CWT* const cw = (const CWT*)cv.c.w;
@@ -1144,12 +1182,19 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       const int* const pth = (path && path[(size_t)n * path_w] > 0) ? path + (size_t)n * path_w : nullptr;
       const unsigned short* const xra = cv.c.x + (size_t)bos * cv.c.xpitch + cv_ca;
       const unsigned short* const xrb = cv.c.x + (size_t)bos * cv.c.xpitch + cv_cb;
+      if constexpr (!COMPACT) {
 #pragma unroll
-      for (int t = 0; t < TM; ++t)
-        if (t < T) {
-          cxa[t] = xra[(size_t)t * cv.c.xpitch];
-          if (tid < RU_V) cxb[t] = xrb[(size_t)t * cv.c.xpitch];
+        for (int t = 0; t < TM; ++t)
+          if (t < T) {
+            cxa[t] = xra[(size_t)t * cv.c.xpitch];
+            if (tid < RU_V) cxb[t] = xrb[(size_t)t * cv.c.xpitch];
+          }
+      } else {
+        for (int t = 0; t < T; ++t) {
+          txa_p[t * RU_THR + tid] = xra[(size_t)t * cv.c.xpitch];
+          if (tid < RU_V) txb_p[t * RU_V + tid] = xrb[(size_t)t * cv.c.xpitch];
         }
+      }
       // A channel's taps, bias and window history. The history is the previous step's committed
       // rows, read through `path` exactly as gdn_conv_update_tree reads them.
       auto taps = [&](int d, float* wt, float* bs, unsigned short* hist) {
@@ -1175,14 +1220,15 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   }
 
   int nacc = naccept ? naccept[n] : 1;
-  if (nacc > TM) nacc = TM;
+  if (nacc > RU_TMAX) nacc = RU_TMAX;
   // The previous step's committed rows, in the order they were committed: row t of a chain, its
-  // accepted path's on a tree (entry j of `path` is the row committed (j + 2)-th).
-  if (tid < TM) {
+  // accepted path's on a tree (entry j of `path` is the row committed (j + 2)-th). Indexed up to
+  // RU_TMAX so a narrow step (TM=16) following a wide step (TM=32) still replays row indices >= 16.
+  if (tid < RU_TMAX) {
     int r = tid;
     if (tid > 0 && path && path[(size_t)n * path_w] > 0)
       r = tid - 1 < path_w ? path[(size_t)n * path_w + tid - 1] : 0;
-    sprow[tid] = (r < 0 || r >= TM) ? 0 : r;
+    sprow[tid] = (r < 0 || r >= RU_TMAX) ? 0 : r;
   }
 
   // The six columns and the shift marker, as in the sequential kernel under ANC.
@@ -1224,19 +1270,21 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   if (!empty) {
     if (tid < T) spar[tid] = cpar;
     if (tid < 2 * T) sab[tid < T ? tid : TM + tid - T] = cab;
+    if constexpr (!COMPACT) {
 #pragma unroll
-    for (int i = 0; i < ZPT; ++i) {
-      const int zi = tid + i * RU_THR;
-      if (zi < T * RU_V) szg[zi] = czg[i];
-    }
-    if constexpr (CV) {
-      if (cslot >= 0) {
+      for (int i = 0; i < ZPT; ++i) {
+        const int zi = tid + i * RU_THR;
+        if (zi < T * RU_V) f_szg[zi] = czg[i];
+      }
+      if constexpr (CV) {
+        if (cslot >= 0) {
 #pragma unroll
-        for (int t = 0; t < TM; ++t)
-          if (t < T) {
-            txa[t * RU_THR + tid] = cxa[t];
-            if (tid < RU_V) txb[t * RU_V + tid] = cxb[t];
-          }
+          for (int t = 0; t < TM; ++t)
+            if (t < T) {
+              txa_p[t * RU_THR + tid] = cxa[t];
+              if (tid < RU_V) txb_p[t * RU_V + tid] = cxb[t];
+            }
+        }
       }
     }
   }
@@ -1248,10 +1296,10 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   auto replay_load = [&](int t) {
     const ST* f = fr + (size_t)sprow[t] * RU_FSTR;
 #pragma unroll
-    for (int j = 0; j < RU_HK; j += 8) ru_load8<0, SDT>(&nk[j], f + grp * RU_K + k0 + j);
-    nv = (float)f[4 * RU_K + row];
-    ng = (float)f[4 * RU_K + RU_V + 2 * grp];
-    nb = (float)f[4 * RU_K + RU_V + 2 * grp + 1];
+    for (int j = 0; j < RU_HK; j += 8) ru_load8<0, SDT>(&nk[j], f + RU_FK_OFF(grp) + k0 + j);
+    nv = (float)f[RU_FV_OFF + row];
+    ng = (float)f[RU_FGB_OFF(grp)];
+    nb = (float)f[RU_FGB_OFF(grp) + 1];
   };
   if (CV && nacc > 0) replay_load(0);
   for (int t = 0; t < nacc; ++t) {
@@ -1323,7 +1371,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
         int code;
         if (cur >= 0) code = cur;
         else { code = -1 - (hp < 0 ? 0 : hp); --hp; }
-        twin[tid * 4 + j] = code;
+        twin_p[tid * 4 + j] = code;
       }
     }
     float* const wa = cwa; float* const wb = cwb;
@@ -1339,7 +1387,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
         win[CW - 1] = bf2f(xs[t * xst]);
 #pragma unroll
         for (int j = 0; j < CW - 1; ++j) {
-          const int code = twin[t * 4 + j];
+          const int code = twin_p[t * 4 + j];
           win[j] = code >= 0 ? bf2f(xs[code * xst]) : (code == -1 ? h0 : (code == -2 ? h1 : h2));
         }
         float acc = bs;
@@ -1349,18 +1397,35 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       }
     };
     static_assert(R4D_GDN_CONV_W == 4, "three history entries a window");
-    conv(wa, ba, ha, txa + tid, RU_THR, (tid < RU_K ? tq : tk) + (tid & (RU_K - 1)));
+    conv(wa, ba, ha, txa_p + tid, RU_THR, (tid < RU_K ? tq : tk) + (tid & (RU_K - 1)));
+    if constexpr (!COMPACT) {
 #pragma unroll
-    for (int i = 0; i < CST; ++i) tch[i * RU_THR + tid] = ha[i];
-    if (tid < RU_V) {
-      conv(wb, bb, hb, txb + tid, RU_V, tv + tid);
-      cv_rewrite(cb, hb, txb + tid, RU_V);
+      for (int i = 0; i < CST; ++i) f_tch[i * RU_THR + tid] = ha[i];
     }
-    // All history is read, so this workgroup may arrive on the key head's counter.
+    if (tid < RU_V) {
+      conv(wb, bb, hb, txb_p + tid, RU_V, tv + tid);
+      cv_rewrite(cb, hb, txb_p + tid, RU_V);
+    }
     lds_barrier();
-    if (cvG > 1 && tid == 0)
-      arrived = __hip_atomic_fetch_add(cv.c.ctr + (size_t)n * Hg + hk, 1u, __ATOMIC_RELAXED,
-                                       __HIP_MEMORY_SCOPE_AGENT);
+    if constexpr (!COMPACT) {
+      if (cvG > 1 && tid == 0)
+        arrived = __hip_atomic_fetch_add(cv.c.ctr + (size_t)n * Hg + hk, 1u, __ATOMIC_RELAXED,
+                                         __HIP_MEMORY_SCOPE_AGENT);
+    } else {
+      if (cvG > 1) {
+        if (tid == 0) {
+          arrived = __hip_atomic_fetch_add(cv.c.ctr + (size_t)n * Hg + hk, 1u, __ATOMIC_ACQ_REL,
+                                           __HIP_MEMORY_SCOPE_AGENT);
+          tlast = (arrived == (unsigned)(cvG - 1));
+          if (tlast)
+            __hip_atomic_store(cv.c.ctr + (size_t)n * Hg + hk, 0u, __ATOMIC_RELAXED,
+                               __HIP_MEMORY_SCOPE_AGENT);
+        }
+        lds_barrier();
+      }
+      if (cvG == 1 || tlast) cv_rewrite(cv_ca, ha, txa_p + tid, RU_THR);
+      lds_barrier();                           // p1 (txa, txb, twin) is now dead; u_lds ready for p2
+    }
   }
   // q, k and v: the convolution's LDS rows under CV, the buffers otherwise.
   const unsigned short* qb; const unsigned short* kb; const unsigned short* vb;
@@ -1417,9 +1482,9 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     sanc[tid] = m;
   }
   lds_barrier();
-  // ---- pair weights: thread (r, j)
-  {
-    const int r = tid >> 4, j = tid & (TM - 1);
+  // ---- pair weights: thread (r, j); 1 iter at TM=16, 4 iters at TM=32
+  for (int idx = tid; idx < TM * TM; idx += RU_THR) {
+    const int r = idx / TM, j = idx & (TM - 1);
     float wkv = 0.0f, wqv = 0.0f;
     if (r < T && j <= r && ((sanc[r] >> j) & 1u)) {
       const unsigned short* kr = kb + (size_t)r * qst;
@@ -1449,13 +1514,18 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
         wqv = sscl[r * 2] * ksj * dqk;
       }
     }
-    swk[tid] = wkv;
-    swq[tid] = wqv;
+    swk_p[idx] = wkv;
+    swq_p[idx] = wqv;
   }
   lds_barrier();
 
   for (int t = 0; t < T; ++t) {
     const int tok = bos + t;
+    unsigned short zr_c = 0;
+    if constexpr (COMPACT) {
+      // Issue the gate read early so its latency hides behind the dot products and factor stores.
+      if (half == 0) zr_c = zg[(size_t)tok * zg_pitch + (size_t)hv * RU_V + row];
+    }
     const float g = sg[t], bt = sbt[t];
     const float G = __expf(sL[t]);
     const float vraw = bf2f(vb[(size_t)t * vst + row]);
@@ -1493,41 +1563,41 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       float ck = 0.0f;
       for (unsigned int b = anc; b; b &= b - 1u) {
         const int j = __builtin_ctz(b);
-        ck += swk[t * TM + j] * su[j * RU_V + row];
+        ck += swk_p[t * TM + j] * su_p[j * RU_V + row];
       }
       u = (vraw - (G * dot + ck)) * bt;
-      su[t * RU_V + row] = u;                    // both lanes of the pair: the same value
+      su_p[t * RU_V + row] = u;                  // both lanes of the pair: the same value
 
       // This row's factors, at its row: the sequential kernel's, for the next step's replay.
       ST* f  = fb  + (size_t)t * RU_FSTR;
       ST* f0 = fb0 + (size_t)t * RU_FSTR;
       ST* f2 = fb2 + (size_t)t * RU_FSTR;
-      if ((row & 31) == 0) {
+      if (RU_FCOPIES == 1 ? (row == 0) : ((row & 31) == 0)) {
 #pragma unroll
         for (int j = 0; j < RU_HK; j += 8) {
           float kn[8];
 #pragma unroll
           for (int e = 0; e < 8; ++e) kn[e] = kk[j + e];
-          ru_store8<0, SDT>(f + grp * RU_K + k0 + j, kn);
+          ru_store8<0, SDT>(f + RU_FK_OFF(grp) + k0 + j, kn);
           if (dup_f) {
-            ru_store8<0, SDT>(f0 + grp * RU_K + k0 + j, kn);
-            ru_store8<0, SDT>(f2 + grp * RU_K + k0 + j, kn);
+            ru_store8<0, SDT>(f0 + RU_FK_OFF(grp) + k0 + j, kn);
+            ru_store8<0, SDT>(f2 + RU_FK_OFF(grp) + k0 + j, kn);
           }
         }
         if (half == 0) {
-          f[4 * RU_K + RU_V + 2 * grp]      = (ST)g;
-          f[4 * RU_K + RU_V + 2 * grp + 1]  = (ST)bt;
+          f[RU_FGB_OFF(grp)]     = (ST)g;
+          f[RU_FGB_OFF(grp) + 1] = (ST)bt;
           if (dup_f) {
-            f0[4 * RU_K + RU_V + 2 * grp]     = (ST)g;
-            f0[4 * RU_K + RU_V + 2 * grp + 1] = (ST)bt;
-            f2[4 * RU_K + RU_V + 2 * grp]     = (ST)g;
-            f2[4 * RU_K + RU_V + 2 * grp + 1] = (ST)bt;
+            f0[RU_FGB_OFF(grp)]     = (ST)g;
+            f0[RU_FGB_OFF(grp) + 1] = (ST)bt;
+            f2[RU_FGB_OFF(grp)]     = (ST)g;
+            f2[RU_FGB_OFF(grp) + 1] = (ST)bt;
           }
         }
       }
       if (half == 0) {
-        f[4 * RU_K + row] = (ST)vraw;
-        if (dup_f) { f0[4 * RU_K + row] = (ST)vraw; f2[4 * RU_K + row] = (ST)vraw; }
+        f[RU_FV_OFF + row] = (ST)vraw;
+        if (dup_f) { f0[RU_FV_OFF + row] = (ST)vraw; f2[RU_FV_OFF + row] = (ST)vraw; }
       }
     }
     {
@@ -1535,39 +1605,51 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       on *= G;
       for (unsigned int b = anc; b; b &= b - 1u) {
         const int j = __builtin_ctz(b);
-        on += swq[t * TM + j] * su[j * RU_V + row];
+        on += swq_p[t * TM + j] * su_p[j * RU_V + row];
       }
-      on += swq[t * TM + t] * u;
+      on += swq_p[t * TM + t] * u;
     }
 
-    // Staged for the epilogue below: the row's output before its norm, and each wave's share of
-    // its sum of squares.
-    {
+    if constexpr (!COMPACT) {
       float sq = (half == 0) ? on * on : 0.0f;
       sq += r4d_xor_lane<16>(sq); sq += r4d_xor_lane<8>(sq); sq += r4d_xor_lane<4>(sq);
       sq += r4d_xor_lane<2>(sq);  sq += r4d_xor_lane<1>(sq);
       if ((threadIdx.x & 31) == 0) swn[t * (RU_THR / 32) + (threadIdx.x >> 5)] = sq;
-      if (half == 0) son[t * RU_V + row] = on;
+      if (half == 0) f_son[t * RU_V + row] = on;
+    } else {
+      float sq = (half == 0) ? on * on : 0.0f;
+      sq += r4d_xor_lane<16>(sq); sq += r4d_xor_lane<8>(sq); sq += r4d_xor_lane<4>(sq);
+      sq += r4d_xor_lane<2>(sq);  sq += r4d_xor_lane<1>(sq);
+      if ((threadIdx.x & 31) == 0) swn[t * (RU_THR / 32) + (threadIdx.x >> 5)] = sq;
+      lds_barrier();
+      if (half == 0) {
+        float tot = 0.0f;
+#pragma unroll
+        for (int i = 0; i < RU_THR / 32; ++i) tot += swn[t * (RU_THR / 32) + i];
+        const float sc = __frsqrt_rn(tot * (1.0f / RU_V) + neps);
+        on *= sc * nw[row] * ru_act(bf2f(zr_c), nact);
+        const unsigned short ob = f2bf(on);
+        o[((size_t)tok * H + hv) * RU_V + row] = ob;
+        u_lds.p2.sob[t * RU_V + row] = ob;
+      }
     }
   }
-  lds_barrier();
-
-  // ---- the epilogue, every row at once. The arithmetic is the row-at-a-time form's (the gated
-  // row norm, then the quantiser over the stored bf16), so the bytes are the same; what changes is
-  // that no row waits on a barrier and every wave quantises a row of its own.
-  for (int t = 0; t < T; ++t) {
-    const int tok = bos + t;
-    float tot = 0.0f;
+  if constexpr (!COMPACT) {
+    lds_barrier();
+    for (int t = 0; t < T; ++t) {
+      const int tok = bos + t;
+      float tot = 0.0f;
 #pragma unroll
-    for (int i = 0; i < RU_THR / 32; ++i) tot += swn[t * (RU_THR / 32) + i];
-    const float sc = __frsqrt_rn(tot * (1.0f / RU_V) + neps);
-    if (half == 0) {
-      const unsigned short zr = szg[t * RU_V + row];
-      float onf = son[t * RU_V + row];
-      onf *= sc * nw[row] * ru_act(bf2f(zr), nact);
-      const unsigned short ob = f2bf(onf);
-      o[((size_t)tok * H + hv) * RU_V + row] = ob;
-      son[t * RU_V + row] = bf2f(ob);
+      for (int i = 0; i < RU_THR / 32; ++i) tot += swn[t * (RU_THR / 32) + i];
+      const float sc = __frsqrt_rn(tot * (1.0f / RU_V) + neps);
+      if (half == 0) {
+        const unsigned short zr = f_szg[t * RU_V + row];
+        float onf = f_son[t * RU_V + row];
+        onf *= sc * nw[row] * ru_act(bf2f(zr), nact);
+        const unsigned short ob = f2bf(onf);
+        o[((size_t)tok * H + hv) * RU_V + row] = ob;
+        f_son[t * RU_V + row] = bf2f(ob);
+      }
     }
   }
   // The folded out-projection quantiser over the stored bf16: E4M3 (oqm 1), int8 (oqm 2), or
@@ -1581,7 +1663,9 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       const int tok = bos + t;
       float rv[4];
 #pragma unroll
-      for (int j = 0; j < 4; ++j) rv[j] = son[t * RU_V + 4 * ln + j];
+      for (int j = 0; j < 4; ++j)
+        rv[j] = COMPACT ? bf2f(u_lds.p2.sob[t * RU_V + 4 * ln + j])
+                        : f_son[t * RU_V + 4 * ln + j];
       if (oqm == 3) r4d_fwht_wave<128>(rv, ln);
       float m = fmaxf(fmaxf(fabsf(rv[0]), fabsf(rv[1])), fmaxf(fabsf(rv[2]), fabsf(rv[3])));
       m = r4d_wave_max(m);
@@ -1612,8 +1696,7 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
       *(uint32_t*)(oq + (size_t)tok * oq_pitch + (size_t)hv * RU_V + 4 * ln) = pk;
     }
   }
-
-  if constexpr (CV) {
+  if constexpr (CV && !COMPACT) {
     // The last arriving reader rewrites the key head's q and k channels.
     if (cvG > 1) {
       if (tid == 0) {
@@ -1627,8 +1710,8 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     }
     unsigned short ha[CST];
 #pragma unroll
-    for (int i = 0; i < CST; ++i) ha[i] = tch[i * RU_THR + tid];
-    cv_rewrite(cv_ca, ha, txa + tid, RU_THR);
+    for (int i = 0; i < CST; ++i) ha[i] = f_tch[i * RU_THR + tid];
+    cv_rewrite(cv_ca, ha, txa_p + tid, RU_THR);
   }
 }
 
@@ -1649,23 +1732,24 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
     oq_pitch, os_ld, oqm, cu, sidx, sidx_stride, naccept, zg, zg_pitch, nw, neps, nact, H, Hg,    \
     scale, sp_thr, par, path, path_w, cv
 
-template <int NT, int SDT, int CV = 0>
+template <int NT, int SDT, int CV = 0, int TM = 16>
 __global__ __launch_bounds__(RU_THR)
 void r4d_gdn_recurrent_tree_kernel(RU_TREE_PARAMS) {
-  r4d_gdn_recurrent_tree_body<NT, SDT, CV>(RU_TREE_ARGS);
+  r4d_gdn_recurrent_tree_body<NT, SDT, CV, TM>(RU_TREE_ARGS);
 }
-template <int NT, int SDT, int CV = 0>
+template <int NT, int SDT, int CV = 0, int TM = 16>
 __global__ __launch_bounds__(RU_THR)
 void r4dchain_gdn_recurrent_tree(RU_TREE_PARAMS) {
   r4d_chain_wait_vec();
-  r4d_gdn_recurrent_tree_body<NT, SDT, CV>(RU_TREE_ARGS);
+  r4d_gdn_recurrent_tree_body<NT, SDT, CV, TM>(RU_TREE_ARGS);
   r4d_chain_done();
 }
 #undef RU_TREE_ARGS
 #undef RU_TREE_PARAMS
 
 // The tree kernel's launch: the anchor form, with the row norm (z and the norm weight), a step of
-// at most RU_TMAX rows a sequence. `oq_mode`: 0 none, 1 E4M3, 2 int8.
+// at most RU_TMAX rows a sequence (dispatched at TM=16 for q_max <= 16, TM=32 for 17..32).
+// `oq_mode`: 0 none, 1 E4M3, 2 int8, 3 had_quant_act_i8g.
 static int ru_tree_launch(
     const void* q, const void* k, const void* v, const void* a, const void* b, long ab_stride,
     int ab_is_bf16, const void* A_log, const void* dt_bias, void* state, long st_slot,
@@ -1673,20 +1757,23 @@ static int ru_tree_launch(
     const void* cu, const void* sidx, long sidx_stride, const void* nacc, const void* z,
     long z_pitch, const void* nw, float neps, int nact, int N, int H, int Hg, float scale,
     float thr, int state_fp16, const void* par, const void* path, long path_w, void* stream,
-    const RuConvT* cvp = nullptr, int cvk = 0) {
+    const RuConvT* cvp = nullptr, int cvk = 0, int q_max = 16) {
   const RuConvT cvz = cvp ? *cvp : RuConvT{};
   if (sidx_stride < 6) return RAD_E_SHAPE;
   if ((long)RU_TMAX * RU_FSTR >= st_head) return RAD_E_SHAPE;
   const int sdt = state_fp16 ? 1 : 0;
   const long flood = (long)N * st_slot * (sdt ? 2 : 4);
   const bool nt = flood <= (long)RU_NT_MB * 1024 * 1024;
+  const bool wide = q_max > 16;
   const dim3 grid(N, H, 1), blk(RU_THR);
 #define RT_LAUNCH(NTC, SDTC)                                                                      \
-  do { if (cvk == 2) RT_LAUNCH3(NTC, SDTC, 2); else if (cvk == 1) RT_LAUNCH3(NTC, SDTC, 1);        \
-       else RT_LAUNCH3(NTC, SDTC, 0); } while (0)
-#define RT_LAUNCH3(NTC, SDTC, CVC)                                                                \
-  hipLaunchKernelGGL((g_ru_chain ? &r4dchain_gdn_recurrent_tree<NTC, SDTC, CVC>                   \
-                                  : &r4d_gdn_recurrent_tree_kernel<NTC, SDTC, CVC>),              \
+  do { if (cvk == 2) RT_LAUNCH_TM(NTC, SDTC, 2); else if (cvk == 1) RT_LAUNCH_TM(NTC, SDTC, 1);   \
+       else RT_LAUNCH_TM(NTC, SDTC, 0); } while (0)
+#define RT_LAUNCH_TM(NTC, SDTC, CVC)                                                              \
+  do { if (wide) RT_LAUNCH3(NTC, SDTC, CVC, 32); else RT_LAUNCH3(NTC, SDTC, CVC, 16); } while (0)
+#define RT_LAUNCH3(NTC, SDTC, CVC, TMC)                                                           \
+  hipLaunchKernelGGL((g_ru_chain ? &r4dchain_gdn_recurrent_tree<NTC, SDTC, CVC, TMC>              \
+                                  : &r4d_gdn_recurrent_tree_kernel<NTC, SDTC, CVC, TMC>),         \
                      grid, blk, 0, (hipStream_t)stream, (const unsigned short*)q,                 \
                      (const unsigned short*)k, (const unsigned short*)v, a, b, ab_stride,         \
                      ab_is_bf16, (const float*)A_log, (const float*)dt_bias,                      \
@@ -1698,6 +1785,7 @@ static int ru_tree_launch(
   if (sdt) { if (nt) RT_LAUNCH(1, 1); else RT_LAUNCH(0, 1); }
   else     { if (nt) RT_LAUNCH(1, 0); else RT_LAUNCH(0, 0); }
 #undef RT_LAUNCH
+#undef RT_LAUNCH_TM
 #undef RT_LAUNCH3
   return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
@@ -1811,7 +1899,10 @@ static int gdn_recurrent_entry(const RadArgs* a, RadStream s, bool tree) {
         const RadTensor* path = r4d_opt(a, OPD_RU_OS + 2);
         if (anc != 1 || !z || !nw) return R4D_NO(RAD_E_UNSUPPORTED);
         if (K != RU_K || V != RU_V) return R4D_NO(RAD_E_SHAPE);
-        if (r4d_geti_or(a, "q_len", 0) > RU_TMAX) return R4D_NO(RAD_E_UNSUPPORTED);
+        const long long ql = r4d_geti_or(a, "q_len", 0);
+        if (ql > RU_TMAX) return R4D_NO(RAD_E_UNSUPPORTED);
+        const int q_max = (N == 1) ? (int)o->shape[0]
+                                   : (int)(ql > 0 ? (o->shape[0] < ql ? o->shape[0] : ql) : o->shape[0]);
         if (par && (par->dtype != RAD_I32 || !r4d_contig(par))) return R4D_NO(RAD_E_DTYPE);
         if (path && (path->dtype != RAD_I32 || path->rank != 2 || path->shape[0] != N ||
                      !r4d_contig(path)))
@@ -1824,7 +1915,7 @@ static int gdn_recurrent_entry(const RadArgs* a, RadStream s, bool tree) {
             oq ? (oq->dtype == RAD_I8 ? 2 : 1) : 0, cu->data, sidx->data, (long)sidx->stride[0],
             nacc ? nacc->data : nullptr, z->data, (long)z_row, nw->data, neps, nact, N, (int)H,
             (int)Hg, scale, thr, sfp16, par ? par->data : nullptr, path ? path->data : nullptr,
-            path ? (long)path->shape[1] : 0, s);
+            path ? (long)path->shape[1] : 0, s, nullptr, 0, q_max);
     }
     return R4D_RAW(ru_update_launch(
         q->data, k->data, v->data, ta->data, tb->data, (long)ab_stride, ab_is_bf16,
@@ -2002,11 +2093,13 @@ static int gdn_conv_recurrent_tree_entry(const RadArgs* a, RadStream s, bool had
     if (x->rank != 2 || cst->rank != 3 || o->rank != 3 || ta->rank != 2 || tb->rank != 2)
         return R4D_NO(RAD_E_SHAPE);
     if (state->rank < 2 || sidx->rank < 1 || cidx->rank < 1) return R4D_NO(RAD_E_SHAPE);
-    if (r4d_geti_or(a, "q_len", 0) > RU_TMAX) return R4D_NO(RAD_E_UNSUPPORTED);
-
+    const long long ql = r4d_geti_or(a, "q_len", 0);
+    if (ql > RU_TMAX) return R4D_NO(RAD_E_UNSUPPORTED);
     int N = 0;
     int rc = seqs_of(cu, &N);
     if (rc != RAD_OK) return rc;
+    const int q_max = (N == 1) ? (int)o->shape[0]
+                               : (int)(ql > 0 ? (o->shape[0] < ql ? o->shape[0] : ql) : o->shape[0]);
     if (sidx->shape[0] != N) return R4D_NO(RAD_E_SHAPE);
     if (par && (par->dtype != RAD_I32 || !r4d_contig(par))) return R4D_NO(RAD_E_DTYPE);
     if (path && (path->dtype != RAD_I32 || path->rank != 2 || path->shape[0] != N ||
@@ -2081,7 +2174,7 @@ static int gdn_conv_recurrent_tree_entry(const RadArgs* a, RadStream s, bool had
         cu->data, sidx->data, (long)sidx->stride[0], nacc ? nacc->data : nullptr, z->data,
         (long)z_row, nw->data, neps, nact, N, (int)H, (int)Hg, scale, thr,
         state->dtype == RAD_F16 ? 1 : 0, par ? par->data : nullptr, path ? path->data : nullptr,
-        path ? (long)path->shape[1] : 0, s, &cv, cw->dtype == RAD_F32 ? 2 : 1);
+        path ? (long)path->shape[1] : 0, s, &cv, cw->dtype == RAD_F32 ? 2 : 1, q_max);
 }
 
 extern "C" int r4d_rad_gdn_conv_recurrent_update_tree(const RadArgs* a, RadStream s) {

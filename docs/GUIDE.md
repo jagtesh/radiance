@@ -856,7 +856,8 @@ cheaply. Two have their own placement:
 | `--embedding-placement` | on the card, with the other weights | pinned host memory of its own, read over the link in place (the default) | refused |
 | `--ngram-placement` | on the card, every card holding all of it | a copy in RAM made at load, read by the card over the link | read from the container through a row cache |
 
-The n-gram table defaults to `auto`, the fastest tier with room once every other weight is placed.
+The n-gram table defaults to `disk`, reading rows directly from the container on the host through
+an ~80 MiB row cache (`auto` picks the fastest tier with room once every other weight is placed).
 Startup prints what each table resolved to and why; a named tier that cannot be honoured stops the
 server with the reason.
 
@@ -2235,7 +2236,7 @@ by 0.002-0.003 nats.
 | `--kv-resident N` | 0 (off) | stream the sparse attention group's KV from pinned host memory, keeping a ring of N tokens on the card. Raised to 32 768 and to one decode step's selection; a ring that covers the context streams nothing. Ignored with a warning on an architecture that cannot stream (§4.4.1, [the KV streaming work record](../TASKS.md#2026-10-24)) |
 | `--host-headroom-mib N` | 4096 | host RAM left free for the system when startup pins host memory — kept for the unpooled allocations, staging and page cache (§4.3). A snapshot store's floor takes back the shortfall from it, down to 1 GiB, rather than come up with none (`--checkpoint-slots`, §4.8) |
 | `--embedding-placement WHERE` | ram | `ram` or `vram`: the token embedding pinned in host memory beside `--host-pool-mib` and read in place, or on the card (§4.3) |
-| `--ngram-placement WHERE` | auto | `auto`, `vram`, `ram` or `disk`: an n-gram table on the card, as a copy in RAM made at load and read by the card, or read from the container (§4.3); `ram=DIR` shares the RAM copy between engines, `disk=DIR` reads the table from its own file in `DIR` |
+| `--ngram-placement WHERE` | disk | `disk`, `auto`, `vram` or `ram`: an n-gram table read from the container (§4.3), on the card, or as a copy in RAM made at load and read by the card; `ram=DIR` shares the RAM copy between engines, `disk=DIR` reads the table from its own file in `DIR` |
 | `--vision-tower-placement WHERE` | vram | `vram` or `ram`: the encoder towers (vision, and audio where a model has one) on the card, or pinned in host memory beside `--host-pool-mib` and read in place once an image (§4.3) |
 | `--weights-disk-tier` | off | read weights that fit neither VRAM nor the host pool from the container, or a checkpoint's shards (O_DIRECT), a layer at a time into two VRAM buffers |
 | `--layout-cache WHERE` | disk | `disk`, `disk=DIR`, `ram`, `ram=DIR` or `off`: keep the weights the loader rearranges for their kernels, in their stored form, so a later load of the same container by the same build uploads them instead of rearranging them. `disk` is `$RADIANCE_HOME/cache/layout`, outlives a reboot, and deletes its least recently used files rather than leave the filesystem under 4 GiB free; `ram` is a tmpfs (`/dev/shm/radiance-layout-cache`), faster to load from at the cost of host memory, and gone at a reboot |

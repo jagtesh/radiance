@@ -5122,14 +5122,15 @@ static const RadConstraint cGdnConvRecurrentUpdate[] = {
     C_EQ("head_k", 128), C_EQ("head_v", 128), C_EQ("conv_width", 4), C_GE("q_len", 1),
     C_LE("q_len", 8),
 };
-/* A tree step holds its rows' pair weights and corrections in LDS: sixteen rows a sequence. */
-/* The fold over a tree: the tree kernel's sixteen rows, the convolution read by row. */
+/* A tree step holds its rows' pair weights and corrections in LDS: up to 32 rows a sequence
+ * (instantiated at TM=16 and TM=32). */
+/* The fold over a tree: the tree kernel's rows, the convolution read by row. */
 static const RadConstraint cGdnConvRecurrentUpdateTree[] = {
     C_EQ("head_k", 128), C_EQ("head_v", 128), C_EQ("conv_width", 4), C_GE("q_len", 1),
-    C_LE("q_len", 16),
+    C_LE("q_len", 32),
 };
 static const RadConstraint cGdnRecurrentUpdateTree[] = {
-    C_EQ("head_k", 128), C_EQ("head_v", 128), C_GE("q_len", 1), C_LE("q_len", 16),
+    C_EQ("head_k", 128), C_EQ("head_v", 128), C_GE("q_len", 1), C_LE("q_len", 32),
 };
 static const RadConstraint cGdnGatedRmsNorm[] = {
     C_EQ("channels", 128),
@@ -12058,6 +12059,10 @@ extern "C" int rad_kernel_chain(int i) {
         "attn_decode_h256_gqa4_fp8kv", "attn_decode_h256_gqa4_bf16kv",
         "attn_decode_h256_gqa8_fp8kv", "attn_decode_h256_gqa8_bf16kv",
         "attn_decode_h256_gqa12_fp8kv", "attn_decode_h256_gqa12_bf16kv",
+        /* OCP-MXFP4 GEMV/wide/gated decode & drafter linears + fp8 KV store */
+        "gemm_mxfp4a8_gemv", "gemm_mxfp4a8_gemv_wide",
+        "gemm_mxfp4a8_gated_gemv", "gemm_mxfp4a8_gated_gemv_wide",
+        "kv_store_fp8",
     };
     for (const char* p : kChained)
         if (std::strcmp(k->name, p) == 0) return 1;

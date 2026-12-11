@@ -13609,7 +13609,7 @@ TEST(krea2_rebalance_scales_each_tap_and_is_off_without_the_option) {
 
 
 TEST(qwen35_wide_target_history_preserves_the_trained_dflash2_query) {
-    for(int capacity : {15}) {
+    for(int capacity : {15, 31}) {
         MetaKV mk=with_dflash2(q35fp8_meta());
         mk.set("radiance.dflash2.query_block","0");
         RadBuilder b; auto ctx=spec_ctx(0,1,capacity);
@@ -13626,7 +13626,7 @@ TEST(qwen35_wide_target_history_preserves_the_trained_dflash2_query) {
 
 TEST(qwen35_refuses_target_history_that_overlaps_native_gdn_replay_factors) {
     MetaKV mk=with_dflash2(q35fp8_meta()); mk.set("radiance.dflash2.query_block","0");
-    RadBuilder b; auto ctx=spec_ctx(0,1,31);
+    RadBuilder b; auto ctx=spec_ctx(0,1,32);
     CHECK_EQ(stderr_of_rc([&]{return qwen35_fp8::declare(&b,mk.meta(),&ctx);}),RAD_E_UNSUPPORTED);
 }
 

@@ -133,14 +133,14 @@ static const Flag g_flags[] = {
     "                                    vision tower; the audio encoder too). ram pins them in host\n"
     "                                    memory beside --host-pool-mib, read over the link once an\n"
     "                                    image, and gives their VRAM to the KV cache" },
-    { "--ngram-placement",    "WHERE",  "auto (default) | vram | ram | disk: where an n-gram\n"
+    { "--ngram-placement",    "WHERE",  "disk (default) | auto | vram | ram: where an n-gram\n"
     "                                    embedding table lives (Qwen3.8-Flash-Next: 47.7 GiB).\n"
+    "                                    disk reads its rows from the container on the host;\n"
     "                                    vram puts all of it on every card; ram copies it into\n"
     "                                    host memory at load, pinned for the cards to read\n"
-    "                                    (locked, where only a host kernel reads it); disk reads\n"
-    "                                    its rows from the container on the host. auto takes the\n"
-    "                                    first of the three that holds it. ram=DIR makes the\n"
-    "                                    pinned copy a file in DIR (a tmpfs) mapped shared, so\n"
+    "                                    (locked, where only a host kernel reads it); auto takes\n"
+    "                                    the first of vram, ram, disk that holds it. ram=DIR makes\n"
+    "                                    the pinned copy a file in DIR (a tmpfs) mapped shared, so\n"
     "                                    two engines on separate cards hold one table: the\n"
     "                                    first fills it, the last to exit deletes it" },
     { "--layout-cache",       "WHERE",  "disk (default) | disk=DIR | ram | ram=DIR | off: keep the\n"
@@ -1161,6 +1161,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             }
             (emb ? c->embedding_placement : c->ngram_placement) = p;
             if (emb) c->embedding_placement_given = true;
+            else     c->ngram_placement_given = true;
         }
         else if (S("--vision-tower-placement")) {
             if (!(v = need(i))) return RAD_E_INVAL;

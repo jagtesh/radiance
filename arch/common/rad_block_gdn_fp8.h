@@ -351,11 +351,12 @@ inline int GdnFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, const Con
     /* Tree verification (rad_drafter_tree): the decode pair's `_tree` forms, which follow each
      * row's root path and replay the previous step's accepted path (RadBatch::spec_parent and
      * spec_path; docs/OPS.md). Every decode step of a tree deployment takes them, a chain step
-     * too, since the step after a tree must replay by its path whatever its own shape. Sixteen
-     * rows a sequence, the tree kernel's bound. */
+     * too, since the step after a tree must replay by its path whatever its own shape. Up to 32
+     * rows a sequence (TM=16 and TM=32 instantiations in libr4d). */
     if (tree && g.max_spec > 0 && rad_op_declared(b, "gdn_conv_update_tree") &&
         rad_op_declared(b, "gdn_recurrent_update_tree")) {
-        const int64_t hi = g.max_tok < 16 ? g.max_tok : 16;
+        const int64_t cap = g.max_spec + 1 > 16 ? 32 : 16;
+        const int64_t hi  = g.max_tok < cap ? g.max_tok : cap;
         op_conv_tree = rw(b, RAD_OP(b, "gdn_conv_update_tree",
                               RAD_PARAMS(RAD_RANGE("q_len", 1, hi),
                                          RAD_INT("head_k", cfg.head_k),

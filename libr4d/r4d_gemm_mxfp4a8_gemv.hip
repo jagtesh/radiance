@@ -33,6 +33,7 @@
 // counters: there is no split across blocks (the gated folds at the end of the file, at 1..8 rows and
 // at 9..64, have both).
 #include "r4d.h"
+#include "r4d_chain.h"
 #include "r4d_gemm_args.h"
 #include "r4d_common.h"
 #include "r4d_mxfp4.h"
@@ -57,15 +58,20 @@ typedef float mxg_v8f __attribute__((ext_vector_type(8)));
 typedef int   mxg_v2i __attribute__((ext_vector_type(2)));
 
 // The dot form: TN 16-column tiles a block, MT >= M rows. Needs K % 64 == 0.
-template <int MT, int TN, bool ABLK>
+template <int MT, int TN, bool ABLK, class CH = R4dUnchained>
 __global__ __launch_bounds__(R4D_MXG_KW * 32)
 void r4d_gemm_mxfp4a8_gemv_kernel(
     const unsigned char* __restrict__ A, const float* __restrict__ As,
     const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
     const unsigned char* __restrict__ Wref, __hip_bfloat16* __restrict__ C, int M, int K,
     int as_rs, int lda, int ldws, int ldc) {
+  if constexpr (CH::on) r4d_chain_wait();
   constexpr int KW = R4D_MXG_KW;
   __shared__ float sP[KW][MT][16 * TN];
+  __shared__ unsigned sMag[16][2];
+  if (threadIdx.x < 32)
+    sMag[threadIdx.x >> 1][threadIdx.x & 1] = kMxfp4Mag[threadIdx.x >> 1][threadIdx.x & 1];
+  lds_barrier();
   const int lane = threadIdx.x & 31;
   const int wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 5);   // uniform: scalar loads
   const int nt0 = blockIdx.x * TN;               // the block's first 16-column tile
@@ -106,9 +112,10 @@ void r4d_gemm_mxfp4a8_gemv_kernel(
 #pragma unroll
     for (int t = 0; t < TN; ++t)
 #pragma unroll
-      for (int c = 0; c < 4; ++c)
-        r4d_mxfp4_unpack8(wv[t][c], r4d_mxfp4_fold_d(ref[t][c], (int)((e4[t] >> (8 * c)) & 0xFFu)),
-                          &lo[t][c], &hi[t][c]);
+      for (int c = 0; c < 4; ++c) {
+        const int d = r4d_mxfp4_fold_d(ref[t][c], (int)((e4[t] >> (8 * c)) & 0xFFu));
+        r4d_mxfp4_unpack8_t(wv[t][c], sMag[d][0], sMag[d][1], &lo[t][c], &hi[t][c]);
+      }
 #pragma unroll
     for (int m = 0; m < MT; ++m) {
       if (m < M) {
@@ -147,7 +154,7 @@ void r4d_gemm_mxfp4a8_gemv_kernel(
 #pragma unroll
         for (int c = 0; c < 4; ++c) sP[wave][m][t * 16 + cq + c] = acc[m][t][c];
   }
-  __syncthreads();
+  lds_barrier();
   for (int idx = threadIdx.x; idx < MT * 16 * TN; idx += KW * 32) {
     const int m = idx / (16 * TN), cc = idx % (16 * TN);
     if (m < M) {
@@ -159,6 +166,7 @@ void r4d_gemm_mxfp4a8_gemv_kernel(
       C[(size_t)m * ldc + col] = (__hip_bfloat16)(ABLK ? sum * rf : sum * rf * As[(size_t)m * as_rs]);
     }
   }
+  if constexpr (CH::on) r4d_chain_done();
 }
 
 // The WMMA form: TN 16-column tiles a block, RT 16-row tiles (M <= 16 RT). Needs K % 128 == 0 (a
@@ -172,15 +180,21 @@ void r4d_gemm_mxfp4a8_gemv_kernel(
 // each activation fragment once for both. On narrow or shallow weights two tiles lose (fewer
 // blocks than the part has units, a short K a wave), so the launcher takes two only from N 4096
 // and K 3072, past 24 rows. Four tiles spill past 32 rows.
-template <bool ABLK, int RT, int TN = 1>
+template <bool ABLK, int RT, int TN = 1, class CH = R4dUnchained>
 __global__ __launch_bounds__(R4D_MXG_KW * 32)
 void r4d_gemm_mxfp4a8_gemvw_kernel(
     const unsigned char* __restrict__ A, const float* __restrict__ As,
     const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
     const unsigned char* __restrict__ Wref, __hip_bfloat16* __restrict__ C, int M, int K,
     int as_rs, int lda, int ldws, int ldc) {
+  if constexpr (CH::on) r4d_chain_wait();
   constexpr int KW = R4D_MXG_KW;
+  constexpr bool PF = (TN == 1 && RT <= 2);
   __shared__ float sP[KW][16 * RT][16];
+  __shared__ unsigned sMag[16][2];
+  if (threadIdx.x < 32)
+    sMag[threadIdx.x >> 1][threadIdx.x & 1] = kMxfp4Mag[threadIdx.x >> 1][threadIdx.x & 1];
+  lds_barrier();
   const int lane = threadIdx.x & 31;
   const int wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 5);
   const int nt0 = blockIdx.x * TN;
@@ -195,26 +209,44 @@ void r4d_gemm_mxfp4a8_gemvw_kernel(
   for (int r = 0; r < RT; ++r)
 #pragma unroll
     for (int t = 0; t < TN; ++t) tot[r][t] = (mxg_v8f)(0.f);
-  for (int ch = wave; ch < chunks; ch += KW) {
-    unsigned wv[TN][8];
+
+  auto fetch_chunk = [&](int ch, unsigned (&wv)[TN][8], int (&e8)[TN][4]) {
 #pragma unroll
     for (int t = 0; t < TN; ++t)
 #pragma unroll
       for (int s = 0; s < 8; ++s)
         wv[t][s] = __builtin_nontemporal_load(&Wp[((size_t)(nt0 + t) * ksteps + ch * 8 + s) * 32 + lane]);
-    int e8[TN][4];
 #pragma unroll
     for (int t = 0; t < TN; ++t)
 #pragma unroll
-      for (int q = 0; q < 4; ++q) e8[t][q] = (int)Ws[(size_t)(ch * 4 + q) * ldws + (nt0 + t) * 16 + col];
+      for (int q = 0; q < 4; ++q)
+        e8[t][q] = (int)Ws[(size_t)(ch * 4 + q) * ldws + (nt0 + t) * 16 + col];
+  };
+
+  unsigned wv_cur[TN][8], wv_nxt[PF ? TN : 1][PF ? 8 : 1];
+  int e8_cur[TN][4], e8_nxt[PF ? TN : 1][PF ? 4 : 1];
+  if constexpr (PF) {
+    if (wave < chunks) fetch_chunk(wave, wv_cur, e8_cur);
+  }
+
+  for (int ch = wave; ch < chunks; ch += KW) {
+    if constexpr (PF) {
+      if (ch + KW < chunks) fetch_chunk(ch + KW, wv_nxt, e8_nxt);
+    } else {
+      fetch_chunk(ch, wv_cur, e8_cur);
+    }
     mxg_v2i wf[TN][8];
 #pragma unroll
     for (int t = 0; t < TN; ++t)
 #pragma unroll
-      for (int s = 0; s < 8; ++s) {
-        unsigned lo, hi;
-        r4d_mxfp4_unpack8(wv[t][s], r4d_mxfp4_fold_d(ref[t], e8[t][s >> 1]), &lo, &hi);
-        wf[t][s][0] = (int)lo; wf[t][s][1] = (int)hi;
+      for (int q = 0; q < 4; ++q) {
+        const int d = r4d_mxfp4_fold_d(ref[t], e8_cur[t][q]);
+        const unsigned t0 = sMag[d][0], t1 = sMag[d][1];
+        unsigned lo0, hi0, lo1, hi1;
+        r4d_mxfp4_unpack8_t(wv_cur[t][2 * q],     t0, t1, &lo0, &hi0);
+        r4d_mxfp4_unpack8_t(wv_cur[t][2 * q + 1], t0, t1, &lo1, &hi1);
+        wf[t][2 * q][0]     = (int)lo0; wf[t][2 * q][1]     = (int)hi0;
+        wf[t][2 * q + 1][0] = (int)lo1; wf[t][2 * q + 1][1] = (int)hi1;
       }
 #pragma unroll
     for (int r = 0; r < RT; ++r) {
@@ -224,8 +256,8 @@ void r4d_gemm_mxfp4a8_gemvw_kernel(
 #pragma unroll
       for (int s = 0; s < 8; ++s) {
         if (live) {
-          const unsigned* pa = (const unsigned*)(A + (size_t)row * lda + (ch * 8 + s) * 16 + khalf * 8);
-          af[s][0] = (int)pa[0]; af[s][1] = (int)pa[1];
+          const mxg_u2 av = *(const mxg_u2*)(A + (size_t)row * lda + (ch * 8 + s) * 16 + khalf * 8);
+          af[s][0] = (int)av.x; af[s][1] = (int)av.y;
         } else {
           af[s][0] = 0; af[s][1] = 0;
         }
@@ -242,16 +274,25 @@ void r4d_gemm_mxfp4a8_gemvw_kernel(
         for (int e = 0; e < 8; ++e) tot[r][t][e] = fmaf(acc[e], sc, tot[r][t][e]);
       }
     }
+    if constexpr (PF) {
+#pragma unroll
+      for (int t = 0; t < TN; ++t) {
+#pragma unroll
+        for (int s = 0; s < 8; ++s) wv_cur[t][s] = wv_nxt[t][s];
+#pragma unroll
+        for (int q = 0; q < 4; ++q) e8_cur[t][q] = e8_nxt[t][q];
+      }
+    }
   }
   // One column tile at a time through sP (TN of them would not fit in LDS at four row tiles).
 #pragma unroll
   for (int t = 0; t < TN; ++t) {
-    if (t) __syncthreads();
+    if (t) lds_barrier();
 #pragma unroll
     for (int r = 0; r < RT; ++r)
 #pragma unroll
       for (int e = 0; e < 8; ++e) sP[wave][r * 16 + col][khalf * 8 + e] = tot[r][t][e];
-    __syncthreads();
+    lds_barrier();
     for (int idx = threadIdx.x; idx < 16 * RT * 16; idx += KW * 32) {
       const int m = idx >> 4, c = idx & 15;
       if (m < M) {
@@ -264,11 +305,13 @@ void r4d_gemm_mxfp4a8_gemvw_kernel(
       }
     }
   }
+  if constexpr (CH::on) r4d_chain_done();
 }
 
 namespace {
-void mxg_launch(long a, long ascale, long wq, long ws, long wref, long c, int M, int K, int N,
-                int as_group, int as_rs, long stream, int lda, int ldws, int ldc) {
+template <class CH>
+void mxg_launch_ch(long a, long ascale, long wq, long ws, long wref, long c, int M, int K, int N,
+                   int as_group, int as_rs, long stream, int lda, int ldws, int ldc) {
   if (M < 1 || M > (K % 128 == 0 ? R4D_MXG_WMMA_MAX_M : R4D_MXG_MAX_M))
     throw std::runtime_error("r4d gemm_mxfp4a8_gemv: M must be 1..8, or 1..64 when K % 128 == 0");
   if (N < 16 || N % 16) throw std::runtime_error("r4d gemm_mxfp4a8_gemv: N must be a multiple of 16");
@@ -290,7 +333,7 @@ void mxg_launch(long a, long ascale, long wq, long ws, long wref, long c, int M,
     // Two column tiles a block from 25 rows on a wide and deep enough weight (see the kernel); an
     // odd tile count keeps one.
     const bool tn2 = M > 24 && tiles % 2 == 0 && N >= 4096 && K >= 3072;
-#define MXW_L(AB_, RT_, TN_) hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gemvw_kernel<AB_, RT_, TN_>), \
+#define MXW_L(AB_, RT_, TN_) hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gemvw_kernel<AB_, RT_, TN_, CH>), \
                                                 dim3(tiles / TN_), block, 0, st, Ap, Sp, Wp, Zp, Rp, \
                                                 Cp, M, K, as_rs, lda, ldws, ldc)
 #define MXW_TN(AB_, RT_) { if (tn2) MXW_L(AB_, RT_, 2); else MXW_L(AB_, RT_, 1); }
@@ -309,7 +352,7 @@ void mxg_launch(long a, long ascale, long wq, long ws, long wref, long c, int M,
   while (tn > 1 && tiles % tn) tn >>= 1;
   const dim3 grid(tiles / tn);
 #define MXG_L(MT_, TN_, AB_)                                                                   \
-  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gemv_kernel<MT_, TN_, AB_>), grid, block, 0, st, Ap, Sp, \
+  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gemv_kernel<MT_, TN_, AB_, CH>), grid, block, 0, st, Ap, Sp, \
                      Wp, Zp, Rp, Cp, M, K, as_rs, lda, ldws, ldc)
 #define MXG_AB(MT_, TN_) { if (ablk) MXG_L(MT_, TN_, true); else MXG_L(MT_, TN_, false); }
 #define MXG_TN(MT_) { if (tn == 4) MXG_AB(MT_, 4) else if (tn == 2) MXG_AB(MT_, 2) else MXG_AB(MT_, 1) }
@@ -320,6 +363,13 @@ void mxg_launch(long a, long ascale, long wq, long ws, long wref, long c, int M,
 #undef MXG_TN
 #undef MXG_AB
 #undef MXG_L
+}
+void mxg_launch(long a, long ascale, long wq, long ws, long wref, long c, int M, int K, int N,
+                int as_group, int as_rs, long stream, int lda, int ldws, int ldc, bool chain) {
+  if (chain)
+    mxg_launch_ch<r4dchain>(a, ascale, wq, ws, wref, c, M, K, N, as_group, as_rs, stream, lda, ldws, ldc);
+  else
+    mxg_launch_ch<R4dUnchained>(a, ascale, wq, ws, wref, c, M, K, N, as_group, as_rs, stream, lda, ldws, ldc);
 }
 }  // namespace
 
@@ -341,6 +391,7 @@ extern "C" int r4d_rad_gemm_mxfp4a8_gemv(const RadArgs* a, RadStream s) {
     int as_group = 0, as_rs = 1;
     rc = mx_ascale_grid(g, &as_group, &as_rs, mp.n);
     if (rc != RAD_OK) return rc;
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(g.M);
     const long long kb = (g.K + 127) / 128;
     for (int p = 0; p < mp.n; ++p) {
         const long long n0 = mp.n0[p], np = mp.n1[p] - mp.n0[p];
@@ -349,7 +400,7 @@ extern "C" int r4d_rad_gemm_mxfp4a8_gemv(const RadArgs* a, RadStream s) {
                        r4d_addr(g.b) + n0 * g.K / 2, r4d_addr(g.bscale) + n0,
                        r4d_addr(g.bref) + n0, r4d_addr(g.y) + n0 * 2,
                        (int)g.M, (int)g.K, (int)np, as_group, as_rs, (long)(uintptr_t)s,
-                       (int)(mp.lda ? mp.lda : g.K), (int)g.N, (int)g.N));
+                       (int)(mp.lda ? mp.lda : g.K), (int)g.N, (int)g.N, chain));
     }
     return RAD_OK;
 }
@@ -388,7 +439,7 @@ __device__ __forceinline__ uint16_t mxg_f2bf(float f) {   // as r4d_fused_quant_
 }
 }  // namespace
 
-template <bool ABLK, int ACT>
+template <bool ABLK, int ACT, class CH = R4dUnchained>
 __global__ __launch_bounds__(2 * R4D_MXG_KW * 32)
 void r4d_gemm_mxfp4a8_gated_kernel(
     const unsigned char* __restrict__ A, const float* __restrict__ As,
@@ -397,9 +448,14 @@ void r4d_gemm_mxfp4a8_gated_kernel(
     uint16_t* __restrict__ Y, uint16_t* __restrict__ H, float* __restrict__ X,
     unsigned* __restrict__ cnt, int M, int K, int n, int as_rs, int lda, int ldws, int q_ld,
     int s_ld, int y_ld) {
+  if constexpr (CH::on) r4d_chain_wait();
   constexpr int KW = R4D_MXG_KW;
   __shared__ float sP[2][KW][R4D_MXG_MAX_M][16];   // gate (0) and up (1) partials, a K wave each
+  __shared__ unsigned sMag[16][2];
   __shared__ unsigned s_last;
+  if (threadIdx.x < 32)
+    sMag[threadIdx.x >> 1][threadIdx.x & 1] = kMxfp4Mag[threadIdx.x >> 1][threadIdx.x & 1];
+  lds_barrier();
   const int lane = threadIdx.x & 31;
   const int wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 5);
   const int half = wave >> 3, kv = wave & 7;       // gate or up, and this wave's K partial
@@ -424,20 +480,24 @@ void r4d_gemm_mxfp4a8_gated_kernel(
 #pragma unroll
     for (int s = 0; s < 8; ++s) {
       if (live) {
-        const unsigned* pa = (const unsigned*)(A + (size_t)row * lda + (ch * 8 + s) * 16 + khalf * 8);
-        af[s][0] = (int)pa[0]; af[s][1] = (int)pa[1];
+        const mxg_u2 av = *(const mxg_u2*)(A + (size_t)row * lda + (ch * 8 + s) * 16 + khalf * 8);
+        af[s][0] = (int)av.x; af[s][1] = (int)av.y;
       } else {
         af[s][0] = 0; af[s][1] = 0;
       }
     }
     mxg_v8f acc = (mxg_v8f)(0.f);
 #pragma unroll
-    for (int s = 0; s < 8; ++s) {
+    for (int q = 0; q < 4; ++q) {
+      const int d = r4d_mxfp4_fold_d(ref, e8[q]);
+      const unsigned t0 = sMag[d][0], t1 = sMag[d][1];
       unsigned lo, hi;
-      r4d_mxfp4_unpack8(wv[s], r4d_mxfp4_fold_d(ref, e8[s >> 1]), &lo, &hi);
-      mxg_v2i wf;
-      wf[0] = (int)lo; wf[1] = (int)hi;
-      acc = __builtin_amdgcn_wmma_f32_16x16x16_fp8_fp8_w32_gfx12(wf, af[s], acc);
+      r4d_mxfp4_unpack8_t(wv[2 * q], t0, t1, &lo, &hi);
+      mxg_v2i wf0; wf0[0] = (int)lo; wf0[1] = (int)hi;
+      acc = __builtin_amdgcn_wmma_f32_16x16x16_fp8_fp8_w32_gfx12(wf0, af[2 * q], acc);
+      r4d_mxfp4_unpack8_t(wv[2 * q + 1], t0, t1, &lo, &hi);
+      mxg_v2i wf1; wf1[0] = (int)lo; wf1[1] = (int)hi;
+      acc = __builtin_amdgcn_wmma_f32_16x16x16_fp8_fp8_w32_gfx12(wf1, af[2 * q + 1], acc);
     }
     const float sc = ABLK ? (live ? As[(size_t)row * as_rs + ch] : 0.f) : 1.f;
 #pragma unroll
@@ -448,7 +508,7 @@ void r4d_gemm_mxfp4a8_gated_kernel(
 #pragma unroll
     for (int e = 0; e < 8; ++e) sP[half][kv][row][khalf * 8 + e] = tot[e];
   }
-  __syncthreads();
+  lds_barrier();
   // The tile pair's product: a thread a (row, column), sixteen lanes a row, so a row's amax is a
   // shuffle within its sixteen.
   const int g = j >> 3;                            // the 128-column group
@@ -482,24 +542,26 @@ void r4d_gemm_mxfp4a8_gated_kernel(
   if (tid == 0)
     s_last = __hip_atomic_fetch_add(&cnt[g], 1u, __ATOMIC_ACQ_REL, __HIP_MEMORY_SCOPE_AGENT);
   __syncthreads();
-  if (s_last != 7u) return;
-  if (tid == 0) cnt[g] = 0u;                       // reset for the next launch
-  __threadfence();                                 // acquire, before reading the other blocks'
-  // gated_quant_fp8: one wave a row, a lane four consecutive columns of the group.
-  if (wave < M) {
-    const int m = wave, c0 = lane * 4;
-    const size_t gcol = (size_t)g * 128 + c0;
-    float mx = 0.f;
+  if (s_last == 7u) {
+    if (tid == 0) cnt[g] = 0u;                       // reset for the next launch
+    __threadfence();                                 // acquire, before reading the other blocks'
+    // gated_quant_fp8: one wave a row, a lane four consecutive columns of the group.
+    if (wave < M) {
+      const int m = wave, c0 = lane * 4;
+      const size_t gcol = (size_t)g * 128 + c0;
+      float mx = 0.f;
 #pragma unroll
-    for (int t = 0; t < 8; ++t) mx = fmaxf(mx, X[(size_t)(g * 8 + t) * M + m]);
-    float vq[4];
+      for (int t = 0; t < 8; ++t) mx = fmaxf(mx, X[(size_t)(g * 8 + t) * M + m]);
+      float vq[4];
 #pragma unroll
-    for (int i = 0; i < 4; ++i) vq[i] = mxg_bf2f(H[(size_t)m * n + gcol + i]);
-    const float sc = mx > 0.0f ? mx * (1.0f / q8_top<false>()) : 1.0f;
-    if (lane == 0) S[(size_t)m * s_ld + g] = sc;
-    const float inv = 1.0f / sc;
-    *(uint32_t*)(Q + (size_t)m * q_ld + gcol) = q8_pack4<false>(vq[0], vq[1], vq[2], vq[3], inv);
+      for (int i = 0; i < 4; ++i) vq[i] = mxg_bf2f(H[(size_t)m * n + gcol + i]);
+      const float sc = mx > 0.0f ? mx * (1.0f / q8_top<false>()) : 1.0f;
+      if (lane == 0) S[(size_t)m * s_ld + g] = sc;
+      const float inv = 1.0f / sc;
+      *(uint32_t*)(Q + (size_t)m * q_ld + gcol) = q8_pack4<false>(vq[0], vq[1], vq[2], vq[3], inv);
+    }
   }
+  if constexpr (CH::on) r4d_chain_done();
 }
 
 // ============================================================== the gated form at 9..64 rows
@@ -523,7 +585,7 @@ void r4d_gemm_mxfp4a8_gated_kernel(
 //
 // LDS: one half's partials at a time, [KW][16 RT][16] floats, 32 KB at four row tiles -- both halves at
 // once would be 64 KB, past a workgroup's allocation with the counter word beside it.
-template <bool ABLK, int ACT, int RT>
+template <bool ABLK, int ACT, int RT, class CH = R4dUnchained>
 __global__ __launch_bounds__(R4D_MXG_KW * 32)
 void r4d_gemm_mxfp4a8_gatedw_kernel(
     const unsigned char* __restrict__ A, const float* __restrict__ As,
@@ -532,10 +594,15 @@ void r4d_gemm_mxfp4a8_gatedw_kernel(
     uint16_t* __restrict__ Y, uint16_t* __restrict__ H, float* __restrict__ X,
     unsigned* __restrict__ cnt, int M, int K, int n, int as_rs, int lda, int ldws, int q_ld,
     int s_ld, int y_ld) {
+  if constexpr (CH::on) r4d_chain_wait();
   constexpr int KW = R4D_MXG_KW;
   constexpr int NT = KW * 32;
   __shared__ float sP[KW][16 * RT][16];
+  __shared__ unsigned sMag[16][2];
   __shared__ unsigned s_last;
+  if (threadIdx.x < 32)
+    sMag[threadIdx.x >> 1][threadIdx.x & 1] = kMxfp4Mag[threadIdx.x >> 1][threadIdx.x & 1];
+  lds_barrier();
   const int lane = threadIdx.x & 31;
   const int wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 5);
   const int j = blockIdx.x;                        // the gated output's 16-column tile
@@ -567,10 +634,14 @@ void r4d_gemm_mxfp4a8_gatedw_kernel(
 #pragma unroll
     for (int t = 0; t < 2; ++t)
 #pragma unroll
-      for (int s = 0; s < 8; ++s) {
-        unsigned lo, hi;
-        r4d_mxfp4_unpack8(wv[t][s], r4d_mxfp4_fold_d(ref[t], e8[t][s >> 1]), &lo, &hi);
-        wf[t][s][0] = (int)lo; wf[t][s][1] = (int)hi;
+      for (int q = 0; q < 4; ++q) {
+        const int d = r4d_mxfp4_fold_d(ref[t], e8[t][q]);
+        const unsigned t0 = sMag[d][0], t1 = sMag[d][1];
+        unsigned lo0, hi0, lo1, hi1;
+        r4d_mxfp4_unpack8_t(wv[t][2 * q],     t0, t1, &lo0, &hi0);
+        r4d_mxfp4_unpack8_t(wv[t][2 * q + 1], t0, t1, &lo1, &hi1);
+        wf[t][2 * q][0]     = (int)lo0; wf[t][2 * q][1]     = (int)hi0;
+        wf[t][2 * q + 1][0] = (int)lo1; wf[t][2 * q + 1][1] = (int)hi1;
       }
 #pragma unroll
     for (int r = 0; r < RT; ++r) {
@@ -580,8 +651,8 @@ void r4d_gemm_mxfp4a8_gatedw_kernel(
 #pragma unroll
       for (int s = 0; s < 8; ++s) {
         if (live) {
-          const unsigned* pa = (const unsigned*)(A + (size_t)row * lda + (ch * 8 + s) * 16 + khalf * 8);
-          af[s][0] = (int)pa[0]; af[s][1] = (int)pa[1];
+          const mxg_u2 av = *(const mxg_u2*)(A + (size_t)row * lda + (ch * 8 + s) * 16 + khalf * 8);
+          af[s][0] = (int)av.x; af[s][1] = (int)av.y;
         } else {
           af[s][0] = 0; af[s][1] = 0;
         }
@@ -604,12 +675,12 @@ void r4d_gemm_mxfp4a8_gatedw_kernel(
   float sum[2][RT];
 #pragma unroll
   for (int t = 0; t < 2; ++t) {
-    if (t) __syncthreads();
+    if (t) lds_barrier();
 #pragma unroll
     for (int r = 0; r < RT; ++r)
 #pragma unroll
       for (int e = 0; e < 8; ++e) sP[wave][r * 16 + col][khalf * 8 + e] = tot[r][t][e];
-    __syncthreads();
+    lds_barrier();
 #pragma unroll
     for (int i = 0; i < RT; ++i) {
       const int idx = tid + i * NT, m = idx >> 4, c = idx & 15;
@@ -650,23 +721,25 @@ void r4d_gemm_mxfp4a8_gatedw_kernel(
   if (tid == 0)
     s_last = __hip_atomic_fetch_add(&cnt[g], 1u, __ATOMIC_ACQ_REL, __HIP_MEMORY_SCOPE_AGENT);
   __syncthreads();
-  if (s_last != 7u) return;
-  if (tid == 0) cnt[g] = 0u;
-  __threadfence();
-  for (int m = wave; m < M; m += KW) {
-    const int c0 = lane * 4;
-    const size_t gcol = (size_t)g * 128 + c0;
-    float mx = 0.f;
+  if (s_last == 7u) {
+    if (tid == 0) cnt[g] = 0u;
+    __threadfence();
+    for (int m = wave; m < M; m += KW) {
+      const int c0 = lane * 4;
+      const size_t gcol = (size_t)g * 128 + c0;
+      float mx = 0.f;
 #pragma unroll
-    for (int t = 0; t < 8; ++t) mx = fmaxf(mx, X[(size_t)(g * 8 + t) * M + m]);
-    float vq[4];
+      for (int t = 0; t < 8; ++t) mx = fmaxf(mx, X[(size_t)(g * 8 + t) * M + m]);
+      float vq[4];
 #pragma unroll
-    for (int i = 0; i < 4; ++i) vq[i] = mxg_bf2f(H[(size_t)m * n + gcol + i]);
-    const float sc = mx > 0.0f ? mx * (1.0f / q8_top<false>()) : 1.0f;
-    if (lane == 0) S[(size_t)m * s_ld + g] = sc;
-    const float inv = 1.0f / sc;
-    *(uint32_t*)(Q + (size_t)m * q_ld + gcol) = q8_pack4<false>(vq[0], vq[1], vq[2], vq[3], inv);
+      for (int i = 0; i < 4; ++i) vq[i] = mxg_bf2f(H[(size_t)m * n + gcol + i]);
+      const float sc = mx > 0.0f ? mx * (1.0f / q8_top<false>()) : 1.0f;
+      if (lane == 0) S[(size_t)m * s_ld + g] = sc;
+      const float inv = 1.0f / sc;
+      *(uint32_t*)(Q + (size_t)m * q_ld + gcol) = q8_pack4<false>(vq[0], vq[1], vq[2], vq[3], inv);
+    }
   }
+  if constexpr (CH::on) r4d_chain_done();
 }
 
 namespace {
@@ -711,16 +784,17 @@ long long mxgg_scratch_bytes(long long M, long long n) {
   return mxgg_h_bytes(M, n) + (n / 16) * M * (long long)sizeof(float);
 }
 
-void mxgg_launch(bool ablk, int act, const void* a, const void* as, const void* w, const void* ws,
-                 const void* wr, void* q, void* s, void* y, void* scratch, unsigned* cnt, int M,
-                 int K, int n, int as_rs, int lda, int ldws, int q_ld, int s_ld, int y_ld,
-                 RadStream stream) {
+template <class CH>
+void mxgg_launch_ch(bool ablk, int act, const void* a, const void* as, const void* w, const void* ws,
+                    const void* wr, void* q, void* s, void* y, void* scratch, unsigned* cnt, int M,
+                    int K, int n, int as_rs, int lda, int ldws, int q_ld, int s_ld, int y_ld,
+                    RadStream stream) {
   const dim3 grid((uint32_t)(n / 16)), block(2 * R4D_MXG_KW * 32);
   hipStream_t st = (hipStream_t)stream;
   uint16_t* h = (uint16_t*)scratch;
   float* x = (float*)((char*)scratch + mxgg_h_bytes(M, n));
 #define MXGG_L(AB_, ACT_)                                                                         \
-  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gated_kernel<AB_, ACT_>), grid, block, 0, st,             \
+  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gated_kernel<AB_, ACT_, CH>), grid, block, 0, st,          \
                      (const unsigned char*)a, (const float*)as, (const unsigned char*)w,          \
                      (const unsigned char*)ws, (const unsigned char*)wr, (uint8_t*)q, (float*)s,  \
                      (uint16_t*)y, h, x, cnt, M, K, n, as_rs, lda, ldws, q_ld, s_ld, y_ld)
@@ -728,20 +802,32 @@ void mxgg_launch(bool ablk, int act, const void* a, const void* as, const void* 
   else          { if (ablk) MXGG_L(true, 1); else MXGG_L(false, 1); }
 #undef MXGG_L
 }
+void mxgg_launch(bool ablk, int act, const void* a, const void* as, const void* w, const void* ws,
+                 const void* wr, void* q, void* s, void* y, void* scratch, unsigned* cnt, int M,
+                 int K, int n, int as_rs, int lda, int ldws, int q_ld, int s_ld, int y_ld,
+                 RadStream stream, bool chain) {
+  if (chain)
+    mxgg_launch_ch<r4dchain>(ablk, act, a, as, w, ws, wr, q, s, y, scratch, cnt, M, K, n, as_rs,
+                             lda, ldws, q_ld, s_ld, y_ld, stream);
+  else
+    mxgg_launch_ch<R4dUnchained>(ablk, act, a, as, w, ws, wr, q, s, y, scratch, cnt, M, K, n, as_rs,
+                                 lda, ldws, q_ld, s_ld, y_ld, stream);
+}
 
 // The wide form: one block of eight K waves a 16-column tile of the gated output, ceil(M / 16) row
 // tiles.
-void mxggw_launch(bool ablk, int act, const void* a, const void* as, const void* w, const void* ws,
-                  const void* wr, void* q, void* s, void* y, void* scratch, unsigned* cnt, int M,
-                  int K, int n, int as_rs, int lda, int ldws, int q_ld, int s_ld, int y_ld,
-                  RadStream stream) {
+template <class CH>
+void mxggw_launch_ch(bool ablk, int act, const void* a, const void* as, const void* w, const void* ws,
+                     const void* wr, void* q, void* s, void* y, void* scratch, unsigned* cnt, int M,
+                     int K, int n, int as_rs, int lda, int ldws, int q_ld, int s_ld, int y_ld,
+                     RadStream stream) {
   const dim3 grid((uint32_t)(n / 16)), block(R4D_MXG_KW * 32);
   hipStream_t st = (hipStream_t)stream;
   uint16_t* h = (uint16_t*)scratch;
   float* x = (float*)((char*)scratch + mxgg_h_bytes(M, n));
   const int rt = (M + 15) / 16;
 #define MXGW_L(AB_, ACT_, RT_)                                                                    \
-  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gatedw_kernel<AB_, ACT_, RT_>), grid, block, 0, st,       \
+  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_gatedw_kernel<AB_, ACT_, RT_, CH>), grid, block, 0, st,    \
                      (const unsigned char*)a, (const float*)as, (const unsigned char*)w,          \
                      (const unsigned char*)ws, (const unsigned char*)wr, (uint8_t*)q, (float*)s,  \
                      (uint16_t*)y, h, x, cnt, M, K, n, as_rs, lda, ldws, q_ld, s_ld, y_ld)
@@ -752,6 +838,17 @@ void mxggw_launch(bool ablk, int act, const void* a, const void* as, const void*
   else          { if (ablk) MXGW_RT(true, 1) else MXGW_RT(false, 1) }
 #undef MXGW_RT
 #undef MXGW_L
+}
+void mxggw_launch(bool ablk, int act, const void* a, const void* as, const void* w, const void* ws,
+                  const void* wr, void* q, void* s, void* y, void* scratch, unsigned* cnt, int M,
+                  int K, int n, int as_rs, int lda, int ldws, int q_ld, int s_ld, int y_ld,
+                  RadStream stream, bool chain) {
+  if (chain)
+    mxggw_launch_ch<r4dchain>(ablk, act, a, as, w, ws, wr, q, s, y, scratch, cnt, M, K, n, as_rs,
+                              lda, ldws, q_ld, s_ld, y_ld, stream);
+  else
+    mxggw_launch_ch<R4dUnchained>(ablk, act, a, as, w, ws, wr, q, s, y, scratch, cnt, M, K, n, as_rs,
+                                  lda, ldws, q_ld, s_ld, y_ld, stream);
 }
 }  // namespace
 
@@ -821,16 +918,17 @@ static int mxgg_entry(const RadArgs* a, RadStream s, bool wide) {
     unsigned* cnt = mxgg_out_ctr(q->data);
     if (!cnt) return R4D_NO(RAD_E_NOMEM);
 
+    const bool chain = r4d_geti_or(a, "chain", 0) != 0 && r4d_chain_rows_ok(M);
     if (wide)
         R4D_TRY("gemm_mxfp4a8_gated_wide",
             mxggw_launch(ablk, actm, x->data, xs->data, w->data, ws->data, wr->data, q->data, sc->data,
                          y ? y->data : nullptr, a->scratch, cnt, (int)M, (int)K, (int)nout, (int)as_rs,
-                         (int)lda, (int)N, (int)qp, (int)sp, (int)yp, s));
+                         (int)lda, (int)N, (int)qp, (int)sp, (int)yp, s, chain));
     else
         R4D_TRY("gemm_mxfp4a8_gated",
             mxgg_launch(ablk, actm, x->data, xs->data, w->data, ws->data, wr->data, q->data, sc->data,
                         y ? y->data : nullptr, a->scratch, cnt, (int)M, (int)K, (int)nout, (int)as_rs,
-                        (int)lda, (int)N, (int)qp, (int)sp, (int)yp, s));
+                        (int)lda, (int)N, (int)qp, (int)sp, (int)yp, s, chain));
     return RAD_OK;
 }
 

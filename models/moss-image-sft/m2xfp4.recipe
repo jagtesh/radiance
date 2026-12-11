@@ -1,5 +1,0 @@
-# MOSS-Image: the 42 blocks' linears at M2XFP4; everything else stays bf16.
-dit.blk.*.attn_qkv.weight      m2xfp4
-dit.blk.*.attn_output.weight   m2xfp4
-dit.blk.*.ffn_gate_up.weight   m2xfp4
-dit.blk.*.ffn_down.weight      m2xfp4

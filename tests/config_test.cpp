@@ -829,7 +829,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--kv-resident", { "65536" } },
         { "--host-pool-mib", { "1024" } },
         { "--embedding-placement", { "vram" } },
-        { "--vision-tower-placement", { "ram" } }, { "--ngram-placement", { "disk" } },
+        { "--vision-tower-placement", { "ram" } }, { "--ngram-placement", { "ram" } },
         { "--layout-cache", { "disk=/tmp/x" } }, { "--layout-cache-max-gib", { "8" } },
         { "--debug-draft-oracle", { "/o.txt", "--spec-ngram", "4" } },
         { "--prefix-cache-ttl", { "60" } },
@@ -1263,18 +1263,21 @@ TEST(the_embedding_is_ram_or_vram_and_the_ngram_table_takes_four) {
     CHECK_EQ(parse({}, &d), RAD_OK);
     CHECK(d.embedding_placement == TablePlacement::Ram);
     CHECK(!d.embedding_placement_given);
-    CHECK(d.ngram_placement == TablePlacement::Auto);
+    CHECK(d.ngram_placement == TablePlacement::Disk);
+    CHECK(!d.ngram_placement_given);
     CHECK_EQ(d.embedding_host_mib, 0ll);                     /* set by the resolver */
     Config c;
     CHECK_EQ(parse({ "--embedding-placement", "ram", "--ngram-placement", "disk" }, &c), RAD_OK);
     CHECK(c.embedding_placement == TablePlacement::Ram);
     CHECK(c.embedding_placement_given);
     CHECK(c.ngram_placement == TablePlacement::Disk);
+    CHECK(c.ngram_placement_given);
     Config v;
     CHECK_EQ(parse({ "--embedding-placement", "vram", "--ngram-placement", "auto" }, &v), RAD_OK);
     CHECK(v.embedding_placement == TablePlacement::Vram);
     CHECK(v.embedding_placement_given);
     CHECK(v.ngram_placement == TablePlacement::Auto);
+    CHECK(v.ngram_placement_given);
     CHECK(v.embedding_resolved == TablePlacement::Vram);     /* untouched until plan */
     CHECK_EQ(parse({ "--ngram-placement", "ram" }, &v), RAD_OK);
     CHECK(v.ngram_placement == TablePlacement::Ram);
