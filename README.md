@@ -1,5 +1,19 @@
 # radiance
 
+This is an opinionated fork of radiance, that grew out of my personal requirements. It includes
+a rust based web-router and 'memory manager' that is responsible for allocating and deallocating
+blocks of VRAM and RAM for smooth operating of multiple models concurrently.
+
+I have taken these ideas and merged them into a direct fork of the current mainline, in a way that
+is easier to maintain. This repo is preserved here as a reference. One major difference between this
+fork's approach is it uses a new process for every new model being served. Whereas mainline has now
+added rudimentary routing support as well, however they follow a single process multithreaded model.
+I will leave the discussion on tradeoffs as an exercise to the reader.
+
+Rest of this document is the original readme.
+
+---
+
 An inference server for AMD GPUs, in C++ and HIP: language models, and image, video, speech and
 music generation. Its HTTP API speaks OpenAI's chat, completions, Responses, images, audio and video
 APIs, Anthropic's Messages API and llama-server's native one, so their clients and SDKs work
